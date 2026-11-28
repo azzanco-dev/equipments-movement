@@ -661,21 +661,24 @@ export function VisitsTable({
       ),
     }
     // Owner 2026-10-28: «الانشاء», the LAST column, «بنفس نمط مدة الزيارة»:
-    // the same 11 px muted text at the end (owner 2026-10-31), as the time since the ENTRY was
-    // registered (`entry_created_at`, migration 0159), with the exact Saudi
-    // date-time on hover. Sortable since 2026-11-11 (owner: «سورت حسب تاريخ
-    // الانشاء في الدخوليات»).
+    // the same 11 px muted text at the end (owner 2026-10-31), with the exact
+    // Saudi date-time on hover. Sortable since 2026-11-11 (owner: «سورت حسب
+    // تاريخ الانشاء في الدخوليات»). Since 2026-11-28 (owner «اخر انشاء سواء
+    // دخول او خروج») the cell and the sort are the visit's LATEST
+    // registration - its exit's, else its entry's (`last_created_at`, 0191).
     const createdAt: DataTableColumn<EquipmentVisitRow> = {
-      key: 'entry_created_at',
+      key: 'last_created_at',
       header: t('visitCreatedAt'),
       align: 'end',
       sortable: true,
       cell: (visit) => {
-        const ago = formatVisitCreatedAgo(visit.entry_created_at, lang)
+        const ago = formatVisitCreatedAgo(
+          visit.last_created_at ?? visit.entry_created_at,
+          lang,
+        )
         // The tooltip names both registrations (owner 2026-11-11, «خل الhover
         // نفس ماهو … وقت الدخول ووقت الخروج (الانشاء)», then the shared
-        // Tooltip instead of the browser's own `title`, «شي اسمه tips»); the
-        // cell and the sort stay the entry's.
+        // Tooltip instead of the browser's own `title`, «شي اسمه tips»).
         const entryCreated = formatSaudiDateTime(visit.entry_created_at)
         const exitCreated = formatSaudiDateTime(visit.exit_created_at)
         const registrations = [
