@@ -160,7 +160,7 @@ test('«الانشاء» is the last column of every variant, in the duration st
     source.indexOf('const createdAt: DataTableColumn'),
     source.indexOf("if (context === 'workshop')"),
   )
-  assert.match(column, /key: 'last_created_at'/)
+  assert.match(column, /key: 'entry_created_at'/)
   assert.match(column, /header: t\('visitCreatedAt'\)/)
   assert.match(column, /align: 'end'/)
   // Sortable since 2026-11-11 (owner: «سورت حسب تاريخ الانشاء في الدخوليات»).
@@ -168,12 +168,8 @@ test('«الانشاء» is the last column of every variant, in the duration st
   assert.doesNotMatch(column, /hideBelow:/)
   // The same span as the duration cell, through the duration's words.
   assert.match(column, /text-\[11px\] text-muted/)
-  // Owner 2026-11-28 («اخر انشاء سواء دخول او خروج»): the latest registration.
-  assert.match(
-    column,
-    /formatVisitCreatedAgo\(\s*visit\.last_created_at \?\? visit\.entry_created_at,\s*lang,\s*\)/,
-  )
-  // The hover names both registrations.
+  assert.match(column, /formatVisitCreatedAgo\(visit\.entry_created_at, lang\)/)
+  // The hover names both registrations; the cell stays the entry's.
   assert.match(column, /formatSaudiDateTime\(visit\.entry_created_at\)/)
   assert.match(column, /formatSaudiDateTime\(visit\.exit_created_at\)/)
   // Through the shared Tooltip, never the browser's own title.
@@ -191,7 +187,7 @@ test('«الانشاء» is the last column of every variant, in the duration st
   // A server sort key since 2026-11-11.
   assert.deepEqual(
     [...visits.VISIT_SORT_FIELDS],
-    ['entry_at', 'exit_at', 'last_created_at', 'entry_created_at'],
+    ['entry_at', 'exit_at', 'entry_created_at'],
   )
 })
 
@@ -207,19 +203,13 @@ test('the visits export lists the creation time last, as a date', () => {
     last.value({ entry_created_at: '2026-10-28T09:00:00Z' }),
     '2026-10-28T09:00:00Z',
   )
-  assert.equal(
-    last.value({
-      entry_created_at: '2026-10-28T09:00:00Z',
-      last_created_at: '2026-11-02T10:00:00Z',
-    }),
-    '2026-11-02T10:00:00Z',
-  )
   assert.equal(last.value({}), null)
 })
 
 // 0191 is applied: the view also carries the exit's and the latest creation
-// time. Since 2026-11-28 the column and the sort are the latest one (owner
-// «اخر انشاء سواء دخول او خروج»); on 2026-11-11 they were the entry's only.
+// time. The column and the sort are the ENTRY's only (owner 2026-11-11, «خل
+// تاريخ الانشاء حسب الدخول وليس الدخول والخروج»); the hover alone names the
+// exit's registration.
 test('migration 0191 appends the exit and latest creation times to the view', () => {
   const sql = read('supabase/migrations/20261111120000_0191_visits_last_created_at.sql')
   assert.match(sql, /CREATE OR REPLACE VIEW public\.movement_visits\nWITH \(security_invoker = true\)/)
@@ -240,15 +230,13 @@ test('migration 0191 appends the exit and latest creation times to the view', ()
   assert.match(sql, /GRANT SELECT ON public\.movement_visits TO authenticated;/)
 })
 
-test('the visits select reads the latest registration and the exit one', () => {
+test('the visits select reads the exit registration for the hover only', () => {
   const columns = visits.EQUIPMENT_VISITS_LOG_SELECT.split(',')
   assert.ok(columns.includes('exit_created_at'))
-  assert.ok(columns.includes('last_created_at'))
-  assert.equal(visits.visitSortField('last_created_at'), 'last_created_at')
-  // An older link sorted by the entry's registration still works.
-  assert.equal(visits.visitSortField('entry_created_at'), 'entry_created_at')
-  // The exit's alone is never a sort key.
+  assert.ok(!columns.includes('last_created_at'))
+  // Never a sort key.
   assert.equal(visits.visitSortField('exit_created_at'), 'entry_at')
+  assert.equal(visits.visitSortField('last_created_at'), 'entry_at')
 })
 
 test('the column copy exists in Arabic and English without hamza forms', () => {

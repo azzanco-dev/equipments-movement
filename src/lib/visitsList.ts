@@ -59,11 +59,11 @@ export const EQUIPMENT_VISITS_VIEW = 'movement_visits'
  * that migration must be applied before this select is shipped. The same
  * holds for `exit_purpose`, appended by migration 0118, and for
  * `driver_full_name`, appended by migration 0124 (wave 19), and for
- * `entry_created_at`, appended by migration 0159, and for `exit_created_at` /
- * `last_created_at`, appended by migration 0191.
+ * `entry_created_at`, appended by migration 0159, and for `exit_created_at`,
+ * appended by migration 0191.
  */
 export const EQUIPMENT_VISITS_SELECT =
-  'entry_id,exit_id,equipment_id,equipment_code,equipment_type,equipment_plate_number,movement_context,workshop_purpose,company_id,company_name_ar,company_name_en,project_id,project_name_ar,project_name_en,entry_supervisor_id,entry_supervisor_name,exit_supervisor_id,driver_id,driver_name,entry_at,exit_at,is_open,duration_minutes,contractor_equipment_code,equipment_ownership_status,exit_purpose,driver_full_name,entry_created_at,exit_created_at,equipment_chassis_number,last_created_at'
+  'entry_id,exit_id,equipment_id,equipment_code,equipment_type,equipment_plate_number,movement_context,workshop_purpose,company_id,company_name_ar,company_name_en,project_id,project_name_ar,project_name_en,entry_supervisor_id,entry_supervisor_name,exit_supervisor_id,driver_id,driver_name,entry_at,exit_at,is_open,duration_minutes,contractor_equipment_code,equipment_ownership_status,exit_purpose,driver_full_name,entry_created_at,exit_created_at,equipment_chassis_number'
 
 /**
  * The admin log's visits view (and the workshop managers' embedded log): the
@@ -127,14 +127,8 @@ export interface EquipmentVisitRow {
    */
   entry_created_at?: string | null
   /** When the EXIT that closed the visit was registered (migration 0191);
-   *  NULL while the visit is open. Named in the «الانشاء» hover. */
+   *  NULL while the visit is open. Named in the «الانشاء» hover only. */
   exit_created_at?: string | null
-  /**
-   * The LATER of the entry's and the exit's registration (migration 0191,
-   * never NULL): the «الانشاء» cell, its sort and its export since 2026-11-28
-   * (owner «اخر انشاء سواء دخول او خروج»).
-   */
-  last_created_at?: string | null
 }
 
 /** Which visits a table lists; `all` applies no context predicate. */
@@ -151,11 +145,12 @@ export function visitContextFilter(
 export const VISIT_SORT_FIELDS = [
   'entry_at',
   'exit_at',
-  // «الانشاء» (owner 2026-11-28, «اخر انشاء سواء دخول او خروج»): the later
-  // of the entry's and the exit's registration (0191's `last_created_at`).
-  // On 2026-11-11 it was the entry's only («خل تاريخ الانشاء حسب الدخول»);
-  // `entry_created_at` stays accepted so a link saved then still sorts.
-  'last_created_at',
+  // Owner 2026-11-11 («سورت حسب تاريخ الانشاء في الدخوليات»): when the ENTRY
+  // was registered (`entry_created_at`, migration 0159). The entry's ONLY: a
+  // sort by the later of the entry's and the exit's registration (0191's
+  // `last_created_at`) shipped and was taken back the same day («خل تاريخ
+  // الانشاء حسب الدخول وليس الدخول والخروج»); the hover still names the
+  // exit's registration (`exit_created_at`), `last_created_at` stays unread.
   'entry_created_at',
 ] as const
 export type VisitSortField = (typeof VISIT_SORT_FIELDS)[number]
@@ -221,7 +216,7 @@ export const visitsListConfig: DataListConfig = {
     { key: 'entry_at', label: { ar: 'وقت الدخول', en: 'Entry time' } },
     { key: 'exit_at', label: { ar: 'وقت الخروج', en: 'Exit time' } },
     {
-      key: 'last_created_at',
+      key: 'entry_created_at',
       label: { ar: 'تاريخ الانشاء', en: 'Created' },
     },
   ],
@@ -991,15 +986,14 @@ export function visitExportColumns(
       value: (row) => formatVisitDuration(row.duration_minutes, lang) ?? '',
     },
     {
-      // Last, like the table (owner 2026-10-28): when the visit was last
-      // registered in the system - its exit, else its entry (owner
-      // 2026-11-28, «اخر انشاء سواء دخول او خروج») -, as an exact instant.
+      // Last, like the table (owner 2026-10-28): when the ENTRY was
+      // registered in the system (migration 0159), as an exact instant.
       key: 'created_at',
       group: recording,
       header: t('visitCreatedAt'),
       width: 18,
       type: 'date',
-      value: (row) => row.last_created_at ?? row.entry_created_at ?? null,
+      value: (row) => row.entry_created_at ?? null,
     },
   ]
 }
