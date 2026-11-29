@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, type PointerEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  type PointerEvent,
+  type ReactNode,
+} from 'react'
 import { Dialog as RadixDialog, VisuallyHidden } from 'radix-ui'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { useI18n } from '@/i18n/I18nContext'
@@ -18,6 +24,9 @@ export interface LightboxProps {
    * underlying carousel/grid stays in sync with lightbox navigation. */
   index: number
   onIndexChange: (index: number) => void
+  /** Opt-in: a bar under the photo (the equipment photos put the shown
+   *  photo's uploader and its actions there). Nothing changes without it. */
+  footer?: ReactNode
 }
 
 /** Swipe distance (px) past which a touch/pointer drag counts as a nav gesture. */
@@ -51,6 +60,7 @@ export function Lightbox({
   items,
   index,
   onIndexChange,
+  footer,
 }: LightboxProps) {
   const { t, dir } = useI18n()
   const count = items.length
@@ -209,6 +219,11 @@ export function Lightbox({
               </>
             )}
           </div>
+          {footer && (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-3 text-bg dark:text-fg">
+              {footer}
+            </div>
+          )}
         </RadixDialog.Content>
       </RadixDialog.Portal>
     </RadixDialog.Root>

@@ -5,6 +5,7 @@ import {
   Eye,
   FileText,
   History,
+  ImageIcon,
   Pencil,
   Plus,
   ShoppingCart,
@@ -24,12 +25,14 @@ const TAB_LABELS: Readonly<Record<UnitPageTab, TranslationKey>> = {
   overview: 'eqUnitTabOverview',
   documents: 'eqUnitTabDocuments',
   movements: 'eqUnitTabMovements',
+  photos: 'eqUnitTabPhotos',
   purchasing: 'eqUnitTabOrders',
 }
 const TAB_ICONS: Readonly<Record<UnitPageTab, typeof Eye>> = {
   overview: Eye,
   documents: FileText,
   movements: History,
+  photos: ImageIcon,
   purchasing: ShoppingCart,
 }
 
@@ -81,6 +84,8 @@ export function UnitProfileCard({
   chassis,
   onEdit,
   onUpload,
+  coverUrl,
+  onOpenCover,
 }: {
   code: string
   type: string | null
@@ -92,18 +97,35 @@ export function UnitProfileCard({
   onEdit?: () => void
   /** «رفع مستند», for equipment.documents.manage on a unit that takes them. */
   onUpload?: () => void
+  /** The cover photo (0219); without one the state's tile stays. */
+  coverUrl?: string | null
+  /** Opens the «الصور» tab. */
+  onOpenCover?: () => void
 }) {
   const { t } = useI18n()
   const colors = INQUIRY_STATE_COLORS[colorKey]
   return (
     <Card className="space-y-2.5 p-3">
-      <div
-        aria-hidden="true"
-        className="hidden h-14 items-center justify-center rounded-lg lg:flex"
-        style={{ backgroundColor: colors.fill, color: colors.stroke }}
-      >
-        <Truck size={26} />
-      </div>
+      {coverUrl ? (
+        // The cover photo (owner 2026-11-29, approved in Figma) in place of
+        // the state's tile; a click opens the «الصور» tab.
+        <button
+          type="button"
+          onClick={onOpenCover}
+          aria-label={t('eqPhotoCover')}
+          className="block aspect-[16/10] w-full overflow-hidden rounded-lg bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <img src={coverUrl} alt="" className="h-full w-full object-cover" />
+        </button>
+      ) : (
+        <div
+          aria-hidden="true"
+          className="hidden h-14 items-center justify-center rounded-lg lg:flex"
+          style={{ backgroundColor: colors.fill, color: colors.stroke }}
+        >
+          <Truck size={26} />
+        </div>
+      )}
       <div className="space-y-1 text-center">
         {/* The code is an identifier: the body face, not the title's serif. */}
         <h1

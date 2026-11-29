@@ -288,6 +288,7 @@ export function EquipmentListScreen(_props: EquipmentListScreenProps = {}) {
     <div ref={listTopRef} className="scroll-mt-20 space-y-4">
       <PageHeader
         title={t('eqListTitle')}
+        description={t('eqListDesc')}
         actions={
           optionsMenu || addButton ? (
             <>

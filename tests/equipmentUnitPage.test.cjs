@@ -40,9 +40,9 @@ test('the tabs a reader sees and the open tab', () => {
   const all = { documents: true, supplierUnit: false, purchasing: true, sales: false }
   assert.deepEqual(
     [...page.visibleUnitPageTabs(all)],
-    ['overview', 'movements', 'documents', 'purchasing'],
+    ['overview', 'movements', 'documents', 'photos', 'purchasing'],
   )
-  // «مالك اخر» takes no documents; no purchasing or sales key, no orders tab.
+  // «مالك اخر» takes no documents (photos yes, 0219); no purchasing or sales key, no orders tab.
   assert.deepEqual(
     [
       ...page.visibleUnitPageTabs({
@@ -52,11 +52,11 @@ test('the tabs a reader sees and the open tab', () => {
         sales: false,
       }),
     ],
-    ['overview', 'movements'],
+    ['overview', 'movements', 'photos'],
   )
   assert.deepEqual(
     [...page.visibleUnitPageTabs({ ...all, documents: false, purchasing: false, sales: true })],
-    ['overview', 'movements', 'purchasing'],
+    ['overview', 'movements', 'photos', 'purchasing'],
   )
   const tabs = page.visibleUnitPageTabs(all)
   assert.equal(page.readUnitPageTab('documents', tabs), 'documents')

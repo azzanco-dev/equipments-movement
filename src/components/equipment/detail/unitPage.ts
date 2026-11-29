@@ -12,6 +12,8 @@ export const UNIT_PAGE_TABS = [
   'overview',
   'movements',
   'documents',
+  // 0219 (owner 2026-11-29): the photos, on the unit page only
+  'photos',
   'purchasing',
 ] as const
 export type UnitPageTab = (typeof UNIT_PAGE_TABS)[number]

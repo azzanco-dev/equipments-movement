@@ -36,6 +36,9 @@ import { EquipmentLocationCard } from '@/components/afaqy/EquipmentLocationCard'
 import { EquipmentPurchasingCard } from '@/components/purchasing/EquipmentPurchasingCard'
 import { EquipmentSalesCard } from '@/components/sales/EquipmentSalesCard'
 import { EquipmentDocumentsTab } from '@/components/equipmentDocuments/EquipmentDocumentsTab'
+import { EquipmentPhotosTab } from '@/components/equipmentPhotos/EquipmentPhotosTab'
+import { useEquipmentPhotos } from '@/components/equipmentPhotos/useEquipmentPhotos'
+import { EQUIPMENT_PHOTOS_MANAGE } from '@/lib/equipmentPhotos'
 import {
   EQUIPMENT_CODE_CHANGES_LIMIT,
   EQUIPMENT_CODE_CHANGE_SELECT,
@@ -173,6 +176,8 @@ function EquipmentDetailInner({
   }, [fetchData])
 
   const activity = useUnitActivity(equipmentId, equipment, codeChanges)
+  // The photos (0219): the cover in the unit card and the «الصور» tab.
+  const photos = useEquipmentPhotos(equipmentId)
   const afaqySignal = useAfaqyLastSignal(
     equipmentId,
     Boolean(
@@ -426,6 +431,8 @@ function EquipmentDetailInner({
             chassis={equipment.chassis_number}
             onEdit={canEdit ? () => onEdit(equipment) : undefined}
             onUpload={canUpload ? () => selectTab('documents') : undefined}
+            coverUrl={photos.cover?.url ?? null}
+            onOpenCover={() => selectTab('photos')}
           />
           <UnitTabsNav
             label={equipment.code}
@@ -468,6 +475,16 @@ function EquipmentDetailInner({
               ownershipStatus={equipment.ownership_status}
               canManage={canUpload}
               onChanged={() => void loadDocuments()}
+            />
+          )}
+
+          {tab === 'photos' && (
+            <EquipmentPhotosTab
+              equipmentId={equipment.id}
+              unitLabel={`${equipment.code}${equipment.type ? ` · ${equipment.type}` : ''}`}
+              read={photos.read}
+              canManage={can(EQUIPMENT_PHOTOS_MANAGE)}
+              onChanged={() => void photos.reload()}
             />
           )}
 
