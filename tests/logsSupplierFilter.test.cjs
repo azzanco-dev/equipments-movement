@@ -636,3 +636,26 @@ test('the supplier label and line exist in both languages, Arabic without hamza 
   for (const key of ['supplierFilter', 'equipmentSupplierLine'])
     assert.doesNotMatch(translations.ar[key], HAMZA_ALIFS, key)
 })
+
+// Owner 2026-11-29 («ضيف الاختيار المتعدد للملاك في الدخوليات»): the owner
+// filter of both views is a multi-select (`in`), and ticking «مالك اخر»
+// among other owners still offers the supplier.
+test('the owner filter of both log views is a multi-select', () => {
+  for (const config of [logsListConfig, adminVisitsListConfig]) {
+    const owner = config.filterFields.find(
+      (field) => field.key === 'equipment_ownership_status',
+    )
+    assert.equal(owner.multiple, true, config.id)
+    assert.equal(filterBarOperator(owner), 'in', config.id)
+    assert.ok(
+      filterState.isFilterFieldVisible(supplier.SUPPLIER_FILTER_FIELD, [
+        {
+          field: 'equipment_ownership_status',
+          operator: 'in',
+          value: 'alazani,external_supplier',
+        },
+      ]),
+      config.id,
+    )
+  }
+})

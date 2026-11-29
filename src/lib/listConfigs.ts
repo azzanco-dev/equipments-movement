@@ -587,6 +587,8 @@ export const logsListConfig: DataListConfig = {
       label: 'ownershipStatus',
       type: 'select',
       operators: ['eq', 'neq', 'in', 'not_in'],
+      // Owner 2026-11-29 («ضيف الاختيار المتعدد للملاك في الدخوليات»).
+      multiple: true,
       options: [
         {
           value: 'alazani',
