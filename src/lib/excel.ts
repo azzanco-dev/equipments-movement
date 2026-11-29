@@ -111,6 +111,9 @@ const REG_TYPE_MAP: Record<string, RegistrationType> = {
   نقل_عام: 'public_transport',
   heavy_equipment: 'heavy_equipment',
   معدات_ثقيلة: 'heavy_equipment',
+  // 0218: the value's label is «اشغال عامة» / "Public works"
+  اشغال_عامة: 'heavy_equipment',
+  public_works: 'heavy_equipment',
 }
 
 function normalizeKey(key: string): string {

@@ -13,7 +13,8 @@ const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8')
 const TABLES = [
   'src/screens/admin-home/LogsScreen.tsx',
   'src/screens/purchasing/SupplierPosListScreen.tsx',
-  'src/screens/equipment/EquipmentTable.tsx',
+  // The equipment list left this table look on 2026-11-28 for the approved
+  // rows and cards (tests/equipmentListScreen.test.cjs).
   'src/screens/projects/ProjectsTable.tsx',
   'src/screens/companies/CompaniesTable.tsx',
   'src/screens/lessors/LessorsTable.tsx',
@@ -29,15 +30,11 @@ test('every main list table has the log / PO list row look', () => {
 })
 
 test('the secondary facts are muted lines under the identity', () => {
-  const equipment = read('src/screens/equipment/EquipmentTable.tsx')
-  assert.doesNotMatch(equipment, /key: 'type',/)
+  const equipment = read('src/components/equipment/list/EquipmentListRows.tsx')
+  assert.match(equipment, /\{row\.type\}/)
   assert.match(
     equipment,
-    /<span className="text-xs text-muted">\{row\.type\}<\/span>/,
-  )
-  assert.match(
-    equipment,
-    /<EquipmentStateBadge\s+state=\{row\.equipment_state\}\s+assetStatus=\{row\.status\}\s+size="sm"\s*\/>/,
+    /<EquipmentStateBadge\s+size="sm"\s+state=\{row\.equipment_state\}\s+assetStatus=\{row\.status\}\s*\/>/,
   )
   assert.doesNotMatch(equipment, /` - \$\{row\.lessor\.name\}`/)
 

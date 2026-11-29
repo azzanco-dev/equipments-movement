@@ -69,6 +69,11 @@ const PAGE_TITLES: Readonly<
     section: 'settings',
   },
   'settings/banks': { kind: 'sub', name: 'banks', section: 'settings' },
+  'settings/document-types': {
+    kind: 'sub',
+    name: 'documentTypesTitle',
+    section: 'settings',
+  },
   // 0199: «شروط عروض الاسعار · الاعدادات».
   'settings/quotation-terms': {
     kind: 'sub',
@@ -88,6 +93,9 @@ const PAGE_TITLES: Readonly<
   },
   'movements/:id': { kind: 'detail', section: 'tabMovements' },
   'equipment/:id': { kind: 'detail', section: 'equipment' },
+  // 2026-11-28: «اضافة معدة · المعدات», the unit's code while editing.
+  'equipment/new': { kind: 'sub', name: 'equipmentNewTitle', section: 'equipment' },
+  'equipment/:id/edit': { kind: 'detail', section: 'equipment' },
   'drivers/:id': { kind: 'detail', section: 'drivers' },
   'users/:id': { kind: 'detail', section: 'users' },
   'purchasing/:id': { kind: 'detail', section: 'supplierPos' },

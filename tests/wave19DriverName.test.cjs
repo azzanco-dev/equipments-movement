@@ -516,12 +516,8 @@ test('every driver cell reads the shared helpers, not the snapshot alone', () =>
   assert.match(detail, /<bdi>\{changeNewDriverName\(change\)\}<\/bdi>/)
   assert.match(detail, /changePreviousDriverName\(change\)/)
   assert.doesNotMatch(detail, /\?\.new_driver_name \?\?/)
-  const equipment = read('src', 'screens', 'EquipmentDetail.tsx')
-  assert.match(equipment, /driver:drivers\(full_name\)'/)
-  assert.match(
-    equipment,
-    /preferRecordName\(embeddedFullName\(log\.driver\), log\.driver_name\)/,
-  )
+  // The unit page lost its movement log (owner 2026-11-29); its visits read
+  // the drivers through the inquiry's journey.
   const form = read('src', 'components', 'EntryExitForm.tsx')
   assert.match(form, /driverName=\{preferRecordName\(/)
 })

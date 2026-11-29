@@ -305,7 +305,8 @@ test('empty optional fields become null and the year becomes a number', () => {
   )
   assert.equal(payload.manufacture_year, 2022)
   assert.equal(payload.brand, null)
-  assert.equal(payload.registration_type, null)
+  // 0218: a new unit is «اشغال عامة» unless picked otherwise
+  assert.equal(payload.registration_type, 'heavy_equipment')
   assert.equal(payload.project_id, null)
   assert.equal(payload.last_maintenance_date, null)
 })
@@ -341,6 +342,7 @@ test('a record maps onto the form with nulls turned into empty strings', () => {
   assert.equal(values.manufacture_year, '2020')
   assert.equal(values.numbering_status, 'numbered')
   assert.ok(!('operational_status' in values))
+  assert.equal(values.registration_type, 'heavy_equipment')
 })
 
 test('wave 20: the payload never writes the retired operational status', () => {

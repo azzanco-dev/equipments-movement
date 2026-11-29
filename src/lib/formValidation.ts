@@ -2,6 +2,14 @@ import { z } from 'zod'
 import type { TranslationKey } from '@/i18n/translations'
 import { isValidUserMobile, normalizeUserMobileInput } from '@/lib/userMobile'
 import { DRIVER_EMPLOYEE_NUMBER_MAX } from '@/lib/driverEmployeeNumber'
+import {
+  DOCUMENT_CONDITIONS,
+  DOCUMENT_EXPIRIES,
+  DOCUMENT_REQUIREMENTS,
+  DOCUMENT_TYPE_NAME_MAX,
+  type DocumentExpiry,
+  type DocumentRequirement,
+} from '@/lib/equipmentDocuments'
 import { isValidSupplierPoPrice } from '@/lib/purchasing'
 import {
   INSTALLMENT_DESCRIPTION_MAX,
@@ -1576,3 +1584,98 @@ export const installmentFinancierFormSchema = z.object({
   bank_name: z.string().optional(),
   iban: installmentIban.optional(),
 })
+
+// --- equipment document types (migration 0216) -------------------------------
+
+/**
+ * Settings › «انواع المستندات» (save_equipment_document_type): the name of 1
+ * to 100 characters, at least one category for «تصنيفات معينة» / «كل المعدات
+ * ما عدا تصنيفات», a condition for «حسب شرط» (the function re-checks all of
+ * it and refuses a duplicate name).
+ */
+export const documentTypeFormSchema = z
+  .object({
+    name: requiredText('docTypeNameRequired', {
+      max: DOCUMENT_TYPE_NAME_MAX,
+      lengthKey: 'eqDocTypeErrName',
+    }),
+    requirement: z.enum(DOCUMENT_REQUIREMENTS as [DocumentRequirement, ...DocumentRequirement[]]),
+    categoryIds: z.array(z.string()),
+    condition: z.string(),
+    expiry: z.enum(DOCUMENT_EXPIRIES as [DocumentExpiry, ...DocumentExpiry[]]),
+  })
+  .superRefine((values, context) => {
+    if (
+      (values.requirement === 'categories' ||
+        values.requirement === 'all_except_categories') &&
+      values.categoryIds.length === 0
+    )
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['categoryIds'],
+        message: 'eqDocTypeErrCategories',
+      })
+    if (
+      values.requirement === 'condition' &&
+      !(DOCUMENT_CONDITIONS as readonly string[]).includes(values.condition)
+    )
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['condition'],
+        message: 'eqDocTypeErrCondition',
+      })
+  })
+
+// equipment-documents-tab (2026-11-28)
+/**
+ * The upload dialog and the date edit of a unit's document (0216, the row
+ * trigger enforce_equipment_document_row): the registration carries its kind
+ * (istimara / customs_card); an «other» document is named (1 to 100
+ * characters, EQUIPMENT_DOCUMENT_TITLE_MAX); the expiry follows the type —
+ * required, optional, or none (then it is never sent) —; the issue date is
+ * optional and never after the expiry; a new upload needs its file. `file` is
+ * true when a file is picked (the file itself is checked by
+ * equipmentDocumentFileError before it is kept).
+ */
+export function equipmentDocumentFormSchema(options: {
+  expiry: 'required' | 'optional' | 'none'
+  registration: boolean
+  other: boolean
+  needsFile: boolean
+}) {
+  const dateKey = /^\d{4}-\d{2}-\d{2}$/
+  return z
+    .object({
+      variant: z.string(),
+      title: z.string(),
+      issued_on: z.string(),
+      expires_on: z.string(),
+      file: z.boolean(),
+    })
+    .superRefine((form, ctx) => {
+      const add = (path: string, key: TranslationKey) =>
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message: key })
+      if (
+        options.registration &&
+        form.variant !== 'istimara' &&
+        form.variant !== 'customs_card'
+      )
+        add('variant', 'eqDocErrVariantRequired')
+      if (options.other) {
+        const title = form.title.trim()
+        if (!title || title.length > 100) add('title', 'eqDocErrTitle')
+      }
+      if (form.issued_on && !dateKey.test(form.issued_on))
+        add('issued_on', 'eqDocErrDates')
+      if (options.expiry === 'required' && !form.expires_on)
+        add('expires_on', 'eqDocErrExpiryRequired')
+      else if (options.expiry === 'none' && form.expires_on)
+        add('expires_on', 'eqDocErrExpiryNotAllowed')
+      else if (form.expires_on && !dateKey.test(form.expires_on))
+        add('expires_on', 'eqDocErrExpiryRequired')
+      else if (form.issued_on && form.expires_on && form.issued_on > form.expires_on)
+        add('expires_on', 'eqDocErrDates')
+      if (options.needsFile && !form.file) add('file', 'eqDocUpFileRequired')
+    })
+}
+// equipment-documents-tab — end

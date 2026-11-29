@@ -274,8 +274,9 @@ test('the active count ignores empty filters', () => {
 
 // Owner review 2026-09-29: filters live behind the toolbar's button, in a
 // dialog; no list renders FilterBar inline any more.
+// The equipment list puts its few filters beside the search since 2026-11-28
+// (owner); tests/equipmentListScreen.test.cjs covers it.
 const SCREENS = {
-  'src/screens/equipment/EquipmentListScreen.tsx': 'equipmentListConfig',
   'src/screens/drivers/DriversListScreen.tsx': 'driversListConfig',
   'src/screens/companies/CompaniesListScreen.tsx': 'companiesListConfig',
   'src/screens/projects/ProjectsListScreen.tsx': 'projectsListConfig',
@@ -482,6 +483,7 @@ test('the /logs foreman filter is a bounded server-side search', () => {
 test('the shared list pieces render the shared Button, not legacy classes', () => {
   for (const file of [
     'src/components/data-list/DataListToolbar.tsx',
+    'src/components/data-list/SortMenu.tsx',
     'src/components/data-list/DataListPagination.tsx',
     'src/components/data-list/DataListActions.tsx',
     'src/components/AsyncSearchSelect.tsx',
@@ -494,8 +496,11 @@ test('the shared list pieces render the shared Button, not legacy classes', () =
   const toolbar = read('src/components/data-list/DataListToolbar.tsx')
   // Main-row controls follow the search field's size.
   assert.match(toolbar, /const controlSize = compact \? 'sm' : 'md'/)
-  // The sort direction is a pressed toggle on a token background.
-  assert.match(toolbar, /aria-pressed=\{direction === 'asc'\}/)
-  assert.match(toolbar, /aria-pressed=\{direction === 'desc'\}/)
-  assert.match(toolbar, /bg-surface-hover/)
+  // The sort lives in SortMenu (2026-11-29), shared with the equipment list:
+  // the direction is a pressed toggle on a token background.
+  assert.match(toolbar, /<SortMenu[\s\S]*size=\{controlSize\}/)
+  const sortMenu = read('src/components/data-list/SortMenu.tsx')
+  assert.match(sortMenu, /aria-pressed=\{direction === 'asc'\}/)
+  assert.match(sortMenu, /aria-pressed=\{direction === 'desc'\}/)
+  assert.match(sortMenu, /bg-surface-hover/)
 })

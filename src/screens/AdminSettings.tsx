@@ -70,6 +70,7 @@ import { AfaqySettings } from '@/components/afaqy/AfaqySettings'
 import { BanksSettings } from '@/components/banks/BanksSettings'
 import { QuotationTermsSettings } from '@/components/quotations/QuotationTermsSettings'
 import { UserAssignmentsSettings } from '@/components/assignments/UserAssignmentsSettings'
+import { DocumentTypesSettings } from '@/components/equipmentDocuments/DocumentTypesSettings'
 import { AddPastVisitDialog } from '@/components/movement/AddPastVisitDialog'
 import { PAST_VISIT_PERMISSION } from '@/lib/pastVisit'
 
@@ -125,6 +126,9 @@ export function AdminSettings() {
   // 0212 (owner 2026-11-24): the companies and projects of the users, apart
   // from the user page.
   const showAssignments = pathname === '/settings/assignments'
+  // 0216 (owner 2026-11-28): the equipment document types — opened by link
+  // only, no card on the hub («لاتسوي لها زر في الاعدادات, بس خليه كرابط»).
+  const showDocumentTypes = pathname === '/settings/document-types'
   // Each hub card follows the gate of the page it opens (pageGate in
   // src/lib/navPermissions.ts, 2026-10-28), so a card never leads to a page
   // that sends the user back; «سجل النشاط» (owner 2026-10-22) is the
@@ -496,6 +500,16 @@ export function AdminSettings() {
           />
           <UserAssignmentsSettings />
         </div>
+      </ToastProvider>
+    )
+
+  if (showDocumentTypes)
+    return (
+      <ToastProvider>
+        <DocumentTypesSettings
+          onBack={backToSettings}
+          backLabel={t('backToSettings')}
+        />
       </ToastProvider>
     )
 

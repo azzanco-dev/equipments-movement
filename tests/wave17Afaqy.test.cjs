@@ -990,20 +990,33 @@ test('the location card is admin-only and never asks for other roles', () => {
       /<EquipmentLocationCard\s+equipmentId=\{equipment\.id\}/,
     )
 
-  const form = read('src', 'screens', 'equipment', 'EquipmentFormDialog.tsx')
+  // 2026-11-28: the equipment add / edit pages replaced the dialog.
+  const form = read('src', 'screens', 'equipment', 'EquipmentFormPage.tsx')
   // wave 24: equipment.tracker_link plus settings.integrations (the units
   // route); nobody while the permissions load or after a failed load.
+  assert.match(form, /const permissions = usePermissions\(\)/)
   assert.match(
     form,
-    /const formActions = equipmentFormActions\(usePermissions\(\)\)/,
+    /const formActions = equipmentFormActions\(permissions\)/,
   )
   assert.match(form, /const canLinkTracker = formActions\.trackerLink/)
-  assert.match(
-    form,
-    /\{canLinkTracker && \(\s+<Field\s+label=\{t\('afaqyTrackerUnit'\)\}/,
+  assert.match(form, /useTrackerLink\(\s+canLinkTracker && /)
+  assert.match(form, /tracker=\{canLinkTracker \? tracker : null\}/)
+  const cards = read(
+    'src',
+    'components',
+    'equipment',
+    'form',
+    'EquipmentFormCards.tsx',
   )
-  assert.match(form, /if \(!open \|\| !canLinkTracker\) return/)
-  assert.match(form, /trackerLink\.state === 'ready' &&/)
+  assert.match(cards, /\{tracker && \(\s+<Field/)
+  const hook = read('src', 'components', 'equipment', 'form', 'useTrackerLink.ts')
+  assert.match(hook, /if \(!enabled\) return/)
+  // Only a CHANGED selection is sent, once the stored link was read.
+  assert.match(
+    read('src', 'lib', 'equipmentFormData.ts'),
+    /link\.state !== 'ready' \|\| unitId === \(link\.unitId \?\? ''\)/,
+  )
 
   const map = read('src', 'components', 'map', 'LocationMap.tsx')
   assert.match(map, /import\('\.\/LeafletLocationMap'\)/)
@@ -1100,7 +1113,7 @@ test('migration 0122 adds the link columns, their checks and the unique index', 
   assert.match(lib, /AFAQY_UNIT_ID_PATTERN = \/\^\[0-9a-fA-F\]\{24\}\$\//)
   assert.match(lib, /AFAQY_UNIT_NAME_MAX = 200/)
   assert.match(
-    read('src', 'screens', 'equipment', 'EquipmentFormDialog.tsx'),
+    read('src', 'lib', 'equipmentFormData.ts'),
     /equipment_tracker_unit_id_key/,
   )
 })

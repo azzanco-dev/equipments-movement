@@ -326,8 +326,16 @@ test('the list filters «جديدة» server-side on the computed boolean', () =
     { value: 'false', label: 'لا', labelI18n: 'no' },
   ])
   assert.notEqual(field.multiple, true)
-  // No defaults: a fresh visit shows every unit.
-  assert.equal(list.defaultFilters, undefined)
+  // No «جديدة» default; since 2026-11-28 a fresh visit lists the active
+  // units (the asset status «نشطة», removable with «الكل»).
+  assert.deepEqual(plain(list.defaultFilters), [
+    {
+      id: 'default-status-active',
+      field: 'status',
+      operator: 'eq',
+      value: 'active',
+    },
+  ])
   // The retired flag has no filter and is not selected any more.
   assert.equal(
     list.filterFields.find((item) => item.key === 'master_data_complete'),

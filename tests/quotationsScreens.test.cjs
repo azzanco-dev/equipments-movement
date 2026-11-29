@@ -197,11 +197,11 @@ test('the routes: quotations before the client PO id fallback', () => {
     /'settings\/quotation-terms': \[\{ key: 'sales\.quotations\.approve' \}\]/,
   )
   // (0212: «اسناد الشركات والمشاريع» follows it.)
-  assert.match(nav, /'quotation-terms',\n  'assignments',\n\]\)/)
+  assert.match(nav, /'quotation-terms',\n  'assignments',\n(  '[a-z-]+',\n)*\]\)/)
   const app = read('src', 'App.tsx')
   assert.match(
     app,
-    /page === 'settings\/quotation-terms' \|\|\s*page === 'settings\/assignments'\) && <AdminSettings \/>/,
+    /page === 'settings\/quotation-terms' \|\|\s*page === 'settings\/assignments'( \|\|\s*page === 'settings\/[a-z-]+')*\) && <AdminSettings \/>/,
   )
   assert.match(app, /page === 'sales\/quotations\/:id'/)
 })

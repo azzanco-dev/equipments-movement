@@ -176,6 +176,13 @@ const EquipmentDetail = dynamic(
     ),
   { loading: screenLoading },
 )
+const EquipmentFormPage = dynamic(
+  () =>
+    import('@/screens/equipment/EquipmentFormPage').then(
+      (module) => module.EquipmentFormPage,
+    ),
+  { loading: screenLoading },
+)
 const AdminProjects = dynamic(
   () =>
     import('@/screens/AdminProjects').then((module) => module.AdminProjects),
@@ -613,7 +620,11 @@ function AppContent() {
     fieldHome,
     movementType,
     recordPath:
-      page === 'installments/:id/edit' ? `/installments/${detailId}` : undefined,
+      page === 'installments/:id/edit'
+        ? `/installments/${detailId}`
+        : page === 'equipment/:id/edit'
+          ? `/equipment/${detailId}`
+          : undefined,
     opens: (path) =>
       shell.pages.has(routePageOf(path.split('/').filter(Boolean))),
   })
@@ -671,19 +682,28 @@ function AppContent() {
             onBack={goBackTo(fieldHome ? '/dashboard' : '/logs')}
             onNavigateMovement={openMovement}
           />
+        ) : page === 'equipment/new' ? (
+          <EquipmentFormPage
+            equipmentId={null}
+            onBack={goBackTo('/equipment')}
+            onSaved={(id) => router.replace(`/equipment/${id}`)}
+          />
+        ) : page === 'equipment/:id/edit' ? (
+          <EquipmentFormPage
+            equipmentId={detailId}
+            onBack={goBackTo(`/equipment/${detailId}`)}
+            // Back to the unit it was opened from, so the trail has no second
+            // copy of it.
+            onSaved={(id) => goBackTo(`/equipment/${id}`)()}
+          />
         ) : page === 'equipment/:id' ? (
           <EquipmentDetail
             equipmentId={detailId}
             onBack={goBackTo('/equipment')}
             onEdit={(equipment) =>
-              router.push(`/equipment?edit=${encodeURIComponent(equipment.id)}`)
+              router.push(`/equipment/${encodeURIComponent(equipment.id)}/edit`)
             }
             onSelectMovement={openMovement}
-            onViewAllMovements={
-              shell.pages.has('logs')
-                ? (code) => router.push(`/logs?q=${encodeURIComponent(code)}`)
-                : undefined
-            }
             onOpenPo={
               shell.pages.has('purchasing/:id')
                 ? (id) => router.push(`/purchasing/${id}`)
@@ -889,7 +909,8 @@ function AppContent() {
               page === 'settings/afaqy' ||
               page === 'settings/banks' ||
               page === 'settings/quotation-terms' ||
-              page === 'settings/assignments') && <AdminSettings />}
+              page === 'settings/assignments' ||
+              page === 'settings/document-types') && <AdminSettings />}
           </>
         )}
       </Layout>

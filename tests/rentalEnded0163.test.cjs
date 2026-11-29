@@ -108,7 +108,7 @@ test('the screens: offered for «مالك اخر», shown instead of «متاح�
   assert.match(badge, /if \(assetStatus === 'rental_ended'\)/)
   for (const [file, pattern] of [
     [
-      ['src', 'screens', 'equipment', 'EquipmentTable.tsx'],
+      ['src', 'components', 'equipment', 'list', 'EquipmentListRows.tsx'],
       /assetStatus=\{row\.status\}/,
     ],
     [
@@ -121,7 +121,13 @@ test('the screens: offered for «مالك اخر», shown instead of «متاح�
     ],
   ])
     assert.match(read(...file), pattern, file.join('/'))
-  const dialog = read('src', 'screens', 'equipment', 'EquipmentFormDialog.tsx')
+  const dialog = read(
+    'src',
+    'components',
+    'equipment',
+    'form',
+    'EquipmentFormCards.tsx',
+  )
   assert.match(dialog, /equipmentStatusesFor\(form\.ownership_status\)/)
   assert.match(
     dialog,

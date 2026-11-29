@@ -47,6 +47,16 @@ type TrailSpec = {
 const SPECS: Partial<Record<RoutePage, TrailSpec>> = {
   'movements/:id': { parents: [LOGS] },
   'equipment/:id': { parents: [['equipment', '/equipment']] },
+  // 2026-11-28: «المعدات › اضافة معدة», «المعدات › A312 › تعديل».
+  'equipment/new': {
+    parents: [['equipment', '/equipment']],
+    name: 'equipmentNewTitle',
+  },
+  'equipment/:id/edit': {
+    parents: [['equipment', '/equipment']],
+    name: 'equipmentEditTitle',
+    underRecord: true,
+  },
   'drivers/:id': { parents: [['drivers', '/drivers']] },
   'users/:id': { parents: [['users', '/users']] },
   'purchasing/:id': {
@@ -75,6 +85,7 @@ const SPECS: Partial<Record<RoutePage, TrailSpec>> = {
   },
   'settings/afaqy': { parents: [SETTINGS], name: 'afaqySettingsTitle' },
   'settings/banks': { parents: [SETTINGS], name: 'banks' },
+  'settings/document-types': { parents: [SETTINGS], name: 'documentTypesTitle' },
   'settings/quotation-terms': {
     parents: [SETTINGS],
     name: 'quotationTermsSettings',

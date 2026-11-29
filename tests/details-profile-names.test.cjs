@@ -128,20 +128,18 @@ test('withSupervisorNames keeps the former embed shape', () => {
 })
 
 test('detail screens no longer embed profiles for the recorder name', () => {
-  for (const file of ['src/screens/EquipmentDetail.tsx']) {
-    const source = read(file)
-    assert.doesNotMatch(source, /:profiles\(/, file)
-    assert.match(source, /fetchProfileNames\(/, file)
-  }
-  assert.doesNotMatch(
-    read('src/screens/EquipmentDetail.tsx'),
-    /from\('entry_exit_logs'\)\s*\.select\('\*/,
-  )
+  // Owner 2026-11-29: the unit page's «الحركات» tab is «سجل الزيارات» only,
+  // so the page reads no movement log and no recorder names of its own.
+  const source = read('src/screens/EquipmentDetail.tsx')
+  assert.doesNotMatch(source, /:profiles\(/)
+  assert.doesNotMatch(source, /from\('entry_exit_logs'\)/)
+  assert.doesNotMatch(source, /<MiniTable/)
 })
 
 test('migrated detail surfaces use the shared detail components', () => {
   const uses = {
-    'src/screens/EquipmentDetail.tsx': [/<DetailHeader/, /<InfoGridSection/],
+    // 2026-11-28: the unit page of «نموذج 4» (profile card + facts card).
+    'src/screens/EquipmentDetail.tsx': [/<UnitProfileCard/, /<UnitFactsCard/],
     'src/screens/drivers/DriverDetailDialog.tsx': [
       /<DetailHeader/,
       /<InfoGrid/,

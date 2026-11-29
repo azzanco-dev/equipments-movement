@@ -314,10 +314,13 @@ export type RoutePage =
   | 'settings/banks'
   | 'settings/quotation-terms'
   | 'settings/assignments'
+  | 'settings/document-types'
   | 'settings/roles'
   | 'movements/new'
   | 'movements/:id'
   | 'equipment/:id'
+  | 'equipment/new'
+  | 'equipment/:id/edit'
   | 'drivers/:id'
   | 'users/:id'
   | 'purchasing/:id'
@@ -346,6 +349,9 @@ const PAGE_GATES: Readonly<Record<ExtraPage, readonly NavGate[]>> = {
     { key: 'users.manage' },
     { key: 'users.assignments' },
   ],
+  // 0216: the equipment document types, opened by link only (owner
+  // 2026-11-28 «لاتسوي لها زر في الاعدادات, بس خليه كرابط»).
+  'settings/document-types': [{ key: 'equipment.documents.manage' }],
   'settings/roles': [{ key: 'settings.roles' }],
   'movements/new': [
     { key: 'movements.site.create' },
@@ -354,6 +360,9 @@ const PAGE_GATES: Readonly<Record<ExtraPage, readonly NavGate[]>> = {
   // Any read scope: RLS decides which movement rows the user may open.
   'movements/:id': [{ key: 'movements.read' }],
   'equipment/:id': [{ key: 'equipment.read' }],
+  // 2026-11-28: the add and edit PAGES (they replaced the form dialog).
+  'equipment/new': [{ key: 'equipment.create' }],
+  'equipment/:id/edit': [{ key: 'equipment.edit' }],
   'drivers/:id': [{ key: 'drivers.read' }],
   'users/:id': [{ key: 'users.manage' }],
   'purchasing/:id': [{ key: 'purchasing.view' }],
@@ -403,6 +412,7 @@ const SETTINGS_SUBPAGES: ReadonlySet<string> = new Set([
   'banks',
   'quotation-terms',
   'assignments',
+  'document-types',
 ])
 
 /**
@@ -417,7 +427,11 @@ export function routePageOf(segments: readonly string[]): RoutePage {
     if (second === 'new') return 'movements/new'
     return second ? 'movements/:id' : 'dashboard'
   }
-  if (first === 'equipment' && second) return 'equipment/:id'
+  // 2026-11-28: /equipment/new and /equipment/:id/edit are the form pages.
+  if (first === 'equipment' && second) {
+    if (second === 'new') return 'equipment/new'
+    return third === 'edit' ? 'equipment/:id/edit' : 'equipment/:id'
+  }
   if (first === 'drivers' && second) return 'drivers/:id'
   if (first === 'users' && second) return 'users/:id'
   // 0203: /installments is the list (a hidden top-level entry); 0209: its
@@ -529,10 +543,13 @@ const ADMIN_SHELL_PAGES: readonly RoutePage[] = [
   'settings/banks',
   'settings/quotation-terms',
   'settings/assignments',
+  'settings/document-types',
   'settings/roles',
   'movements/new',
   'movements/:id',
   'equipment/:id',
+  'equipment/new',
+  'equipment/:id/edit',
   'drivers/:id',
   'users/:id',
   'purchasing',

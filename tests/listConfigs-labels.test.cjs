@@ -78,7 +78,8 @@ const ARABIC_SNAPSHOT = {
     // status filter in wave 6 batch 3; wave 20 replaced the retired
     // operational status with the derived state («الحالة»); EM-236 added the
     // «جديدة» yes/no filter (created within the last 7 days, migration 0129).
-    filters: ['الحالة', 'جديدة', 'المالك', 'حالة المعدة'],
+    // 2026-11-28: the supplier of «مالك اخر» (the filters beside the search).
+    filters: ['الحالة', 'جديدة', 'المالك', 'المورد', 'حالة المعدة'],
   },
   companies: {
     // EM-260 (0175): the tax number and the CR are searched too.

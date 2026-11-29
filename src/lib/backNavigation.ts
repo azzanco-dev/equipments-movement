@@ -63,9 +63,10 @@ export type VisitKind = 'first' | 'push' | 'pop' | 'back'
 const TRANSIENT_PATHS: readonly string[] = [
   '/movements/new',
   '/installments/new',
+  '/equipment/new',
 ]
 /** The edit page of a contract leads back to the contract (0209). */
-const TRANSIENT_PATTERN = /^\/installments\/[^/]+\/edit$/
+const TRANSIENT_PATTERN = /^\/(installments|equipment)\/[^/]+\/edit$/
 
 export function isTransientPath(path: string): boolean {
   return TRANSIENT_PATHS.includes(path) || TRANSIENT_PATTERN.test(path)

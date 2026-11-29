@@ -60,7 +60,8 @@ export const EMPTY_EQUIPMENT_FORM: EquipmentFormValues = {
   model: '',
   manufacture_year: '',
   chassis_number: '',
-  registration_type: '',
+  // 0218: every unit is «اشغال عامة» unless picked otherwise
+  registration_type: 'heavy_equipment',
   qr_value: '',
   last_maintenance_date: '',
   registration_expiry: '',
@@ -90,7 +91,7 @@ export function equipmentFormValues(equipment: Equipment): EquipmentFormValues {
     model: equipment.model ?? '',
     manufacture_year: equipment.manufacture_year?.toString() ?? '',
     chassis_number: equipment.chassis_number ?? '',
-    registration_type: equipment.registration_type ?? '',
+    registration_type: equipment.registration_type ?? 'heavy_equipment',
     qr_value: equipment.qr_value,
     last_maintenance_date: equipment.last_maintenance_date ?? '',
     registration_expiry: equipment.registration_expiry ?? '',
@@ -425,6 +426,32 @@ export function buildEquipmentPayload(form: EquipmentFormValues) {
     // EM-236: the completeness flag is retired from the UI (not sent; the
     // column keeps its database default and stays unused).
   }
+}
+
+/**
+ * The fields the add / edit PAGES do not show (approved in Figma 2026-11-28:
+ * «المكان يجي من الحركات، والتواريخ من المستندات»). An edit never sends
+ * them, so their stored values stay as they are; a new unit leaves them
+ * empty.
+ */
+export const EQUIPMENT_PAGE_HIDDEN_FIELDS = [
+  'project_id',
+  'last_maintenance_date',
+  'registration_expiry',
+  'insurance_expiry',
+] as const
+
+/** The payload of the add / edit pages: `buildEquipmentPayload` without the
+ *  hidden fields on an edit. */
+export function buildEquipmentPagePayload(
+  form: EquipmentFormValues,
+  isNew: boolean,
+): Partial<ReturnType<typeof buildEquipmentPayload>> {
+  const payload: Partial<ReturnType<typeof buildEquipmentPayload>> =
+    buildEquipmentPayload(form)
+  if (!isNew)
+    for (const field of EQUIPMENT_PAGE_HIDDEN_FIELDS) delete payload[field]
+  return payload
 }
 
 /** Badge tone plus the translation key of its label. */

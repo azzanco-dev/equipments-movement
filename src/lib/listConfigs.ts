@@ -249,6 +249,19 @@ export const equipmentListConfig: DataListConfig = {
         },
       ],
     },
+    // 2026-11-28 (the approved list, filters beside the search): the
+    // supplier of a «مالك اخر» unit, a multi-select over `lessors` offered
+    // only while the owner filter picks «مالك اخر» (dropped from the URL
+    // when it stops, `withoutHiddenFilters`).
+    {
+      key: 'lessor_id',
+      label: 'supplierFilter',
+      type: 'select',
+      operators: ['in'],
+      options: [],
+      multiple: true,
+      visibleWhen: { field: 'ownership_status', includes: 'external_supplier' },
+    },
     // Replaces the `is_active` boolean filter: the asset status is the field
     // admins now read and set, and the allowlist is the same closed set as the
     // database CHECK constraint (active / sold since migration 0125).
@@ -275,6 +288,16 @@ export const equipmentListConfig: DataListConfig = {
           labelI18n: 'equipmentStatusRentalEnded',
         },
       ],
+    },
+  ],
+  // 2026-11-28 (the approved list): a fresh visit lists the active units,
+  // shown as «نشطة» in the asset status select and removable with «الكل».
+  defaultFilters: [
+    {
+      id: 'default-status-active',
+      field: 'status',
+      operator: 'eq',
+      value: 'active',
     },
   ],
   sortableFields: [

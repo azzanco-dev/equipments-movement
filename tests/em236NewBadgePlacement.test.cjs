@@ -19,13 +19,15 @@ const IMPORT =
 /** The files that show an equipment code, with the code expression the
  *  badge must follow in the same JSX span. */
 const PLACEMENTS = {
-  'src/screens/equipment/EquipmentTable.tsx': [
-    // 2026-10-29: the code is bold in its own span (the type sits under it).
-    /<span dir="ltr" className="font-semibold">\s*\{row\.code\}\s*<\/span>\s*<EquipmentNewBadge isNew=\{row\.equipment_is_new\} \/>/,
+  // 2026-11-28 (the approved list, Figma «نموذج 4 صف كامل»): the code sits
+  // on its state square and the mark follows the unit type beside it.
+  'src/components/equipment/list/EquipmentListRows.tsx': [
+    /\{row\.type\}\s*<\/bdi>\s*<EquipmentNewBadge isNew=\{row\.equipment_is_new\} \/>/,
   ],
   'src/screens/EquipmentDetail.tsx': [
-    // The detail header: first in the `badges` slot, right after the code.
-    /identifier=\{equipment\.code\}\s+identifierLtr\s+subtitle=\{equipment\.type\}\s+badges=\{\s*<>\s*(\{\/\*[\s\S]*?\*\/\}\s*)?<EquipmentNewBadge isNew=\{equipment\.equipment_is_new\} \/>/,
+    // The unit page's profile card (2026-11-28, «نموذج 4»): first in the
+    // `badges` slot, right after the code and the type.
+    /code=\{equipment\.code\}\s+type=\{equipment\.type\}\s+colorKey=\{colorKey\}\s+badges=\{\s*<>\s*(\{\/\*[\s\S]*?\*\/\}\s*)?<EquipmentNewBadge isNew=\{equipment\.equipment_is_new\} \/>/,
   ],
   'src/screens/inquiry/EquipmentInquiryScreen.tsx': [
     /<LtrValue>\{equipment\.code\}<\/LtrValue>\s*<EquipmentNewBadge isNew=\{isEquipmentNew\(equipment\.created_at\)\} \/>/,
@@ -79,7 +81,7 @@ test('the state badge no longer renders «جديدة»', () => {
   assert.ok(!/equipmentStateNew/.test(source))
   // And no caller passes the retired prop any more.
   for (const file of [
-    'src/screens/equipment/EquipmentTable.tsx',
+    'src/components/equipment/list/EquipmentListRows.tsx',
     'src/screens/EquipmentDetail.tsx',
     'src/screens/inquiry/EquipmentInquiryScreen.tsx',
   ]) {

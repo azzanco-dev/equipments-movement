@@ -336,6 +336,16 @@ test('the drivers list hides the external supplier by default, NULL kept', () =>
           value: '2026-08-01',
         },
       ])
+    // 2026-11-28: the equipment list opens on the active units («نشطة»).
+    else if (config === configs.equipmentListConfig)
+      assert.deepEqual(plain(config.defaultFilters), [
+        {
+          id: 'default-status-active',
+          field: 'status',
+          operator: 'eq',
+          value: 'active',
+        },
+      ])
     else if (config !== driversListConfig)
       assert.equal(config.defaultFilters, undefined, config.id)
 })

@@ -52,6 +52,18 @@ export interface MultiSelectProps {
   triggerClassName?: string
   /** Extra classes for the floating panel (a wider list, for example). */
   contentClassName?: string
+  /**
+   * Optional small grey title at the top of the open panel that names what
+   * the field is (a filter beside a list search has no label above it). Not
+   * a choice. Opt-in; nothing else changes without it.
+   */
+  heading?: ReactNode
+  /**
+   * The whole option row toggles its choice, not only the box and the text:
+   * the label stretches across the row and a press on the row's own padding
+   * toggles too. Opt-in; nothing else changes without it.
+   */
+  rowToggle?: boolean
   'aria-label'?: string
   'aria-describedby'?: string
 }
@@ -96,6 +108,8 @@ export const MultiSelect = forwardRef<HTMLButtonElement, MultiSelectProps>(
       className,
       triggerClassName,
       contentClassName,
+      heading,
+      rowToggle = false,
       ...aria
     },
     ref,
@@ -173,6 +187,11 @@ export const MultiSelect = forwardRef<HTMLButtonElement, MultiSelectProps>(
               contentClassName,
             )}
           >
+            {heading && (
+              <div aria-hidden="true" className="px-3.5 pb-0.5 pt-2.5 text-xs text-muted">
+                {heading}
+              </div>
+            )}
             <ul className="min-h-0 flex-1 overflow-y-auto p-1">
               {options.map((option) => {
                 const checked = selectedSet.has(option.value)
@@ -189,7 +208,18 @@ export const MultiSelect = forwardRef<HTMLButtonElement, MultiSelectProps>(
                       className={cn(
                         'flex items-start gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors hover:bg-surface-hover',
                         option.disabled && 'cursor-not-allowed opacity-50',
+                        rowToggle && !option.disabled && 'cursor-pointer',
                       )}
+                      onClick={
+                        rowToggle && !option.disabled
+                          ? (event) => {
+                              // only the row's own padding; the box and the
+                              // label already toggle by themselves
+                              if (event.target === event.currentTarget)
+                                toggle(option.value, !checked)
+                            }
+                          : undefined
+                      }
                     >
                       <Checkbox
                         id={optionId}
@@ -204,6 +234,7 @@ export const MultiSelect = forwardRef<HTMLButtonElement, MultiSelectProps>(
                         htmlFor={optionId}
                         className={cn(
                           'flex min-w-0 flex-col gap-0.5',
+                          rowToggle && 'flex-1',
                           option.disabled
                             ? 'cursor-not-allowed'
                             : 'cursor-pointer',

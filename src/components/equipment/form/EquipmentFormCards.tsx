@@ -1,0 +1,551 @@
+'use client'
+
+import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { Info } from 'lucide-react'
+import {
+  Card,
+  Field,
+  Input,
+  Notice,
+  RadioGroup,
+  RadioGroupItem,
+  SectionHeader,
+  Select,
+  cn,
+} from '@/components/ui'
+import {
+  AsyncSearchSelect,
+  type AsyncSearchSelectOption,
+} from '@/components/AsyncSearchSelect'
+import { PlateNumberInput } from '@/components/PlateNumberInput'
+import {
+  CHANGED_CONTROL_CLASS,
+  ChangedLabel,
+} from '@/components/parties/changedField'
+import { useI18n } from '@/i18n/I18nContext'
+import {
+  applyEquipmentCode,
+  applyOwnershipStatus,
+  equipmentStatusesFor,
+  equipmentStatusKey,
+  ownershipBadge,
+  type EquipmentFormValues,
+} from '@/lib/equipmentForm'
+import {
+  loadEquipmentBrandOptions,
+  loadEquipmentTypeOptions,
+  loadLessorOptions,
+} from '@/lib/equipmentFormData'
+import {
+  isOwnedEquipment,
+  usesExternalSupplier,
+} from '@/lib/equipmentOwnership'
+import { CODE_CHANGE_REASON_MAX } from '@/lib/equipmentCodeHistory'
+import type { FieldErrors } from '@/lib/formValidation'
+import type { EquipmentStatus, OwnershipStatus } from '@/lib/types'
+import type { useTrackerLink } from './useTrackerLink'
+import { AddBrandDialog } from './AddBrandDialog'
+
+/** The selector's trigger has no tint of its own: a ring marks it changed. */
+/** A unit is «اشغال عامة» unless picked otherwise (0218, owner «وخل كل
+ *  المعدات اشغال عامة»); the select has no empty choice. */
+const DEFAULT_REGISTRATION_TYPE = 'heavy_equipment'
+const CHANGED_RING =
+  'rounded-lg ring-2 ring-[color-mix(in_srgb,var(--info)_55%,transparent)]'
+const SECTION = 'space-y-4 p-5 max-sm:p-4'
+
+/** The code-change reason's place in the changed set (not a form value). */
+export const CODE_REASON_FIELD = 'code_change_reason'
+/** The tracker selection's place in the changed set. */
+export const TRACKER_FIELD = 'tracker_unit_id'
+
+export interface EquipmentFormCardsProps {
+  form: EquipmentFormValues
+  setForm: Dispatch<SetStateAction<EquipmentFormValues>>
+  errors: FieldErrors<EquipmentFormValues>
+  clearErrors: (...fields: (keyof EquipmentFormValues)[]) => void
+  /** The changed fields (edit only; empty on a new unit). */
+  changed: ReadonlySet<string>
+  isEdit: boolean
+  /** The stored code of the unit being edited. */
+  storedCode: string | null
+  /** An existing unit's code is read-only without `equipment.change_code`. */
+  codeLocked: boolean
+  codeChanged: boolean
+  /** The owner the new code suggests (edit, a real code change). */
+  suggestedOwner: OwnershipStatus | null
+  codeReason: string
+  onCodeReason: (value: string) => void
+  lessorOption: AsyncSearchSelectOption | null
+  setLessorOption: (option: AsyncSearchSelectOption | null) => void
+  /** null without the tracker permissions. */
+  tracker: ReturnType<typeof useTrackerLink> | null
+}
+
+function Optional({ text }: { text: string }) {
+  const { t } = useI18n()
+  return (
+    <>
+      {text}{' '}
+      <span className="font-normal text-muted">({t('optional')})</span>
+    </>
+  )
+}
+
+/**
+ * The four cards of the equipment add / edit pages (approved in Figma
+ * 2026-11-28): الهوية, المواصفات, الملكية والحالة, التسجيل والتتبع. Every
+ * rule of the former EquipmentFormDialog stays: the code prefix suggests the
+ * owner, a non-supplier owner clears the supplier, «منتهية» only for
+ * «مالك اخر», the plate only for a unit with a plate, the code locked without
+ * `equipment.change_code` and its change carrying a reason.
+ */
+export function EquipmentFormCards({
+  form,
+  setForm,
+  errors,
+  clearErrors,
+  changed,
+  isEdit,
+  storedCode,
+  codeLocked,
+  codeChanged,
+  suggestedOwner,
+  codeReason,
+  onCodeReason,
+  lessorOption,
+  setLessorOption,
+  tracker,
+}: EquipmentFormCardsProps) {
+  const { t } = useI18n()
+  const has = (field: string) => changed.has(field)
+  const [brandDialog, setBrandDialog] = useState<{ name: string } | null>(null)
+  const tint = (field: string) => (has(field) ? CHANGED_CONTROL_CLASS : undefined)
+  const label = (field: string, text: ReactNode) => (
+    <ChangedLabel label={text} changed={has(field)} />
+  )
+  const errorOf = (field: keyof EquipmentFormValues) =>
+    errors[field] ? t(errors[field]) : undefined
+  const set = <K extends keyof EquipmentFormValues>(
+    key: K,
+    value: EquipmentFormValues[K],
+  ) => {
+    clearErrors(key)
+    setForm((current) => ({ ...current, [key]: value }))
+  }
+
+  /** The code prefix suggests the owner; a non-supplier owner clears the
+   *  supplier selection as well as the stored `lessor_id`. */
+  const updateCode = (code: string) => {
+    clearErrors('code')
+    setForm((current) => {
+      const next = applyEquipmentCode(current, code)
+      if (!usesExternalSupplier(next.ownership_status)) setLessorOption(null)
+      return next
+    })
+  }
+
+  const updateOwnership = (status: OwnershipStatus) =>
+    setForm((current) => {
+      if (!usesExternalSupplier(status)) setLessorOption(null)
+      const next = applyOwnershipStatus(current, status)
+      // 0163: «منتهية» is for «مالك اخر» only; another owner makes the unit
+      // active again rather than leave a status the database refuses.
+      return status !== 'external_supplier' && next.status === 'rental_ended'
+        ? { ...next, status: 'active' }
+        : next
+    })
+
+  const statusHint =
+    form.status === 'rental_ended'
+      ? t('equipmentStatusRentalEndedHint')
+      : form.status === 'sold'
+        ? t('equipmentStatusHint')
+        : undefined
+
+  return (
+    <>
+      <Card className={SECTION}>
+        <SectionHeader
+          as="h2"
+          title={t('eqFormIdentityTitle')}
+          description={t('eqFormIdentityDesc')}
+        />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field
+            label={label('code', t('eqFormCode'))}
+            name="code"
+            required
+            hint={
+              codeLocked
+                ? t('equipmentCodeChangeNotAllowed')
+                : isEdit
+                  ? undefined
+                  : t('eqFormCodeHint')
+            }
+            error={errorOf('code')}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                dir="ltr"
+                className={tint('code')}
+                placeholder={t('equipmentCodePlaceholder')}
+                value={form.code}
+                readOnly={codeLocked}
+                onChange={(event) => updateCode(event.target.value)}
+              />
+            )}
+          </Field>
+          <Field
+            label={label('type', t('equipmentType'))}
+            name="type"
+            required
+            hint={t('eqFormTypeHint')}
+            error={errorOf('type')}
+          >
+            {(control) => (
+              <AsyncSearchSelect
+                {...control}
+                className={has('type') ? CHANGED_RING : undefined}
+                value={form.type}
+                selectedOption={
+                  form.type ? { value: form.type, label: form.type } : null
+                }
+                onChange={(value) => set('type', value)}
+                loadOptions={loadEquipmentTypeOptions}
+                placeholder={t('selectEquipmentType')}
+              />
+            )}
+          </Field>
+          {codeChanged && (
+            <div className="space-y-3 sm:col-span-2">
+              <Notice tone="info" size="compact" icon={<Info size={16} />}>
+                {t('eqFormCodeChangeNotice').replace(
+                  '{code}',
+                  storedCode ?? '',
+                )}
+              </Notice>
+              {suggestedOwner && (
+                <Notice tone="info" size="compact">
+                  {t('codeChangeOwnerNotice').replace(
+                    '{owner}',
+                    t(ownershipBadge(suggestedOwner).key),
+                  )}
+                </Notice>
+              )}
+              <Field
+                label={label(CODE_REASON_FIELD, t('eqFormCodeReason'))}
+                name="code_change_reason"
+                hint={t('codeChangeReasonHint')}
+              >
+                {(control) => (
+                  <Input
+                    {...control}
+                    className={tint(CODE_REASON_FIELD)}
+                    placeholder={t('codeChangeReasonPlaceholder')}
+                    maxLength={CODE_CHANGE_REASON_MAX}
+                    value={codeReason}
+                    onChange={(event) => onCodeReason(event.target.value)}
+                  />
+                )}
+              </Field>
+            </div>
+          )}
+          <Field
+            label={label('numbering_status', t('eqFormIdentification'))}
+            name="numbering_status"
+            required
+            className="sm:col-span-2"
+          >
+            {(control) => (
+              <RadioGroup
+                {...control}
+                value={form.numbering_status}
+                onValueChange={(value) => {
+                  clearErrors('plate_number')
+                  setForm((current) =>
+                    value === 'unnumbered'
+                      ? {
+                          ...current,
+                          numbering_status: 'unnumbered',
+                          plate_number: '',
+                        }
+                      : { ...current, numbering_status: 'numbered' },
+                  )
+                }}
+                className="!flex-row !gap-6"
+              >
+                <RadioGroupItem value="numbered" label={t('eqFormHasPlate')} />
+                <RadioGroupItem value="unnumbered" label={t('eqFormNoPlate')} />
+              </RadioGroup>
+            )}
+          </Field>
+          {form.numbering_status === 'numbered' && (
+            <Field
+              label={label('plate_number', t('plateNumber'))}
+              name="plate_number"
+              required
+              error={errorOf('plate_number')}
+            >
+              {(control) => (
+                <div className={has('plate_number') ? CHANGED_RING : undefined}>
+                  <PlateNumberInput
+                    {...control}
+                    value={form.plate_number}
+                    onChange={(value) => set('plate_number', value)}
+                  />
+                </div>
+              )}
+            </Field>
+          )}
+          <Field
+            label={label(
+              'chassis_number',
+              <Optional text={t('chassisNumber')} />,
+            )}
+            name="chassis_number"
+          >
+            {(control) => (
+              <Input
+                {...control}
+                dir="ltr"
+                className={tint('chassis_number')}
+                placeholder={t('chassisNumberPlaceholder')}
+                value={form.chassis_number}
+                onChange={(event) => set('chassis_number', event.target.value)}
+              />
+            )}
+          </Field>
+        </div>
+      </Card>
+
+      <Card className={SECTION}>
+        <SectionHeader as="h2" title={t('eqFormSpecsTitle')} />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          {/* The brand is one of the list (0218, owner «عشان ماتتكرر
+              الاسماء»); the list's last row adds a new one in a dialog. */}
+          <Field
+            label={label('brand', t('eqFormBrand'))}
+            name="brand"
+            error={errorOf('brand')}
+          >
+            {(control) => (
+              <AsyncSearchSelect
+                {...control}
+                className={has('brand') ? CHANGED_RING : undefined}
+                value={form.brand}
+                selectedOption={
+                  form.brand ? { value: form.brand, label: form.brand } : null
+                }
+                onChange={(value) => set('brand', value)}
+                loadOptions={loadEquipmentBrandOptions}
+                placeholder={t('eqBrandSelect')}
+                createLabel={t('eqBrandAddNew')}
+                alwaysShowCreate
+                onCreate={(query) => setBrandDialog({ name: query })}
+              />
+            )}
+          </Field>
+          <Field label={label('model', t('model'))} name="model">
+            {(control) => (
+              <Input
+                {...control}
+                className={tint('model')}
+                placeholder={t('modelPlaceholder')}
+                value={form.model}
+                onChange={(event) => set('model', event.target.value)}
+              />
+            )}
+          </Field>
+          <Field
+            label={label('manufacture_year', t('manufactureYear'))}
+            name="manufacture_year"
+            error={errorOf('manufacture_year')}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                type="number"
+                className={tint('manufacture_year')}
+                placeholder={t('manufactureYearPlaceholder')}
+                value={form.manufacture_year}
+                onChange={(event) =>
+                  set('manufacture_year', event.target.value)
+                }
+              />
+            )}
+          </Field>
+        </div>
+      </Card>
+
+      <Card className={SECTION}>
+        <SectionHeader as="h2" title={t('eqFormOwnershipTitle')} />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field
+            label={label('ownership_status', t('ownershipStatus'))}
+            name="ownership_status"
+            required
+            hint={t(isOwnedEquipment(form.ownership_status) ? 'owned' : 'rented')}
+          >
+            {(control) => (
+              <Select
+                {...control}
+                className={tint('ownership_status')}
+                value={form.ownership_status}
+                onValueChange={(value) =>
+                  updateOwnership(value as OwnershipStatus)
+                }
+                options={[
+                  { value: 'alazani', label: t('ownershipAlazani') },
+                  { value: 'takween', label: t('ownershipTakween') },
+                  { value: 'third_party_f', label: t('ownershipThirdPartyF') },
+                  {
+                    value: 'third_party_partnership_b',
+                    label: t('ownershipThirdPartyPartnershipB'),
+                  },
+                  {
+                    value: 'external_supplier',
+                    label: t('ownershipExternalSupplier'),
+                  },
+                ]}
+              />
+            )}
+          </Field>
+          {/* Asset status (0102; active / sold since 0125, «منتهية» 0163):
+              the only place a record leaves or rejoins the fleet. The
+              operational state is derived from the movements. */}
+          <Field
+            label={label('status', t('eqFormAssetStatus'))}
+            name="status"
+            required
+            hint={statusHint}
+            error={errorOf('status')}
+          >
+            {(control) => (
+              <Select
+                {...control}
+                className={tint('status')}
+                value={form.status}
+                onValueChange={(value) =>
+                  set('status', value as EquipmentStatus)
+                }
+                options={equipmentStatusesFor(form.ownership_status).map(
+                  (value) => ({
+                    value,
+                    label: t(equipmentStatusKey(value)),
+                  }),
+                )}
+              />
+            )}
+          </Field>
+          {usesExternalSupplier(form.ownership_status) && (
+            <Field
+              label={label('lessor_id', <Optional text={t('eqFormSupplier')} />)}
+              name="lessor_id"
+              error={errorOf('lessor_id')}
+              className="sm:col-span-2"
+            >
+              {(control) => (
+                <AsyncSearchSelect
+                  {...control}
+                  className={has('lessor_id') ? CHANGED_RING : undefined}
+                  value={form.lessor_id}
+                  selectedOption={lessorOption}
+                  onChange={(value, option) => {
+                    set('lessor_id', value)
+                    setLessorOption(option)
+                  }}
+                  loadOptions={loadLessorOptions}
+                  placeholder="—"
+                />
+              )}
+            </Field>
+          )}
+        </div>
+      </Card>
+
+      <Card className={SECTION}>
+        <SectionHeader as="h2" title={t('eqFormRegistrationTitle')} />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Field
+            label={label('registration_type', t('registrationType'))}
+            name="registration_type"
+            hint={t('eqFormRegistrationHint')}
+          >
+            {(control) => (
+              <Select
+                {...control}
+                className={tint('registration_type')}
+                value={form.registration_type || DEFAULT_REGISTRATION_TYPE}
+                onValueChange={(value) => set('registration_type', value)}
+                options={[
+                  { value: 'private_transport', label: t('privateTransport') },
+                  { value: 'public_transport', label: t('publicTransport') },
+                  { value: 'heavy_equipment', label: t('heavyEquipment') },
+                ]}
+              />
+            )}
+          </Field>
+          <Field
+            label={label('qr_value', t('qrValue'))}
+            name="qr_value"
+            required
+            error={errorOf('qr_value')}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                dir="ltr"
+                className={tint('qr_value')}
+                placeholder={t('qrValuePlaceholder')}
+                value={form.qr_value}
+                onChange={(event) => set('qr_value', event.target.value)}
+              />
+            )}
+          </Field>
+          {tracker && (
+            <Field
+              label={label(TRACKER_FIELD, <Optional text={t('eqFormTracker')} />)}
+              name="tracker_unit_id"
+              hint={
+                tracker.notConfigured
+                  ? t('afaqyStatusNotConfigured')
+                  : t('afaqyTrackerUnitHint')
+              }
+              error={
+                tracker.error ??
+                (tracker.link.state === 'error'
+                  ? t('afaqyTrackerLoadError')
+                  : undefined)
+              }
+              className="sm:col-span-2"
+            >
+              {(control) => (
+                <AsyncSearchSelect
+                  {...control}
+                  className={cn(has(TRACKER_FIELD) && CHANGED_RING)}
+                  value={tracker.unitId}
+                  selectedOption={tracker.option}
+                  disabled={tracker.link.state !== 'ready'}
+                  onChange={tracker.select}
+                  loadOptions={tracker.loadUnits}
+                  placeholder={t('afaqyNoUnit')}
+                />
+              )}
+            </Field>
+          )}
+        </div>
+      </Card>
+
+      <AddBrandDialog
+        open={brandDialog !== null}
+        onOpenChange={(open) => {
+          if (!open) setBrandDialog(null)
+        }}
+        initialName={brandDialog?.name ?? ''}
+        onCreated={(name) => set('brand', name)}
+      />
+    </>
+  )
+}

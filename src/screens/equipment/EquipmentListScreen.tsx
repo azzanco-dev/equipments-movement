@@ -1,17 +1,37 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'next/navigation'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import { usePermissions } from '@/auth/PermissionsContext'
-import { FileSpreadsheet, Plus, Upload } from 'lucide-react'
-import { Button, PageHeader } from '@/components/ui'
-import { DataListActions } from '@/components/data-list/DataListActions'
+import { ChevronDown, FileSpreadsheet, Plus, Upload } from 'lucide-react'
+import {
+  AppLink,
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  PageHeader,
+  SearchInput,
+} from '@/components/ui'
+import type { AsyncSearchSelectOption } from '@/components/AsyncSearchSelect'
 import { DataListPagination } from '@/components/data-list/DataListPagination'
-import { DataListToolbar } from '@/components/data-list/DataListToolbar'
 import { useDataListState } from '@/components/data-list/useDataListState'
 import { useListRequest } from '@/components/data-list/useListRequest'
 import { EquipmentExcelUpdate } from '@/components/EquipmentExcelUpdate'
+import { EquipmentListFilters } from '@/components/equipment/list/EquipmentListFilters'
+import {
+  STATE_CHOICES,
+  STATE_CHOICE_VALUES,
+  equipmentEditHref,
+  readEquipmentListFilters,
+  withoutStateFilter,
+  writeEquipmentListFilters,
+  type StateChoice,
+} from '@/components/equipment/list/equipmentListState'
+import { useEquipmentListDocs } from '@/components/equipment/list/useEquipmentListDocs'
 import { useI18n } from '@/i18n/I18nContext'
 import { equipmentListActions } from '@/lib/actionPermissions'
 import { applyListFilters } from '@/lib/applyListFilters'
+import { lessorFilterOptions } from '@/lib/equipmentSupplier'
 import { equipmentListConfig } from '@/lib/listConfigs'
 import { toLatinDigits } from '@/lib/plate'
 import { buildSearchFilter, sanitizeSearchTerm } from '@/lib/search'
@@ -22,32 +42,45 @@ import {
 } from '@/lib/equipmentCodeHistory'
 import { supabase } from '@/lib/supabase'
 import type { Equipment } from '@/lib/types'
-import { EquipmentFormDialog } from './EquipmentFormDialog'
 import { EquipmentImportDialog } from './EquipmentImportDialog'
 import { EquipmentTable } from './EquipmentTable'
 
 // wave 20: `equipment_state` / `equipment_is_new` are PostgREST computed
 // fields (migration 0125), selected, filtered and sorted like columns.
-// EM-236: the retired completeness flag is no longer selected (its badge left
-// the UI).
+// 2026-11-28 (the approved list): only what the rows and cards show.
 const LIST_SELECT =
-  'id,code,type,plate_number,plate_digits,plate_letters_en,ownership_status,project_id,lessor_id,brand,model,manufacture_year,chassis_number,registration_type,qr_value,last_maintenance_date,registration_expiry,insurance_expiry,is_active,status,numbering_status,created_at,updated_at,equipment_state,equipment_is_new,project:projects(id,name_ar,name_en),lessor:lessors(id,name)'
+  'id,code,type,plate_number,plate_digits,plate_letters_en,chassis_number,ownership_status,lessor_id,status,created_at,updated_at,equipment_state,equipment_is_new,lessor:lessors(id,name)'
+
+const ALLOWED_FILTERS = new Set(
+  equipmentListConfig.filterFields.map((field) => field.key),
+)
+const supplierSource = lessorFilterOptions(supabase)
 
 export interface EquipmentListScreenProps {
+  /** Kept for the router's call; the rows and cards are real links now. */
   onSelectEquipment?: (id: string) => void
 }
 
-/** Orchestrator for the equipment list: URL state, the server query, and the
- *  toolbar/table/pagination plus the add-edit, QR and import dialogs. */
-export function EquipmentListScreen({
-  onSelectEquipment,
-}: EquipmentListScreenProps = {}) {
+/**
+ * The equipment list as approved on 2026-11-28 (Figma «نموذج 4 صف كامل»):
+ * the filters beside the search, full rows from 1360 px and cards below it,
+ * the documents ring for equipment.documents.view. Search (code, previous
+ * codes «رقم سابق», plate, chassis, type), filters, sort and paging stay
+ * server-side in the unified list state (URL), so Back restores the list.
+ * «اضافة معدة» opens /equipment/new; the old `?edit=<id>` opens
+ * /equipment/<id>/edit.
+ */
+// The router still passes `onSelectEquipment`; the rows are links now.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function EquipmentListScreen(_props: EquipmentListScreenProps = {}) {
   const { t } = useI18n()
-  // Add, edit and the Excel import follow equipment.create / .edit /
-  // .import (the row policies re-check them); nothing is granted while the
-  // permissions load or after a failed load.
-  const actions = equipmentListActions(usePermissions())
-  const canEdit = actions.edit
+  const router = useRouter()
+  const permissions = usePermissions()
+  // Add and the Excel import follow equipment.create / .import (the row
+  // policies re-check them); nothing is granted while the permissions load.
+  const actions = equipmentListActions(permissions)
+  // The documents column (0216); `can` is false while the permissions load.
+  const canViewDocs = permissions.can('equipment.documents.view')
   const editId = useSearchParams().get('edit')
   const list = useDataListState(equipmentListConfig)
   const [equipment, setEquipment] = useState<Equipment[]>([])
@@ -59,11 +92,44 @@ export function EquipmentListScreen({
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [formOpen, setFormOpen] = useState(false)
-  const [editing, setEditing] = useState<Equipment | null>(null)
   const [importOpen, setImportOpen] = useState(false)
   const [updateExcelOpen, setUpdateExcelOpen] = useState(false)
+  const [supplierOptions, setSupplierOptions] = useState<
+    AsyncSearchSelectOption[]
+  >([])
+  const [stateCounts, setStateCounts] = useState<
+    Partial<Record<StateChoice | 'all', number>>
+  >({})
   const listTopRef = useRef<HTMLDivElement>(null)
+
+  const values = useMemo(
+    () => readEquipmentListFilters(list.filters),
+    [list.filters],
+  )
+
+  // The old `?edit=<id>` deep link (the dialog of before) opens the edit
+  // page; that page has its own gate (equipment.edit).
+  useEffect(() => {
+    if (editId) router.replace(equipmentEditHref(editId))
+  }, [editId, router])
+
+  // Supplier ids restored from the URL get their names once.
+  const supplierKey = values.suppliers.join(',')
+  const supplierOptionsRef = useRef(supplierOptions)
+  supplierOptionsRef.current = supplierOptions
+  useEffect(() => {
+    if (!supplierKey) return
+    const ids = supplierKey.split(',')
+    const known = supplierOptionsRef.current
+    if (ids.every((id) => known.some((option) => option.value === id))) return
+    let live = true
+    void supplierSource.resolveOptions(ids).then((options) => {
+      if (live && options.length) setSupplierOptions(options)
+    })
+    return () => {
+      live = false
+    }
+  }, [supplierKey])
 
   const changePage = (nextPage: number) => {
     list.setPage(nextPage)
@@ -116,11 +182,7 @@ export function EquipmentListScreen({
         previousPart ? `${searchFilter},${previousPart}` : searchFilter,
       )
     }
-    query = applyListFilters(
-      query,
-      list.filters,
-      new Set(equipmentListConfig.filterFields.map((field) => field.key)),
-    )
+    query = applyListFilters(query, list.filters, ALLOWED_FILTERS)
     const { data, error, count } = await query.abortSignal(signal)
     if (signal.aborted) return
     if (error) setLoadError(t('equipmentLoadError'))
@@ -154,98 +216,113 @@ export function EquipmentListScreen({
     fetchEquipment()
   }, [fetchEquipment])
 
-  const openAdd = () => {
-    setEditing(null)
-    setFormOpen(true)
-  }
-
-  const openEdit = useCallback((row: Equipment) => {
-    setEditing(row)
-    setFormOpen(true)
-  }, [])
-
-  // `?edit=<id>` deep link (e.g. from the equipment detail screen). Without
-  // `equipment.edit` the link is dropped instead of opening a form whose save
-  // the database refuses.
+  // The state select's counts: the units under the other filters beside the
+  // search (not the search itself), one head count per choice. A failed
+  // count shows no number.
+  const countFilters = useMemo(
+    () => withoutStateFilter(list.filters),
+    [list.filters],
+  )
   useEffect(() => {
-    if (!editId) return
-    if (!canEdit) {
-      const url = new URL(window.location.href)
-      url.searchParams.delete('edit')
-      window.history.replaceState(null, '', `${url.pathname}${url.search}`)
-      return
-    }
     const controller = new AbortController()
-    void (async () => {
-      const { data, error } = await supabase
-        .from('equipment')
-        .select(
-          '*,project:projects(id,name_ar,name_en),lessor:lessors(id,name)',
-        )
-        .eq('id', editId)
-        .abortSignal(controller.signal)
-        .maybeSingle()
-      if (controller.signal.aborted) return
-      if (error || !data) setLoadError(t('equipmentLoadError'))
-      else openEdit(data as Equipment)
-      const url = new URL(window.location.href)
-      url.searchParams.delete('edit')
-      window.history.replaceState(null, '', `${url.pathname}${url.search}`)
-    })()
+    setStateCounts({})
+    const base = () =>
+      applyListFilters(
+        supabase.from('equipment').select('id', { count: 'exact', head: true }),
+        countFilters,
+        ALLOWED_FILTERS,
+      )
+    for (const choice of ['all', ...STATE_CHOICES] as const) {
+      const request =
+        choice === 'all'
+          ? base()
+          : base().in('equipment_state', [...STATE_CHOICE_VALUES[choice]])
+      void request.abortSignal(controller.signal).then(({ count, error }) => {
+        if (controller.signal.aborted || error || count === null) return
+        setStateCounts((current) => ({ ...current, [choice]: count }))
+      })
+    }
     return () => controller.abort()
-  }, [editId, canEdit, openEdit, t])
+  }, [countFilters])
+
+  const docs = useEquipmentListDocs(
+    canViewDocs,
+    useMemo(() => equipment.map((row) => row.id), [equipment]),
+  )
 
   const addButton = actions.create ? (
-    <Button
-      variant="primary"
-      icon={<Plus size={16} aria-hidden="true" />}
-      onClick={openAdd}
-    >
-      {t('addEquipment')}
+    <Button asChild variant="primary">
+      <AppLink href="/equipment/new">
+        <Plus size={16} aria-hidden="true" />
+        {t('eqListAdd')}
+      </AppLink>
     </Button>
+  ) : undefined
+
+  const optionsMenu = actions.importRows ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline">
+          {t('options')}
+          <ChevronDown size={15} aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <DropdownMenuItem
+          icon={<FileSpreadsheet size={15} aria-hidden="true" />}
+          onSelect={() => setUpdateExcelOpen(true)}
+        >
+          {t('updateEquipmentExcel')}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          icon={<Upload size={15} aria-hidden="true" />}
+          onSelect={() => setImportOpen(true)}
+        >
+          {t('importExcel')}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   ) : undefined
 
   return (
     <div ref={listTopRef} className="scroll-mt-20 space-y-4">
       <PageHeader
-        title={t('equipmentList')}
-        description={t('equipmentDesc')}
+        title={t('eqListTitle')}
         actions={
-          <DataListActions
-            menuActions={
-              actions.importRows ? (
-                <>
-                <Button
-                  variant="ghost"
-                  icon={<FileSpreadsheet size={16} aria-hidden="true" />}
-                  onClick={() => setUpdateExcelOpen(true)}
-                >
-                  {t('updateEquipmentExcel')}
-                </Button>
-                <Button
-                  variant="ghost"
-                  icon={<Upload size={16} aria-hidden="true" />}
-                  onClick={() => setImportOpen(true)}
-                >
-                  {t('importExcel')}
-                </Button>
-              </>
-              ) : undefined
-            }
-            primaryAction={addButton}
-          />
+          optionsMenu || addButton ? (
+            <>
+              {optionsMenu}
+              {addButton}
+            </>
+          ) : undefined
         }
       />
-      <DataListToolbar
-        config={equipmentListConfig}
-        search={list.searchInput}
-        onSearch={list.setSearchInput}
+
+      <EquipmentListFilters
+        value={values}
+        onChange={(next) => list.setFilters(writeEquipmentListFilters(next))}
+        onClear={() => {
+          setSupplierOptions([])
+          list.setFilters([...(equipmentListConfig.defaultFilters ?? [])])
+        }}
+        search={
+          <SearchInput
+            // codes and plates are Latin: typed from the left, as the old
+            // equipment toolbar did (owner 2026-11-29, «والبحث يبدا من يسار»)
+            dir="ltr"
+            value={list.searchInput}
+            onValueChange={list.setSearchInput}
+            placeholder={t('eqListSearch')}
+            aria-label={t('eqListSearch')}
+          />
+        }
+        stateCounts={stateCounts}
+        supplierOptions={supplierOptions}
+        onSupplierOptions={setSupplierOptions}
+        loadSuppliers={supplierSource.loadOptions}
         sort={list.sort}
         direction={list.direction}
         onSort={list.setSort}
-        filterFields={equipmentListConfig.filterFields}
-        filters={list.filters}
-        onFilters={list.setFilters}
       />
 
       <EquipmentTable
@@ -253,11 +330,7 @@ export function EquipmentListScreen({
         loading={loading}
         error={loadError}
         onRetry={fetchEquipment}
-        sort={list.sort}
-        direction={list.direction}
-        onSortChange={list.setSort}
-        onOpen={(id) => onSelectEquipment?.(id)}
-        onEdit={canEdit ? openEdit : undefined}
+        docs={docs}
         emptyAction={addButton}
         previousCodeMatchIds={previousCodeIds}
       />
@@ -271,12 +344,6 @@ export function EquipmentListScreen({
         />
       )}
 
-      <EquipmentFormDialog
-        open={formOpen}
-        onOpenChange={setFormOpen}
-        equipment={editing}
-        onSaved={fetchEquipment}
-      />
       <EquipmentImportDialog
         open={importOpen}
         onOpenChange={setImportOpen}

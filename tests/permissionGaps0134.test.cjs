@@ -466,9 +466,12 @@ test('the equipment form maps the trigger token to the code field', () => {
     rules.slice(end),
     /return mapDatabaseErrorToField\(error, EQUIPMENT_DATABASE_RULES\)/,
   )
-  const dialog = read('src/screens/equipment/EquipmentFormDialog.tsx')
-  assert.match(dialog, /equipmentSaveFieldErrors\(saveError\)/)
-  assert.match(dialog, /error=\{errors\.code && t\(errors\.code\)\}/)
+  // 2026-11-28: the add / edit pages replaced the dialog; the save module
+  // maps the error and the code field shows it.
+  const save = read('src/lib/equipmentFormData.ts')
+  assert.match(save, /equipmentSaveFieldErrors\(error\)/)
+  const cards = read('src/components/equipment/form/EquipmentFormCards.tsx')
+  assert.match(cards, /error=\{errorOf\('code'\)\}/)
 })
 
 test('the translation keys exist in both languages, Arabic without hamza alif', () => {

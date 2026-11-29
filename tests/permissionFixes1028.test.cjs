@@ -249,10 +249,9 @@ test('8: a role whose only pages are hidden entries lands on them', () => {
 
 test('9: links into other pages follow the shell', () => {
   const app = read('src', 'App.tsx')
-  assert.match(
-    app,
-    /onViewAllMovements=\{\s*shell\.pages\.has\('logs'\)\s*\? \(code\) =>/,
-  )
+  // The unit page lost its movement log and its «عرض الكل» (owner
+  // 2026-11-29); its PO links still follow the shell.
+  assert.match(app, /onOpenPo=\{\s*shell\.pages\.has\('purchasing\/:id'\)/)
   const driver = read('src', 'screens', 'drivers', 'DriverDetailDialog.tsx')
   assert.match(driver, /const canOpenLogs = shellPages\.has\('logs'\)/)
   assert.match(

@@ -513,7 +513,7 @@ const SCREENS = {
   'src/screens/HomeScreen.tsx': 'homeActions',
   'src/screens/AdminUsers.tsx': 'usersActions',
   'src/screens/UserDetail.tsx': 'usersActions',
-  'src/screens/equipment/EquipmentFormDialog.tsx': 'equipmentFormActions',
+  'src/screens/equipment/EquipmentFormPage.tsx': 'equipmentFormActions',
   'src/screens/equipment/EquipmentListScreen.tsx': 'equipmentListActions',
   'src/screens/EquipmentDetail.tsx': 'equipmentListActions',
   'src/components/EntryExitForm.tsx': 'movementFormActions',
@@ -604,14 +604,21 @@ test('the movement form wires each decision', () => {
 })
 
 test('the equipment form locks the code without equipment.change_code', () => {
-  const dialog = read('src', 'screens', 'equipment', 'EquipmentFormDialog.tsx')
-  assert.match(
-    dialog,
-    /const codeLocked = equipment !== null && !canChangeCode/,
+  // 2026-11-28: the add / edit pages replaced the dialog.
+  const page = read('src', 'screens', 'equipment', 'EquipmentFormPage.tsx')
+  const cards = read(
+    'src',
+    'components',
+    'equipment',
+    'form',
+    'EquipmentFormCards.tsx',
   )
-  assert.match(dialog, /readOnly=\{codeLocked\}/)
-  assert.match(dialog, /\{canLinkTracker && \(/)
-  assert.doesNotMatch(dialog, /\bisAdmin\b/)
+  assert.match(page, /const codeLocked = equipment !== null && !canChangeCode/)
+  assert.match(cards, /readOnly=\{codeLocked\}/)
+  assert.match(page, /tracker=\{canLinkTracker \? tracker : null\}/)
+  assert.match(cards, /\{tracker && \(/)
+  for (const source of [page, cards])
+    assert.doesNotMatch(source, /\bisAdmin\b/)
 })
 
 test('the new copy exists in Arabic and English, without hamza', () => {

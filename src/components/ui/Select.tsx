@@ -44,6 +44,12 @@ export interface SelectProps {
   'aria-required'?: boolean
   /** `sm` is the 28 px table/toolbar size, mirroring Button's `sm`. */
   size?: 'sm' | 'md'
+  /**
+   * Optional small grey title at the top of the open list that names what
+   * the field is (a filter beside a list search has no label above it). Not
+   * an option: it cannot be picked. Opt-in; nothing else changes without it.
+   */
+  heading?: ReactNode
 }
 
 const triggerSizes: Record<NonNullable<SelectProps['size']>, string> = {
@@ -66,6 +72,7 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(
       name,
       className,
       size = 'md',
+      heading,
       ...aria
     },
     ref,
@@ -113,6 +120,11 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(
             )}
           >
             <RadixSelect.Viewport>
+              {heading && (
+                <div aria-hidden="true" className="px-2.5 pb-1 pt-1.5 text-xs text-muted">
+                  {heading}
+                </div>
+              )}
               {options.map((option) => (
                 <RadixSelect.Item
                   key={option.value}

@@ -80,8 +80,10 @@ test('DataTable rows: a new tab on a modified or middle click, a link cell', () 
 test('the lists give their rows the page they open', () => {
   const cases = [
     [
-      ['src', 'screens', 'equipment', 'EquipmentTable.tsx'],
-      /rowHref=\{\(row\) => `\/equipment\/\$\{row\.id\}`\}/,
+      // 2026-11-28: the approved list — a row's open button and the whole
+      // card are real links to the unit.
+      ['src', 'components', 'equipment', 'list', 'EquipmentListRows.tsx'],
+      /href=\{equipmentHref\(row\.id\)\}/,
     ],
     [
       ['src', 'screens', 'drivers', 'DriversTable.tsx'],
@@ -101,10 +103,6 @@ test('the lists give their rows the page they open', () => {
     ],
     [
       ['src', 'components', 'home', 'HomeMovementsCard.tsx'],
-      /rowHref=\{\(log\) => `\/movements\/\$\{log\.id\}`\}/,
-    ],
-    [
-      ['src', 'screens', 'EquipmentDetail.tsx'],
       /rowHref=\{\(log\) => `\/movements\/\$\{log\.id\}`\}/,
     ],
     [

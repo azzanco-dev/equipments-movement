@@ -87,6 +87,26 @@ export function EquipmentImportDialog({
           row._errors.push(t('equipmentTypeNotFound'))
       }
 
+      // 0218: a brand must be one of the list; the list's spelling is written
+      // (the list is small, one bounded read).
+      const { data: brandRows, error: brandsError } = await supabase
+        .from('equipment_brands')
+        .select('name')
+        .limit(2000)
+      if (brandsError) throw brandsError
+      const knownBrands = new Map(
+        ((brandRows ?? []) as { name: string }[]).map((row) => [
+          row.name.trim().toLowerCase(),
+          row.name,
+        ]),
+      )
+      for (const row of parsed) {
+        if (!row.brand) continue
+        const brand = knownBrands.get(row.brand.trim().toLowerCase())
+        if (brand) row.brand = brand
+        else row._errors.push(t('equipmentBrandNotFound'))
+      }
+
       const importedCodes = [
         ...new Set(parsed.map((row) => row.code).filter(Boolean)),
       ]

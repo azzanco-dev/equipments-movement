@@ -1,13 +1,8 @@
-import {
-  ArrowDownAZ,
-  ArrowUpAZ,
-  ChevronDown,
-  Filter,
-  MoreHorizontal,
-} from 'lucide-react'
+import { Filter, MoreHorizontal } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { countActiveFilters, type FilterBarAsyncField } from './FilterBar'
 import { FilterDialog } from './FilterDialog'
+import { SortMenu } from './SortMenu'
 import { useListLabel } from './labels'
 import { type DataListConfig, type FilterField, type ListFilter } from './types'
 import { useI18n } from '@/i18n/I18nContext'
@@ -95,11 +90,10 @@ export function DataListToolbar({
 }: ToolbarProps) {
   const { t } = useI18n()
   const listLabel = useListLabel()
-  const [open, setOpen] = useState<'sort' | 'actions' | null>(null)
+  const [open, setOpen] = useState<'actions' | null>(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
   const hasFilters = !!filterFields?.length && !!onFilters
   const activeFilters = countActiveFilters(filters)
-  const currentSort = config.sortableFields.find((field) => field.key === sort)
   useEffect(() => {
     const close = (event: MouseEvent) => {
       const target = event.target as Element
@@ -117,7 +111,7 @@ export function DataListToolbar({
   // Controls in the main row take the search field's height: `md` beside the
   // normal field, `sm` in the compact toolbar.
   const controlSize = compact ? 'sm' : 'md'
-  const toggle = (target: 'sort' | 'actions') =>
+  const toggle = (target: 'actions') =>
     setOpen((current) => (current === target ? null : target))
   return (
     <div className="space-y-3">
@@ -149,82 +143,16 @@ export function DataListToolbar({
               </span>
             </Button>
           )}
-          <div className="relative">
-            <Button
-              variant="outline"
-              size={controlSize}
-              data-list-trigger="true"
-              onClick={() => toggle('sort')}
-            >
-              {direction === 'asc' ? (
-                <ArrowUpAZ size={15} />
-              ) : (
-                <ArrowDownAZ size={15} />
-              )}
-              <span className="hidden sm:inline">
-                {currentSort ? listLabel(currentSort.label) : t('sortBy')}
-              </span>
-              <ChevronDown size={14} />
-            </Button>
-            {open === 'sort' && (
-              // On a phone the sort button sits near the start edge, so the
-              // box hangs from its start side and opens inward; from `sm`
-              // it keeps hanging from the end side (owner 2026-10-26: it
-              // ran off the screen on the phone).
-              <div
-                data-list-popover="true"
-                className="absolute start-0 top-[calc(100%+8px)] z-40 min-w-[230px] rounded-xl border py-2 shadow-xl sm:start-auto sm:end-0"
-                style={{
-                  background: 'var(--bg)',
-                  borderColor: 'var(--border)',
-                }}
-              >
-                <div
-                  className="flex gap-1 border-b px-2 pb-2"
-                  style={{ borderColor: 'var(--border)' }}
-                >
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-pressed={direction === 'asc'}
-                    className={`flex-1 ${direction === 'asc' ? 'bg-surface-hover' : ''}`}
-                    onClick={() => {
-                      onSort(sort, 'asc')
-                      setOpen(null)
-                    }}
-                  >
-                    {t('ascending')}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-pressed={direction === 'desc'}
-                    className={`flex-1 ${direction === 'desc' ? 'bg-surface-hover' : ''}`}
-                    onClick={() => {
-                      onSort(sort, 'desc')
-                      setOpen(null)
-                    }}
-                  >
-                    {t('descending')}
-                  </Button>
-                </div>
-                <div className="max-h-72 overflow-y-auto p-1">
-                  {config.sortableFields.map((field) => (
-                    <button
-                      key={field.key}
-                      className={`flex w-full items-center rounded-lg px-3 py-2 text-start text-sm hover:bg-surface-hover ${field.key === sort ? 'font-semibold' : ''}`}
-                      onClick={() => {
-                        onSort(field.key, direction)
-                        setOpen(null)
-                      }}
-                    >
-                      {listLabel(field.label)}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
+          <SortMenu
+            fields={config.sortableFields.map((field) => ({
+              key: field.key,
+              label: listLabel(field.label),
+            }))}
+            sort={sort}
+            direction={direction}
+            onSort={onSort}
+            size={controlSize}
+          />
         </div>
         {menuActions && (
           <div className="relative">
