@@ -70,3 +70,10 @@ test('the screens: a «الصور» tab on the unit page, the cover in the unit 
   const block = tr.slice(tr.indexOf('// equipment-photos (0219)'), tr.indexOf('// equipment-photos — end'))
   for (const line of block.split('\n')) assert.doesNotMatch(line, /[أإآ]/, line)
 })
+
+test('no uploader name on the photos (owner 2026-11-29)', () => {
+  const tab = read('src/components/equipmentPhotos/EquipmentPhotosTab.tsx')
+  const hook = read('src/components/equipmentPhotos/useEquipmentPhotos.ts')
+  assert.doesNotMatch(tab, /eqPhotoUploadedBy|nameOf|read\.names/)
+  assert.doesNotMatch(hook, /fetchProfileNames/)
+})

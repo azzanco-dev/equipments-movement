@@ -1,9 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { supabase } from '@/lib/supabase'
 import { useListRequest } from '@/components/data-list/useListRequest'
-import { fetchProfileNames } from '@/components/details/profileNames'
 import {
   fetchUnitPhotos,
   type EquipmentPhotoView,
@@ -12,12 +10,7 @@ import {
 export type UnitPhotosRead =
   | { status: 'loading' }
   | { status: 'error' }
-  | {
-      status: 'ready'
-      photos: EquipmentPhotoView[]
-      /** uploaded_by → the uploader's name (empty when the lookup failed). */
-      names: Map<string, string>
-    }
+  | { status: 'ready'; photos: EquipmentPhotoView[] }
 
 /**
  * The unit's photos for its page (0219): read once by the page, shared by the
@@ -31,15 +24,7 @@ export function useEquipmentPhotos(equipmentId: string) {
     setRead((now) => (now.status === 'ready' ? now : { status: 'loading' }))
     try {
       const photos = await fetchUnitPhotos(equipmentId, signal)
-      if (signal.aborted) return
-      // A failed name lookup only leaves the names out.
-      const names = await fetchProfileNames(
-        supabase,
-        photos.map((photo) => photo.uploaded_by),
-        signal,
-      ).catch(() => ({ names: new Map<string, string>(), failed: true }))
-      if (signal.aborted) return
-      setRead({ status: 'ready', photos, names: names.names })
+      if (!signal.aborted) setRead({ status: 'ready', photos })
     } catch {
       if (!signal.aborted) setRead({ status: 'error' })
     }

@@ -43,7 +43,8 @@ import { PhotoFormatsLine } from './PhotoFormatsLine'
 /**
  * «الصور» of the unit page (migration 0219, approved in Figma 2026-11-29):
  * a card with «N من 10 صور», «رفع صور», the photos three a row (the cover
- * first with «الرئيسية»), the date and the uploader under each, «...» with
+ * first with «الرئيسية»), the date under each (no uploader's name, owner
+ * 2026-11-29), «...» with
  * «تعيين كصورة رئيسية», «تنزيل», «حذف الصورة», a dashed «اضف صورة» tile
  * while the unit takes more, and the large viewer on a click.
  */
@@ -72,10 +73,6 @@ export function EquipmentPhotosTab({
   // The viewer shows the photos that have a link (all of them normally).
   const shown = photos.filter((photo) => photo.url)
   const current = viewer !== null ? (shown[viewer] ?? null) : null
-  const nameOf = (photo: EquipmentPhotoView) =>
-    photo.uploaded_by && read.status === 'ready'
-      ? (read.names.get(photo.uploaded_by) ?? null)
-      : null
 
   const fail = (error: unknown) =>
     toast({ title: t(equipmentPhotoMessageKey(error)), tone: 'danger' })
@@ -137,7 +134,6 @@ export function EquipmentPhotosTab({
     body = (
       <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {photos.map((photo) => {
-          const uploader = nameOf(photo)
           return (
             <li key={photo.id} className="min-w-0 space-y-1.5">
               <div className="relative">
@@ -212,7 +208,6 @@ export function EquipmentPhotosTab({
               </div>
               <p className="text-[11px] text-muted">
                 <bdi dir="ltr">{formatDate(saudiDateKey(photo.created_at))}</bdi>
-                {uploader ? ` · ${uploader}` : ''}
               </p>
             </li>
           )
@@ -278,9 +273,6 @@ export function EquipmentPhotosTab({
           current && (
             <>
               <span className="text-xs">
-                {nameOf(current)
-                  ? t('eqPhotoUploadedBy').replace('{name}', nameOf(current) as string)
-                  : null}{' '}
                 <bdi dir="ltr">{formatDate(saudiDateKey(current.created_at))}</bdi>
               </span>
               <span className="flex flex-wrap gap-2">
