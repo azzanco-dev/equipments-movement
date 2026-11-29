@@ -191,3 +191,35 @@ test('the overview documents: a card like the other sections, two columns (model
   assert.match(tiles, /t\('eqUnitDocMissing'\)/)
   assert.match(overview, /\['expired', 'eqDocStateExpired', 'danger'\]/)
 })
+
+// Owner 2026-11-29: «ليش ماتجي المستندات الاخرى في قسم المستندات», «وفي الاحصاءات».
+test('the overview documents include «مستندات اخرى», and the tab counts them', () => {
+  const req = [
+    { document_type_id: 'r1', document_type_name: 'استمارة', state: 'missing', days_left: null, expires_on: null, position: 1 },
+  ]
+  const files = [
+    { id: 'f1', document_type_id: 'opt', title: null, expires_on: '2026-12-10', created_at: '2026-11-01T00:00:00Z' },
+    { id: 'f0', document_type_id: 'opt', title: null, expires_on: '2020-01-01', created_at: '2026-10-01T00:00:00Z' },
+    { id: 'f2', document_type_id: null, title: 'عقد', expires_on: null, created_at: '2026-11-02T00:00:00Z' },
+    { id: 'f3', document_type_id: null, title: '  ', expires_on: '2026-11-01', created_at: '2026-11-03T00:00:00Z' },
+    { id: 'f4', document_type_id: 'r1', title: null, expires_on: null, created_at: '2026-11-03T00:00:00Z' },
+  ]
+  const types = [
+    { id: 'r1', name: 'استمارة', position: 1 },
+    { id: 'opt', name: 'تامين', position: 4 },
+    { id: 'none', name: 'فحص', position: 5 },
+  ]
+  const tiles = page.unitDocumentTiles(req, files, types, '2026-11-29')
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(tiles.map((t) => [t.key, t.name, t.state, t.days_left]))),
+    [
+      ['r1', 'استمارة', 'missing', null],
+      ['opt', 'تامين', 'expiring', 11],
+      ['f3', null, 'expired', -28],
+      ['f2', 'عقد', 'valid', null],
+    ],
+  )
+  assert.match(DETAIL, /unitDocumentTiles\(rows, files, types, saudiDateKey\(\)\)/)
+  const tab = read('src', 'components', 'equipmentDocuments', 'EquipmentDocumentsTab.tsx')
+  assert.match(tab, /for \(const row of others\) counts\[row\.state === 'uploaded' \? 'valid' : row\.state\] \+= 1/)
+})

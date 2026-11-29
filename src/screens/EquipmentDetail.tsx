@@ -49,11 +49,17 @@ import {
   EQUIPMENT_DOCUMENTS_VIEW,
   isSupplierUnit,
 } from '@/lib/equipmentDocuments'
-import { fetchRequirements } from '@/lib/equipmentDocumentsData'
+import {
+  fetchDocumentTypes,
+  fetchRequirements,
+  fetchUnitDocuments,
+} from '@/lib/equipmentDocumentsData'
+import { saudiDateKey } from '@/lib/saudiTime'
 import {
   UNIT_PAGE_TAB_PARAM,
   documentsAttentionCount,
   readUnitPageTab,
+  unitDocumentTiles,
   unitPageTabQuery,
   visibleUnitPageTabs,
   type UnitPageTab,
@@ -201,8 +207,18 @@ function EquipmentDetailInner({
       current.status === 'ready' ? current : { status: 'loading' },
     )
     try {
-      const rows = await fetchRequirements([equipmentId], signal)
-      if (!signal.aborted) setDocuments({ status: 'ready', rows })
+      // The needed ones and «مستندات اخرى» (owner 2026-11-29).
+      const [rows, files, types] = await Promise.all([
+        fetchRequirements([equipmentId], signal),
+        fetchUnitDocuments(equipmentId, signal),
+        fetchDocumentTypes(signal),
+      ])
+      if (!signal.aborted)
+        setDocuments({
+          status: 'ready',
+          rows,
+          tiles: unitDocumentTiles(rows, files, types, saudiDateKey()),
+        })
     } catch {
       if (!signal.aborted) setDocuments({ status: 'error' })
     }

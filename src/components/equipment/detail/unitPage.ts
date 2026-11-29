@@ -103,6 +103,102 @@ export function sortDocumentTiles<
   )
 }
 
+/** A row of the overview's «المستندات» card. */
+export interface DocumentTile {
+  key: string
+  /** null: an «other» document without a title (the card names it). */
+  name: string | null
+  state: TileState
+  days_left: number | null
+  expires_on: string | null
+  position: number
+}
+
+/** Whole days from `today` to `date` (both YYYY-MM-DD). */
+function daysFrom(today: string, date: string): number {
+  return Math.round(
+    (Date.parse(`${date}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000,
+  )
+}
+
+/** The state of a stored file by its expiry (30 days = «قرب ينتهي»). */
+function fileState(expiresOn: string | null, today: string): TileState {
+  if (!expiresOn) return 'valid'
+  const days = daysFrom(today, expiresOn)
+  if (days < 0) return 'expired'
+  if (days <= 30) return 'expiring'
+  return 'valid'
+}
+
+/**
+ * The overview's documents (owner 2026-11-29, «ليش ماتجي المستندات الاخرى»):
+ * the documents the unit needs, then «مستندات اخرى» as the documents tab
+ * lists them — the current file of a type the unit does not need, and every
+ * named document. The red count on the tab stays the needed ones only.
+ */
+export function unitDocumentTiles(
+  requirements: readonly {
+    document_type_id: string
+    document_type_name: string
+    state: TileState
+    days_left: number | null
+    expires_on: string | null
+    position: number
+  }[],
+  files: readonly {
+    id: string
+    document_type_id: string | null
+    title: string | null
+    expires_on: string | null
+    created_at: string
+  }[],
+  types: readonly { id: string; name: string; position: number }[],
+  today: string,
+): DocumentTile[] {
+  const needed = new Set(requirements.map((row) => row.document_type_id))
+  const newestFirst = [...files].sort((a, b) =>
+    a.created_at === b.created_at
+      ? b.id.localeCompare(a.id)
+      : b.created_at.localeCompare(a.created_at),
+  )
+  const current = new Map<string, (typeof files)[number]>()
+  const named: (typeof files)[number][] = []
+  for (const file of newestFirst) {
+    if (!file.document_type_id) named.push(file)
+    else if (!current.has(file.document_type_id)) current.set(file.document_type_id, file)
+  }
+  const tile = (
+    key: string,
+    name: string | null,
+    expiresOn: string | null,
+    position: number,
+  ): DocumentTile => ({
+    key,
+    name,
+    state: fileState(expiresOn, today),
+    days_left: expiresOn ? daysFrom(today, expiresOn) : null,
+    expires_on: expiresOn,
+    position,
+  })
+  const last = Math.max(0, ...types.map((row) => row.position)) + 1
+  return [
+    ...requirements.map((row) => ({
+      key: row.document_type_id,
+      name: row.document_type_name,
+      state: row.state,
+      days_left: row.days_left,
+      expires_on: row.expires_on,
+      position: row.position,
+    })),
+    ...types
+      .filter((row) => !needed.has(row.id) && current.has(row.id))
+      .map((row) => tile(row.id, row.name, current.get(row.id)!.expires_on, row.position)),
+    ...named.map((file, index) =>
+      tile(file.id, file.title?.trim() || null, file.expires_on, last + index),
+    ),
+  ]
+}
+
 /** Whole days a stay has lasted, its first day counted (Saudi days). */
 export function stayDays(fromDay: number, today: number): number {
   return Math.max(today - fromDay + 1, 1)

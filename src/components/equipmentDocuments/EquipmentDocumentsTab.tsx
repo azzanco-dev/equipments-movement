@@ -271,6 +271,9 @@ export function EquipmentDocumentsTab({
 
     const counts: Record<DocumentState, number> = { expired: 0, expiring: 0, missing: 0, valid: 0 }
     for (const row of data.requirements) counts[row.state] += 1
+    // «مستندات اخرى» count too (owner 2026-11-29, «وفي الاحصاءات»): a file
+    // without an expiry is «ساري».
+    for (const row of others) counts[row.state === 'uploaded' ? 'valid' : row.state] += 1
 
     const addable = data.types.filter(
       (row) => row.requirement === 'optional' && !current.has(row.id),

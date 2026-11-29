@@ -39,6 +39,7 @@ import {
 } from '@/components/ui'
 import {
   documentTileStatus,
+  type DocumentTile,
   sortDocumentTiles,
   stayDays,
 } from './unitPage'
@@ -377,7 +378,7 @@ const SUMMARY_STATES = [
 export type UnitDocumentsRead =
   | { status: 'loading' }
   | { status: 'error' }
-  | { status: 'ready'; rows: DocumentRequirementRow[] }
+  | { status: 'ready'; rows: DocumentRequirementRow[]; tiles: DocumentTile[] }
 
 /**
  * «المستندات» of the overview in the look of the other sections (owner
@@ -415,14 +416,14 @@ function DocumentTiles({
         onRetry={onRetry}
       />
     )
-  else if (read.rows.length === 0)
+  else if (read.tiles.length === 0)
     body = (
       <p className="py-6 text-center text-xs text-muted">
         {t('eqUnitDocsNone')}
       </p>
     )
   else {
-    const rows = sortDocumentTiles(read.rows)
+    const rows = sortDocumentTiles(read.tiles)
     summary = (
       <span className="flex flex-wrap items-center gap-1.5">
         {SUMMARY_STATES.map(([state, key, tone]) => {
@@ -436,7 +437,7 @@ function DocumentTiles({
       </span>
     )
     const half = Math.ceil(rows.length / 2)
-    const column = (part: DocumentRequirementRow[]) => (
+    const column = (part: DocumentTile[]) => (
       <ul className="divide-y">
         {part.map((row) => {
           const tone = TILE_TONES[row.state]
@@ -451,7 +452,7 @@ function DocumentTiles({
                   ? fill(t('eqUnitDocDaysLeft'), { days: status.days })
                   : t('eqDocStateValid')
           return (
-            <li key={row.document_type_id}>
+            <li key={row.key}>
               <button
                 type="button"
                 onClick={onOpen}
@@ -467,7 +468,7 @@ function DocumentTiles({
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px] font-medium">
-                    {row.document_type_name}
+                    {row.name ?? t('eqDocUpOtherName')}
                   </span>
                   <span className="block text-[11px] text-muted">
                     {row.expires_on ? (
