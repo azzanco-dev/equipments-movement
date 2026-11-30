@@ -61,12 +61,11 @@ function PlateBox({
   return (
     <div className="flex h-9 items-center justify-center gap-1.5 rounded-md border bg-bg px-2 text-xs">
       {value ? (
-        <>
-          {!plate && <span className="text-muted">{t('chassisNumber')}</span>}
-          <bdi dir="ltr" className="min-w-0 truncate font-bold">
-            {value}
-          </bdi>
-        </>
+        // The chassis alone, spaced (owner 2026-11-30: no «رقم الشاصي» label,
+        // «وسوي لها letter spacing»; Latin text only, so the spacing is safe).
+        <bdi dir="ltr" title={value} className="min-w-0 truncate font-bold tracking-[0.12em]">
+          {value}
+        </bdi>
       ) : (
         <span className="text-placeholder">{t('eqUnitNoPlate')}</span>
       )}

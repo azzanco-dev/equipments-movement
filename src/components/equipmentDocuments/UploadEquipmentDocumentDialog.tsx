@@ -18,6 +18,7 @@ import {
   EQUIPMENT_DOCUMENT_TITLE_MAX,
   REGISTRATION_VARIANTS,
   REGISTRATION_VARIANT_KEYS,
+  documentExpiryFor,
   equipmentDocumentFileError,
   type DocumentExpiry,
   type EquipmentDocument,
@@ -107,16 +108,20 @@ function UploadForm({
   const { t } = useI18n()
   const other = documentType === null
   const registration = documentType?.key === 'registration'
-  const expiry: DocumentExpiry = documentType?.expiry ?? 'optional'
+  const typeExpiry: DocumentExpiry = documentType?.expiry ?? 'optional'
   const name = documentType?.name ?? draft?.title ?? t('eqDocUpOtherName')
 
   const [variant, setVariant] = useState<RegistrationVariant | ''>(
     draft?.variant ?? current?.variant ?? '',
   )
+  // The registration shows its dates and file once its kind is picked.
+  const kindPicked = !registration || variant !== ''
+  // A customs card's expiry is optional (0221).
+  const expiry = documentExpiryFor(typeExpiry, registration ? variant : null)
   const [title, setTitle] = useState(draft?.title ?? '')
   const [issuedOn, setIssuedOn] = useState(draft?.issuedOn ?? '')
   const [expiresOn, setExpiresOn] = useState(
-    expiry === 'none' ? '' : (draft?.expiresOn ?? ''),
+    typeExpiry === 'none' ? '' : (draft?.expiresOn ?? ''),
   )
   const [file, setFile] = useState<File | null>(draft?.file ?? null)
   const [errors, setErrors] = useState<Partial<Record<FormField, TranslationKey>>>({})
@@ -295,94 +300,108 @@ function UploadForm({
           </Field>
         )}
 
-        <EquipmentDocumentDateFields
-          expiry={expiry}
-          issuedOn={issuedOn}
-          expiresOn={expiresOn}
-          onIssuedOn={(value) => {
-            setIssuedOn(value)
-            clear('issued_on')
-            clear('expires_on')
-          }}
-          onExpiresOn={(value) => {
-            setExpiresOn(value)
-            clear('expires_on')
-          }}
-          issuedError={errors.issued_on}
-          expiresError={errors.expires_on}
-          disabled={saving}
-        />
-
-        <div data-field="file" className="min-w-0">
-          <span className="label">
-            {t('eqDocUpFile')}
-            <span aria-hidden="true" className="ms-0.5 text-danger">
-              *
-            </span>
-          </span>
-          <label
-            onDragOver={(event) => {
-              event.preventDefault()
-              if (!saving) setDragging(true)
-            }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={drop}
-            className={cn(
-              'flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border-2 border-dashed bg-surface px-4 py-6 text-center transition-colors duration-200 focus-within:border-primary',
-              lit && !errors.file && 'border-success bg-success-soft',
-              dragging && 'border-info bg-info-soft',
-              errors.file && 'border-danger',
-              saving && 'cursor-default opacity-70',
-            )}
-          >
-            {file && !dragging ? (
-              <CheckCircle2 size={24} className="text-success" aria-hidden="true" />
-            ) : (
-              <UploadCloud
-                size={24}
-                aria-hidden="true"
-                className={cn(
-                  'text-muted transition-transform duration-200',
-                  dragging && 'text-info motion-safe:-translate-y-1',
-                )}
-              />
-            )}
-            <span className="text-sm font-medium">
-              {dragging ? (
-                t('eqDocUpDrop')
-              ) : file ? (
-                <bdi dir="ltr" className="break-all">
-                  {file.name}
-                </bdi>
-              ) : (
-                t('eqDocUpPick')
-              )}
-            </span>
-            <span className="text-xs text-muted">
-              {file && !dragging
-                ? t('eqDocUpPicked').replace('{size}', formatDocumentSize(file.size, t))
-                : t('eqDocUpLimits')}
-            </span>
-            <input
-              type="file"
-              accept={EQUIPMENT_DOCUMENT_ACCEPT}
-              className="sr-only"
-              disabled={saving}
-              aria-invalid={errors.file ? true : undefined}
-              onChange={(event) => {
-                pick(event.target.files?.[0])
-                event.target.value = ''
+        {/* The registration asks its kind first: the dates and the file stay
+            hidden until a kind is picked, then slide down (owner 2026-11-30). */}
+        <div
+          aria-hidden={!kindPicked || undefined}
+          className={cn(
+            'grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none',
+            kindPicked ? 'grid-rows-[1fr] opacity-100' : 'invisible !mt-0 grid-rows-[0fr] opacity-0',
+          )}
+        >
+          {/* Clipped so the fields slide; the 4 px padding keeps focus rings whole. */}
+          <div className="-m-1 min-h-0 space-y-4 overflow-hidden p-1">
+            <EquipmentDocumentDateFields
+              expiry={expiry}
+              issuedOn={issuedOn}
+              expiresOn={expiresOn}
+              onIssuedOn={(value) => {
+                setIssuedOn(value)
+                clear('issued_on')
+                clear('expires_on')
               }}
+              onExpiresOn={(value) => {
+                setExpiresOn(value)
+                clear('expires_on')
+              }}
+              issuedError={errors.issued_on}
+              expiresError={errors.expires_on}
+              disabled={saving}
+              hijriExpiry={registration && variant === 'istimara'}
             />
-          </label>
-          {errors.file && (
-            <p role="alert" className="mt-1 text-xs text-danger">
-              {t(errors.file)}
-            </p>
-          )}
-          {renewal && (
-            <p className="mt-1.5 text-xs text-muted">{t('eqDocUpRenewHint')}</p>
-          )}
+
+            <div data-field="file" className="min-w-0">
+              <span className="label">
+                {t('eqDocUpFile')}
+                <span aria-hidden="true" className="ms-0.5 text-danger">
+                  *
+                </span>
+              </span>
+              <label
+                onDragOver={(event) => {
+                  event.preventDefault()
+                  if (!saving) setDragging(true)
+                }}
+                onDragLeave={() => setDragging(false)}
+                onDrop={drop}
+                className={cn(
+                  'flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border-2 border-dashed bg-surface px-4 py-6 text-center transition-colors duration-200 focus-within:border-primary',
+                  lit && !errors.file && 'border-success bg-success-soft',
+                  dragging && 'border-info bg-info-soft',
+                  errors.file && 'border-danger',
+                  saving && 'cursor-default opacity-70',
+                )}
+              >
+                {file && !dragging ? (
+                  <CheckCircle2 size={24} className="text-success" aria-hidden="true" />
+                ) : (
+                  <UploadCloud
+                    size={24}
+                    aria-hidden="true"
+                    className={cn(
+                      'text-muted transition-transform duration-200',
+                      dragging && 'text-info motion-safe:-translate-y-1',
+                    )}
+                  />
+                )}
+                <span className="text-sm font-medium">
+                  {dragging ? (
+                    t('eqDocUpDrop')
+                  ) : file ? (
+                    <bdi dir="ltr" className="break-all">
+                      {file.name}
+                    </bdi>
+                  ) : (
+                    t('eqDocUpPick')
+                  )}
+                </span>
+                <span className="text-xs text-muted">
+                  {file && !dragging
+                    ? t('eqDocUpPicked').replace('{size}', formatDocumentSize(file.size, t))
+                    : t('eqDocUpLimits')}
+                </span>
+                <input
+                  type="file"
+                  accept={EQUIPMENT_DOCUMENT_ACCEPT}
+                  className="sr-only"
+                  disabled={saving}
+                  aria-invalid={errors.file ? true : undefined}
+                  onChange={(event) => {
+                    pick(event.target.files?.[0])
+                    event.target.value = ''
+                  }}
+                />
+              </label>
+              {errors.file && (
+                <p role="alert" className="mt-1 text-xs text-danger">
+                  {t(errors.file)}
+                </p>
+              )}
+              {renewal && (
+                <p className="mt-1.5 text-xs text-muted">{t('eqDocUpRenewHint')}</p>
+              )}
+            </div>
+          </div>
         </div>
 
         {formError && (

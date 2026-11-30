@@ -4045,6 +4045,26 @@ export const translations = {
     eqPhotoErrSave: 'تعذر حفظ الصورة.',
     eqPhotoErrLoad: 'تعذر تحميل الصور.',
     // equipment-photos — end
+    // hijri-expiry (2026-11-30)
+    eqHijriExpires: 'تاريخ الانتهاء (هجري)',
+    eqHijriDay: 'اليوم',
+    eqHijriMonth: 'الشهر',
+    eqHijriYear: 'السنة',
+    eqHijriEquals: 'يقابل {date} م',
+    eqHijriInvalid: 'هذا اليوم غير موجود في التقويم الهجري.',
+    hijriMonth1: 'محرم',
+    hijriMonth2: 'صفر',
+    hijriMonth3: 'ربيع الاول',
+    hijriMonth4: 'ربيع الاخر',
+    hijriMonth5: 'جمادى الاولى',
+    hijriMonth6: 'جمادى الاخرة',
+    hijriMonth7: 'رجب',
+    hijriMonth8: 'شعبان',
+    hijriMonth9: 'رمضان',
+    hijriMonth10: 'شوال',
+    hijriMonth11: 'ذو القعدة',
+    hijriMonth12: 'ذو الحجة',
+    // hijri-expiry — end
   },
   en: {
     appName: 'Heavy Equipment Management',
@@ -8182,6 +8202,26 @@ export const translations = {
     eqPhotoErrSave: 'The photo could not be saved.',
     eqPhotoErrLoad: 'The photos could not be loaded.',
     // equipment-photos — end
+    // hijri-expiry (2026-11-30)
+    eqHijriExpires: 'Expiry date (Hijri)',
+    eqHijriDay: 'Day',
+    eqHijriMonth: 'Month',
+    eqHijriYear: 'Year',
+    eqHijriEquals: 'Equals {date}',
+    eqHijriInvalid: 'This day does not exist in the Hijri calendar.',
+    hijriMonth1: 'Muharram',
+    hijriMonth2: 'Safar',
+    hijriMonth3: 'Rabi al-Awwal',
+    hijriMonth4: 'Rabi al-Akhir',
+    hijriMonth5: 'Jumada al-Ula',
+    hijriMonth6: 'Jumada al-Akhirah',
+    hijriMonth7: 'Rajab',
+    hijriMonth8: 'Shaban',
+    hijriMonth9: 'Ramadan',
+    hijriMonth10: 'Shawwal',
+    hijriMonth11: 'Dhu al-Qadah',
+    hijriMonth12: 'Dhu al-Hijjah',
+    // hijri-expiry — end
   },
 } as const
 

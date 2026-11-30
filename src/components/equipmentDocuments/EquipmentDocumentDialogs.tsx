@@ -19,6 +19,7 @@ import {
   EQUIPMENT_DOCUMENT_TITLE_MAX,
   REGISTRATION_VARIANTS,
   REGISTRATION_VARIANT_KEYS,
+  documentExpiryFor,
   isImageEquipmentDocument,
   type DocumentExpiry,
   type EquipmentDocument,
@@ -81,7 +82,7 @@ export function EquipmentDocumentEditDialog({
 function EditForm({
   document,
   name,
-  expiry,
+  expiry: typeExpiry,
   onClose,
   onSaved,
 }: {
@@ -93,6 +94,8 @@ function EditForm({
 }) {
   const { t } = useI18n()
   const other = document.document_type_id === null
+  // A customs card's expiry is optional (0221).
+  const expiry = documentExpiryFor(typeExpiry, document.variant)
   const [title, setTitle] = useState(document.title ?? '')
   const [issuedOn, setIssuedOn] = useState(document.issued_on ?? '')
   const [expiresOn, setExpiresOn] = useState(document.expires_on ?? '')
@@ -191,6 +194,7 @@ function EditForm({
           issuedError={errors.issued_on}
           expiresError={errors.expires_on}
           disabled={saving}
+          hijriExpiry={document.variant === 'istimara'}
         />
         {formError && (
           <p role="alert" className="text-sm text-danger">

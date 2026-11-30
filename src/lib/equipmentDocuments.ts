@@ -251,6 +251,18 @@ type RuleType = Pick<
   'id' | 'requirement' | 'condition' | 'category_ids' | 'position'
 >
 
+/**
+ * The expiry rule of one file: the type's, except that a registration of the
+ * kind «بطاقة جمركية» never has to carry an expiry (owner 2026-11-30,
+ * «البطاقة الجمركية مالها تاريخ انتهاء, فخليه اختياري»; migration 0221).
+ */
+export function documentExpiryFor(
+  expiry: DocumentExpiry,
+  variant: RegistrationVariant | '' | null | undefined,
+): DocumentExpiry {
+  return expiry === 'required' && variant === 'customs_card' ? 'optional' : expiry
+}
+
 /** True when a unit of «مالك اخر» (it never has documents). */
 export function isSupplierUnit(ownership: string | null | undefined): boolean {
   return ownership === 'external_supplier'
