@@ -327,7 +327,6 @@ function UploadForm({
               issuedError={errors.issued_on}
               expiresError={errors.expires_on}
               disabled={saving}
-              hijriExpiry={registration && variant === 'istimara'}
             />
 
             <div data-field="file" className="min-w-0">

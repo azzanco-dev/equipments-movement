@@ -194,7 +194,6 @@ function EditForm({
           issuedError={errors.issued_on}
           expiresError={errors.expires_on}
           disabled={saving}
-          hijriExpiry={document.variant === 'istimara'}
         />
         {formError && (
           <p role="alert" className="text-sm text-danger">
