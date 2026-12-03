@@ -45,7 +45,7 @@ import { PhotoFormatsLine } from './PhotoFormatsLine'
  * a card with «N من 10 صور», «رفع صور», the photos three a row (the cover
  * first with «الرئيسية»), the date under each (no uploader's name, owner
  * 2026-11-29), «...» with
- * «تعيين كصورة رئيسية», «تنزيل», «حذف الصورة», a dashed «اضف صورة» tile
+ * «اجعلها الصورة الرئيسية», «تنزيل», «حذف الصورة», a dashed «اضف صورة» tile
  * while the unit takes more, and the large viewer on a click.
  */
 export function EquipmentPhotosTab({

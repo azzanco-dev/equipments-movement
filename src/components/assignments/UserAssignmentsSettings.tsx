@@ -409,7 +409,7 @@ export function UserAssignmentsSettings() {
           </div>
           {/* From xl the panel always stands beside the table (owner
               2026-11-24, «خلي القائمة الجانبية ثابتة حتى لو مو مختار احد»):
-              «اختر فورمن» while none is picked; its content is keyed by the
+              «اختر فورمان» while none is picked; its content is keyed by the
               foreman, so it fades up again on every pick. */}
           {panelFits && (
             <aside

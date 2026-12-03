@@ -227,7 +227,7 @@ test('the list: the foremen only, the overlap company filter', () => {
   assert.match(screen, /className: 'min-w-\[10rem\] whitespace-normal',\s+cell: userCell,/)
   assert.match(screen, /<span className="break-words font-semibold">\{row\.full_name\}<\/span>/)
   assert.match(screen, /<span className="line-clamp-2 break-words text-xs text-muted">\s+\{firstCompanyNames/)
-  // The panel always stands from xl, «اختر فورمن» while none is picked, its
+  // The panel always stands from xl, «اختر فورمان» while none is picked, its
   // content keyed by the foreman so it animates on every pick (owner
   // 2026-11-24, «خلي القائمة الجانبية ثابتة حتى لو مو مختار احد, واضف انيميشن»).
   assert.match(screen, /\{panelFits && \(\s+<aside/)
