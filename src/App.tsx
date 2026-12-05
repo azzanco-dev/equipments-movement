@@ -31,7 +31,6 @@ import {
   LayoutDashboard,
   FileText,
   Truck,
-  FolderKanban,
   Building2,
   Users,
   Briefcase,
@@ -388,8 +387,9 @@ const NAV_PRESENTATION: Record<
   logs: { label: 'navLogs', icon: <FileText size={18} /> },
   inquiry: { label: 'inquiryPageTitle', icon: <Search size={18} /> },
   equipment: { label: 'equipment', icon: <Truck size={18} /> },
-  projects: { label: 'projects', icon: <FolderKanban size={18} /> },
-  companies: { label: 'companies', icon: <Briefcase size={18} /> },
+  // «العملاء» (2026-12-05): the parent of «الشركات» and «المشاريع», with the
+  // icon the companies had (the client's icon of the details dialog too).
+  clients: { label: 'navClients', icon: <Briefcase size={18} /> },
   lessors: { label: 'lessors', icon: <Building2 size={18} /> },
   purchasing: { label: 'purchasing', icon: <ShoppingCart size={18} /> },
   sales: { label: 'sales', icon: <Receipt size={18} /> },
@@ -403,6 +403,8 @@ const NAV_PRESENTATION: Record<
 }
 
 const NAV_CHILD_LABELS: Record<NavChildKey, TranslationKey> = {
+  companies: 'companies',
+  projects: 'projects',
   'purchasing/orders': 'supplierPos',
   'purchasing/units': 'siteUnits',
   'sales/prices': 'cardPrices',
@@ -898,7 +900,11 @@ function AppContent() {
               />
             )}
             {page === 'users' && (
-              <AdminUsers onSelectUser={(id) => router.push(`/users/${id}`)} />
+              <AdminUsers
+                onSelectUser={(id) => router.push(`/users/${id}`)}
+                // A page of the Settings hub since 2026-12-05.
+                onBack={goBackTo('/settings')}
+              />
             )}
             {page === 'installments' && (
               <InstallmentsScreen />

@@ -9,7 +9,8 @@ const ts = require('typescript')
 // «الرئيسية» / «البيانات» / «المالية» / «الادارة», «المعدات في البيانات»,
 // «الاقساط» listed since 2026-11-24, no fold button). Since 2026-12-05 a
 // fifth section «التشغيل» between «البيانات» and «المالية», with the one
-// item «العمليات والتشغيل».
+// item «العمليات والتشغيل»; the same day «الشركات» and «المشاريع» became the
+// pages of the parent «العملاء» and «المستخدمون» a card of the Settings hub.
 
 const ROOT = path.join(__dirname, '..')
 const read = (...parts) => fs.readFileSync(path.join(ROOT, ...parts), 'utf8')
@@ -28,13 +29,13 @@ const lib = load('navGroups')
 const keys = (groups) => JSON.parse(JSON.stringify(groups.map((g) => [g.key, g.items.map((i) => i.key)])))
 
 test('the admin menu in its five sections, equipment first under data', () => {
-  const admin = ['dashboard', 'logs', 'inquiry', 'equipment', 'projects', 'companies', 'lessors', 'purchasing', 'sales', 'operations', 'drivers', 'users', 'settings'].map((key) => ({ key }))
+  const admin = ['dashboard', 'logs', 'inquiry', 'equipment', 'clients', 'lessors', 'purchasing', 'sales', 'operations', 'drivers', 'settings'].map((key) => ({ key }))
   assert.deepEqual(keys(lib.groupNavItems(admin)), [
     ['home', ['dashboard', 'logs', 'inquiry']],
-    ['data', ['equipment', 'projects', 'companies', 'lessors', 'drivers']],
+    ['data', ['equipment', 'clients', 'lessors', 'drivers']],
     ['operations', ['operations']],
     ['finance', ['purchasing', 'sales']],
-    ['admin', ['users', 'settings']],
+    ['admin', ['settings']],
   ])
 })
 

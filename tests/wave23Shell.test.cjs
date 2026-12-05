@@ -373,6 +373,16 @@ const LOG_DIFFERENCES = new Set(
 const REPORT_DIFFERENCES = new Set(
   URLS.filter((url) => url.startsWith('/reports')).map((url) => `admin ${url}`),
 )
+// - 2026-12-05 (owner «خلي الشركات والمشاريع submenu للعملاء، والمستخدمون
+//   داخل صفحة الاعدادات»): the same screens render; only the sidebar entry
+//   they mark changed — «العملاء» for the two lists, «الاعدادات» for the
+//   users pages.
+const ACTIVE_DIFFERENCES = new Map([
+  ['admin /projects', 'clients'],
+  ['admin /companies', 'clients'],
+  ['admin /users', 'settings'],
+  ['admin /users/u1', 'settings'],
+])
 const KNOWN_DIFFERENCES = new Set([
   ...PRINT_DIFFERENCES,
   ...LOG_DIFFERENCES,
@@ -410,6 +420,11 @@ for (const role of ROLES) {
             ? { shell: 'print', screen: 'PrintExport' }
             : { shell: 'workshop', active: 'logs', screen: 'Logs' },
         )
+        continue
+      }
+      const active = ACTIVE_DIFFERENCES.get(`${role} ${url}`)
+      if (active) {
+        assert.deepEqual(now, { ...then, active }, `${role} ${url}`)
         continue
       }
       assert.deepEqual(now, then, `${role} ${url}`)
@@ -658,8 +673,9 @@ test('the landing is the first passing section in menu order', () => {
     'logs',
     'inquiry',
     'equipment',
-    'projects',
-    'projects',
+    // «العملاء» (2026-12-05): its key lands on its first page, «الشركات»
+    // (the two were top-level entries, «المشاريع» first).
+    'companies',
     'lessors',
     'purchasing/orders',
     // Sales (0169; 0174 had «اسعار المعدات» as the one listed page; since
@@ -669,11 +685,18 @@ test('the landing is the first passing section in menu order', () => {
     // `sales`, so its key lands on the client POs: never a landing itself.
     'sales/orders',
     'drivers',
-    'users',
+    // «المستخدمون» is a hidden entry since 2026-12-05 (skipped above): its
+    // key lands on the Settings hub, checked below.
     // Listed since 2026-11-24 (owner «اضف ادارة الاقساط للسايدبار»).
     'installments',
     'settings',
   ])
+  // users.manage alone: the Settings hub, whose first card is «المستخدمون»
+  // (the `settings` entry passes on users.manage); the page still opens.
+  const usersOnly = nav.planShell(ready([['users.manage', 'all']]))
+  assert.equal(usersOnly.landing, 'settings')
+  assert.ok(usersOnly.pages.has('users'))
+  assert.ok(usersOnly.pages.has('users/:id'))
 })
 
 test('a key that opens no section is still the no-permissions page', () => {

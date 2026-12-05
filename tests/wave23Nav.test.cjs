@@ -108,8 +108,9 @@ const CAPTURED = {
     { key: 'logs' },
     { key: 'inquiry' },
     { key: 'equipment' },
-    { key: 'projects' },
-    { key: 'companies' },
+    // 2026-12-05 (owner «خلي الشركات والمشاريع submenu للعملاء»): the two
+    // are the pages of the parent «العملاء», «الشركات» first.
+    { key: 'clients', children: ['companies', 'projects'] },
     { key: 'lessors' },
     // Purchasing (migration 0136; listed since 2026-10-20): the admin holds
     // purchasing.view in the frozen legacy mapping too, so «المشتريات» is in
@@ -117,7 +118,8 @@ const CAPTURED = {
     // 2026-10-24: «المعدات في المشاريع» joins the purchasing section.
     { key: 'purchasing', children: ['purchasing/orders', 'purchasing/units'] },
     { key: 'drivers' },
-    { key: 'users' },
+    // 2026-12-05 (owner «والمستخدمون داخل صفحة الاعدادات»): «المستخدمون» is
+    // a hidden entry too, a card of the Settings hub.
     // 2026-10-22 (owner): «سجل النشاط» and the movement import left the
     // menu — hidden entries, still open by URL.
     // 2026-11-07 (owner, «شيل صفحات التقارير كلها»): the reports section and

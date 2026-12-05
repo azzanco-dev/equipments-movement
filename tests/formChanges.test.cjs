@@ -129,9 +129,10 @@ test('the redesigned details dialogs (owner «حسن الdialog حق التفا�
   has(company, '<bdi dir="ltr">{company.name_en}</bdi>')
   // The sidebar's icons (owner «ايقونة الشركات في السايدبار خليها هي في
   // التفاصيل … ونفس الشي للموردين»): Briefcase for clients, Building2 for
-  // suppliers, as NAV_ICONS in src/App.tsx.
+  // suppliers, as NAV_ICONS in src/App.tsx. Since 2026-12-05 the companies
+  // are a page of the parent «العملاء», which carries their icon.
   const app = read('src', 'App.tsx')
-  has(app, "companies: { label: 'companies', icon: <Briefcase size={18} /> }")
+  has(app, "clients: { label: 'navClients', icon: <Briefcase size={18} /> }")
   has(app, "lessors: { label: 'lessors', icon: <Building2 size={18} /> }")
   has(company, 'icon={<Briefcase size={22} />}')
   has(read('src', 'screens', 'lessors', 'LessorDetailsDialog.tsx'), 'icon={<Building2 size={22} />}')

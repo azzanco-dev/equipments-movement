@@ -15,11 +15,13 @@ import {
   Landmark,
   ScrollText,
   Briefcase,
+  Users,
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { readWorkbookSafely, workbookReadErrorKey } from '@/lib/safeWorkbook'
 import { useI18n } from '@/i18n/I18nContext'
 import {
+  AppLink,
   Button,
   buttonClasses,
   cn,
@@ -526,6 +528,30 @@ export function AdminSettings() {
       <div className="space-y-4">
         <PageHeader title={t('settings')} description={t('settingsDesc')} />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {/* Owner 2026-12-05 («والمستخدمون داخل صفحة الاعدادات»): «المستخدمون»
+              left the sidebar for this card, first on the hub; a real link
+              to /users, shown only when the shell opens the page. */}
+          {opens('users') && (
+            <AppLink
+              href="/users"
+              className="card group flex min-h-36 flex-col items-start text-start transition-colors hover:bg-surface-hover"
+            >
+              <div className="mb-4 flex w-full items-start justify-between gap-3">
+                <span
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border"
+                  style={{ borderColor: 'var(--border)' }}
+                >
+                  <Users size={18} />
+                </span>
+                <ChevronRight
+                  size={18}
+                  className="text-muted transition-transform group-hover:translate-x-[-2px] rtl-flip"
+                />
+              </div>
+              <h2 className="font-semibold">{t('users')}</h2>
+              <p className="mt-1 text-sm text-muted">{t('usersCardDesc')}</p>
+            </AppLink>
+          )}
           {opens('settings/equipment-types') && (
             <button
               type="button"

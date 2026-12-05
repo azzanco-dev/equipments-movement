@@ -59,7 +59,10 @@ const SPECS: Partial<Record<RoutePage, TrailSpec>> = {
     underRecord: true,
   },
   'drivers/:id': { parents: [['drivers', '/drivers']] },
-  'users/:id': { parents: [['users', '/users']] },
+  // 2026-12-05: «المستخدمون» is a card of the Settings hub — «الاعدادات ›
+  // المستخدمون», «الاعدادات › المستخدمون › خالد».
+  users: { parents: [SETTINGS], name: 'users' },
+  'users/:id': { parents: [SETTINGS, ['users', '/users']] },
   'purchasing/:id': {
     parents: [PURCHASING, ['supplierPos', '/purchasing/orders']],
   },

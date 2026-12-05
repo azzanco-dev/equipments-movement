@@ -36,8 +36,7 @@ export type NavItemKey =
   | 'logs'
   | 'inquiry'
   | 'equipment'
-  | 'projects'
-  | 'companies'
+  | 'clients'
   | 'lessors'
   | 'purchasing'
   | 'sales'
@@ -50,6 +49,9 @@ export type NavItemKey =
   | 'settings'
 
 export type NavChildKey =
+  // «العملاء»: its two pages keep their own top-level URLs.
+  | 'companies'
+  | 'projects'
   | 'purchasing/orders'
   | 'purchasing/units'
   | 'sales/prices'
@@ -114,8 +116,21 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   },
   { key: 'inquiry', requires: [{ key: 'inquiry.view' }] },
   { key: 'equipment', requires: [{ key: 'equipment.read' }] },
-  { key: 'projects', requires: [{ key: 'companies_projects.read' }] },
-  { key: 'companies', requires: [{ key: 'companies_projects.read' }] },
+  // «العملاء» (owner 2026-12-05, «خلي الشركات والمشاريع submenu للعملاء»): a
+  // parent like «المشتريات», «الشركات» first, then «المشاريع». Unlike the
+  // other parents its pages keep their OWN top-level URLs, /companies and
+  // /projects (a child key is its path), so every link, the general search's
+  // `?q=` deep links and the back rule work as before; /clients opens the
+  // first page. The two were top-level entries, «المشاريع» first: a role
+  // whose first open section was «المشاريع» now lands on «الشركات».
+  {
+    key: 'clients',
+    requires: [{ key: 'companies_projects.read' }],
+    children: [
+      { key: 'companies', requires: [{ key: 'companies_projects.read' }] },
+      { key: 'projects', requires: [{ key: 'companies_projects.read' }] },
+    ],
+  },
   { key: 'lessors', requires: [{ key: 'lessors.read' }] },
   // Purchasing (migration 0136, screens 2026-10-19): a parent with its
   // sections (owner 2026-10-19: «رئيسية وتحتها فرعيات»), the supplier POs
@@ -171,7 +186,12 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // never the first open section and no landing page changes.
   { key: 'operations', requires: [{ key: 'sales.view' }] },
   { key: 'drivers', requires: [{ key: 'drivers.read' }] },
-  { key: 'users', requires: [{ key: 'users.manage' }] },
+  // Owner 2026-12-05 («والمستخدمون داخل صفحة الاعدادات»): «المستخدمون» left
+  // the sidebar for a card of the Settings hub, like «سجل النشاط»; /users and
+  // /users/:id still open for users.manage. The `settings` entry passes on
+  // users.manage too, so a role that landed here lands on the hub (or on a
+  // listed section between the two that it passes: «الاقساط»).
+  { key: 'users', requires: [{ key: 'users.manage' }], hidden: true },
   // Owner 2026-10-22: «سجل النشاط» left the sidebar for a Settings card
   // (/activity still opens by link for movements.activity).
   { key: 'activity', requires: [{ key: 'movements.activity' }], hidden: true },
@@ -480,6 +500,10 @@ export function routePageOf(segments: readonly string[]): RoutePage {
       return `settings/${second}` as RoutePage
     return 'settings'
   }
+  // «العملاء»: /clients opens its first page; the two pages keep their own
+  // top-level URLs.
+  if (first === 'clients' || first === 'companies') return 'companies'
+  if (first === 'projects') return 'projects'
   return TOP_LEVEL_PAGES.has(first) ? (first as NavItemKey) : 'dashboard'
 }
 
@@ -489,6 +513,10 @@ export function navKeyOfPage(page: RoutePage): NavItemKey {
     return 'dashboard'
   // 2026-12-05: a card hangs under «العمليات والتشغيل», whatever its URL.
   if (page === 'sales/cards/:id') return 'operations'
+  // «الشركات» and «المشاريع» are the pages of «العملاء»; the users pages hang
+  // under «الاعدادات» (their hub card).
+  if (page === 'companies' || page === 'projects') return 'clients'
+  if (page === 'users' || page === 'users/:id') return 'settings'
   return page.split('/')[0] as NavItemKey
 }
 
@@ -541,6 +569,7 @@ const ADMIN_SHELL_PAGES: readonly RoutePage[] = [
   'logs',
   'inquiry',
   'equipment',
+  'clients',
   'projects',
   'companies',
   'lessors',

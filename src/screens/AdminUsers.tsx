@@ -62,6 +62,9 @@ import type { Profile } from '@/lib/types'
 
 interface AdminUsersProps {
   onSelectUser: (id: string) => void
+  /** Back to the Settings hub, whose card opens this page (2026-12-05):
+   *  renders the trail «الاعدادات › المستخدمون» above the title. */
+  onBack?: () => void
 }
 
 /** A list row: the profile plus its assignment (null when it has none). */
@@ -75,7 +78,7 @@ const ASSIGNMENT_EMBED_INNER =
   'profile_roles!profile_id!inner(role_key,roles(name_ar,name_en))'
 const ASSIGNED_ROLE_COLUMN = 'profile_roles.role_key'
 
-export function AdminUsers({ onSelectUser }: AdminUsersProps) {
+export function AdminUsers({ onSelectUser, onBack }: AdminUsersProps) {
   const { t, lang } = useI18n()
   const { user: currentUser } = useAuth()
   // The list shows and the dialog assigns the `profile_roles` role (roles
@@ -394,6 +397,8 @@ export function AdminUsers({ onSelectUser }: AdminUsersProps) {
       <PageHeader
         title={t('users')}
         description={t('usersDesc')}
+        onBack={onBack}
+        backLabel={t('backToSettings')}
         actions={
           canManageUsers ? (
             <DataListActions primaryAction={addButton} />

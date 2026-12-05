@@ -126,6 +126,9 @@ export const translations = {
     operationsTabHours: 'ساعات التشغيل',
     operationsHoursEmptyDesc:
       'ادخال ساعات الشهر لكل معدة يبنى في الخطوة القادمة.',
+    // sidebar-clients-users (2026-12-05)
+    navClients: 'العملاء',
+    usersCardDesc: 'حسابات المستخدمين وادوارهم.',
     reports: 'التقارير',
     entryReports: 'تقارير الدخوليات',
     equipmentReports: 'تقارير المعدات',
@@ -4177,6 +4180,9 @@ export const translations = {
     operationsTabHours: 'Operating hours',
     operationsHoursEmptyDesc:
       "Entering each unit's monthly hours is built in the next step.",
+    // sidebar-clients-users (2026-12-05)
+    navClients: 'Clients',
+    usersCardDesc: 'User accounts and their roles.',
     reports: 'Reports',
     entryReports: 'Entry Reports',
     equipmentReports: 'Equipment Reports',

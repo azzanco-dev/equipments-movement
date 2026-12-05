@@ -25,15 +25,18 @@ const PAGE_TITLES: Readonly<
   logs: { kind: 'top', name: 'navLogs' },
   inquiry: { kind: 'top', name: 'inquiryPageTitle' },
   equipment: { kind: 'top', name: 'equipment' },
-  projects: { kind: 'top', name: 'projects' },
-  companies: { kind: 'top', name: 'companies' },
+  // 2026-12-05: «العملاء» and its two pages, «الشركات · العملاء».
+  clients: { kind: 'top', name: 'navClients' },
+  projects: { kind: 'sub', name: 'projects', section: 'navClients' },
+  companies: { kind: 'sub', name: 'companies', section: 'navClients' },
   lessors: { kind: 'top', name: 'lessors' },
   purchasing: { kind: 'top', name: 'purchasing' },
   sales: { kind: 'top', name: 'sales' },
   // 2026-12-05: «العمليات والتشغيل · حركة المعدات».
   operations: { kind: 'top', name: 'navOperations' },
   drivers: { kind: 'top', name: 'drivers' },
-  users: { kind: 'top', name: 'users' },
+  // 2026-12-05: a page of the Settings hub, «المستخدمون · الاعدادات».
+  users: { kind: 'sub', name: 'users', section: 'settings' },
   activity: { kind: 'top', name: 'activityLog' },
   'movement-import': { kind: 'top', name: 'movementImport' },
   // 0203: «الاقساط · حركة المعدات» (a hidden entry, opened by URL).

@@ -5,8 +5,11 @@ import type { TranslationKey } from '@/i18n/translations'
  * «اعتمد»: «الرئيسية», «البيانات» — «المعدات في البيانات» —, «المالية»,
  * «الادارة»), and since 2026-12-05 «التشغيل» between «البيانات» and
  * «المالية» (owner «نبغى نضيف قسم جديد "التشغيل" وتحته العمليات والتشغيل»).
- * Display only: which items a user sees, and the landing page, still come
- * from `NAV_ENTRIES` in its own order.
+ * The same day «الشركات» and «المشاريع» became the pages of ONE parent
+ * «العملاء» under «البيانات» and «المستخدمون» left the sidebar for a card of
+ * the Settings hub (owner «خلي الشركات والمشاريع submenu للعملاء، والمستخدمون
+ * داخل صفحة الاعدادات»). Display only: which items a user sees, and the
+ * landing page, still come from `NAV_ENTRIES` in its own order.
  */
 export type NavGroupKey = 'home' | 'data' | 'operations' | 'finance' | 'admin'
 
@@ -22,7 +25,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     key: 'data',
     labelKey: 'navGroupData',
-    items: ['equipment', 'projects', 'companies', 'lessors', 'drivers'],
+    items: ['equipment', 'clients', 'lessors', 'drivers'],
   },
   // One plain item, no tree: the page «العمليات والتشغيل» with its tabs.
   { key: 'operations', labelKey: 'navGroupOperations', items: ['operations'] },
@@ -34,7 +37,9 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     key: 'admin',
     labelKey: 'navGroupAdmin',
-    items: ['users', 'settings', 'activity', 'movement-import'],
+    // `users`, `activity` and `movement-import` are hidden entries (never
+    // listed): the section shows «الاعدادات».
+    items: ['settings', 'users', 'activity', 'movement-import'],
   },
 ]
 
