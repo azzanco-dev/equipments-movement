@@ -41,6 +41,7 @@ export type NavItemKey =
   | 'lessors'
   | 'purchasing'
   | 'sales'
+  | 'operations'
   | 'drivers'
   | 'users'
   | 'activity'
@@ -53,7 +54,6 @@ export type NavChildKey =
   | 'purchasing/units'
   | 'sales/prices'
   | 'sales/orders'
-  | 'sales/cards'
   | 'sales/timesheets'
   | 'sales/months'
   | 'sales/quotations'
@@ -144,12 +144,13 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // Migration 0185 (owner 2026-11-08): «PO العملاء» and «كروت المعدات» are
   // listed again, before «اسعار المعدات», and /sales lands on «PO العملاء»;
   // «كروت التشغيل» and «الشهور» stay hidden.
+  // 2026-12-05: «كروت المعدات» left this tree for the page «العمليات
+  // والتشغيل» (the `operations` entry below); /sales/cards opens that page.
   {
     key: 'sales',
     requires: [{ key: 'sales.view' }],
     children: [
       { key: 'sales/orders', requires: [{ key: 'sales.view' }] },
-      { key: 'sales/cards', requires: [{ key: 'sales.view' }] },
       { key: 'sales/prices', requires: [{ key: 'sales.view' }] },
       // «عروض الاسعار» (0199, owner 2026-11-16): listed LAST, so /sales and
       // every earlier landing stay as they are.
@@ -162,6 +163,13 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
       { key: 'sales/months', requires: [{ key: 'sales.view' }], hidden: true },
     ],
   },
+  // «العمليات والتشغيل» (owner 2026-12-05, «نبغى نضيف قسم جديد "التشغيل"
+  // وتحته العمليات والتشغيل»): ONE plain page with the tabs «كروت المعدات» and
+  // «ساعات التشغيل», under its own sidebar heading «التشغيل» (NAV_GROUPS). The
+  // readers of the cards, so sales.view and no new key. It sits right AFTER
+  // `sales` on purpose: whoever passes it passes `sales` first, so it is
+  // never the first open section and no landing page changes.
+  { key: 'operations', requires: [{ key: 'sales.view' }] },
   { key: 'drivers', requires: [{ key: 'drivers.read' }] },
   { key: 'users', requires: [{ key: 'users.manage' }] },
   // Owner 2026-10-22: «سجل النشاط» left the sidebar for a Settings card
@@ -454,7 +462,9 @@ export function routePageOf(segments: readonly string[]): RoutePage {
     // card, any other second segment a client PO id.
     if (!second || second === 'orders') return 'sales/orders'
     if (second === 'prices') return 'sales/prices'
-    if (second === 'cards') return third ? 'sales/cards/:id' : 'sales/cards'
+    // 2026-12-05: the cards list lives on «العمليات والتشغيل»; its old URL
+    // /sales/cards stays an alias of that page (old links, with their query).
+    if (second === 'cards') return third ? 'sales/cards/:id' : 'operations'
     // Phase 2 (0172): the batch entry and the months list.
     if (second === 'timesheets') return 'sales/timesheets'
     if (second === 'months') return 'sales/months'
@@ -477,6 +487,8 @@ export function routePageOf(segments: readonly string[]): RoutePage {
 export function navKeyOfPage(page: RoutePage): NavItemKey {
   if (page === 'print/export' || page.startsWith('movements/'))
     return 'dashboard'
+  // 2026-12-05: a card hangs under «العمليات والتشغيل», whatever its URL.
+  if (page === 'sales/cards/:id') return 'operations'
   return page.split('/')[0] as NavItemKey
 }
 
@@ -559,13 +571,13 @@ const ADMIN_SHELL_PAGES: readonly RoutePage[] = [
   'sales',
   'sales/prices',
   'sales/orders',
-  'sales/cards',
   'sales/timesheets',
   'sales/months',
   'sales/:id',
   'sales/cards/:id',
   'sales/quotations',
   'sales/quotations/:id',
+  'operations',
   'installments',
   'installments/new',
   'installments/:id',

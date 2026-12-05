@@ -30,6 +30,8 @@ const PAGE_TITLES: Readonly<
   lessors: { kind: 'top', name: 'lessors' },
   purchasing: { kind: 'top', name: 'purchasing' },
   sales: { kind: 'top', name: 'sales' },
+  // 2026-12-05: «العمليات والتشغيل · حركة المعدات».
+  operations: { kind: 'top', name: 'navOperations' },
   drivers: { kind: 'top', name: 'drivers' },
   users: { kind: 'top', name: 'users' },
   activity: { kind: 'top', name: 'activityLog' },
@@ -45,9 +47,8 @@ const PAGE_TITLES: Readonly<
   'purchasing/units': { kind: 'sub', name: 'siteUnits', section: 'purchasing' },
   // Card pricing (migration 0174): «اسعار المعدات · المبيعات».
   'sales/prices': { kind: 'sub', name: 'cardPrices', section: 'sales' },
-  // Sales phase 1 (migration 0169): «PO العملاء» and «كروت المعدات».
+  // Sales phase 1 (migration 0169): «PO العملاء».
   'sales/orders': { kind: 'sub', name: 'clientPos', section: 'sales' },
-  'sales/cards': { kind: 'sub', name: 'equipmentCards', section: 'sales' },
   // Sales phase 2 (migration 0172): «كروت التشغيل» and «الشهور».
   'sales/timesheets': { kind: 'sub', name: 'cardTimesheets', section: 'sales' },
   'sales/months': { kind: 'sub', name: 'cardMonths', section: 'sales' },
@@ -100,7 +101,8 @@ const PAGE_TITLES: Readonly<
   'users/:id': { kind: 'detail', section: 'users' },
   'purchasing/:id': { kind: 'detail', section: 'supplierPos' },
   'sales/:id': { kind: 'detail', section: 'clientPos' },
-  'sales/cards/:id': { kind: 'detail', section: 'equipmentCards' },
+  // 2026-12-05: «A291 · العمليات والتشغيل».
+  'sales/cards/:id': { kind: 'detail', section: 'navOperations' },
   // 0199: «QT-202611001 · عروض الاسعار».
   'sales/quotations/:id': { kind: 'detail', section: 'quotations' },
   // 0203: «INS-0003 · الاقساط».

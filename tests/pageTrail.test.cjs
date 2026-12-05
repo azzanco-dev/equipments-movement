@@ -111,11 +111,13 @@ test('the crumbs of every page with a trail', () => {
     ['<supplierPos>', '/purchasing/orders'],
     ['PO-2026110001', null],
   ])
+  // 2026-12-05: a card hangs under «العمليات والتشغيل» (it was «المبيعات ›
+  // اسعار المعدات»), and its back falls to that page.
   assert.deepEqual(labels('sales/cards/:id', 'A291'), [
-    ['<sales>', '/sales'],
-    ['<cardPrices>', '/sales/prices'],
+    ['<navOperations>', '/operations'],
     ['A291', null],
   ])
+  assert.equal(trail.pageTrail('sales/cards/:id', t, 'A291').parentPath, '/operations')
   assert.deepEqual(labels('equipment/:id', null), [
     ['<equipment>', '/equipment'],
     ['', null],
@@ -225,7 +227,7 @@ test('App feeds the trail and every detail page uses the back rule', () => {
   const app = read('src', 'App.tsx')
   assert.match(app, /setNavTrail\(recordCurrentVisit\(currentUrl\)\)/)
   assert.match(app, /<PageTrailProvider value=\{trailValue\}>/)
-  for (const fallback of ['/equipment', '/sales/orders', '/sales/prices', '/purchasing/orders', '/drivers', '/users'])
+  for (const fallback of ['/equipment', '/sales/orders', '/operations', '/purchasing/orders', '/drivers', '/users'])
     assert.ok(app.includes(`onBack={goBackTo('${fallback}')}`), fallback)
   assert.doesNotMatch(app, /onBack=\{\(\) => router\.(push|back)/)
   for (const file of [

@@ -74,13 +74,13 @@ function dbCardMonthDue(price, unit, hours, standard, days) {
 
 // --- Navigation ----------------------------------------------------------------------
 
-test('«المبيعات»: PO العملاء, كروت المعدات, اسعار المعدات listed; the phase 2 pages hidden; /sales lands on the client POs', () => {
+// 2026-12-05: «كروت المعدات» left the tree for «العمليات والتشغيل».
+test('«المبيعات»: PO العملاء, اسعار المعدات listed; the phase 2 pages hidden; /sales lands on the client POs', () => {
   const entry = nav.NAV_ENTRIES.find((item) => item.key === 'sales')
   assert.deepEqual(
     plain(entry.children.map((child) => [child.key, Boolean(child.hidden)])),
     [
       ['sales/orders', false],
-      ['sales/cards', false],
       ['sales/prices', false],
       // 0199: «عروض الاسعار», listed last.
       ['sales/quotations', false],
@@ -96,12 +96,7 @@ test('«المبيعات»: PO العملاء, كروت المعدات, اسعا
     plain(nav.visibleNavItems(state).find((item) => item.key === 'sales')),
     {
       key: 'sales',
-      children: [
-        'sales/orders',
-        'sales/cards',
-        'sales/prices',
-        'sales/quotations',
-      ],
+      children: ['sales/orders', 'sales/prices', 'sales/quotations'],
     },
   )
   assert.equal(nav.routePageOf(['sales']), 'sales/orders')

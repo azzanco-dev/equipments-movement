@@ -43,6 +43,7 @@ import {
   ShoppingCart,
   Receipt,
   CalendarClock,
+  Activity,
 } from 'lucide-react'
 import { FirstLoginPasswordDialog } from '@/components/FirstLoginPasswordDialog'
 import { RouteFallback } from '@/components/RouteFallback'
@@ -226,7 +227,7 @@ const SupplierPoDetail = dynamic(
   { loading: screenLoading },
 )
 // Sales phase 1 (migration 0169, screens 2026-11-02): the client PO list and
-// page and the equipment cards, behind the `sales.view` gates.
+// page and the equipment card page, behind the `sales.view` gates.
 const ClientPosListScreen = dynamic(
   () =>
     import('@/screens/sales/ClientPosListScreen').then(
@@ -241,10 +242,13 @@ const ClientPoDetail = dynamic(
     ),
   { loading: screenLoading },
 )
-const EquipmentCardsScreen = dynamic(
+// «العمليات والتشغيل» (owner 2026-12-05): the one page of the sidebar section
+// «التشغيل», with the tabs «كروت المعدات» (the cards list that was at
+// /sales/cards) and «ساعات التشغيل»; behind the `sales.view` gate.
+const OperationsScreen = dynamic(
   () =>
-    import('@/screens/sales/EquipmentCardsScreen').then(
-      (module) => module.EquipmentCardsScreen,
+    import('@/screens/operations/OperationsScreen').then(
+      (module) => module.OperationsScreen,
     ),
   { loading: listLoading },
 )
@@ -389,6 +393,7 @@ const NAV_PRESENTATION: Record<
   lessors: { label: 'lessors', icon: <Building2 size={18} /> },
   purchasing: { label: 'purchasing', icon: <ShoppingCart size={18} /> },
   sales: { label: 'sales', icon: <Receipt size={18} /> },
+  operations: { label: 'navOperations', icon: <Activity size={18} /> },
   drivers: { label: 'drivers', icon: <Contact size={18} /> },
   users: { label: 'users', icon: <Users size={18} /> },
   activity: { label: 'activityLog', icon: <History size={18} /> },
@@ -402,7 +407,6 @@ const NAV_CHILD_LABELS: Record<NavChildKey, TranslationKey> = {
   'purchasing/units': 'siteUnits',
   'sales/prices': 'cardPrices',
   'sales/orders': 'clientPos',
-  'sales/cards': 'equipmentCards',
   'sales/timesheets': 'cardTimesheets',
   'sales/months': 'cardMonths',
   'sales/quotations': 'quotations',
@@ -728,7 +732,7 @@ function AppContent() {
         ) : page === 'sales/cards/:id' ? (
           <EquipmentCardDetail
             cardId={segments[2] ?? ''}
-            onBack={goBackTo('/sales/prices')}
+            onBack={goBackTo('/operations')}
             onOpenEquipment={
               canOpenEquipment
                 ? (id) => router.push(`/equipment/${id}`)
@@ -865,8 +869,8 @@ function AppContent() {
                 onSelectPo={(id) => router.push(`/sales/${id}`)}
               />
             )}
-            {page === 'sales/cards' && (
-              <EquipmentCardsScreen
+            {page === 'operations' && (
+              <OperationsScreen
                 onSelectCard={(id) => router.push(`/sales/cards/${id}`)}
               />
             )}

@@ -64,9 +64,11 @@ const NEW_FILES = [
 
 // --- Navigation --------------------------------------------------------------------
 
-test('«اسعار المعدات» is the third child of «المبيعات» (0185); the two phase 2 pages are hidden, still gated and routable', () => {
+// 2026-12-05: «كروت المعدات» left the tree for «العمليات والتشغيل», so the
+// prices are the second child (they were the third since 0185).
+test('«اسعار المعدات» is the second child of «المبيعات»; the two phase 2 pages are hidden, still gated and routable', () => {
   const entry = nav.NAV_ENTRIES.find((item) => item.key === 'sales')
-  assert.deepEqual(plain(entry.children[2]), {
+  assert.deepEqual(plain(entry.children[1]), {
     key: 'sales/prices',
     requires: [{ key: 'sales.view' }],
   })
@@ -77,7 +79,8 @@ test('«اسعار المعدات» is the third child of «المبيعات» (
   ])
   for (const child of entry.children)
     assert.deepEqual(plain(child.requires), [{ key: 'sales.view' }])
-  // The sidebar lists the client POs, the cards and the prices (0185).
+  // The sidebar lists the client POs and the prices (0185); the cards are a
+  // tab of «العمليات والتشغيل» since 2026-12-05.
   const state = {
     status: 'ready',
     permissions: new Map([['sales.view', 'all']]),
@@ -86,18 +89,14 @@ test('«اسعار المعدات» is the third child of «المبيعات» (
   assert.deepEqual(plain(items.find((item) => item.key === 'sales')), {
     key: 'sales',
     // 0199: «عروض الاسعار» is listed last.
-    children: [
-      'sales/orders',
-      'sales/cards',
-      'sales/prices',
-      'sales/quotations',
-    ],
+    children: ['sales/orders', 'sales/prices', 'sales/quotations'],
   })
   // /sales lands on the client POs (0185); the hidden pages still open by URL.
   assert.equal(nav.routePageOf(['sales']), 'sales/orders')
   assert.equal(nav.routePageOf(['sales', 'prices']), 'sales/prices')
   assert.equal(nav.routePageOf(['sales', 'orders']), 'sales/orders')
-  assert.equal(nav.routePageOf(['sales', 'cards']), 'sales/cards')
+  // The old URL of the cards list opens «العمليات والتشغيل».
+  assert.equal(nav.routePageOf(['sales', 'cards']), 'operations')
   assert.equal(nav.routePageOf(['sales', 'timesheets']), 'sales/timesheets')
   assert.equal(nav.routePageOf(['sales', 'months']), 'sales/months')
   assert.equal(nav.routePageOf(['sales', 'p1']), 'sales/:id')
@@ -106,7 +105,7 @@ test('«اسعار المعدات» is the third child of «المبيعات» (
   for (const page of [
     'sales/prices',
     'sales/orders',
-    'sales/cards',
+    'operations',
     'sales/timesheets',
     'sales/months',
     'sales/:id',

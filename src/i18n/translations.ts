@@ -117,6 +117,15 @@ export const translations = {
     navGroupData: 'البيانات',
     navGroupFinance: 'المالية',
     navGroupAdmin: 'الادارة',
+    // operations-section (2026-12-05)
+    navGroupOperations: 'التشغيل',
+    navOperations: 'العمليات والتشغيل',
+    operationsDesc: 'كروت المعدات وساعات تشغيلها في صفحة واحدة.',
+    operationsTabsLabel: 'اقسام العمليات والتشغيل',
+    operationsTabCards: 'كروت المعدات',
+    operationsTabHours: 'ساعات التشغيل',
+    operationsHoursEmptyDesc:
+      'ادخال ساعات الشهر لكل معدة يبنى في الخطوة القادمة.',
     reports: 'التقارير',
     entryReports: 'تقارير الدخوليات',
     equipmentReports: 'تقارير المعدات',
@@ -4159,6 +4168,15 @@ export const translations = {
     navGroupData: 'Data',
     navGroupFinance: 'Finance',
     navGroupAdmin: 'Administration',
+    // operations-section (2026-12-05)
+    navGroupOperations: 'Operations',
+    navOperations: 'Operations',
+    operationsDesc: 'Equipment cards and their operating hours on one page.',
+    operationsTabsLabel: 'Operations sections',
+    operationsTabCards: 'Equipment cards',
+    operationsTabHours: 'Operating hours',
+    operationsHoursEmptyDesc:
+      "Entering each unit's monthly hours is built in the next step.",
     reports: 'Reports',
     entryReports: 'Entry Reports',
     equipmentReports: 'Equipment Reports',

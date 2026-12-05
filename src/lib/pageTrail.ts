@@ -33,6 +33,7 @@ const SETTINGS: Parent = ['settings', '/settings']
 const PURCHASING: Parent = ['purchasing', '/purchasing']
 const SALES: Parent = ['sales', '/sales']
 const INSTALLMENTS: Parent = ['installments', '/installments']
+const OPERATIONS: Parent = ['navOperations', '/operations']
 
 type TrailSpec = {
   parents: readonly Parent[]
@@ -63,8 +64,9 @@ const SPECS: Partial<Record<RoutePage, TrailSpec>> = {
     parents: [PURCHASING, ['supplierPos', '/purchasing/orders']],
   },
   'sales/:id': { parents: [SALES, ['clientPos', '/sales/orders']] },
-  // Since 0174 the cards are reached from «اسعار المعدات».
-  'sales/cards/:id': { parents: [SALES, ['cardPrices', '/sales/prices']] },
+  // 2026-12-05: «العمليات والتشغيل › A291» — the cards list is a tab of that
+  // page (it was «المبيعات › اسعار المعدات» since 0174).
+  'sales/cards/:id': { parents: [OPERATIONS] },
   // 0199: «المبيعات › عروض الاسعار › QT-…».
   'sales/quotations/:id': {
     parents: [SALES, ['quotations', '/sales/quotations']],

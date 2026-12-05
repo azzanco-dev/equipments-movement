@@ -84,10 +84,10 @@ test('the sales section: a parent with its children on sales.view, like purchasi
     key: 'sales',
     requires: [{ key: 'sales.view' }],
     children: [
-      // 0185 (owner 2026-11-08): the client POs and the cards are listed
-      // again, before the prices (0174).
+      // 0185 (owner 2026-11-08): the client POs are listed again, before
+      // the prices (0174). 2026-12-05: the cards left the tree for the page
+      // «العمليات والتشغيل» (tests/operationsSection.test.cjs).
       { key: 'sales/orders', requires: [{ key: 'sales.view' }] },
-      { key: 'sales/cards', requires: [{ key: 'sales.view' }] },
       { key: 'sales/prices', requires: [{ key: 'sales.view' }] },
       // 0199: «عروض الاسعار», listed last.
       { key: 'sales/quotations', requires: [{ key: 'sales.view' }] },
@@ -111,7 +111,8 @@ test('the sales section: a parent with its children on sales.view, like purchasi
   // /sales opens the client POs (0185); /sales/cards/:id is a card.
   assert.equal(nav.routePageOf(['sales']), 'sales/orders')
   assert.equal(nav.routePageOf(['sales', 'orders']), 'sales/orders')
-  assert.equal(nav.routePageOf(['sales', 'cards']), 'sales/cards')
+  // /sales/cards is the old URL of the cards list: «العمليات والتشغيل» now.
+  assert.equal(nav.routePageOf(['sales', 'cards']), 'operations')
   assert.equal(nav.routePageOf(['sales', 'cards', 'c1']), 'sales/cards/:id')
   assert.equal(nav.routePageOf(['sales', 'p1']), 'sales/:id')
   // A sales.view holder (the custom «المبيعات» role) lands on the section.
@@ -122,9 +123,10 @@ test('the sales section: a parent with its children on sales.view, like purchasi
   assert.equal(plan.kind, 'admin')
   assert.equal(plan.landing, 'sales/orders')
   assert.deepEqual([...plan.pages].sort(), [
+    // 2026-12-05: the page of the cards list, on the same key.
+    'operations',
     'sales',
     'sales/:id',
-    'sales/cards',
     'sales/cards/:id',
     'sales/months',
     'sales/orders',
@@ -142,18 +144,23 @@ test('the sales section: a parent with its children on sales.view, like purchasi
   assert.ok(!none.pages.has('sales/:id'))
 })
 
-test('App.tsx routes the four sales pages and the equipment page gets the sales card', () => {
+test('App.tsx routes the sales pages, the cards list inside «العمليات والتشغيل», and the equipment page gets the sales card', () => {
   const app = read('src', 'App.tsx')
   assert.match(
     app,
     /sales: \{ label: 'sales', icon: <Receipt size=\{18\} \/> \}/,
   )
   assert.match(app, /'sales\/orders': 'clientPos',/)
-  assert.match(app, /'sales\/cards': 'equipmentCards',/)
+  // The cards list is no child of «المبيعات» any more.
+  assert.doesNotMatch(app, /'sales\/cards': 'equipmentCards',/)
   assert.match(app, /page === 'sales\/:id' \? \(\s+<ClientPoDetail/)
   assert.match(app, /page === 'sales\/cards\/:id' \? \(\s+<EquipmentCardDetail/)
   assert.match(app, /page === 'sales\/orders' && \(\s+<ClientPosListScreen/)
-  assert.match(app, /page === 'sales\/cards' && \(\s+<EquipmentCardsScreen/)
+  assert.match(app, /page === 'operations' && \(\s+<OperationsScreen/)
+  assert.match(
+    read('src', 'screens', 'operations', 'OperationsScreen.tsx'),
+    /<EquipmentCardsScreen onSelectCard=\{onSelectCard\} \/>/,
+  )
   // The equipment page opens a client PO only when the shell opens it.
   assert.match(
     app,
@@ -178,7 +185,7 @@ test('App.tsx routes the four sales pages and the equipment page gets the sales 
   )
   assert.match(
     titles,
-    /'sales\/cards\/:id': \{ kind: 'detail', section: 'equipmentCards' \}/,
+    /'sales\/cards\/:id': \{ kind: 'detail', section: 'navOperations' \}/,
   )
   // The roles page labels the new permission group.
   const roles = read('src', 'lib', 'rolesAdmin.ts')

@@ -7,7 +7,9 @@ const ts = require('typescript')
 
 // The sidebar's sections (owner 2026-11-23: model 1 approved in Figma,
 // «الرئيسية» / «البيانات» / «المالية» / «الادارة», «المعدات في البيانات»,
-// «الاقساط» listed since 2026-11-24, no fold button).
+// «الاقساط» listed since 2026-11-24, no fold button). Since 2026-12-05 a
+// fifth section «التشغيل» between «البيانات» and «المالية», with the one
+// item «العمليات والتشغيل».
 
 const ROOT = path.join(__dirname, '..')
 const read = (...parts) => fs.readFileSync(path.join(ROOT, ...parts), 'utf8')
@@ -25,11 +27,12 @@ function load(name) {
 const lib = load('navGroups')
 const keys = (groups) => JSON.parse(JSON.stringify(groups.map((g) => [g.key, g.items.map((i) => i.key)])))
 
-test('the admin menu in its four sections, equipment first under data', () => {
-  const admin = ['dashboard', 'logs', 'inquiry', 'equipment', 'projects', 'companies', 'lessors', 'purchasing', 'sales', 'drivers', 'users', 'settings'].map((key) => ({ key }))
+test('the admin menu in its five sections, equipment first under data', () => {
+  const admin = ['dashboard', 'logs', 'inquiry', 'equipment', 'projects', 'companies', 'lessors', 'purchasing', 'sales', 'operations', 'drivers', 'users', 'settings'].map((key) => ({ key }))
   assert.deepEqual(keys(lib.groupNavItems(admin)), [
     ['home', ['dashboard', 'logs', 'inquiry']],
     ['data', ['equipment', 'projects', 'companies', 'lessors', 'drivers']],
+    ['operations', ['operations']],
     ['finance', ['purchasing', 'sales']],
     ['admin', ['users', 'settings']],
   ])
@@ -96,9 +99,9 @@ test('the WhatsApp state keeps its soft box (owner «ليش شلت الخلفي�
   assert.match(component, /tone === 'down' && 'bg-danger-soft'/)
 })
 
-test('the four headings exist in both languages, plain alif', () => {
+test('the five headings exist in both languages, plain alif', () => {
   const translations = read('src', 'i18n', 'translations.ts')
-  for (const key of ['navGroupHome', 'navGroupData', 'navGroupFinance', 'navGroupAdmin']) {
+  for (const key of ['navGroupHome', 'navGroupData', 'navGroupOperations', 'navGroupFinance', 'navGroupAdmin']) {
     const found = [...translations.matchAll(new RegExp(`\\n    ${key}: '([^']*)'`, 'g'))]
     assert.equal(found.length, 2, key)
     assert.doesNotMatch(found[0][1], /[أإآ]/, key)

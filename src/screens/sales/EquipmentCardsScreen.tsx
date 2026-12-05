@@ -15,7 +15,6 @@ import {
   DataTable,
   EmptyState,
   ErrorState,
-  PageHeader,
   type DataTableColumn,
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
@@ -39,8 +38,10 @@ const isOwned = (row: SalesEquipmentCardRow) =>
   row.equipment_ownership_status === 'alazani'
 
 /**
- * «كروت المعدات» (/sales/cards, migration 0169, the /ui-kit mockup the
- * owner approved on 2026-11-02): every «كرت المعدة» with both sides over
+ * «كروت المعدات» (migration 0169, the /ui-kit mockup the owner approved on
+ * 2026-11-02; since 2026-12-05 the first tab of «العمليات والتشغيل»,
+ * /operations, which gives the page header — /sales/cards opens that page):
+ * every «كرت المعدة» with both sides over
  * `sales_equipment_cards` in the main-list look — the unit, «الشركة ·
  * المشروع», the entry day of its visit, the client PO pill or «بدون», the
  * supplier PO pill, «بدون» or «مملوكة», the sale and purchase prices;
@@ -222,10 +223,6 @@ export function EquipmentCardsScreen({
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title={t('equipmentCards')}
-        description={t('equipmentCardsDesc')}
-      />
       <DataListToolbar
         config={equipmentCardsListConfig}
         search={list.searchInput}

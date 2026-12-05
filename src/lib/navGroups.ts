@@ -3,10 +3,12 @@ import type { TranslationKey } from '@/i18n/translations'
 /**
  * The sections of the sidebar (owner 2026-11-23, model 1 approved in Figma
  * «اعتمد»: «الرئيسية», «البيانات» — «المعدات في البيانات» —, «المالية»,
- * «الادارة»). Display only: which items a user sees, and the landing page,
- * still come from `NAV_ENTRIES` in its own order.
+ * «الادارة»), and since 2026-12-05 «التشغيل» between «البيانات» and
+ * «المالية» (owner «نبغى نضيف قسم جديد "التشغيل" وتحته العمليات والتشغيل»).
+ * Display only: which items a user sees, and the landing page, still come
+ * from `NAV_ENTRIES` in its own order.
  */
-export type NavGroupKey = 'home' | 'data' | 'finance' | 'admin'
+export type NavGroupKey = 'home' | 'data' | 'operations' | 'finance' | 'admin'
 
 export interface NavGroup {
   key: NavGroupKey
@@ -22,6 +24,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     labelKey: 'navGroupData',
     items: ['equipment', 'projects', 'companies', 'lessors', 'drivers'],
   },
+  // One plain item, no tree: the page «العمليات والتشغيل» with its tabs.
+  { key: 'operations', labelKey: 'navGroupOperations', items: ['operations'] },
   {
     key: 'finance',
     labelKey: 'navGroupFinance',

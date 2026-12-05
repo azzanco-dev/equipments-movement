@@ -665,6 +665,9 @@ test('the landing is the first passing section in menu order', () => {
     // Sales (0169; 0174 had «اسعار المعدات» as the one listed page; since
     // 0185 «PO العملاء» is listed first again and is the landing).
     'sales/orders',
+    // «العمليات والتشغيل» (2026-12-05) is on sales.view too and sits after
+    // `sales`, so its key lands on the client POs: never a landing itself.
+    'sales/orders',
     'drivers',
     'users',
     // Listed since 2026-11-24 (owner «اضف ادارة الاقساط للسايدبار»).
