@@ -1,0 +1,269 @@
+import { useState, type ReactNode } from 'react'
+import { Check, ChevronDown, ChevronLeft } from 'lucide-react'
+import { SalePrice } from '@/components/sales/SalePrice'
+import { Button, Input, Skeleton, cn } from '@/components/ui'
+import { useI18n } from '@/i18n/I18nContext'
+import {
+  slotCounts,
+  unitsNoun,
+  type HoursAction,
+  type HoursHubDraft,
+  type HoursSlotRow,
+} from '@/lib/operationsHours'
+import { rentalUnitsWords } from '@/lib/rentalContracts'
+import { monthLabel, monthNameOf, type MonthKey } from '@/lib/sales'
+import { HoursProgressBar } from './HoursProgressBar'
+import { HoursUnitRow, HoursUnitsHead, withLtr } from './HoursUnitRow'
+
+/** The units a phone shows before «عرض N معدة اخرى». */
+export const PHONE_UNITS_PREVIEW = 10
+
+export interface HoursProjectPanelProps {
+  companyName: string
+  projectName: string
+  month: MonthKey
+  rows: readonly HoursSlotRow[]
+  loading?: boolean
+  /** The standard hours field (typed, or the stored / suggested number). */
+  standardHours: string
+  onStandardHours: (value: string) => void
+  standardInvalid: boolean
+  /** The standard hours the dues use now (null while invalid). */
+  standardValue: number | null
+  canManage: boolean
+  canApprove: boolean
+  draftOf: (row: HoursSlotRow) => HoursHubDraft
+  onDraft: (row: HoursSlotRow, patch: Partial<HoursHubDraft>) => void
+  isDirty: (row: HoursSlotRow) => boolean
+  isInvalid: (row: HoursSlotRow) => boolean
+  busyCardId: string | null
+  onAction: (action: HoursAction, row: HoursSlotRow) => void
+  /** The rows (and the standard hours) «حفظ N» writes. */
+  changedCount: number
+  /** Something to save: changed rows or a changed standard hours. */
+  canSave: boolean
+  saving: boolean
+  onSave: () => void
+  onSaveNext: (() => void) | null
+  /** Σ client_due_total of the recorded rows. */
+  writtenDue: number
+  /** The save error and the invalid rows, above the rows. */
+  notices?: ReactNode
+}
+
+/**
+ * The project panel of the hours hub (the frame «ورقة الادخال»): the
+ * project's head, the month's standard hours, the three-colour progress
+ * with its legend, the header row and one row per unit, then the footer
+ * «حفظ N» / «حفظ والانتقال للمشروع التالي» / «مستحق العميل للمكتوب».
+ */
+export function HoursProjectPanel(props: HoursProjectPanelProps) {
+  const {
+    companyName,
+    projectName,
+    month,
+    rows,
+    loading = false,
+    standardHours,
+    onStandardHours,
+    standardInvalid,
+    standardValue,
+    canManage,
+    canApprove,
+    draftOf,
+    onDraft,
+    isDirty,
+    isInvalid,
+    busyCardId,
+    onAction,
+    changedCount,
+    canSave,
+    saving,
+    onSave,
+    onSaveNext,
+    writtenDue,
+    notices,
+  } = props
+  const { t, lang } = useI18n()
+  const [allOnPhone, setAllOnPhone] = useState(false)
+  const counts = slotCounts(rows)
+  const monthName = monthNameOf(month, lang)
+  const hiddenOnPhone = Math.max(0, rows.length - PHONE_UNITS_PREVIEW)
+
+  const legend = [
+    { key: 'opsHubLegendWritten', value: counts.written, dot: 'bg-info' },
+    { key: 'opsHubLegendApproved', value: counts.approved, dot: 'bg-warning' },
+    { key: 'opsHubLegendInvoiced', value: counts.invoiced, dot: 'bg-success' },
+  ] as const
+
+  return (
+    <div className="flex flex-col gap-4 rounded-xl border bg-bg p-4">
+      {/* The head. */}
+      <div className="flex flex-col items-start gap-0.5">
+        <span className="text-xs text-muted">{companyName}</span>
+        <h2 className="text-lg font-bold text-fg">{projectName}</h2>
+        <span className="text-xs text-muted">
+          {t('opsHubPanelMeta')
+            .replace('{units}', rentalUnitsWords(rows.length, lang))
+            .replace('{month}', monthLabel(month, lang))}
+        </span>
+      </div>
+
+      {/* The month's standard hours. */}
+      <div className="flex flex-col gap-1">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <label
+            htmlFor="hours-standard"
+            className="text-xs font-medium text-fg"
+          >
+            {t('opsHubStandardLabel').replace('{month}', monthName)}
+          </label>
+          <Input
+            id="hours-standard"
+            size="sm"
+            type="text"
+            inputMode="numeric"
+            dir="ltr"
+            value={standardHours}
+            disabled={!canManage || saving}
+            invalid={standardInvalid}
+            onChange={(event) => onStandardHours(event.target.value)}
+            className="h-10 w-[60px] text-end text-base tabular-nums md:h-7 md:text-sm"
+          />
+          <span className="text-xs text-muted">{t('opsHubUnitHour')}</span>
+          <span
+            aria-hidden="true"
+            className="hidden h-1 w-1 rounded-full bg-placeholder md:inline-block"
+          />
+          <span className="w-full text-xs text-muted md:w-auto">
+            {t('opsHubStandardHint')}
+          </span>
+        </div>
+        {standardInvalid && (
+          <span className="text-xs text-danger">
+            {t('opsHubStandardInvalid')}
+          </span>
+        )}
+      </div>
+
+      {/* The progress and its legend. */}
+      <div className="hidden flex-col gap-2 md:flex">
+        <HoursProgressBar {...counts} />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+          <span className="font-medium text-fg">
+            <bdi dir="ltr">{counts.units}</bdi> {unitsNoun(counts.units, lang)}
+          </span>
+          {legend.map((item) => (
+            <span
+              key={item.key}
+              className="inline-flex items-center gap-1 text-muted"
+            >
+              <span
+                aria-hidden="true"
+                className={cn('h-2 w-2 rounded-full', item.dot)}
+              />
+              <bdi dir="ltr">{item.value}</bdi> {t(item.key)}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {notices}
+
+      {/* The units. */}
+      <div className="flex flex-col gap-2">
+        <HoursUnitsHead />
+        {loading
+          ? Array.from({ length: 5 }, (_, index) => (
+              <Skeleton key={index} className="h-24 w-full rounded-xl" />
+            ))
+          : rows.map((row, index) => (
+              <div
+                key={row.slot_id}
+                className={cn(
+                  !allOnPhone &&
+                    index >= PHONE_UNITS_PREVIEW &&
+                    'hidden md:block',
+                )}
+              >
+                <HoursUnitRow
+                  row={row}
+                  draft={draftOf(row)}
+                  onDraft={onDraft}
+                  month={month}
+                  standardHours={standardValue}
+                  canManage={canManage}
+                  canApprove={canApprove}
+                  dirty={isDirty(row)}
+                  invalid={isInvalid(row)}
+                  busy={saving || busyCardId === row.card_id}
+                  onAction={onAction}
+                />
+              </div>
+            ))}
+        {!loading && hiddenOnPhone > 0 && !allOnPhone && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="self-center md:hidden"
+            icon={<ChevronDown size={14} aria-hidden="true" />}
+            onClick={() => setAllOnPhone(true)}
+          >
+            {t('opsHubShowMoreUnits').replace(
+              '{units}',
+              rentalUnitsWords(hiddenOnPhone, lang),
+            )}
+          </Button>
+        )}
+      </div>
+
+      {/* The footer: sticky at the bottom of a phone. */}
+      {!loading && rows.length > 0 && (
+        <div
+          className="sticky bottom-0 z-10 -mx-4 -mb-4 flex flex-col gap-3 rounded-b-xl border-t bg-bg px-4 pt-3 md:static md:m-0 md:flex-row md:items-center md:justify-between md:rounded-none md:px-0 md:pb-0"
+          style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+        >
+          <div className="order-1 flex items-center justify-between gap-2 md:order-2 md:justify-start">
+            <span className="text-xs text-muted">{t('opsHubDueWritten')}</span>
+            <SalePrice
+              value={writtenDue}
+              className="text-sm font-semibold text-fg"
+            />
+          </div>
+          {canManage && (
+            <div className="order-2 grid grid-cols-2 gap-3 md:order-1 md:flex md:items-center">
+              <Button
+                variant="primary"
+                className="h-11 md:h-9"
+                icon={<Check size={16} aria-hidden="true" />}
+                disabled={!canSave || standardInvalid}
+                loading={saving}
+                onClick={onSave}
+              >
+                {withLtr(t('opsHubSave'), '{count}', String(changedCount))}
+              </Button>
+              {onSaveNext && (
+                <Button
+                  variant="outline"
+                  className="h-11 md:h-9"
+                  disabled={saving || standardInvalid}
+                  onClick={onSaveNext}
+                >
+                  <span className="md:hidden">{t('opsHubNext')}</span>
+                  <span className="hidden md:inline">
+                    {t('opsHubSaveNext')}
+                  </span>
+                  <ChevronLeft
+                    size={16}
+                    aria-hidden="true"
+                    className="ltr:-scale-x-100"
+                  />
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

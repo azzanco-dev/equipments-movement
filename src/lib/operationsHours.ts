@@ -1,0 +1,667 @@
+import type { BadgeTone } from '@/components/ui/Badge'
+import type { TranslationKey } from '@/i18n/translations'
+import type { PostgresLikeError } from '@/lib/formValidation'
+import type { CardMonthSlotRow } from '@/lib/salesData'
+import type { SaleRateUnit } from '@/lib/sales'
+
+/**
+ * «ساعات التشغيل» hub (stage 3, owner 2026-12-06, the Figma frames
+ * «ساعات التشغيل / الصفحة» and «/ الجوال»): the PURE helpers of the page —
+ * the rows of the three readers of migration 0225, the display status and
+ * its badge and action, the due breakdown, the count words, the validation
+ * and the changed-rows payload of «حفظ N». No runtime import (the tests
+ * load this file alone).
+ */
+
+// --- The statuses -----------------------------------------------------------------------
+
+/** `display_status` of 0225: a hold overlays every status but `invoiced`. */
+export type HoursDisplayStatus =
+  'pending' | 'draft' | 'under_review' | 'ready' | 'held' | 'invoiced'
+
+/** The stored `equipment_card_months.status`. */
+export type HoursRecordStatus = 'draft' | 'under_review' | 'ready' | 'invoiced'
+
+/** `sales_hours_hub.stage`. */
+export type HoursStage = 'entry' | 'review' | 'billing' | 'done'
+
+export const HOURS_STAGES: readonly HoursStage[] = [
+  'entry',
+  'review',
+  'billing',
+  'done',
+]
+
+export const HOURS_STAGE_LABEL: Readonly<Record<HoursStage, TranslationKey>> = {
+  entry: 'opsHubStageEntry',
+  review: 'opsHubStageReview',
+  billing: 'opsHubStageBilling',
+  done: 'opsHubStageDone',
+}
+
+/** The badge of a unit-month (the frame's tones: grey, blue, amber, red,
+ *  green). A draft reads «بانتظار الساعات» like a pending one: it is not
+ *  sent yet. */
+export const HOURS_STATUS_BADGE: Readonly<
+  Record<HoursDisplayStatus, { tone: BadgeTone; label: TranslationKey }>
+> = {
+  pending: { tone: 'neutral', label: 'opsHubStatusPending' },
+  draft: { tone: 'neutral', label: 'opsHubStatusPending' },
+  under_review: { tone: 'info', label: 'opsHubStatusReview' },
+  ready: { tone: 'warning', label: 'opsHubStatusReady' },
+  held: { tone: 'danger', label: 'opsHubStatusHeld' },
+  invoiced: { tone: 'success', label: 'opsHubStatusInvoiced' },
+}
+
+export type HoursAction = 'submit' | 'approve' | 'hold' | 'release' | 'return'
+
+export const HOURS_ACTION_LABEL: Readonly<Record<HoursAction, TranslationKey>> =
+  {
+    submit: 'opsHubActSubmit',
+    approve: 'opsHubActApprove',
+    hold: 'opsHubActHold',
+    release: 'opsHubActRelease',
+    return: 'opsHubActReturn',
+  }
+
+/** The action under a status badge (the frame): pending / draft → «ارسال
+ *  للمراجعة» (`sales.manage`), under review → «اعتماد», ready → «ايقاف عن
+ *  الفوترة» (`sales.approve`); a held or invoiced month has none (the hold
+ *  is released from the row menu). */
+export function hoursPrimaryAction(
+  status: HoursDisplayStatus,
+  can: { manage: boolean; approve: boolean },
+): HoursAction | null {
+  switch (status) {
+    case 'pending':
+    case 'draft':
+      return can.manage ? 'submit' : null
+    case 'under_review':
+      return can.approve ? 'approve' : null
+    case 'ready':
+      return can.approve ? 'hold' : null
+    default:
+      return null
+  }
+}
+
+/** The row menu's actions beside the primary one (`sales.approve`). */
+export function hoursMenuActions(
+  status: HoursDisplayStatus,
+  can: { manage: boolean; approve: boolean },
+): HoursAction[] {
+  if (!can.approve || status === 'invoiced') return []
+  if (status === 'held') return ['release']
+  const actions: HoursAction[] = []
+  if (status !== 'ready') actions.push('hold')
+  if (status === 'ready') actions.push('return')
+  return actions
+}
+
+// --- The rows of the readers -------------------------------------------------------------
+
+/** `sales_hours_hub(p_month)`: one row per company + project of the month. */
+export interface HoursHubRow {
+  company_id: string
+  project_id: string
+  company_name_ar: string | null
+  company_name_en: string | null
+  project_name_ar: string | null
+  project_name_en: string | null
+  units: number
+  pending: number
+  draft: number
+  under_review: number
+  ready: number
+  invoiced: number
+  held: number
+  written: number
+  approved: number
+  unpriced: number
+  unusual: number
+  client_due_not_invoiced: number | string
+  client_due_invoiced: number | string
+  month_standard_hours: number | null
+  proposed_standard_hours: number | null
+  stage: HoursStage
+}
+
+export interface HoursHeldReason {
+  reason_id: string | null
+  code: string | null
+  name_ar: string | null
+  name_en: string | null
+  units: number
+}
+
+export interface HoursLateMonth {
+  /** `YYYY-MM-DD`, the first day. */
+  month: string
+  pending: number
+  not_invoiced: number
+}
+
+/** `sales_hours_attention(p_month)`: one row. */
+export interface HoursAttentionRow {
+  held_units: number
+  held_by_reason: HoursHeldReason[] | null
+  unpriced_units: number
+  unusual_units: number
+  hours_total: number | string
+  client_due_total: number | string
+  prev_month: string | null
+  prev_hours_total: number | string
+  prev_client_due_total: number | string
+  late_months: HoursLateMonth[] | null
+}
+
+/** `sales_hours_rows(p_month)`: the per-unit rows the hub aggregates. */
+export interface HoursUnitRow {
+  card_id: string
+  equipment_id: string
+  equipment_code: string | null
+  company_id: string
+  project_id: string
+  month: string
+  month_id: string | null
+  status: HoursRecordStatus | null
+  display_status: HoursDisplayStatus
+  rate_unit: SaleRateUnit | null
+  hours: number | string | null
+  days: number | string | null
+  additional_hours: number | string | null
+  additional_days: number | string | null
+  client_due_total: number | string | null
+  quantity_unusual: boolean
+}
+
+/** A slot of the project panel: the 0172 / 0185 slot columns plus the
+ *  trailing columns of 0225 on `sales_card_month_slots`. */
+export interface HoursSlotRow extends CardMonthSlotRow {
+  status: HoursRecordStatus | null
+  display_status: HoursDisplayStatus
+  additional_hours: number | string | null
+  additional_days: number | string | null
+  record_standard_hours: number | null
+  month_standard_hours: number | null
+  proposed_standard_hours: number | null
+  effective_standard_hours: number | null
+  card_rate_unit: SaleRateUnit | null
+  effective_client_price: number | string | null
+  effective_client_price_unit: SaleRateUnit | null
+  client_price_source: 'contract' | 'card' | null
+  client_additional_pct: number | string | null
+  client_due_basic: number | string | null
+  client_due_additional: number | string | null
+  client_due_total: number | string | null
+  additional_pct_missing: boolean
+  hold_id: string | null
+  hold_reason_id: string | null
+  hold_reason_code: string | null
+  hold_reason_name_ar: string | null
+  hold_reason_name_en: string | null
+  hold_note: string | null
+  held_at: string | null
+  usual_quantity: number | string | null
+  quantity_unusual: boolean
+}
+
+/** `billing_hold_reasons` (0225), active, by `sort`. */
+export interface HoldReasonRow {
+  id: string
+  code: string
+  name_ar: string
+  name_en: string
+  requires_note: boolean
+  sort: number
+}
+
+// --- Figures ---------------------------------------------------------------------------
+
+export const toNumber = (value: number | string | null | undefined): number =>
+  value === null || value === undefined || value === '' ? 0 : Number(value)
+
+const toNullableNumber = (
+  value: number | string | null | undefined,
+): number | null =>
+  value === null || value === undefined || value === '' ? null : Number(value)
+
+/** The four figures of the page (sums over the hub rows) and the header
+ *  line's units and projects. */
+export function hubFigures(rows: readonly HoursHubRow[]) {
+  let pending = 0
+  let notInvoiced = 0
+  let dueNotInvoiced = 0
+  let dueInvoiced = 0
+  let units = 0
+  for (const row of rows) {
+    pending += toNumber(row.pending)
+    notInvoiced += toNumber(row.written) - toNumber(row.invoiced)
+    dueNotInvoiced += toNumber(row.client_due_not_invoiced)
+    dueInvoiced += toNumber(row.client_due_invoiced)
+    units += toNumber(row.units)
+  }
+  return {
+    pending,
+    notInvoiced,
+    dueNotInvoiced: Math.round(dueNotInvoiced * 100) / 100,
+    dueInvoiced: Math.round(dueInvoiced * 100) / 100,
+    units,
+    projects: rows.length,
+  }
+}
+
+/** The project's line under its name, by its stage (the frame):
+ *  «مكتوب 12 من 30», «معتمد 30 من 38», «مفوتر 8 من 48». */
+export function hubStageLine(row: HoursHubRow): {
+  key: TranslationKey
+  count: number
+  units: number
+} {
+  if (row.stage === 'entry')
+    return { key: 'opsHubLineWritten', count: row.written, units: row.units }
+  if (row.stage === 'review')
+    return { key: 'opsHubLineApproved', count: row.approved, units: row.units }
+  return { key: 'opsHubLineInvoiced', count: row.invoiced, units: row.units }
+}
+
+/** The three parts of a progress bar, in percent of the units: written and
+ *  not approved (blue), approved and not invoiced (amber), invoiced (green). */
+export function progressParts(counts: {
+  units: number
+  written: number
+  approved: number
+  invoiced: number
+}): { written: number; approved: number; invoiced: number } {
+  const units = Math.max(0, counts.units)
+  if (!units) return { written: 0, approved: 0, invoiced: 0 }
+  const pct = (value: number) =>
+    Math.max(0, Math.min(100, (value / units) * 100))
+  return {
+    invoiced: pct(counts.invoiced),
+    approved: pct(counts.approved - counts.invoiced),
+    written: pct(counts.written - counts.approved),
+  }
+}
+
+/** The counts of a panel's slots (the legend and the bar). */
+export function slotCounts(rows: readonly HoursSlotRow[]) {
+  let written = 0
+  let approved = 0
+  let invoiced = 0
+  for (const row of rows) {
+    if (row.recorded) written += 1
+    if (row.status === 'ready' || row.status === 'invoiced') approved += 1
+    if (row.status === 'invoiced') invoiced += 1
+  }
+  return { units: rows.length, written, approved, invoiced }
+}
+
+/** The projects in the list's order: by stage, then as the hub sorts. */
+export function orderHubRows(rows: readonly HoursHubRow[]): HoursHubRow[] {
+  return [...rows].sort(
+    (a, b) => HOURS_STAGES.indexOf(a.stage) - HOURS_STAGES.indexOf(b.stage),
+  )
+}
+
+export const hubRowKey = (row: { company_id: string; project_id: string }) =>
+  `${row.company_id}:${row.project_id}`
+
+/** The project after the selected one in the list's order (wraps), or null. */
+export function nextHubRow(
+  ordered: readonly HoursHubRow[],
+  current: { company_id: string; project_id: string } | null,
+): HoursHubRow | null {
+  if (!ordered.length) return null
+  if (!current) return ordered[0]
+  const index = ordered.findIndex(
+    (row) => hubRowKey(row) === hubRowKey(current),
+  )
+  const next = ordered[(index + 1) % ordered.length]
+  return next && hubRowKey(next) !== hubRowKey(current) ? next : null
+}
+
+/** A case-insensitive match of the project or the company name. */
+export function hubRowMatches(row: HoursHubRow, query: string): boolean {
+  const needle = query.trim().toLowerCase()
+  if (!needle) return true
+  return [
+    row.project_name_ar,
+    row.project_name_en,
+    row.company_name_ar,
+    row.company_name_en,
+  ].some((name) => (name ?? '').toLowerCase().includes(needle))
+}
+
+// --- One figure per unit ---------------------------------------------------------------
+
+/** A unit priced per day or per week takes DAYS (basic and extra), per hour
+ *  or per month (or without a unit yet) HOURS — by the card's rate unit. */
+export function slotTakesDays(row: {
+  card_rate_unit: SaleRateUnit | null
+}): boolean {
+  return row.card_rate_unit === 'day' || row.card_rate_unit === 'week'
+}
+
+/** Why the extra input is closed: no rental-contract line («بدون عقد
+ *  تاجير») or a contract without a percentage («لا توجد نسبة»). */
+export function slotExtraBlock(row: {
+  client_line_id: string | null
+  client_additional_pct: number | string | null
+}): 'no_contract' | 'no_pct' | null {
+  if (!row.client_line_id) return 'no_contract'
+  if (row.client_additional_pct === null || row.client_additional_pct === '')
+    return 'no_pct'
+  return null
+}
+
+/** The stored basic and extra figures of a slot, by its unit. */
+export function storedFigures(row: HoursSlotRow): {
+  basic: number | null
+  extra: number | null
+} {
+  if (!row.recorded) return { basic: null, extra: null }
+  return slotTakesDays(row)
+    ? {
+        basic: toNullableNumber(row.days),
+        extra: toNullableNumber(row.additional_days),
+      }
+    : {
+        basic: toNullableNumber(row.hours),
+        extra: toNullableNumber(row.additional_hours),
+      }
+}
+
+// --- Amounts ---------------------------------------------------------------------------
+
+/** «22,000» / «59,138.46»: grouping, up to two decimals, Latin digits. */
+export function formatHoursAmount(value: number | string | null | undefined) {
+  if (value === null || value === undefined || value === '') return '—'
+  const amount = Number(value)
+  if (Number.isNaN(amount)) return '—'
+  return new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(amount)
+}
+
+/** `card_month_due` of 0185 in the client: hour price × q; month price × q ÷
+ *  standard hours; day price × q; week price × q ÷ 7; rounded to 2. */
+export function estimateDue(
+  price: number | null,
+  unit: SaleRateUnit | null,
+  quantity: number,
+  standardHours: number | null,
+): number | null {
+  if (price === null || !unit) return null
+  const round = (value: number) => Math.round(value * 100) / 100
+  if (unit === 'hour') return round(price * quantity)
+  if (unit === 'month')
+    return standardHours && standardHours > 0
+      ? round((price * quantity) / standardHours)
+      : null
+  if (unit === 'day') return round(price * quantity)
+  if (unit === 'week') return round((price * quantity) / 7)
+  return null
+}
+
+/** The additional part (`card_month_additional_due`): 0 without an extra,
+ *  null with one and no percentage, else the due × pct ÷ 100. */
+export function estimateAdditionalDue(
+  price: number | null,
+  unit: SaleRateUnit | null,
+  extra: number | null,
+  standardHours: number | null,
+  pct: number | null,
+): number | null {
+  if (!extra) return 0
+  if (pct === null) return null
+  const due = estimateDue(price, unit, extra, standardHours)
+  return due === null ? null : Math.round(due * pct) / 100
+}
+
+/** The due breakdown under an amount (the frame): a monthly price reads
+ *  «62,000 / شهر»; an hourly, daily or weekly one «22,000 + 7,000» (the
+ *  additional part only when above 0). */
+export type DueBreakdown =
+  | { kind: 'month'; price: string }
+  | { kind: 'sum'; basic: string; additional: string | null }
+
+export function dueBreakdown(input: {
+  unit: SaleRateUnit | null
+  price: number | string | null
+  basic: number | string | null
+  additional: number | string | null
+}): DueBreakdown | null {
+  if (input.unit === 'month')
+    return input.price === null || input.price === ''
+      ? null
+      : { kind: 'month', price: formatHoursAmount(input.price) }
+  if (input.basic === null || input.basic === '') return null
+  const additional = toNumber(input.additional)
+  return {
+    kind: 'sum',
+    basic: formatHoursAmount(input.basic),
+    additional: additional > 0 ? formatHoursAmount(additional) : null,
+  }
+}
+
+/** The breakdown as plain text (the tests, the screen readers). */
+export function dueBreakdownText(
+  breakdown: DueBreakdown | null,
+  perMonthWord: string,
+): string {
+  if (!breakdown) return ''
+  if (breakdown.kind === 'month') return `${breakdown.price} / ${perMonthWord}`
+  return breakdown.additional
+    ? `${breakdown.basic} + ${breakdown.additional}`
+    : breakdown.basic
+}
+
+/** The comparison with the previous month in whole percent («+6%»), or null
+ *  without a previous figure. */
+export function changePercent(
+  current: number | string,
+  previous: number | string,
+): string | null {
+  const prev = toNumber(previous)
+  if (!prev) return null
+  const pct = Math.round(((toNumber(current) - prev) / prev) * 100)
+  return `${pct > 0 ? '+' : ''}${pct}%`
+}
+
+// --- Count words -----------------------------------------------------------------------
+
+type Lang = 'ar' | 'en'
+
+/** The noun after a number of units, for a figure whose number is drawn
+ *  apart («212» + «معدة»): 1 معدة, 2 معدتان, 3–10 معدات, 11+ معدة. */
+export function unitsNoun(count: number, lang: Lang): string {
+  if (lang === 'en') return count === 1 ? 'unit' : 'units'
+  if (count === 2) return 'معدتان'
+  if (count >= 3 && count <= 10) return 'معدات'
+  return 'معدة'
+}
+
+/** «مشروع واحد / مشروعين / 3 مشاريع / 26 مشروعا». */
+export function projectsWords(count: number, lang: Lang): string {
+  if (lang === 'en') return `${count} ${count === 1 ? 'project' : 'projects'}`
+  if (count === 1) return 'مشروع واحد'
+  if (count === 2) return 'مشروعين'
+  if (count >= 3 && count <= 10) return `${count} مشاريع`
+  return `${count} مشروعا`
+}
+
+/** «مشروع اخر / مشروعان اخران / 3 مشاريع اخرى / 19 مشروعا اخر». */
+export function otherProjectsWords(count: number, lang: Lang): string {
+  if (lang === 'en')
+    return `${count} more ${count === 1 ? 'project' : 'projects'}`
+  if (count === 1) return 'مشروع اخر'
+  if (count === 2) return 'مشروعان اخران'
+  if (count >= 3 && count <= 10) return `${count} مشاريع اخرى`
+  return `${count} مشروعا اخر`
+}
+
+// --- Validation ------------------------------------------------------------------------
+
+const HOURS_PATTERN = /^\d{1,4}(\.\d{1,2})?$/
+const DAYS_PATTERN = /^\d{1,2}(\.\d{1,2})?$/
+
+/** A typed figure the database accepts: hours 0..9999, days 0..31, two
+ *  decimals at most; empty counts as valid (nothing typed). */
+export function isValidFigure(value: string, takesDays: boolean): boolean {
+  const trimmed = value.trim()
+  if (!trimmed) return true
+  return takesDays
+    ? DAYS_PATTERN.test(trimmed) && Number(trimmed) <= 31
+    : HOURS_PATTERN.test(trimmed) && Number(trimmed) <= 9999
+}
+
+/** The month's standard hours: a whole number 1..744. */
+export function isValidStandardHours(value: string): boolean {
+  const trimmed = value.trim()
+  return (
+    /^\d{1,3}$/.test(trimmed) && Number(trimmed) >= 1 && Number(trimmed) <= 744
+  )
+}
+
+// --- The save ----------------------------------------------------------------------------
+
+/** What is typed for one slot: the basic and the extra figure. */
+export interface HoursHubDraft {
+  basic: string
+  extra: string
+}
+
+/** One item of `record_equipment_card_months.p_items` (0225). */
+export interface HoursSaveItem {
+  card_id: string
+  hours: number
+  days: number | null
+  additional_hours: number | null
+  additional_days: number | null
+  note: string | null
+  submit?: boolean
+}
+
+/** The draft a slot starts from: its stored figures. */
+export function initialDraft(row: HoursSlotRow): HoursHubDraft {
+  const stored = storedFigures(row)
+  return {
+    basic: stored.basic === null ? '' : String(stored.basic),
+    extra:
+      stored.extra === null || stored.extra === 0 ? '' : String(stored.extra),
+  }
+}
+
+/**
+ * The item of a slot when its typed figures differ from the stored ones,
+ * else null (also null for an invalid figure, an empty basic of a new
+ * record or an invoiced month). The other figure keeps what is stored: an
+ * hours unit keeps its days, a days unit keeps its hours (0 when never
+ * recorded: hours are NOT NULL). An emptied extra is 0 when one was stored,
+ * else null («unchanged»). The note is sent back as stored.
+ */
+export function slotSaveItem(
+  row: HoursSlotRow,
+  draft: HoursHubDraft,
+): HoursSaveItem | null {
+  if (row.status === 'invoiced') return null
+  const takesDays = slotTakesDays(row)
+  const basicText = draft.basic.trim()
+  const extraText = draft.extra.trim()
+  if (
+    !isValidFigure(basicText, takesDays) ||
+    !isValidFigure(extraText, takesDays)
+  )
+    return null
+  const stored = storedFigures(row)
+  if (!basicText) return null
+  const basic = Number(basicText)
+  const extra = extraText ? Number(extraText) : null
+  const basicChanged = stored.basic === null || stored.basic !== basic
+  const extraChanged = (stored.extra ?? 0) !== (extra ?? 0)
+  if (!basicChanged && !extraChanged) return null
+  const extraValue = extra ?? (stored.extra ? 0 : null)
+  const storedHours = row.recorded ? toNumber(row.hours) : 0
+  const storedDays = row.recorded ? toNullableNumber(row.days) : null
+  return {
+    card_id: row.card_id,
+    hours: takesDays ? storedHours : basic,
+    days: takesDays ? basic : storedDays,
+    additional_hours: takesDays
+      ? row.recorded
+        ? toNullableNumber(row.additional_hours)
+        : null
+      : extraValue,
+    additional_days: takesDays
+      ? extraValue
+      : row.recorded
+        ? toNullableNumber(row.additional_days)
+        : null,
+    note: row.note?.trim() || null,
+  }
+}
+
+/** True when a typed figure of the slot is invalid. */
+export function slotDraftInvalid(
+  row: HoursSlotRow,
+  draft: HoursHubDraft,
+): boolean {
+  const takesDays = slotTakesDays(row)
+  return (
+    !isValidFigure(draft.basic, takesDays) ||
+    !isValidFigure(draft.extra, takesDays)
+  )
+}
+
+// --- Errors ----------------------------------------------------------------------------
+
+/** Every stable token of 0225 (and the 0172 ones the writers still raise)
+ *  the page maps; the raw database text is never shown. */
+export const HOURS_HUB_ERROR_MESSAGES: Readonly<
+  Record<string, TranslationKey>
+> = {
+  sales_manage_required: 'clientPoErrorManageRequired',
+  sales_approve_required: 'opsHubErrApproveRequired',
+  card_month_invoiced_locked: 'opsHubErrInvoiced',
+  additional_shift_pct_missing: 'opsHubErrPctMissing',
+  invalid_additional_hours: 'opsHubErrAdditionalHours',
+  invalid_additional_days: 'opsHubErrAdditionalDays',
+  invalid_standard_hours: 'opsHubStandardInvalid',
+  invalid_project_month: 'opsHubErrProject',
+  invalid_company: 'opsHubErrProject',
+  invalid_project: 'opsHubErrProject',
+  card_month_not_draft: 'opsHubErrStale',
+  card_month_not_under_review: 'opsHubErrStale',
+  card_month_not_ready: 'opsHubErrStale',
+  card_month_hold_not_found: 'opsHubErrStale',
+  card_month_not_found: 'opsHubErrStale',
+  invalid_hold_reason: 'opsHubErrHoldReason',
+  hold_note_required: 'opsHubErrHoldNote',
+  invalid_card: 'equipmentCardNotFound',
+  invalid_month: 'cardMonthMonthRequired',
+  invalid_hours: 'cardMonthHoursInvalid',
+  invalid_days: 'cardMonthDaysInvalid',
+  invalid_note: 'cardMonthNoteTooLong',
+  invalid_items: 'cardMonthErrorInvalidItems',
+  month_outside_card: 'cardMonthErrorOutsideCard',
+  month_in_future: 'cardMonthErrorInFuture',
+}
+
+/** The safe message of a refused write: the longest matching token first. */
+export function hoursHubErrorMessage(
+  error: PostgresLikeError | null | undefined,
+): TranslationKey {
+  if (!error) return 'opsHubActionFailed'
+  const text = [error.message, error.details, error.hint]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+  const tokens = Object.keys(HOURS_HUB_ERROR_MESSAGES).sort(
+    (a, b) => b.length - a.length,
+  )
+  for (const token of tokens)
+    if (text.includes(token)) return HOURS_HUB_ERROR_MESSAGES[token]
+  return 'opsHubActionFailed'
+}

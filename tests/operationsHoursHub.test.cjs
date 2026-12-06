@@ -1,0 +1,331 @@
+// «ساعات التشغيل» stage 3 (owner 2026-12-06, the Figma frames «ساعات
+// التشغيل / الصفحة» and «/ الجوال»): the hub over migration 0225. Static
+// checks of the calls, the screen and the translations, and the pure
+// helpers of src/lib/operationsHours.ts.
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const vm = require('node:vm')
+const ts = require('typescript')
+
+const ROOT = path.join(__dirname, '..')
+const read = (...parts) =>
+  fs.readFileSync(path.join(ROOT, ...parts), 'utf8').replace(/\r\n/g, '\n')
+const code = (source) => source.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
+
+function loadLib(name) {
+  const file = path.join(ROOT, 'src', 'lib', `${name}.ts`)
+  const out = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2020,
+    },
+  }).outputText
+  const exports = {}
+  vm.runInNewContext(
+    out,
+    {
+      exports,
+      Intl,
+      require(request) {
+        throw new Error(`Unexpected runtime import: ${request}`)
+      },
+    },
+    { filename: file },
+  )
+  return exports
+}
+
+const lib = loadLib('operationsHours')
+const plain = (value) => JSON.parse(JSON.stringify(value ?? null))
+const DATA = code(read('src', 'lib', 'operationsHoursData.ts'))
+const SCREEN = read(
+  'src',
+  'screens',
+  'operations',
+  'OperationsHoursHubScreen.tsx',
+)
+const APP = read('src', 'App.tsx')
+const MIGRATION = read(
+  'supabase',
+  'migrations',
+  '20261206100000_0225_card_month_review.sql',
+)
+const HAMZA_ALIF = /[أإآ]/
+
+const rpcCall = (name) => {
+  const start = DATA.indexOf(`rpc('${name}'`)
+  assert.ok(start >= 0, `${name} is called`)
+  const next = DATA.indexOf("rpc('", start + 5)
+  const body = DATA.slice(start, next < 0 ? undefined : next)
+  return [
+    ...new Set([...body.matchAll(/(p_[a-z_]+)\s*:/g)].map((m) => m[1])),
+  ].sort()
+}
+const migrationParams = (name) => {
+  const match = MIGRATION.match(
+    new RegExp(
+      `CREATE FUNCTION public\\.${name}\\(([\\s\\S]*?)\\)\\s*\\n?RETURNS`,
+    ),
+  )
+  assert.ok(match, `${name} exists in 0225`)
+  return [...match[1].matchAll(/(p_[a-z_]+)\s/g)].map((m) => m[1]).sort()
+}
+
+test('the three readers and every writer use the named parameters of 0225', () => {
+  for (const name of [
+    'sales_hours_hub',
+    'sales_hours_attention',
+    'sales_hours_rows',
+    'record_equipment_card_months',
+    'set_project_month_standard_hours',
+    'submit_card_months',
+    'approve_card_months',
+    'return_card_months',
+    'hold_card_month',
+    'release_card_month_hold',
+  ])
+    assert.deepEqual(rpcCall(name), migrationParams(name), name)
+})
+
+test('the batch items carry the 0225 keys', () => {
+  for (const key of [
+    'card_id',
+    'hours',
+    'days',
+    'additional_hours',
+    'additional_days',
+    'note',
+    'submit',
+  ])
+    assert.match(DATA, new RegExp(`${key}:\\s*item\\.`), key)
+})
+
+test('statuses → badge and action', () => {
+  const badge = (status) => plain(lib.HOURS_STATUS_BADGE[status])
+  assert.deepEqual(badge('pending'), {
+    tone: 'neutral',
+    label: 'opsHubStatusPending',
+  })
+  assert.deepEqual(badge('draft'), {
+    tone: 'neutral',
+    label: 'opsHubStatusPending',
+  })
+  assert.deepEqual(badge('under_review'), {
+    tone: 'info',
+    label: 'opsHubStatusReview',
+  })
+  assert.deepEqual(badge('ready'), {
+    tone: 'warning',
+    label: 'opsHubStatusReady',
+  })
+  assert.deepEqual(badge('held'), { tone: 'danger', label: 'opsHubStatusHeld' })
+  assert.deepEqual(badge('invoiced'), {
+    tone: 'success',
+    label: 'opsHubStatusInvoiced',
+  })
+
+  const all = { manage: true, approve: true }
+  assert.equal(lib.hoursPrimaryAction('pending', all), 'submit')
+  assert.equal(lib.hoursPrimaryAction('draft', all), 'submit')
+  assert.equal(lib.hoursPrimaryAction('under_review', all), 'approve')
+  assert.equal(lib.hoursPrimaryAction('ready', all), 'hold')
+  assert.equal(lib.hoursPrimaryAction('held', all), null)
+  assert.equal(lib.hoursPrimaryAction('invoiced', all), null)
+  // The permissions: manage sends, approve approves and holds.
+  assert.equal(
+    lib.hoursPrimaryAction('draft', { manage: false, approve: true }),
+    null,
+  )
+  assert.equal(
+    lib.hoursPrimaryAction('under_review', { manage: true, approve: false }),
+    null,
+  )
+  assert.deepEqual(plain(lib.hoursMenuActions('held', all)), ['release'])
+  assert.deepEqual(plain(lib.hoursMenuActions('ready', all)), ['return'])
+  assert.deepEqual(plain(lib.hoursMenuActions('under_review', all)), ['hold'])
+  assert.deepEqual(plain(lib.hoursMenuActions('invoiced', all)), [])
+  assert.deepEqual(
+    plain(lib.hoursMenuActions('ready', { manage: true, approve: false })),
+    [],
+  )
+})
+
+test('the due breakdown of an hourly, a monthly and a daily unit (the frame)', () => {
+  // Hourly: 220 h × 100 + 100 h × 100 × 70%.
+  assert.equal(lib.estimateDue(100, 'hour', 220, 260), 22000)
+  assert.equal(lib.estimateAdditionalDue(100, 'hour', 100, 260, 70), 7000)
+  assert.equal(
+    lib.dueBreakdownText(
+      lib.dueBreakdown({
+        unit: 'hour',
+        price: 100,
+        basic: 22000,
+        additional: 7000,
+      }),
+      'شهر',
+    ),
+    '22,000 + 7,000',
+  )
+  // Monthly: 62,000 / month, 248 of 260 hours.
+  assert.equal(lib.estimateDue(62000, 'month', 248, 260), 59138.46)
+  assert.equal(
+    lib.dueBreakdownText(
+      lib.dueBreakdown({
+        unit: 'month',
+        price: 62000,
+        basic: 59138.46,
+        additional: 0,
+      }),
+      'شهر',
+    ),
+    '62,000 / شهر',
+  )
+  // Daily: 24 days × 1,200 + 6 days × 1,200 × 70%.
+  assert.equal(lib.estimateDue(1200, 'day', 24, 260), 28800)
+  assert.equal(lib.estimateAdditionalDue(1200, 'day', 6, 260, 70), 5040)
+  assert.equal(
+    lib.dueBreakdownText(
+      lib.dueBreakdown({
+        unit: 'day',
+        price: 1200,
+        basic: 28800,
+        additional: 5040,
+      }),
+      'شهر',
+    ),
+    '28,800 + 5,040',
+  )
+  // No extra: the basic alone; an extra without a percentage: null.
+  assert.equal(
+    lib.dueBreakdownText(
+      lib.dueBreakdown({
+        unit: 'hour',
+        price: 100,
+        basic: 22000,
+        additional: 0,
+      }),
+      'شهر',
+    ),
+    '22,000',
+  )
+  assert.equal(lib.estimateAdditionalDue(100, 'hour', 30, 260, null), null)
+})
+
+test('the count words', () => {
+  assert.equal(lib.projectsWords(1, 'ar'), 'مشروع واحد')
+  assert.equal(lib.projectsWords(3, 'ar'), '3 مشاريع')
+  assert.equal(lib.projectsWords(26, 'ar'), '26 مشروعا')
+  assert.equal(lib.otherProjectsWords(19, 'ar'), '19 مشروعا اخر')
+  assert.equal(lib.unitsNoun(212, 'ar'), 'معدة')
+  assert.equal(lib.unitsNoun(4, 'ar'), 'معدات')
+})
+
+test('the changed-rows payload: one figure by the price unit', () => {
+  const base = {
+    slot_id: 's',
+    card_id: 'c',
+    recorded: true,
+    hours: 220,
+    days: null,
+    additional_hours: 100,
+    additional_days: null,
+    note: 'n',
+    status: 'under_review',
+    card_rate_unit: 'hour',
+  }
+  assert.equal(lib.slotSaveItem(base, { basic: '220', extra: '100' }), null)
+  assert.deepEqual(plain(lib.slotSaveItem(base, { basic: '230', extra: '' })), {
+    card_id: 'c',
+    hours: 230,
+    days: null,
+    additional_hours: 0,
+    additional_days: null,
+    note: 'n',
+  })
+  const day = {
+    ...base,
+    recorded: false,
+    hours: null,
+    additional_hours: null,
+    note: null,
+    card_rate_unit: 'day',
+  }
+  assert.deepEqual(plain(lib.slotSaveItem(day, { basic: '24', extra: '6' })), {
+    card_id: 'c',
+    hours: 0,
+    days: 24,
+    additional_hours: null,
+    additional_days: 6,
+    note: null,
+  })
+  assert.equal(
+    lib.slotSaveItem(
+      { ...base, status: 'invoiced' },
+      { basic: '1', extra: '' },
+    ),
+    null,
+  )
+  assert.equal(lib.slotDraftInvalid(day, { basic: '40', extra: '' }), true)
+  assert.equal(lib.isValidStandardHours('260'), true)
+  assert.equal(lib.isValidStandardHours('745'), false)
+})
+
+test('the error tokens map to keys, never the raw text', () => {
+  assert.equal(
+    lib.hoursHubErrorMessage({ message: 'additional_shift_pct_missing' }),
+    'opsHubErrPctMissing',
+  )
+  assert.equal(
+    lib.hoursHubErrorMessage({ message: 'invalid_additional_hours' }),
+    'opsHubErrAdditionalHours',
+  )
+  assert.equal(
+    lib.hoursHubErrorMessage({ message: 'boom' }),
+    'opsHubActionFailed',
+  )
+  for (const token of Object.keys(lib.HOURS_HUB_ERROR_MESSAGES))
+    if (
+      ![
+        'invalid_card',
+        'invalid_month',
+        'invalid_hours',
+        'invalid_days',
+        'invalid_note',
+        'invalid_items',
+        'month_outside_card',
+        'month_in_future',
+        'sales_manage_required',
+        'sales_approve_required',
+        'card_month_not_found',
+      ].includes(token)
+    )
+      assert.ok(MIGRATION.includes(`'${token}'`), `${token} is raised by 0225`)
+})
+
+test('the screen: permissions, URL state, not mounted yet', () => {
+  assert.match(SCREEN, /can\('sales\.view'\)/)
+  assert.match(SCREEN, /can\('sales\.manage'\)/)
+  assert.match(SCREEN, /can\('sales\.approve'\)/)
+  assert.match(SCREEN, /!canView \? null/)
+  for (const key of ["'month'", "'company'", "'project'"])
+    assert.ok(SCREEN.includes(key), key)
+  assert.match(SCREEN, /<ToastProvider>/)
+  assert.doesNotMatch(APP, /OperationsHoursHubScreen/)
+})
+
+test('the two translation blocks exist and the Arabic one has no hamza letters', () => {
+  const blocks = [
+    ...read('src', 'i18n', 'translations.ts').matchAll(
+      /\/\/ operations-hours-hub \(2026-12-06\)\n([\s\S]*?)\/\/ end operations-hours-hub/g,
+    ),
+  ].map((match) => match[1])
+  assert.equal(blocks.length, 2)
+  const keys = (block) =>
+    [...block.matchAll(/^\s+(\w+):/gm)].map((match) => match[1]).sort()
+  assert.deepEqual(keys(blocks[0]), keys(blocks[1]))
+  assert.doesNotMatch(blocks[0], HAMZA_ALIF)
+  for (const banned of ['بنجاح', 'يرجى', 'حدث خطا', 'لم يتم', 'اضغط', 'انقر'])
+    assert.ok(!blocks[0].includes(banned), banned)
+})

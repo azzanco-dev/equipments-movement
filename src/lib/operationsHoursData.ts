@@ -1,0 +1,232 @@
+import type { RpcResult } from '@/lib/purchasingData'
+import {
+  CARD_MONTH_BATCH_LIMIT,
+  CARD_MONTH_SLOTS_SELECT,
+} from '@/lib/salesData'
+import { monthStartOf, type MonthKey } from '@/lib/sales'
+import type {
+  HoldReasonRow,
+  HoursAttentionRow,
+  HoursHubRow,
+  HoursSaveItem,
+  HoursSlotRow,
+  HoursUnitRow,
+} from '@/lib/operationsHours'
+import { supabase } from '@/lib/supabase'
+import { unwrapRows } from '@/lib/supabaseResult'
+
+/**
+ * The calls of the «ساعات التشغيل» hub (migration 0225): the three readers
+ * (`sales_hours_hub`, `sales_hours_attention`, `sales_hours_rows`), the
+ * project panel's slots with the 0225 trailing columns, the hold reasons
+ * and the writers. Every RPC is called with its named parameters; a reader
+ * throws on a failed query, a writer returns `{ error }` (the screen maps the
+ * token, never the raw text).
+ */
+
+function asResult<T>(result: {
+  data: unknown
+  error: {
+    code?: string
+    message: string
+    details?: string
+    hint?: string
+  } | null
+}): RpcResult<T> {
+  if (result.error)
+    return {
+      data: null,
+      error: {
+        code: result.error.code,
+        message: result.error.message,
+        details: result.error.details,
+        hint: result.error.hint,
+      },
+    }
+  return { data: result.data as T, error: null }
+}
+
+/** The 0225 columns the panel reads after the slot columns. */
+export const HOURS_SLOT_0225_SELECT =
+  'status,display_status,additional_hours,additional_days,record_standard_hours,month_standard_hours,proposed_standard_hours,effective_standard_hours,card_rate_unit,effective_client_price,effective_client_price_unit,client_price_source,client_additional_pct,client_due_basic,client_due_additional,client_due_total,additional_pct_missing,hold_id,hold_reason_id,hold_reason_code,hold_reason_name_ar,hold_reason_name_en,hold_note,held_at,usual_quantity,quantity_unusual'
+
+export const HOLD_REASONS_SELECT = 'id,code,name_ar,name_en,requires_note,sort'
+
+// --- Reads -------------------------------------------------------------------------
+
+/** `sales_hours_hub(p_month)`: one row per company + project of the month. */
+export async function fetchHoursHub(
+  month: MonthKey,
+  signal?: AbortSignal,
+): Promise<HoursHubRow[]> {
+  let request = supabase.rpc('sales_hours_hub', {
+    p_month: monthStartOf(month),
+  })
+  if (signal) request = request.abortSignal(signal)
+  return unwrapRows<HoursHubRow>(await request)
+}
+
+/** `sales_hours_attention(p_month)`: «يحتاج انتباهك», one row. */
+export async function fetchHoursAttention(
+  month: MonthKey,
+  signal?: AbortSignal,
+): Promise<HoursAttentionRow | null> {
+  let request = supabase.rpc('sales_hours_attention', {
+    p_month: monthStartOf(month),
+  })
+  if (signal) request = request.abortSignal(signal)
+  return unwrapRows<HoursAttentionRow>(await request)[0] ?? null
+}
+
+/** `sales_hours_rows(p_month)`: the per-unit rows of the month. */
+export async function fetchHoursRows(
+  month: MonthKey,
+  signal?: AbortSignal,
+): Promise<HoursUnitRow[]> {
+  let request = supabase.rpc('sales_hours_rows', {
+    p_month: monthStartOf(month),
+  })
+  if (signal) request = request.abortSignal(signal)
+  return unwrapRows<HoursUnitRow>(await request)
+}
+
+/** The panel: the slots of one company + project + month with the 0225
+ *  columns (`sales_card_month_slots`, computed on read, always filtered). */
+export async function fetchHoursSlots(
+  input: { companyId: string; projectId: string; month: MonthKey },
+  signal?: AbortSignal,
+): Promise<HoursSlotRow[]> {
+  let request = supabase
+    .from('sales_card_month_slots')
+    .select(`${CARD_MONTH_SLOTS_SELECT},${HOURS_SLOT_0225_SELECT}`)
+    .eq('company_id', input.companyId)
+    .eq('project_id', input.projectId)
+    .eq('month', monthStartOf(input.month))
+    .order('equipment_code', { ascending: true })
+    .order('card_id', { ascending: true })
+    .limit(CARD_MONTH_BATCH_LIMIT)
+  if (signal) request = request.abortSignal(signal)
+  return unwrapRows<HoursSlotRow>(await request)
+}
+
+/** The active hold reasons, by `sort`. */
+export async function fetchHoldReasons(
+  signal?: AbortSignal,
+): Promise<HoldReasonRow[]> {
+  let request = supabase
+    .from('billing_hold_reasons')
+    .select(HOLD_REASONS_SELECT)
+    .eq('is_active', true)
+    .order('sort', { ascending: true })
+    .limit(50)
+  if (signal) request = request.abortSignal(signal)
+  return unwrapRows<HoldReasonRow>(await request)
+}
+
+// --- Writes ------------------------------------------------------------------------
+
+/** `record_equipment_card_months` (0225): «حفظ N» in ONE transaction, with
+ *  the project's standard hours of the month stored first when given. */
+export async function saveHoursMonth(input: {
+  month: MonthKey
+  items: readonly HoursSaveItem[]
+  companyId: string
+  projectId: string
+  standardHours: number | null
+}): Promise<RpcResult<number>> {
+  return asResult<number>(
+    await supabase.rpc('record_equipment_card_months', {
+      p_month: monthStartOf(input.month),
+      p_items: input.items.map((item) => ({
+        card_id: item.card_id,
+        hours: item.hours,
+        days: item.days,
+        additional_hours: item.additional_hours,
+        additional_days: item.additional_days,
+        note: item.note,
+        submit: item.submit ?? false,
+      })),
+      p_company_id: input.companyId,
+      p_project_id: input.projectId,
+      p_standard_hours: input.standardHours,
+    }),
+  )
+}
+
+/** `set_project_month_standard_hours`: returns how many records changed. */
+export async function setProjectMonthStandardHours(input: {
+  companyId: string
+  projectId: string
+  month: MonthKey
+  standardHours: number
+}): Promise<RpcResult<number>> {
+  return asResult<number>(
+    await supabase.rpc('set_project_month_standard_hours', {
+      p_company_id: input.companyId,
+      p_project_id: input.projectId,
+      p_month: monthStartOf(input.month),
+      p_standard_hours: input.standardHours,
+    }),
+  )
+}
+
+/** `submit_card_months` (sales.manage): draft → under review. */
+export async function submitCardMonths(
+  monthIds: readonly string[],
+): Promise<RpcResult<number>> {
+  return asResult<number>(
+    await supabase.rpc('submit_card_months', { p_month_ids: [...monthIds] }),
+  )
+}
+
+/** `approve_card_months` (sales.approve): under review → ready. */
+export async function approveCardMonths(
+  monthIds: readonly string[],
+): Promise<RpcResult<number>> {
+  return asResult<number>(
+    await supabase.rpc('approve_card_months', { p_month_ids: [...monthIds] }),
+  )
+}
+
+/** `return_card_months` (sales.approve): ready → under review. */
+export async function returnCardMonths(
+  monthIds: readonly string[],
+  note: string | null = null,
+): Promise<RpcResult<number>> {
+  return asResult<number>(
+    await supabase.rpc('return_card_months', {
+      p_month_ids: [...monthIds],
+      p_note: note,
+    }),
+  )
+}
+
+/** `hold_card_month` (sales.approve): returns the hold id. */
+export async function holdCardMonth(input: {
+  cardId: string
+  month: MonthKey
+  reasonId: string
+  note: string | null
+}): Promise<RpcResult<string>> {
+  return asResult<string>(
+    await supabase.rpc('hold_card_month', {
+      p_card_id: input.cardId,
+      p_month: monthStartOf(input.month),
+      p_reason_id: input.reasonId,
+      p_note: input.note,
+    }),
+  )
+}
+
+/** `release_card_month_hold` (sales.approve). */
+export async function releaseCardMonthHold(input: {
+  cardId: string
+  month: MonthKey
+}): Promise<RpcResult<null>> {
+  return asResult<null>(
+    await supabase.rpc('release_card_month_hold', {
+      p_card_id: input.cardId,
+      p_month: monthStartOf(input.month),
+    }),
+  )
+}

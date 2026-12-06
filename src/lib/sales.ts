@@ -927,6 +927,14 @@ export function monthKeysBetween(from: MonthKey, to: MonthKey): MonthKey[] {
   return keys
 }
 
+/** «اكتوبر» / «October»: the month's name alone, where the year is said
+ *  beside it already. Takes a month key or the view's month date. */
+export function monthNameOf(key: MonthKey, lang: Language): string {
+  const index = Number(key.slice(5, 7)) - 1
+  const names = lang === 'ar' ? MONTH_NAMES_AR : MONTH_NAMES_EN
+  return names[index] ?? key.slice(5, 7)
+}
+
 /** «اكتوبر 2026» / «October 2026». */
 export function monthLabel(key: MonthKey, lang: Language): string {
   const index = Number(key.slice(5, 7)) - 1

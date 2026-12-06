@@ -1,0 +1,644 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { usePathname, useSearchParams } from 'next/navigation'
+import { CalendarDays, Truck } from 'lucide-react'
+import { usePermissions } from '@/auth/PermissionsContext'
+import { HoursAttention } from '@/components/operations/hours/HoursAttention'
+import { HoursFigures } from '@/components/operations/hours/HoursFigures'
+import { HoursHoldDialog } from '@/components/operations/hours/HoursHoldDialog'
+import { HoursMonthBar } from '@/components/operations/hours/HoursMonthBar'
+import { HoursProjectPanel } from '@/components/operations/hours/HoursProjectPanel'
+import {
+  HoursProjectPicker,
+  HoursProjectsList,
+} from '@/components/operations/hours/HoursProjectsList'
+import { presetMonthKeys } from '@/components/sales/CardMonthPicker'
+import { useListRequest } from '@/components/data-list/useListRequest'
+import {
+  ConfirmDialog,
+  EmptyState,
+  ErrorState,
+  Notice,
+  PageHeader,
+  ToastProvider,
+  useConfirm,
+  useToast,
+} from '@/components/ui'
+import { useI18n } from '@/i18n/I18nContext'
+import type { TranslationKey } from '@/i18n/translations'
+import { localizedName } from '@/lib/localizedName'
+import {
+  hoursHubErrorMessage,
+  hubFigures,
+  hubRowKey,
+  initialDraft,
+  isValidStandardHours,
+  nextHubRow,
+  orderHubRows,
+  slotDraftInvalid,
+  slotSaveItem,
+  toNumber,
+  type HoldReasonRow,
+  type HoursAction,
+  type HoursAttentionRow,
+  type HoursHubDraft,
+  type HoursHubRow,
+  type HoursSaveItem,
+  type HoursSlotRow,
+} from '@/lib/operationsHours'
+import {
+  approveCardMonths,
+  fetchHoldReasons,
+  fetchHoursAttention,
+  fetchHoursHub,
+  fetchHoursSlots,
+  holdCardMonth,
+  releaseCardMonthHold,
+  returnCardMonths,
+  saveHoursMonth,
+  submitCardMonths,
+} from '@/lib/operationsHoursData'
+import type { PostgresLikeError } from '@/lib/formValidation'
+import { rentalUnitsWords } from '@/lib/rentalContracts'
+import {
+  currentSaudiMonthKey,
+  monthKeyOf,
+  monthLabel,
+  type MonthKey,
+} from '@/lib/sales'
+import { fetchEarliestCardDay } from '@/lib/salesData'
+
+/** The URL parameters of the selection (Back restores it). */
+const PARAM_MONTH = 'month'
+const PARAM_COMPANY = 'company'
+const PARAM_PROJECT = 'project'
+const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/
+
+/**
+ * «ساعات التشغيل», stage 3 (owner 2026-12-06, the approved Figma frames
+ * «ساعات التشغيل / الصفحة» and «/ الجوال»): the month's hub over migration
+ * 0225 — the month tabs and line, the four figures, the projects grouped by
+ * stage, the chosen project's units with «الاساسي» / «الاضافي» typed inline,
+ * their due, their review status and its action, the hold dialog, and
+ * «يحتاج انتباهك». State lives in the URL (`month`, `company`, `project`).
+ * Reads with `sales.view` (fail closed), types / saves / sends for review
+ * with `sales.manage`, approves / returns / holds / releases with
+ * `sales.approve`; the database checks each again. NOT mounted until 0225
+ * is applied (`App.tsx` keeps `OperationsHoursScreen`).
+ */
+export function OperationsHoursHubScreen() {
+  return (
+    <ToastProvider>
+      <HoursHub />
+    </ToastProvider>
+  )
+}
+
+function HoursHub() {
+  const { t, lang } = useI18n()
+  const { can } = usePermissions()
+  const canView = can('sales.view')
+  const canManage = can('sales.manage')
+  const canApprove = can('sales.approve')
+  const toast = useToast()
+  const { confirm, confirmDialog } = useConfirm()
+  const pathname = usePathname()
+  const params = useSearchParams()
+
+  const currentMonth = currentSaudiMonthKey()
+  const presets = useMemo(() => presetMonthKeys(currentMonth), [currentMonth])
+  const monthParam = params.get(PARAM_MONTH) ?? ''
+  // The previous month by default: the month whose hours arrive now.
+  const month: MonthKey = MONTH_KEY.test(monthParam) ? monthParam : presets[1]
+  const companyId = params.get(PARAM_COMPANY) ?? ''
+  const projectId = params.get(PARAM_PROJECT) ?? ''
+  const selected = companyId !== '' && projectId !== ''
+
+  const setParams = useCallback(
+    (values: Record<string, string | null>) => {
+      const next = new URLSearchParams(
+        [...params.entries()].filter(([key]) => !(key in values)),
+      )
+      for (const [key, value] of Object.entries(values))
+        if (value !== null && value !== '') next.set(key, value)
+      const query = next.toString()
+      if (query !== params.toString())
+        window.history.replaceState(
+          null,
+          '',
+          query ? `${pathname}?${query}` : pathname,
+        )
+    },
+    [params, pathname],
+  )
+
+  // --- The month: the hub, «يحتاج انتباهك» and the earliest card month.
+  const [hub, setHub] = useState<HoursHubRow[]>([])
+  const [attention, setAttention] = useState<HoursAttentionRow | null>(null)
+  const [hubState, setHubState] = useState<'loading' | 'error' | 'ready'>(
+    'loading',
+  )
+  const [earliestMonth, setEarliestMonth] = useState<MonthKey | null>(null)
+  const startHubRequest = useListRequest()
+  const loadHub = useCallback(
+    async (quiet = false) => {
+      const signal = startHubRequest()
+      if (!canView) return
+      if (!quiet) setHubState('loading')
+      try {
+        const [rows, attentionRow, earliestDay] = await Promise.all([
+          fetchHoursHub(month, signal),
+          fetchHoursAttention(month, signal),
+          fetchEarliestCardDay(signal),
+        ])
+        if (signal.aborted) return
+        setHub(rows)
+        setAttention(attentionRow)
+        setEarliestMonth(earliestDay ? monthKeyOf(earliestDay) : null)
+        setHubState('ready')
+      } catch {
+        if (signal.aborted) return
+        setHubState('error')
+      }
+    },
+    [canView, month, startHubRequest],
+  )
+  useEffect(() => {
+    loadHub()
+  }, [loadHub])
+
+  const ordered = useMemo(() => orderHubRows(hub), [hub])
+  const selectedRow =
+    hub.find(
+      (row) => row.company_id === companyId && row.project_id === projectId,
+    ) ?? null
+  const selectedKey = selected
+    ? hubRowKey({ company_id: companyId, project_id: projectId })
+    : null
+
+  // --- The chosen project's units.
+  const [rows, setRows] = useState<HoursSlotRow[]>([])
+  const [rowsState, setRowsState] = useState<
+    'idle' | 'loading' | 'error' | 'ready'
+  >('idle')
+  const [drafts, setDrafts] = useState<Record<string, HoursHubDraft>>({})
+  const [standardDraft, setStandardDraft] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [busyCardId, setBusyCardId] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<TranslationKey | null>(null)
+  const startRowsRequest = useListRequest()
+  const loadRows = useCallback(
+    async (quiet = false) => {
+      const signal = startRowsRequest()
+      if (!canView || !selected) {
+        setRows([])
+        setRowsState('idle')
+        return
+      }
+      if (!quiet) setRowsState('loading')
+      try {
+        const slots = await fetchHoursSlots(
+          { companyId, projectId, month },
+          signal,
+        )
+        if (signal.aborted) return
+        setRows(slots)
+        setDrafts({})
+        setStandardDraft(null)
+        setRowsState('ready')
+      } catch {
+        if (signal.aborted) return
+        setRows([])
+        setRowsState('error')
+      }
+    },
+    [canView, selected, companyId, projectId, month, startRowsRequest],
+  )
+  useEffect(() => {
+    setSaveError(null)
+    loadRows()
+  }, [loadRows])
+
+  const refresh = () => {
+    loadRows(true)
+    loadHub(true)
+  }
+
+  const draftOf = useCallback(
+    (row: HoursSlotRow): HoursHubDraft =>
+      drafts[row.slot_id] ?? initialDraft(row),
+    [drafts],
+  )
+  const setDraft = (row: HoursSlotRow, patch: Partial<HoursHubDraft>) => {
+    setSaveError(null)
+    setDrafts((current) => ({
+      ...current,
+      [row.slot_id]: { ...draftOf(row), ...patch },
+    }))
+  }
+
+  // The month's standard hours: stored, else the suggestion; typed over.
+  const storedStandard =
+    rows[0]?.month_standard_hours ??
+    selectedRow?.month_standard_hours ??
+    rows[0]?.proposed_standard_hours ??
+    selectedRow?.proposed_standard_hours ??
+    null
+  const standardText =
+    standardDraft ?? (storedStandard === null ? '' : String(storedStandard))
+  const standardInvalid =
+    standardDraft !== null && !isValidStandardHours(standardDraft)
+  const standardValue = isValidStandardHours(standardText)
+    ? Number(standardText)
+    : null
+  const storedMonthStandard =
+    rows[0]?.month_standard_hours ?? selectedRow?.month_standard_hours ?? null
+  const standardChanged =
+    standardDraft !== null &&
+    !standardInvalid &&
+    standardValue !== storedMonthStandard
+
+  const itemOf = (row: HoursSlotRow): HoursSaveItem | null =>
+    drafts[row.slot_id] ? slotSaveItem(row, drafts[row.slot_id]) : null
+  const changed = rows
+    .map((row) => ({ row, item: itemOf(row) }))
+    .filter(
+      (entry): entry is { row: HoursSlotRow; item: HoursSaveItem } =>
+        entry.item !== null,
+    )
+  const invalidRows = rows.filter(
+    (row) => drafts[row.slot_id] && slotDraftInvalid(row, drafts[row.slot_id]),
+  )
+  const dirty = changed.length > 0 || standardChanged
+  const writtenDue = rows.reduce(
+    (sum, row) => (row.recorded ? sum + toNumber(row.client_due_total) : sum),
+    0,
+  )
+
+  // The unsaved-changes guard: leaving the site, or the project / month.
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+  const leaveOk = async () =>
+    !dirty ||
+    (await confirm({
+      title: t('opsHubLeaveTitle'),
+      description: t('opsHubLeaveDesc').replace(
+        '{units}',
+        rentalUnitsWords(Math.max(changed.length, 1), lang),
+      ),
+      confirmLabel: t('opsHubLeaveConfirm'),
+      tone: 'danger',
+    }))
+  const selectProject = async (row: HoursHubRow) => {
+    if (hubRowKey(row) === selectedKey) return
+    if (!(await leaveOk())) return
+    setParams({
+      [PARAM_COMPANY]: row.company_id,
+      [PARAM_PROJECT]: row.project_id,
+    })
+  }
+  const selectMonth = async (next: MonthKey) => {
+    if (next === month) return
+    if (!(await leaveOk())) return
+    setParams({ [PARAM_MONTH]: next })
+  }
+
+  const fail = (error: PostgresLikeError | null) => {
+    setSaveError(hoursHubErrorMessage(error))
+  }
+
+  /** «حفظ N»: the changed rows and the standard hours in ONE call. */
+  const save = async (submitCardId?: string): Promise<boolean> => {
+    if (!canManage || !selected || standardInvalid || invalidRows.length)
+      return false
+    const items = changed.map(({ item }) =>
+      item.card_id === submitCardId ? { ...item, submit: true } : item,
+    )
+    if (!items.length && !standardChanged) return true
+    setSaving(true)
+    setSaveError(null)
+    const result = await saveHoursMonth({
+      month,
+      items,
+      companyId,
+      projectId,
+      standardHours: standardChanged ? standardValue : null,
+    })
+    setSaving(false)
+    if (result.error) {
+      fail(result.error)
+      return false
+    }
+    toast({
+      title: items.length
+        ? t('opsHoursSaved').replace(
+            '{units}',
+            rentalUnitsWords(result.data, lang),
+          )
+        : t('opsHubStandardSaved').replace('{hours}', String(standardValue)),
+      tone: 'success',
+    })
+    refresh()
+    return true
+  }
+  const saveNext = async () => {
+    const next = nextHubRow(ordered, selectedRow)
+    if (!(await save())) return
+    if (next)
+      setParams({
+        [PARAM_COMPANY]: next.company_id,
+        [PARAM_PROJECT]: next.project_id,
+      })
+  }
+
+  // --- The row actions.
+  const [holdRow, setHoldRow] = useState<HoursSlotRow | null>(null)
+  const [holdError, setHoldError] = useState<TranslationKey | null>(null)
+  const [holdSaving, setHoldSaving] = useState(false)
+  const [returnRow, setReturnRow] = useState<HoursSlotRow | null>(null)
+  const [returnSaving, setReturnSaving] = useState(false)
+  const [reasons, setReasons] = useState<HoldReasonRow[]>([])
+  const [reasonsState, setReasonsState] = useState<
+    'loading' | 'error' | 'ready'
+  >('loading')
+  const loadReasons = useCallback(async () => {
+    setReasonsState('loading')
+    try {
+      setReasons(await fetchHoldReasons())
+      setReasonsState('ready')
+    } catch {
+      setReasonsState('error')
+    }
+  }, [])
+
+  const run = async (
+    row: HoursSlotRow,
+    call: () => Promise<{ error: PostgresLikeError | null }>,
+    success: string,
+  ) => {
+    setBusyCardId(row.card_id)
+    setSaveError(null)
+    const result = await call()
+    setBusyCardId(null)
+    if (result.error) {
+      fail(result.error)
+      return
+    }
+    toast({ title: success, tone: 'success' })
+    refresh()
+  }
+  const code = (row: HoursSlotRow) => row.equipment_code ?? '—'
+  const onAction = async (action: HoursAction, row: HoursSlotRow) => {
+    if (action === 'submit') {
+      if (itemOf(row)) {
+        await save(row.card_id)
+        return
+      }
+      if (row.month_id && row.status === 'draft')
+        await run(
+          row,
+          () => submitCardMonths([row.month_id!]),
+          t('opsHubSubmitted').replace('{units}', rentalUnitsWords(1, lang)),
+        )
+      return
+    }
+    if (action === 'approve' && row.month_id)
+      return run(
+        row,
+        () => approveCardMonths([row.month_id!]),
+        t('opsHubApproved').replace('{units}', rentalUnitsWords(1, lang)),
+      )
+    if (action === 'release')
+      return run(
+        row,
+        () => releaseCardMonthHold({ cardId: row.card_id, month }),
+        t('opsHubReleased').replace('{code}', code(row)),
+      )
+    if (action === 'return') {
+      setReturnRow(row)
+      return
+    }
+    if (action === 'hold') {
+      setHoldError(null)
+      setHoldRow(row)
+      if (reasonsState !== 'ready') loadReasons()
+    }
+  }
+
+  const confirmHold = async (input: {
+    reasonId: string
+    note: string | null
+  }) => {
+    if (!holdRow) return
+    setHoldSaving(true)
+    setHoldError(null)
+    const result = await holdCardMonth({
+      cardId: holdRow.card_id,
+      month,
+      reasonId: input.reasonId,
+      note: input.note,
+    })
+    setHoldSaving(false)
+    if (result.error) {
+      setHoldError(hoursHubErrorMessage(result.error))
+      return
+    }
+    toast({
+      title: t('opsHubHeld').replace('{code}', code(holdRow)),
+      tone: 'success',
+    })
+    setHoldRow(null)
+    refresh()
+  }
+  const confirmReturn = async () => {
+    if (!returnRow?.month_id) return
+    setReturnSaving(true)
+    const result = await returnCardMonths([returnRow.month_id])
+    setReturnSaving(false)
+    setReturnRow(null)
+    if (result.error) {
+      fail(result.error)
+      return
+    }
+    toast({
+      title: t('opsHubReturned').replace('{units}', rentalUnitsWords(1, lang)),
+      tone: 'success',
+    })
+    refresh()
+  }
+
+  const figures = hubState === 'ready' ? hubFigures(hub) : null
+  const companyName = selectedRow
+    ? localizedName(
+        lang,
+        selectedRow.company_name_ar,
+        selectedRow.company_name_en,
+      )
+    : localizedName(lang, rows[0]?.company_name_ar, rows[0]?.company_name_en)
+  const projectName = selectedRow
+    ? localizedName(
+        lang,
+        selectedRow.project_name_ar,
+        selectedRow.project_name_en,
+      )
+    : localizedName(lang, rows[0]?.project_name_ar, rows[0]?.project_name_en)
+
+  const panel = !selected ? (
+    <EmptyState
+      icon={<CalendarDays size={24} aria-hidden="true" />}
+      title={t('opsHubPickProject')}
+      description={t('opsHubPickProjectDesc')}
+      className="rounded-xl border p-8"
+    />
+  ) : rowsState === 'error' ? (
+    <ErrorState
+      description={t('opsHubRowsLoadError')}
+      onRetry={() => loadRows()}
+    />
+  ) : (
+    <HoursProjectPanel
+      companyName={companyName}
+      projectName={projectName}
+      month={month}
+      rows={rows}
+      loading={rowsState === 'loading' || rowsState === 'idle'}
+      standardHours={standardText}
+      onStandardHours={(value) => {
+        setSaveError(null)
+        setStandardDraft(value)
+      }}
+      standardInvalid={standardInvalid}
+      standardValue={standardValue}
+      canManage={canManage}
+      canApprove={canApprove}
+      draftOf={draftOf}
+      onDraft={setDraft}
+      isDirty={(row) => itemOf(row) !== null}
+      isInvalid={(row) =>
+        Boolean(drafts[row.slot_id]) &&
+        slotDraftInvalid(row, drafts[row.slot_id])
+      }
+      busyCardId={busyCardId}
+      onAction={onAction}
+      changedCount={changed.length}
+      canSave={dirty && invalidRows.length === 0}
+      saving={saving}
+      onSave={() => save()}
+      onSaveNext={ordered.length > 1 ? saveNext : null}
+      writtenDue={writtenDue}
+      notices={
+        <>
+          {saveError && (
+            <Notice tone="danger" size="compact">
+              {t(saveError)}
+            </Notice>
+          )}
+          {invalidRows.length > 0 && (
+            <Notice tone="warning" size="compact">
+              {t('cardMonthInvalidRows').replace(
+                '{units}',
+                invalidRows.map((row) => row.equipment_code ?? '—').join('، '),
+              )}
+            </Notice>
+          )}
+        </>
+      }
+    />
+  )
+
+  return (
+    <div className="space-y-4">
+      <PageHeader
+        title={t('operationsTabHours')}
+        description={t('opsHubPageDesc')}
+      />
+      {!canView ? null : (
+        <>
+          <HoursMonthBar
+            month={month}
+            onMonth={selectMonth}
+            earliestMonth={earliestMonth}
+            units={figures?.units ?? null}
+            projects={figures?.projects ?? null}
+          />
+          {hubState === 'error' ? (
+            <ErrorState
+              description={t('opsHubLoadError')}
+              onRetry={() => loadHub()}
+            />
+          ) : (
+            <>
+              <HoursFigures figures={figures} />
+              {hubState === 'ready' && hub.length === 0 ? (
+                <EmptyState
+                  icon={<Truck size={24} aria-hidden="true" />}
+                  title={t('opsHubNoProjects').replace(
+                    '{month}',
+                    monthLabel(month, lang),
+                  )}
+                  description={t('opsHubNoProjectsDesc')}
+                  className="rounded-xl border p-8"
+                />
+              ) : (
+                <>
+                  <div className="min-[1380px]:hidden">
+                    <HoursProjectPicker
+                      rows={ordered}
+                      selectedKey={selectedKey}
+                      onSelect={selectProject}
+                      disabled={hubState !== 'ready'}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-4 min-[1380px]:flex-row min-[1380px]:items-start">
+                    <div className="hidden w-[340px] shrink-0 min-[1380px]:block">
+                      <HoursProjectsList
+                        rows={ordered}
+                        loading={hubState === 'loading'}
+                        selectedKey={selectedKey}
+                        onSelect={selectProject}
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">{panel}</div>
+                  </div>
+                </>
+              )}
+              <HoursAttention data={attention} />
+            </>
+          )}
+        </>
+      )}
+
+      <HoursHoldDialog
+        open={holdRow !== null}
+        onOpenChange={(open) => {
+          if (!open) setHoldRow(null)
+        }}
+        code={holdRow ? code(holdRow) : ''}
+        reasons={reasons}
+        reasonsState={reasonsState}
+        onRetryReasons={loadReasons}
+        saving={holdSaving}
+        error={holdError}
+        onConfirm={confirmHold}
+      />
+      <ConfirmDialog
+        open={returnRow !== null}
+        onOpenChange={(open) => {
+          if (!open) setReturnRow(null)
+        }}
+        title={t('opsHubReturnTitle').replace(
+          '{code}',
+          returnRow ? code(returnRow) : '',
+        )}
+        description={t('opsHubReturnDesc')}
+        confirmLabel={t('opsHubActReturn')}
+        loading={returnSaving}
+        onConfirm={confirmReturn}
+      />
+      {confirmDialog}
+    </div>
+  )
+}
