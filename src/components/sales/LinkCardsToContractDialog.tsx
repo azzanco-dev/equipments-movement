@@ -368,49 +368,51 @@ export function LinkCardsToContractDialog({
             setMode(value === 'existing' ? 'existing' : 'new')
             setMessage(null)
           }}
-          className="gap-3"
+          className="flex-row flex-wrap gap-x-6 gap-y-1"
         >
+          {/* Owner 2026-12-06 («مفروض جنب بعض»): the two choices side by
+              side, the fields of the chosen one under them. */}
           <RadioGroupItem value="new" label={t('rentalLinkModeNew')} />
-          {mode === 'new' && (
-            <RentalContractFields
-              values={form}
-              errors={errors}
-              onChange={updateForm}
-              disabled={saving}
-              showNotes={false}
-            />
-          )}
           <RadioGroupItem
             value="existing"
             label={t('rentalLinkModeExisting')}
           />
-          {mode === 'existing' && (
-            <Field
-              label={t('opsCardsContract')}
-              name={CONTRACT_FIELD}
-              required
-              hint={t('rentalLinkContractHint')}
-              error={contractError && t(contractError)}
-              className="sm:max-w-[calc(50%-0.5rem)]"
-            >
-              {(control) => (
-                <AsyncSearchSelect
-                  {...control}
-                  size="md"
-                  value={contract?.value ?? ''}
-                  selectedOption={contract}
-                  placeholder={t('rentalLinkContractPlaceholder')}
-                  loadOptions={loadContracts}
-                  disabled={saving || blocked}
-                  onChange={(_value, option) => {
-                    setContract(option)
-                    setContractError(null)
-                  }}
-                />
-              )}
-            </Field>
-          )}
         </RadioGroup>
+        {mode === 'new' && (
+          <RentalContractFields
+            values={form}
+            errors={errors}
+            onChange={updateForm}
+            disabled={saving}
+            showNotes={false}
+          />
+        )}
+        {mode === 'existing' && (
+          <Field
+            label={t('opsCardsContract')}
+            name={CONTRACT_FIELD}
+            required
+            hint={t('rentalLinkContractHint')}
+            error={contractError && t(contractError)}
+            className="sm:max-w-[calc(50%-0.5rem)]"
+          >
+            {(control) => (
+              <AsyncSearchSelect
+                {...control}
+                size="md"
+                value={contract?.value ?? ''}
+                selectedOption={contract}
+                placeholder={t('rentalLinkContractPlaceholder')}
+                loadOptions={loadContracts}
+                disabled={saving || blocked}
+                onChange={(_value, option) => {
+                  setContract(option)
+                  setContractError(null)
+                }}
+              />
+            )}
+          </Field>
+        )}
 
         <section className="space-y-2">
           <h3 className="text-sm font-semibold">
