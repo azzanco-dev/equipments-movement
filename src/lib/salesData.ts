@@ -266,11 +266,13 @@ export type CardPriceRow = Pick<
 export const CARD_PRICES_SELECT = `card_id,equipment_id,company_id,project_id,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,equipment_lessor_id,equipment_lessor_name,company_name_ar,company_name_en,project_name_ar,project_name_en,supplier_line_id,supplier_po_id,supplier_po_number,supplier_price,supplier_rate_unit,${CARD_PRICING_COLUMNS},last_modified_at`
 
 /**
- * One wide card of «كروت المعدات», the first tab of «العمليات والتشغيل»
- * (owner 2026-12-06): the unit, the company and project, the visit (the
- * entry and, since 0189, the exit that closes it), the supplier PO and the
- * rental contract (the client PO). NO money: of the supplier line only its
- * price UNIT is read.
+ * One wide card of «كروت المعدات», a page of «العمليات والتشغيل» (owner
+ * 2026-12-06): the unit, the company and project, the visit (the entry and,
+ * since 0189, the exit that closes it), the supplier PO, the rental contract
+ * (the client PO) and — read only (owner «الاول», 2026-12-06) — the money the
+ * view already serves: the card's client price («قيمة الايجار») with its
+ * unit, the supplier line's price with its unit, the margin and the pricing
+ * status. Nothing is written from this page.
  */
 export type OperationsCardRow = Pick<
   SalesEquipmentCardRow,
@@ -296,14 +298,21 @@ export type OperationsCardRow = Pick<
   | 'supplier_po_id'
   | 'supplier_po_number'
   | 'supplier_rate_unit'
+  | 'supplier_price'
+  | 'card_client_price'
+  | 'card_client_price_unit'
+  | 'card_margin'
+  | 'card_margin_pct'
+  | 'pricing_status'
 > & {
   /** 0189: the exit that closes the card's entry; NULL while inside. */
   exit_at: string | null
 }
 
-/** Only what the wide card shows; no price column. */
+/** Only what the wide card shows: the read-only money columns of the
+ *  applied view (no column of the unapplied 0223). */
 export const OPERATIONS_CARDS_SELECT =
-  'card_id,equipment_id,company_id,project_id,entry_at,exit_at,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,equipment_lessor_name,company_name_ar,company_name_en,project_name_ar,project_name_en,client_po_id,client_po_number,has_client_po,supplier_line_id,supplier_po_id,supplier_po_number,supplier_rate_unit'
+  'card_id,equipment_id,company_id,project_id,entry_at,exit_at,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,equipment_lessor_name,company_name_ar,company_name_en,project_name_ar,project_name_en,client_po_id,client_po_number,has_client_po,supplier_line_id,supplier_po_id,supplier_po_number,supplier_rate_unit,supplier_price,card_client_price,card_client_price_unit,card_margin,card_margin_pct,pricing_status'
 
 /** The movement facts of a card's entry (`movement_visits`). */
 export interface CardVisitRow {

@@ -1,7 +1,8 @@
 /**
  * «كروت المعدات», a page of «العمليات والتشغيل» (owner 2026-12-06,
- * the Figma frame «كروت المعدات / القائمة»): the cards as WIDE CARDS with NO
- * money, under the chips «الكل / داخل الان / خرجت / بدون عقد تاجير».
+ * the Figma frame «كروت المعدات / القائمة»): the cards as WIDE CARDS under
+ * the chips «الكل / داخل الان / خرجت / بدون عقد تاجير», with their money read
+ * only (owner «الاول», 2026-12-06: shown, not written or approved here).
  *
  * The chip lives in the URL under its own key (`chip`; no key = «الكل»),
  * beside the list's unprefixed keys. It is applied on
@@ -136,3 +137,48 @@ export function cardContractState(row: {
   if (!row.client_po_number) return 'none'
   return row.has_client_po ? 'open' : 'closed'
 }
+
+/**
+ * The pricing of a card as its status column reads it (read only on this
+ * page, owner «الاول» 2026-12-06; the frame's four states):
+ *
+ * - `approved`: «الاسعار معتمدة» (the card's `pricing_status`);
+ * - `no_supplier_price`: «ناقص سعر المورد» — the card has a supplier PO
+ *   line whose price is not set yet. A card with no supplier line at all
+ *   already reads «بدون PO» (or is owned), and a reader without the
+ *   purchasing side gets no line either: no guess either way;
+ * - `no_client_price`: «ناقص سعر العميل» — no «قيمة الايجار» on the card;
+ * - `pending`: both prices set, «بانتظار اعتماد الاسعار».
+ */
+export type CardPriceState =
+  | 'approved'
+  | 'no_supplier_price'
+  | 'no_client_price'
+  | 'pending'
+
+const isMissing = (value: number | string | null | undefined) =>
+  value === null || value === undefined || value === ''
+
+export function cardPriceState(row: {
+  pricing_status: string | null
+  supplier_line_id: string | null
+  supplier_price: number | string | null
+  card_client_price: number | string | null
+}): CardPriceState {
+  if (row.pricing_status === 'approved') return 'approved'
+  if (row.supplier_line_id && isMissing(row.supplier_price))
+    return 'no_supplier_price'
+  if (isMissing(row.card_client_price)) return 'no_client_price'
+  return 'pending'
+}
+
+export type CardPriceTone = 'success' | 'warning' | 'neutral'
+
+/** A price state's badge colour: approved green, a missing price amber. */
+export const CARD_PRICE_TONE: Readonly<Record<CardPriceState, CardPriceTone>> =
+  {
+    approved: 'success',
+    no_supplier_price: 'warning',
+    no_client_price: 'warning',
+    pending: 'neutral',
+  }

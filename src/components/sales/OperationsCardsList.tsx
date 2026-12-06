@@ -1,25 +1,51 @@
+import type { ReactNode } from 'react'
 import { Check } from 'lucide-react'
+import { SalePrice } from '@/components/sales/SalePrice'
 import {
   UnitWideCard,
-  UnitWideCardFact,
   UnitWideCardSkeleton,
   UnitWideCardsHead,
 } from '@/components/sales/UnitWideCard'
-import { Skeleton, Tabs, TabsList, TabsTrigger, cn } from '@/components/ui'
+import {
+  Badge,
+  Skeleton,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  cn,
+} from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
 import { companyProjectNames } from '@/lib/companyProject'
-import { ownershipBadge } from '@/lib/equipmentForm'
 import {
   CARDS_CHIPS,
   CARDS_CHIP_TONE,
+  CARD_PRICE_TONE,
   cardContractState,
+  cardPriceState,
   cardVisitState,
+  type CardPriceState,
   type CardsChip,
   type CardsChipTone,
 } from '@/lib/operationsCards'
-import { SALE_RATE_UNIT_LABEL_KEYS, isSaleRateUnit } from '@/lib/sales'
+import {
+  SALE_PER_UNIT_KEYS,
+  formatMarginPct,
+  isSaleRateUnit,
+} from '@/lib/sales'
 import type { OperationsCardRow } from '@/lib/salesData'
+
+/**
+ * The owner of a unit that is not a supplier's, by the short names the
+ * approved frame prints («تكوين», as the admin home's owner names); an
+ * Al-Azani unit reads «مملوكة».
+ */
+const OWNER_SHORT_LABEL: Readonly<Record<string, TranslationKey>> = {
+  alazani: 'equipmentCardOwned',
+  takween: 'adminHomeOwnerTakween',
+  third_party_f: 'adminHomeOwnerThirdPartyF',
+  third_party_partnership_b: 'adminHomeOwnerThirdPartyB',
+}
 
 // --- The chips ---------------------------------------------------------------
 
@@ -101,10 +127,214 @@ export function OperationsCardsChips({
   )
 }
 
-// --- The list ----------------------------------------------------------------
+// --- The money (read only) ---------------------------------------------------
 
-/** The width of the cards' end fact and of its heading. */
-const END_COLUMN = 'lg:w-28'
+/**
+ * The cards' end block and its heading share these widths. From `lg` the
+ * grey box of the three amounts («قيمة الايجار», «سعر المورد», «الهامش»),
+ * narrower until `xl`; the pricing status sits under it, and beside it from
+ * 1360 px (the frame's 432 + 190 px) where the row has room for both.
+ */
+const END_BLOCK =
+  'flex flex-col gap-2 lg:shrink-0 min-[1360px]:flex-row min-[1360px]:items-center min-[1360px]:gap-4'
+const MONEY_BOX = 'lg:w-72 lg:shrink-0 xl:w-[27rem]'
+const MONEY_GAP = 'lg:gap-3 lg:px-3'
+const STATUS_COLUMN = 'min-[1360px]:w-[11.875rem] min-[1360px]:shrink-0'
+
+const PRICE_STATE_LABEL: Record<CardPriceState, TranslationKey> = {
+  approved: 'opsCardsPriceApproved',
+  pending: 'opsCardsPricePending',
+  no_supplier_price: 'opsCardsNoSupplierPrice',
+  no_client_price: 'opsCardsNoClientPrice',
+}
+
+function PriceStateBadge({ state }: { state: CardPriceState }) {
+  const { t } = useI18n()
+  return (
+    <Badge tone={CARD_PRICE_TONE[state]} size="sm">
+      {t(PRICE_STATE_LABEL[state])}
+    </Badge>
+  )
+}
+
+/** An amount with its unit: on one line on a phone, the unit under the
+ *  amount from `lg` (the frame). */
+function MoneyAmount({
+  value,
+  unit,
+  className,
+  after,
+}: {
+  value: number | string
+  unit?: string | null
+  className?: string
+  after?: ReactNode
+}) {
+  const { t } = useI18n()
+  return (
+    <span className="inline-flex flex-wrap items-baseline gap-x-1.5 lg:flex-col lg:gap-0.5">
+      <SalePrice value={value} className={cn('text-[13px] lg:text-sm', className)} />
+      {isSaleRateUnit(unit) && (
+        <span className="text-xs text-muted">{t(SALE_PER_UNIT_KEYS[unit])}</span>
+      )}
+      {after}
+    </span>
+  )
+}
+
+/** One amount of the box: a labelled row on a phone (the label at the
+ *  start, the amount at the end), a column from `lg` named by the heading. */
+function MoneyCell({
+  label,
+  phoneLabel,
+  children,
+}: {
+  label: string
+  phoneLabel?: string
+  children: ReactNode
+}) {
+  return (
+    <div className="flex min-h-6 items-baseline justify-between gap-3 lg:min-w-0 lg:flex-1 lg:flex-col lg:justify-start lg:gap-0">
+      <span className="text-xs text-muted lg:sr-only">
+        {phoneLabel ? (
+          <>
+            <span className="lg:hidden">{phoneLabel}</span>
+            <span className="hidden lg:inline">{label}</span>
+          </>
+        ) : (
+          label
+        )}
+      </span>
+      {children}
+    </div>
+  )
+}
+
+const Dash = () => <span className="text-[13px] text-muted lg:text-sm">—</span>
+
+/**
+ * The money of a card, read only (owner «الاول», 2026-12-06): «قيمة
+ * الايجار» = the card's own client price with its unit, «سعر المورد» = the
+ * supplier line's price with its unit («تحتاج سعر» on a line with no price
+ * yet, a dash with no line), «الهامش» = the view's margin and its share of
+ * the rent (a dash when it has none), then the pricing status. Nothing here
+ * writes or approves: that is the rental contracts page.
+ */
+function CardMoney({ row }: { row: OperationsCardRow }) {
+  const { t } = useI18n()
+  const margin = row.card_margin
+  return (
+    <div className={cn(END_BLOCK, 'border-t pt-2 lg:border-t-0 lg:pt-0')}>
+      <div
+        className={cn(
+          'flex flex-col gap-1 lg:flex-row lg:rounded-lg lg:bg-surface lg:py-2.5 lg:transition-colors lg:group-hover/card:bg-surface-hover',
+          MONEY_BOX,
+          MONEY_GAP,
+        )}
+      >
+        <MoneyCell
+          label={t('opsCardsRentValue')}
+          phoneLabel={t('opsCardsRentShort')}
+        >
+          {row.card_client_price === null ? (
+            <Dash />
+          ) : (
+            <MoneyAmount
+              value={row.card_client_price}
+              unit={row.card_client_price_unit}
+            />
+          )}
+        </MoneyCell>
+        <MoneyCell label={t('cardPriceSupplier')}>
+          {row.supplier_price !== null ? (
+            <MoneyAmount
+              value={row.supplier_price}
+              unit={row.supplier_rate_unit}
+            />
+          ) : row.supplier_line_id ? (
+            <Badge tone="warning" size="sm">
+              {t('cardMonthNeedsPrice')}
+            </Badge>
+          ) : (
+            <Dash />
+          )}
+        </MoneyCell>
+        <MoneyCell label={t('equipmentCardMargin')}>
+          {margin === null ? (
+            <Dash />
+          ) : (
+            <MoneyAmount
+              value={margin}
+              className={cn(
+                'font-semibold',
+                Number(margin) < 0 && 'text-danger',
+              )}
+              after={
+                row.card_margin_pct !== null && (
+                  <bdi
+                    dir="ltr"
+                    className={cn(
+                      'text-xs tabular-nums',
+                      Number(margin) < 0 ? 'text-danger' : 'text-muted',
+                    )}
+                  >
+                    {formatMarginPct(row.card_margin_pct)}
+                  </bdi>
+                )
+              }
+            />
+          )}
+        </MoneyCell>
+      </div>
+      <div className={cn('hidden lg:flex', STATUS_COLUMN)}>
+        <PriceStateBadge state={cardPriceState(row)} />
+      </div>
+    </div>
+  )
+}
+
+/** The heading of the end block, with the same widths. */
+function CardMoneyHead() {
+  const { t } = useI18n()
+  return (
+    <div className={END_BLOCK}>
+      <div className={cn('flex', MONEY_BOX, MONEY_GAP)}>
+        <span className="min-w-0 flex-1">{t('opsCardsRentValue')}</span>
+        <span className="min-w-0 flex-1">{t('cardPriceSupplier')}</span>
+        <span className="min-w-0 flex-1">{t('equipmentCardMargin')}</span>
+      </div>
+      <span className={cn('hidden min-[1360px]:block', STATUS_COLUMN)}>
+        {t('status')}
+      </span>
+    </div>
+  )
+}
+
+/** The loading shape of the end block. */
+function CardMoneySkeleton() {
+  return (
+    <div className={END_BLOCK}>
+      <div
+        className={cn(
+          'flex flex-col gap-1.5 lg:flex-row lg:rounded-lg lg:bg-surface lg:py-2.5',
+          MONEY_BOX,
+          MONEY_GAP,
+        )}
+      >
+        {[0, 1, 2].map((index) => (
+          <div key={index} className="lg:flex-1">
+            <Skeleton variant="text" className="w-16" />
+          </div>
+        ))}
+      </div>
+      <div className={cn('hidden lg:block', STATUS_COLUMN)}>
+        <Skeleton className="h-5 w-24" />
+      </div>
+    </div>
+  )
+}
+
+// --- The list ----------------------------------------------------------------
 
 export interface OperationsCardsListProps {
   rows: readonly OperationsCardRow[]
@@ -121,8 +351,8 @@ export interface OperationsCardsListProps {
 /**
  * The cards of «كروت المعدات» as WIDE CARDS under their header row: the
  * unit, the place and the visit, the supplier with its PO, the rental
- * contract, and ONE quiet fact at the end — the price unit of the supplier
- * line. No money on this list.
+ * contract, and at the end the money read only with the pricing status
+ * (on a phone the status sits beside the code and the amounts in rows).
  */
 export function OperationsCardsList({
   rows,
@@ -133,13 +363,12 @@ export function OperationsCardsList({
   onOpenContract,
 }: OperationsCardsListProps) {
   const { t, lang } = useI18n()
-  const unitLabel = t('supplierPoRateUnit')
 
   const supplierName = (row: OperationsCardRow): string => {
     const status = row.equipment_ownership_status
-    if (status === 'alazani') return t('equipmentCardOwned')
     if (status === 'external_supplier') return row.equipment_lessor_name ?? '—'
-    return status ? t(ownershipBadge(status).key) : '—'
+    const key = status ? OWNER_SHORT_LABEL[status] : undefined
+    return key ? t(key) : '—'
   }
   const placeOf = (row: OperationsCardRow): string | null => {
     const { company, project } = companyProjectNames(lang, row)
@@ -148,20 +377,11 @@ export function OperationsCardsList({
 
   return (
     <div className="space-y-3">
-      <UnitWideCardsHead
-        end={<span className={cn('shrink-0', END_COLUMN)}>{unitLabel}</span>}
-      />
+      <UnitWideCardsHead end={<CardMoneyHead />} />
       {loading ? (
         <div className="space-y-3" aria-busy="true">
           {Array.from({ length: loadingRows }, (_, index) => (
-            <UnitWideCardSkeleton
-              key={index}
-              end={
-                <div className={cn('shrink-0', END_COLUMN)}>
-                  <Skeleton variant="text" className="w-12" />
-                </div>
-              }
-            />
+            <UnitWideCardSkeleton key={index} end={<CardMoneySkeleton />} />
           ))}
         </div>
       ) : (
@@ -218,13 +438,8 @@ export function OperationsCardsList({
                         }
                       : null
                   }
-                  end={
-                    <UnitWideCardFact label={unitLabel} className={END_COLUMN}>
-                      {isSaleRateUnit(row.supplier_rate_unit)
-                        ? t(SALE_RATE_UNIT_LABEL_KEYS[row.supplier_rate_unit])
-                        : '—'}
-                    </UnitWideCardFact>
-                  }
+                  badge={<PriceStateBadge state={cardPriceState(row)} />}
+                  end={<CardMoney row={row} />}
                 />
               </li>
             )

@@ -51,14 +51,17 @@ export interface UnitWideCardProps {
   selection?: ReactNode
   /** The card as chosen by that selection. */
   selected?: boolean
-  /** Slot at the end of the card: a quiet fact here, the money and approval
-   *  block on the rental contracts page. */
+  /** Slot at the end of the card: the page's own block (the read-only
+   *  money and pricing status on «كروت المعدات»). */
   end?: ReactNode
+  /** A badge at the top end of the card on a phone, beside the identity
+   *  (below `lg` only: from `lg` the page shows it in its `end` block). */
+  badge?: ReactNode
 }
 
 /** The widths the card and its header row share. */
 const IDENTITY_COLUMN = 'lg:w-[9.5rem] lg:shrink-0'
-const CARD_PADDING = 'px-4'
+const CARD_PADDING = 'lg:px-4'
 
 /** Elements that handle their own click inside the clickable card. */
 const INTERACTIVE =
@@ -74,8 +77,9 @@ const hitsControl = (target: EventTarget | null) =>
  * type, the plate or chassis), then three lines — the place with the visit
  * badge and its days, the supplier with its PO, the rental contract — and
  * whatever the page puts in its slots: `selection` at the start,
- * `contractAction` beside the contract, `end` at the end. The card itself
- * shows NO money. Below `lg` it stacks: identity, place, the lines, `end`.
+ * `contractAction` beside the contract, `end` at the end, `badge` beside the
+ * identity on a phone. The card itself prints no money: that is the page's
+ * `end`. Below `lg` it stacks: identity, place, the lines, `end`.
  *
  * The identity is the card's one real link (right click › new tab); a plain
  * click on the card's free area opens the same page, a Ctrl / Cmd / middle
@@ -97,6 +101,7 @@ export function UnitWideCard({
   selection,
   selected = false,
   end,
+  badge,
 }: UnitWideCardProps) {
   const { t } = useI18n()
 
@@ -122,7 +127,7 @@ export function UnitWideCard({
       onAuxClick={onCardAuxClick}
       data-selected={selected || undefined}
       className={cn(
-        'flex cursor-pointer flex-col gap-2.5 rounded-xl border py-3.5 transition-colors lg:flex-row lg:items-center lg:gap-4',
+        'group/card flex cursor-pointer flex-col gap-2 rounded-xl border p-3 transition-colors lg:flex-row lg:items-center lg:gap-4 lg:py-3.5',
         CARD_PADDING,
         selected ? 'border-fg bg-surface' : 'bg-bg hover:bg-surface',
       )}
@@ -141,7 +146,7 @@ export function UnitWideCard({
         >
           <bdi
             dir="ltr"
-            className="text-base font-bold leading-5 underline-offset-2 group-hover/unit:underline"
+            className="text-[15px] font-bold leading-5 underline-offset-2 group-hover/unit:underline lg:text-base"
           >
             {unit.code ?? '—'}
           </bdi>
@@ -153,13 +158,16 @@ export function UnitWideCard({
           </span>
           <PlateOrChassis plate={unit.plate} chassis={unit.chassis} />
         </AppLink>
+        {badge && <span className="shrink-0 lg:hidden">{badge}</span>}
       </div>
 
-      {/* The three lines: the place and the visit, the supplier and its PO,
-          the rental contract. */}
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        {/* On a phone the place closes the identity, above a thin line. */}
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b pb-2.5 text-xs text-muted lg:border-b-0 lg:pb-0">
+      {/* The three lines. From lg (the desktop frame): the place with the
+          visit badge and its days, the supplier's name with its PO, the
+          rental contract. On a phone (the phone frame): the place alone
+          above a thin line, then the rental contract and the supplier PO,
+          each after its label. */}
+      <div className="flex min-w-0 flex-1 flex-col gap-2 lg:gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b pb-2 text-[13px] lg:border-b-0 lg:pb-0 lg:text-xs lg:text-muted">
           {/* From lg a long place is cut (its full name in the title) so the
               badge and the days stay on the same line on every card. */}
           <span
@@ -168,7 +176,7 @@ export function UnitWideCard({
           >
             {place ?? '—'}
           </span>
-          <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
+          <span className="hidden flex-wrap items-center gap-x-1.5 gap-y-1 lg:inline-flex">
             {visit && (
               <Badge tone={visit === 'inside' ? 'success' : 'neutral'} size="sm">
                 {t(visit === 'inside' ? 'siteUnitsInside' : 'siteUnitsExited')}
@@ -196,12 +204,17 @@ export function UnitWideCard({
 
         {/* The supplier and contract lines keep a pill's height with or
             without a pill, so every card of the list has the same rows. */}
-        <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <div className="order-2 flex min-h-7 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 lg:order-none">
+          {/* The supplier's name from lg; on a phone the label «المورد», or
+              «مملوكة» alone for an owned unit without a PO. */}
           <span
-            className="min-w-0 max-w-full truncate-safe text-xs text-muted"
+            className="hidden min-w-0 max-w-full truncate-safe text-xs text-muted lg:inline"
             title={supplierName}
           >
             {supplierName}
+          </span>
+          <span className="text-xs text-muted lg:hidden">
+            {owned && !supplierPo ? supplierName : t('supplierPoSupplier')}
           </span>
           {supplierPo ? (
             <PoPill
@@ -218,7 +231,7 @@ export function UnitWideCard({
           )}
         </div>
 
-        <div className="flex min-h-7 min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+        <div className="order-1 flex min-h-7 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 lg:order-none">
           {contract ? (
             <>
               <span className="text-xs text-muted">
@@ -237,7 +250,7 @@ export function UnitWideCard({
               )}
             </>
           ) : (
-            <span className="text-xs text-warning">
+            <span className="text-xs text-muted lg:text-warning">
               {t('opsCardsNoContract')}
             </span>
           )}
@@ -297,7 +310,7 @@ export function UnitWideCardFact({
       )}
     >
       <span className="text-muted lg:sr-only">{label}</span>
-      <span className="text-fg lg:text-[13px]">{children}</span>
+      <span className="text-[13px] text-fg">{children}</span>
     </div>
   )
 }
@@ -307,7 +320,7 @@ export function UnitWideCardSkeleton({ end }: { end?: ReactNode }) {
   return (
     <div
       className={cn(
-        'flex flex-col gap-2.5 rounded-xl border bg-bg py-3.5 lg:flex-row lg:items-center lg:gap-4',
+        'flex flex-col gap-2 rounded-xl border bg-bg p-3 lg:flex-row lg:items-center lg:gap-4 lg:py-3.5',
         CARD_PADDING,
       )}
     >
