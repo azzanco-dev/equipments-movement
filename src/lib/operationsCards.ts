@@ -34,9 +34,7 @@ export const DEFAULT_CARDS_CHIP: CardsChip = 'all'
 export const CARDS_CHIP_KEY = 'chip'
 
 /** The chosen chip from the query string; an unknown value is «الكل». */
-export function readCardsChip(
-  get: (name: string) => string | null,
-): CardsChip {
+export function readCardsChip(get: (name: string) => string | null): CardsChip {
   const value = get(CARDS_CHIP_KEY) as CardsChip | null
   return value && CARDS_CHIPS.includes(value) ? value : DEFAULT_CARDS_CHIP
 }
@@ -151,10 +149,7 @@ export function cardContractState(row: {
  * - `pending`: both prices set, «بانتظار اعتماد الاسعار».
  */
 export type CardPriceState =
-  | 'approved'
-  | 'no_supplier_price'
-  | 'no_client_price'
-  | 'pending'
+  'approved' | 'no_supplier_price' | 'no_client_price' | 'pending'
 
 const isMissing = (value: number | string | null | undefined) =>
   value === null || value === undefined || value === ''
@@ -188,7 +183,7 @@ export function operationsCardPriceState(row: {
   })
 }
 
-export type CardPriceTone = 'success' | 'warning' | 'neutral'
+export type CardPriceTone = 'success' | 'warning' | 'neutral' | 'info'
 
 /** A price state's badge colour: approved green, a missing price amber. */
 export const CARD_PRICE_TONE: Readonly<Record<CardPriceState, CardPriceTone>> =
@@ -196,5 +191,5 @@ export const CARD_PRICE_TONE: Readonly<Record<CardPriceState, CardPriceTone>> =
     approved: 'success',
     no_supplier_price: 'warning',
     no_client_price: 'warning',
-    pending: 'neutral',
+    pending: 'info',
   }

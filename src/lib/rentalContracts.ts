@@ -144,11 +144,7 @@ export function withRentalContractsView(
 // --- The chips and the toggle of «حسب المعدات» ----------------------------------------
 
 export type RentalUnitsChip =
-  | 'all'
-  | 'no_client_price'
-  | 'no_supplier_price'
-  | 'pending'
-  | 'approved'
+  'all' | 'no_client_price' | 'no_supplier_price' | 'pending' | 'approved'
 
 /** The chips in their order; the first is the default (no URL key). */
 export const RENTAL_UNITS_CHIPS: readonly RentalUnitsChip[] = [
@@ -173,7 +169,7 @@ export const RENTAL_UNITS_CHIP_LABEL_KEYS: Readonly<
   approved: 'opsCardsPriceApproved',
 }
 
-export type RentalUnitsChipTone = 'neutral' | 'success' | 'warning'
+export type RentalUnitsChipTone = 'neutral' | 'success' | 'warning' | 'info'
 
 /** A chip's colour: the missing prices amber, approved green. */
 export const RENTAL_UNITS_CHIP_TONE: Readonly<
@@ -182,7 +178,7 @@ export const RENTAL_UNITS_CHIP_TONE: Readonly<
   all: 'neutral',
   no_client_price: 'warning',
   no_supplier_price: 'warning',
-  pending: 'neutral',
+  pending: 'info',
   approved: 'success',
 }
 
@@ -220,10 +216,7 @@ export function readRentalUnitsNoContract(
 }
 
 /** The query string after the toggle changes; back to the first page. */
-export function withRentalUnitsNoContract(
-  search: string,
-  on: boolean,
-): string {
+export function withRentalUnitsNoContract(search: string, on: boolean): string {
   const query = new URLSearchParams(search)
   if (on) query.set(RENTAL_UNITS_NO_CONTRACT_KEY, '1')
   else query.delete(RENTAL_UNITS_NO_CONTRACT_KEY)
@@ -341,9 +334,7 @@ export interface RentalUnitPricing {
   supplier_rate_unit: string | null
 }
 
-const toNumber = (
-  value: number | string | null | undefined,
-): number | null => {
+const toNumber = (value: number | string | null | undefined): number | null => {
   if (value === null || value === undefined || value === '') return null
   const amount = typeof value === 'string' ? Number(value) : value
   return Number.isNaN(amount) ? null : amount
@@ -505,8 +496,7 @@ export function rentalUnitsWords(
 ): string {
   if (lang === 'en') return `${count} ${count === 1 ? 'unit' : 'units'}`
   if (count === 1) return 'معدة واحدة'
-  if (count === 2)
-    return grammaticalCase === 'nominative' ? 'معدتان' : 'معدتين'
+  if (count === 2) return grammaticalCase === 'nominative' ? 'معدتان' : 'معدتين'
   if (count >= 3 && count <= 10) return `${count} معدات`
   return `${count} معدة`
 }
@@ -662,9 +652,7 @@ export interface RentalLinkItem {
   note: string
 }
 
-export function rentalLinkItemsPayload(
-  items: readonly RentalLinkItem[],
-): {
+export function rentalLinkItemsPayload(items: readonly RentalLinkItem[]): {
   card_id: string
   price: number | null
   quantity: number | null

@@ -261,7 +261,7 @@ test('the pricing status of a card: the four states of the frame', () => {
     approved: 'success',
     no_supplier_price: 'warning',
     no_client_price: 'warning',
-    pending: 'neutral',
+    pending: 'info',
   })
 })
 

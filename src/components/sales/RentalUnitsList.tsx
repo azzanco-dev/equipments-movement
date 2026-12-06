@@ -148,6 +148,7 @@ const CHIP_DOT: Record<RentalUnitsChipTone, string> = {
   neutral: 'bg-muted',
   success: 'bg-success',
   warning: 'bg-warning',
+  info: 'bg-info',
 }
 const CHIP_ACTIVE: Record<RentalUnitsChipTone, string> = {
   neutral:
@@ -156,6 +157,7 @@ const CHIP_ACTIVE: Record<RentalUnitsChipTone, string> = {
     'data-[state=active]:border-success data-[state=active]:bg-success-soft data-[state=active]:text-success',
   warning:
     'data-[state=active]:border-warning data-[state=active]:bg-warning-soft data-[state=active]:text-warning',
+  info: 'data-[state=active]:border-info data-[state=active]:bg-info-soft data-[state=active]:text-info',
 }
 
 function RentalUnitsChips({
@@ -265,7 +267,9 @@ function MoneyCell({
       {/* On a phone every label has the same width, so the values of the
           rows start on one edge, right after their labels (the phone
           frame). */}
-      <span className={cn('text-xs text-muted lg:sr-only', UNIT_WIDE_CARD_LABEL)}>
+      <span
+        className={cn('text-xs text-muted lg:sr-only', UNIT_WIDE_CARD_LABEL)}
+      >
         {label}
       </span>
       {/* On a phone the amount and its unit share one line (stage 1's
