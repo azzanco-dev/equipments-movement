@@ -50,6 +50,7 @@ import {
   createRentalContract,
   linkCardsToContract,
   openRentalContractsOptionLoader,
+  type RentalContractOption,
 } from '@/lib/salesData'
 
 type LinkMode = 'new' | 'existing'
@@ -103,6 +104,9 @@ export function LinkCardsToContractDialog({
   const [contractError, setContractError] = useState<TranslationKey | null>(
     null,
   )
+  // The chosen contract's extra-shift percentage (read-only here).
+  const contractPct = (contract as RentalContractOption | null)
+    ?.additionalShiftPct
   const [items, setItems] = useState<Record<string, RentalLinkItemFormValues>>(
     {},
   )
@@ -389,29 +393,46 @@ export function LinkCardsToContractDialog({
           />
         )}
         {mode === 'existing' && (
-          <Field
-            label={t('opsCardsContract')}
-            name={CONTRACT_FIELD}
-            required
-            hint={t('rentalLinkContractHint')}
-            error={contractError && t(contractError)}
-          >
-            {(control) => (
-              <AsyncSearchSelect
-                {...control}
-                size="md"
-                value={contract?.value ?? ''}
-                selectedOption={contract}
-                placeholder={t('rentalLinkContractPlaceholder')}
-                loadOptions={loadContracts}
-                disabled={saving || blocked}
-                onChange={(_value, option) => {
-                  setContract(option)
-                  setContractError(null)
-                }}
-              />
+          <div className="space-y-2">
+            <Field
+              label={t('opsCardsContract')}
+              name={CONTRACT_FIELD}
+              required
+              hint={t('rentalLinkContractHint')}
+              error={contractError && t(contractError)}
+            >
+              {(control) => (
+                <AsyncSearchSelect
+                  {...control}
+                  size="md"
+                  value={contract?.value ?? ''}
+                  selectedOption={contract}
+                  placeholder={t('rentalLinkContractPlaceholder')}
+                  loadOptions={loadContracts}
+                  disabled={saving || blocked}
+                  onChange={(_value, option) => {
+                    setContract(option)
+                    setContractError(null)
+                  }}
+                />
+              )}
+            </Field>
+            {contract && (
+              <p className="rounded-lg bg-surface px-3 py-2 text-xs text-muted">
+                {contractPct === null || contractPct === undefined ? (
+                  t('rentalLinkContractNoPct')
+                ) : (
+                  <>
+                    {t('rentalLinkContractPctBefore')}{' '}
+                    <bdi dir="ltr" className="font-semibold text-fg">
+                      {contractPct}%
+                    </bdi>{' '}
+                    {t('rentalLinkContractPctAfter')}
+                  </>
+                )}
+              </p>
             )}
-          </Field>
+          </div>
         )}
 
         <section className="space-y-2">

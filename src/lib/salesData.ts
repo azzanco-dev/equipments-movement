@@ -876,14 +876,19 @@ export async function fetchLinkableCards(input: {
  * number on the server. The option's label is the number alone (the type
  * shows only in the form). Throws on a failed read (`unwrapRows`).
  */
+/** An open contract's option, with its extra-shift percentage (0222). */
+export interface RentalContractOption extends AsyncSearchSelectOption {
+  additionalShiftPct: number | null
+}
+
 export function openRentalContractsOptionLoader(
   companyId: string,
   projectId: string,
-): (query: string) => Promise<AsyncSearchSelectOption[]> {
+): (query: string) => Promise<RentalContractOption[]> {
   return async (query) => {
     let request = supabase
       .from('client_pos')
-      .select('id,po_number,issue_date')
+      .select('id,po_number,issue_date,additional_shift_pct')
       .eq('company_id', companyId)
       .eq('project_id', projectId)
       .eq('status', 'open')
@@ -892,12 +897,19 @@ export function openRentalContractsOptionLoader(
       .limit(20)
     const searchFilter = buildSearchFilter(['po_number'], query)
     if (searchFilter) request = request.or(searchFilter)
-    return unwrapRows<{ id: string; po_number: string; issue_date: string }>(
-      await request,
-    ).map((row) => ({
+    return unwrapRows<{
+      id: string
+      po_number: string
+      issue_date: string
+      additional_shift_pct: number | string | null
+    }>(await request).map((row) => ({
       value: row.id,
       label: row.po_number,
       description: row.issue_date,
+      additionalShiftPct:
+        row.additional_shift_pct === null
+          ? null
+          : Number(row.additional_shift_pct),
     }))
   }
 }

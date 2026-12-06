@@ -202,6 +202,10 @@ export const translations = {
     rentalLinkContractPlaceholder: 'ابحث برقم العقد',
     rentalLinkContractHint: 'عقود التاجير المفتوحة لهذه الشركة وهذا المشروع.',
     rentalLinkContractRequired: 'اختر عقد التاجير.',
+    rentalLinkContractPctBefore: 'نسبة ايجار الدوام الاضافي',
+    rentalLinkContractPctAfter: 'من عقد التاجير، ولا تتعدل من هنا.',
+    rentalLinkContractNoPct:
+      'عقد التاجير بلا نسبة لايجار الدوام الاضافي. تضاف من صفحة العقد.',
     rentalLinkSelectedUnits: 'المعدات المحددة',
     rentalLinkColUnit: 'المعدة',
     rentalLinkQuantityPlaceholder: 'حسب العمل',
@@ -4381,6 +4385,11 @@ export const translations = {
     rentalLinkContractPlaceholder: 'Search by contract number',
     rentalLinkContractHint: 'Open rental contracts of this company and project.',
     rentalLinkContractRequired: 'Pick the rental contract.',
+    rentalLinkContractPctBefore: 'Extra-shift rent percentage',
+    rentalLinkContractPctAfter:
+      'from the rental contract; it cannot be changed here.',
+    rentalLinkContractNoPct:
+      'The rental contract has no extra-shift rent percentage. Add it on the contract page.',
     rentalLinkSelectedUnits: 'Selected units',
     rentalLinkColUnit: 'Unit',
     rentalLinkQuantityPlaceholder: 'As worked',

@@ -66,6 +66,8 @@ test('it writes only through createRentalContract and linkCardsToContract', () =
       'createRentalContract',
       'linkCardsToContract',
       'openRentalContractsOptionLoader',
+      // A type only: the chosen contract's read-only extra-shift percentage.
+      'type RentalContractOption',
     ],
   )
   // The new contract carries the cards in the same call.
