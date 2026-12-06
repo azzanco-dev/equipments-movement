@@ -368,15 +368,16 @@ export function LinkCardsToContractDialog({
             setMode(value === 'existing' ? 'existing' : 'new')
             setMessage(null)
           }}
-          className="flex-row flex-wrap gap-x-6 gap-y-1"
         >
-          {/* Owner 2026-12-06 («مفروض جنب بعض»): the two choices side by
+          <div className="flex flex-wrap gap-x-6 gap-y-1">
+            {/* Owner 2026-12-06 («مفروض جنب بعض»): the two choices side by
               side, the fields of the chosen one under them. */}
-          <RadioGroupItem value="new" label={t('rentalLinkModeNew')} />
-          <RadioGroupItem
-            value="existing"
-            label={t('rentalLinkModeExisting')}
-          />
+            <RadioGroupItem value="new" label={t('rentalLinkModeNew')} />
+            <RadioGroupItem
+              value="existing"
+              label={t('rentalLinkModeExisting')}
+            />
+          </div>
         </RadioGroup>
         {mode === 'new' && (
           <RentalContractFields
