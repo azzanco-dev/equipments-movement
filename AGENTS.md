@@ -2,11 +2,11 @@
 
 ## Feature files
 
-The details of each feature (the owner's decisions with their dates, migrations, functions, tokens, screens, tests and rollout order) live in `docs/features/`, one file per area. They were moved out of this file on 2026-12-06 word for word; this file keeps the rules that apply to every task.
+The details of each feature (the owner's decisions with their dates, migrations, functions, tokens, screens, tests and rollout order) live in `docs/features/`, one file per area; this file keeps the rules that apply to every task. Each feature file states the CURRENT state: it was rewritten on 2026-12-06 from the dated record and checked against the code, and its first lines say where the record is (`git show b000555:docs/features/<name>.md`). Two files are still the dated record, moved out of this file word for word that day: `purchasing-sales-cards.md` and `navigation.md`.
 
 - Before changing a feature, read its file from the table below. Do not work from what an earlier session remembered.
 - Where a feature file and a line of this file disagree, the feature file is the newer text.
-- Record a new decision or a finished piece of work in the feature's file (add a file for a new area and list it here), not in this file. A line is added here only when it is a rule for every task.
+- Record a new decision or a finished piece of work in the feature's file (add a file for a new area and list it here), not in this file. Write it under the section it belongs to and correct the lines it changes; do not append a dated paragraph. A line is added here only when it is a rule for every task.
 
 | Work on | Read first | Main code |
 | --- | --- | --- |
@@ -21,6 +21,7 @@ The details of each feature (the owner's decisions with their dates, migrations,
 | The log and visits lists and their filters, the exports, «سجل النشاط» | `docs/features/lists-and-exports.md` | `src/lib/visitsList.ts`, `src/lib/logsTabs.ts`, `src/components/data-list/ExportDialog.tsx`, `src/lib/excelExport.ts`, `src/lib/visitDayGrid.ts`, `src/screens/ActivityScreen.tsx`, `src/lib/activityLog.ts` |
 | The sidebar, the header and general search, the page trail and back, tab titles | `docs/features/navigation.md` | `src/components/Layout.tsx`, `src/lib/navGroups.ts`, `src/lib/navPermissions.ts`, `src/lib/pageTrail.ts`, `src/lib/backNavigation.ts`, `src/lib/pageTitle.ts`, `src/components/GlobalSearch.tsx` |
 | Afaqy, WhatsApp notices, sign-out diagnostics, the daily backup | `docs/features/integrations.md` | `src/lib/server/afaqy.ts`, `app/api/afaqy/`, `src/lib/authDiagnostics.ts`, `.github/workflows/backup.yml` |
+| Equipment documents and their expiry dates, the equipment list, the add / edit pages, the unit page and its «الصور» tab, equipment photos, brands, registration type | `docs/features/equipment-documents.md` | `src/screens/equipment/`, `src/screens/EquipmentDetail.tsx`, `src/components/equipment/`, `src/components/equipmentDocuments/`, `src/components/equipmentPhotos/`, `src/lib/equipmentDocuments.ts`, `src/lib/equipmentDocumentsData.ts`, `src/lib/equipmentFormDocuments.ts`, `src/lib/equipmentForm.ts`, `src/lib/equipmentFormData.ts`, `src/lib/equipmentPhotos.ts`, `src/lib/equipmentPhotosData.ts` |
 | Drawing or reviewing a design in Figma | `docs/features/figma.md` | the local skill `figma-draw` |
 
 ## Product and communication

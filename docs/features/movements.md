@@ -1,12 +1,154 @@
 # Movements: nested workshop stays and adding a past visit
 
-Moved word for word from `AGENTS.md` on 2026-12-06. The text is unchanged: it reads as a dated record, and where a later paragraph changes an earlier one it says so («SUPERSEDES»). The rules that apply to every task stay in `AGENTS.md`.
+Current state, rewritten on 2026-12-06 from the dated record and checked against the code. The record itself: `git show b000555:docs/features/movements.md`. The rules for every task are in `AGENTS.md`. A new decision is written under the section it belongs to, and the lines it changes are corrected: do not append a dated paragraph.
 
-Added at the move:
+## Summary
 
-- The older bullets these paragraphs call «the bullets below» stayed in `AGENTS.md` under «Movement invariants».
+- Since 0195 each context (`site`, `workshop`) alternates ENTRY / EXIT on its own; a project visit stays open until the work is completed, and a workshop stay may be nested inside it.
+- The foreman of the open project visit is told when his unit enters and leaves the workshop (0196); «اضافة زيارة كاملة» records a whole past project visit (0197).
+- 0195, 0196 and 0197 are applied and their screens are deployed; no flag.
 
-## From «Movement invariants»
+## The «Movement invariants» bullets of `AGENTS.md`
 
-- Nested workshop stays (owner 2026-11-14: «نبغى نلغي الزامية اخراج المعدة في حال الدخول للورشة فقط … مسؤول حركة الورشة يقدر يقيد حركة الورشة بدون مايحتاج انه احد يخرجها من موقعه», then, refusing an automatic project exit, «تطلع معانا المعدة بزيارات مكررة وهي تكون لنفس المشروع ونفس العقد … لو كان الخروج فقط عند انتهاء العمل كذا بيحل مشكلة التكرار»; plan and four recommendations approved «اعتمد على الثلاثة»; migrations 0195 `20261114120000_0195_nested_workshop_visits.sql` and 0196 `20261114130000_0196_nested_workshop_notices.sql`). It SUPERSEDES the bullets below wherever they say ONE chain per equipment across both contexts, «a unit inside a site cannot enter the workshop until its site exit exists», and that an EXIT takes the context of the latest entry (0155). **The rule**: each context alternates on its own (`site`: ENTRY / EXIT; `workshop`: ENTRY / EXIT, each starting with an ENTRY, ordered by `(recorded_at, id)`); a project visit stays OPEN until work is completed and a workshop visit may be NESTED inside it — a workshop ENTRY needs no project exit, the workshop EXIT puts the unit back in its open project visit with no new project entry, and a project EXIT is allowed while the unit is inside the workshop. R1: a `site` ENTRY is refused while the latest workshop movement before it is an ENTRY (`equipment_in_workshop`, 55000); historically, a workshop ENTRY is refused (`sequence would be invalid`) when a site ENTRY lies between it and the next workshop movement. An EXIT keeps the context it was sent with and closes the open entry of THAT context (company, project, contractor code and current driver from it; `exit_not_entry_owner` against it); `exit_equipment_in_workshop` now means a project exit was asked with no open project visit while the unit is in the workshop, `exit_equipment_on_site` the mirror for a workshop exit (both 55000, HTTP 409). **State**: an open workshop visit → its purpose state; else an open project visit → `working`; else `available` (`equipment_state_from_presence`, used by `equipment_state(equipment)`; `admin_equipment_state` keeps its vocabulary, its `last_*` columns describe the current movement — the open workshop entry, else the open site entry, else the latest movement — and it gains the trailing `site_entry_id` / `site_entry_at` / `site_company_id` / `site_project_id` of the open project visit). So a unit in the workshop whose project visit is open counts IN THE WORKSHOP on every figure, with «تابعة لمشروع كذا» under it. **0195 re-creates** (verbatim plus the rule): `enforce_movement_sequence`, `movement_sequence_violations` (per context + R1), `admin_update_movement` (the pair is the same-context partner), `admin_delete_movement` (per-context neighbours; a workshop EXIT whose removal would leave a site ENTRY inside the re-opened stay is `movement_not_last`), `admin_correct_visit_driver` (the next SITE movement), `update_entry_contractor_code` (closed only by a later site movement), `search_site_exit_equipment` (the latest SITE movement), the state badge of `search_entry_equipment` / `search_workshop_equipment`, `sync_equipment_rental_status` (a supplier unit ends only when its latest movement is a project exit AND no workshop visit is open; any open visit restores it), `guard_equipment_rental_ended` (any open visit), `driver_equipment_summary.is_current`, `purchasing_site_visits` / `purchasing_site_units` (trailing `in_workshop`: the visit is open and the unit is in the workshop now), `get_admin_fleet_equipment` (trailing `site_company_name_ar/en`, `site_project_name_ar/en`), and adds `get_equipment_presence(p_equipment_id)` — ONE row with `state`, `site_open`, `workshop_open`, the open project visit's facts (`site_*`: entry, foreman, company, project, contractor code, current driver), the open workshop visit's (`workshop_*`) and the latest movement overall (`last_movement_*`), masked like `get_last_movement`. Left as they were for the screens live before the deploy: `get_last_movement`, `prepare_movement_exit_notice`, `request_workshop_arrival_notice`; also untouched: `movement_visits` and the sales / PO views (already per context), `import_movement_rows` (site rows; the new tokens surface as its generic failure), `enforce_site_exit_purpose`. **0196**: `movement_notices.kind` also accepts `workshop_entry` and `workshop_return`, and `prepare_movement_notice(p_movement_id)` prepares the notice of any saved movement: a workshop ENTRY / EXIT while the project visit is open → `workshop_entry` / `workshop_return` to that visit's foreman (short texts since the owner's «خلي رسائل الواتس مختصرة بدون اشعار عدم التسجيل, لاننا راح نبلغ الفورمينات بالاجراءات الجديدة» of 2026-11-15: «دخلت الورشة من مشروع X.» / «خرجت من الورشة.» — the return names no project, «رسالة الخروج مو شرط لنفس الموقع» —, each with its English line, nothing about what to record); a workshop EXIT otherwise and a project EXIT → the old `workshop_exit` / `site_exit` rules, looked up per context; a project ENTRY → nothing; never to the caller himself. **The screens**: the form reads `get_equipment_presence` once (`src/lib/equipmentPresence.ts`: `parseEquipmentPresence`, `decideMovement(presence, mode)` — a project entry is blocked by an open project visit or by the workshop, a project exit needs an open project visit, a workshop entry is blocked only by an open workshop visit, a workshop exit needs one), shows «المعدة تابعة لمشروع … زيارة المشروع تبقى قائمة … وسيصل الفورمان اشعار» on a workshop entry of a unit in a project and «تسجيل الخروج ينهي زيارة المشروع فقط، وتبقى المعدة في الورشة» on a project exit of a unit in the workshop, and the status card names the real place with «تابعة لمشروع» under it. «ابلاغ الفورمان» is REMOVED (the panel, `workshopArrivalNotice.ts`, the route `/api/notifications/workshop-arrival`, the `notifyForeman` action flag; the key `movements.notify_foreman` stays in the catalogue, unused, and stored `workshop_arrival` notices stay readable). A NEW project exit is always «انتهاء عمل»: the form has no purpose select and sends `work_completed`, and the API route refuses `maintenance` (`invalid_exit_purpose`); the database still accepts «للصيانة» (old rows, the admin edit, the Excel import) — a database refusal would have broken the screens live before the deploy and can follow in a later migration. The inquiry page follows the Figma design the owner approved: the state comes from the presence row; «الوضع الحالي» of a unit in the workshop carries a green box «تابعة لمشروع … · زيارة قائمة» (company, since, foreman, driver, company number), and back in the project a line «رجعت من الورشة منذ … · صيانة 5 ايام»; the year strip draws under the bar a line with «زيارة واحدة قائمة لمشروع …: N يوم، منها M في الورشة» for an open project visit holding workshop stops (`inquiryOpenVisitLine`); «سجل الزيارات» draws ONE project tile with «وقفات الورشة داخل هذه الزيارة (N)» inside it and «منها M ايام في الورشة» on its duration (`groupWorkshopStops`: a workshop visit that started inside a project visit; a stay outside any project visit keeps its own tile), an open project visit's exit fact reads «الزيارة قائمة»; «بدون تسجيل» gaps exist only where no visit of either context covers the days (`buildOutsideGaps` by furthest end); the year read takes the movement before 1 January per context and the open visits' entries are fetched by id when the first history page lacks them. The admin home's «في الورشة الان» rows and the «داخل الورشة» table show «تابعة لمشروع {project}» (`NestedProjectLine`), and an open ticket of «المعدات في المشاريع» shows a warning badge «في الورشة». Old data is untouched (the 59 repeated visits of 2026-11-14 stay) and serial chains behave exactly as before — rehearsed on production inside rolled-back transactions on 2026-11-14: of 838 units and 824 project visits no state, last movement, visit or `is_current` changed, no chain violates the new rule, and N1 (project entry, workshop entry, workshop exit), N2 (+ project exit), N3 (project exit while in the workshop), the refusals, the admin delete / time edit, the import path and the supplier rental status all behaved as written. Known and accepted: the «في المشاريع» figure (state) no longer equals the count of open project visits (a unit in the workshop is in the second, not the first); a reader whose access hides workshop rows sees a project-based state in the SECURITY INVOKER readers. Rollout: apply 0195 and 0196 BEFORE deploying the screens (they call `get_equipment_presence` and `prepare_movement_notice` and select `in_workshop`); the screens live before them keep working. Tests: `tests/nestedWorkshop0195.test.cjs`, `tests/nestedWorkshopNotices0196.test.cjs`, `tests/nestedWorkshopStays.test.cjs`, `tests/nestedWorkshopInquiry.test.cjs`.
-- «اضافة زيارة كاملة» (owner 2026-11-15, «ابدا في اضافة زيارة كاملة», design approved in Figma «اعتمد»; migration 0197 `20261115100000_0197_add_past_site_visit.sql`): a holder of the new key `movements.site.add_past_visit` («الحركات: اضافة زيارة كاملة بتاريخ سابق», group movements, unscoped, requires `movements.read`, `enforced_in = 'database'`, held by the admin role, assignable to any role) records a WHOLE PAST PROJECT VISIT — its entry and its exit together — in the name of a foreman. Project visits only; the exit is always «انتهاء عمل»; the driver, the company number and the note are optional; no photos, no WhatsApp notice. **The database**: `add_past_site_visit(p_equipment_id, p_supervisor_id, p_company_id, p_project_id, p_entry_date, p_exit_date, p_driver_id, p_contractor_equipment_code, p_notes)` (SECURITY DEFINER, returns `entry_id` / `exit_id`): the gate (`past_visit_required`, 42501), the validation (22023: `invalid_equipment`, `invalid_supervisor` — a profile whose assigned ACTIVE role holds `movements.site.create`, or the admin —, `invalid_company`, `invalid_project`, `invalid_driver`, `invalid_contractor_code` > 50, `invalid_notes` > 1000, `invalid_dates`, `exit_before_entry`, `visit_in_future` after the Saudi today), the sequence trigger's advisory key BEFORE any read of the unit's movements, then the OVERLAP BY SAUDI DAYS against the unit's other PROJECT visits only: a visit with entry day `d1` and closing day `d2` (infinity while open) conflicts iff `d1 < p_exit_date AND d2 > p_entry_date` (`visit_overlap`, 55000, DETAIL = the JSON `{entry_id, entry_at, exit_at, project_name_ar, project_name_en}` of the earliest conflict) — sharing only a boundary day is NOT a conflict (a visit that ended on the new entry day lies before, one that starts on the new exit day lies after), and a workshop stay inside the period is a stop nested in the visit (0195), never a conflict. The form has DATES ONLY, so the two instants are fitted between the unit's real movements: 12:00 Saudi on each day (the same day: the exit one minute after the entry), the entry moved to one minute after the last movement of the visits before it and after a workshop exit of that same day, the exit capped at `now()` and at one minute before the first entry of the visits after it; when the two cannot keep their order and their days → `visit_no_gap` (55000). (A fixed 12:00 was written first and refused the main use: a unit that left its previous project at 16:30 on the new entry day.) The two rows then go through the table's normal triggers — the per-context chain and R1 (`equipment_in_workshop` when the unit is inside the workshop at the entry instant), the audit with the CALLER as actor (the foreman is `supervisor_id`), the rental lifecycle. The function sets the transaction-local `app.past_site_visit` to the unit's id for its two inserts only, and `enforce_movement_sequence` (0195 verbatim plus `v_past_visit` = that marker AND the row's unit AND the caller's key) uses it three times: no `movements.site.create` needed, no `exit_not_entry_owner`, and the ENTRY of such a visit may stand right before a later ENTRY of its context (its EXIT follows in the same call; without it a visit BETWEEN two existing visits was refused — found in the production rehearsal); `enforce_site_entry_driver` (0156 verbatim plus the same marker) makes the driver optional. PostgREST cannot set the marker, and the marker alone opens nothing (it needs the key too). **The screens**: a card «اضافة زيارة كاملة» on the SETTINGS hub (`AdminSettings.tsx`, a calendar-plus icon and a plus where the page cards carry a chevron — it opens the dialog, not a page) for the holders of the key (owner 2026-11-15, «خلي الزر في الاعدادات»; for an hour it was an outline button in the header of `/logs`, which no longer mentions it), and the `settings` nav entry also passes on that key so a holder reaches the hub (every other card keeps its own gate); `AddPastVisitDialog` (`src/components/movement/`, modelled on the admin edit dialog): المعدة · الفورمان («تسجل الزيارة باسمه.», the roles holding `movements.site.create`) · الشركة · المشروع · تاريخ الدخول · تاريخ الخروج (both capped at today, the exit not before the entry) · the line «مدة الزيارة: يومين · تسجل الحركتان الساعة 12 ظهرا، ويضبط الوقت تلقائيا اذا كانت للمعدة حركة اخرى في اليوم نفسه.» · السائق / ترقيم الشركة / ملاحظات (optional); `pastVisitFormSchema`; the pure helpers and the token map in `src/lib/pastVisit.ts` (`pastVisitErrorOutcome`: fields, a form message, or the CONFLICT panel — a danger notice naming the project and the Saudi days of the conflicting visit from the validated DETAIL, with a real link «فتح الزيارة المتعارضة» and both date fields in error), the RPC wrapper in `src/lib/pastVisitData.ts`; after saving the app opens `/movements/<entry_id>`. The roles page lists the key from the database catalogue (no translation key). Rehearsed on production in rolled-back transactions on 2026-11-15 (unit A027 and a supplier unit): a multi-day and a same-day visit, a caller holding ONLY the new key (and his direct INSERT still refused, a foreman with the marker but no key still refused), every token, the overlap with a closed and with an open visit, the two shared boundary days (12:01 after a 12:00 exit, 11:59 before a 12:00 entry; 16:31 after a real 16:30 exit, 08:59 before a real 09:00 entry), `visit_no_gap`, a nested workshop stay accepted, `equipment_in_workshop`, the entry at 15:01 after a 15:00 workshop exit, a visit ending today, a supplier unit staying «منتهية»; no chain violation before or after. Rollout: apply 0197 BEFORE deploying the screens that call it; nothing live depends on it. Tests: `tests/pastVisit0197.test.cjs`, `tests/pastVisitScreens.test.cjs`.
+| Bullet, in a few words | State | By what |
+| --- | --- | --- |
+| ONE chain per equipment across both contexts (0043) | superseded | per-context chain, 0195 |
+| a unit inside a site cannot enter the workshop before its site exit | superseded | nesting, 0195 |
+| an EXIT takes the context of the entry it closes (0155) | superseded | an EXIT keeps its sent context, 0195 |
+| `exit_equipment_in_workshop` / `exit_equipment_on_site` for a caller without the other create key | superseded | they name a state now (55000), 0195 |
+| `ENTRY → EXIT → …`; reject ENTRY→ENTRY, EXIT→EXIT, EXIT without ENTRY | holds | within each context |
+| order by `(recorded_at, id)`, also for history and equal times | holds | |
+| advisory key `hashtextextended(equipment_id::text, 0)`, row lock first | holds | |
+| `movements.exit_cross_context` skips the foreman-owner rule and widens the exit list | holds | |
+| site exit purpose `maintenance` or `work_completed` | partly | the database accepts both; the API and the form still require a purpose, and for a NEW project exit only `work_completed` |
+| an EXIT inherits company, project, contractor code, current driver | holds | from the open entry of its OWN context |
+| site entry requires a driver | holds | exemptions: the Excel import and a past visit (0197) |
+| the other bullets (driver snapshot and correction, photos, `/movements/:id`) | hold | |
+
+Outside that list, `AGENTS.md` «Equipment ownership» is also out of date: the state is not «from the latest movement» (see State below), and the «منتهية» rule changed in 0195 (see `sync_equipment_rental_status`).
+
+## Nested workshop stays (0195)
+
+### Owner rules
+
+- 2026-11-14, approved with «اعتمد على الثلاثة»: the workshop may record its entry without anyone taking the unit out of its project («نبغى نلغي الزامية اخراج المعدة في حال الدخول للورشة فقط»), and a project visit ends only when the work is completed («لو كان الخروج فقط عند انتهاء العمل كذا بيحل مشكلة التكرار»). Never add an automatic project exit.
+- A workshop ENTRY is allowed while a project visit is open; the workshop EXIT puts the unit back in that visit with no new project entry.
+- A project EXIT is allowed while the unit is in the workshop; it closes the project visit only.
+- R1: a project ENTRY is refused while the unit is inside the workshop.
+- A unit in the workshop whose project visit is open counts IN THE WORKSHOP on every figure, with «تابعة لمشروع …» under it.
+- A NEW project exit is always «انتهاء عمل»: the form sends `work_completed` and the API refuses `maintenance` (`invalid_exit_purpose`). The database still accepts «للصيانة» (old rows, the admin edit, the Excel import) on purpose; a database refusal can follow in a later migration only on the owner's word.
+- Old data is not rewritten: the repeated visits recorded before 2026-11-14 stay.
+- Known and accepted: the «في المشاريع» figure (state `working`) is not the count of open project visits; a reader whose access hides workshop rows sees a project-based state in the SECURITY INVOKER readers.
+
+### The sequence trigger
+
+`enforce_movement_sequence()` (BEFORE INSERT on `entry_exit_logs`, SECURITY DEFINER). The latest definition is 0197, which is 0195 plus the past-visit marker. In order:
+
+1. `invalid movement`; `movement time cannot be in the future`.
+2. Workshop row: `movements.workshop.create` or `workshop role required`; company, project, contractor code and driver cleared. Site row: `movements.site.create` or `foreman role required` (unless the 0197 marker applies); a site entry needs `company_id` and `project_id`, and a given `driver_id` sets the `driver_name` snapshot (`invalid driver_id`).
+3. The advisory key `hashtextextended(NEW.equipment_id::text, 0)`, before any read of the chain.
+4. It reads the row's neighbours IN ITS OWN CONTEXT and the latest movement of the OTHER context before it, all by `(recorded_at, id)`.
+5. An EXIT with no open visit of its own context while the other context is open: `exit_equipment_in_workshop` (site exit) or `exit_equipment_on_site` (workshop exit), 55000.
+6. R1: a site ENTRY whose latest earlier workshop movement is an ENTRY: `equipment_in_workshop`, 55000.
+7. Same type as the neighbour before or after in its context: `sequence would be invalid`; an EXIT with nothing before it: `no prior entry found for this equipment`.
+8. R1, historical: a workshop ENTRY with a later site ENTRY and no workshop movement between them: `sequence would be invalid`.
+9. An EXIT looks up the latest ENTRY of its own context.
+10. `exit_not_entry_owner` (42501) for a site exit outside the caller's `movements.site.create` scope, unless `movements.exit_cross_context` or the 0197 marker. Then the exit inherits the entry's company, project and contractor code; a site exit takes the current driver (the latest driver change, else the entry's driver; NULL allowed).
+11. 0135: `workshop_purpose` is cleared unless the caller holds `movements.workshop.classify`.
+
+### State
+
+- `equipment_state_from_presence(workshop_open, purpose, site_open)` (0195) is the ONE definition: an open workshop visit gives its purpose (`maintenance`, `parking`, `out_of_service`, else `unclassified`), else an open project visit gives `working`, else `available`. `equipment_state(equipment)`, `admin_equipment_state` and `get_equipment_presence` use it; `equipmentStateFromPresence` in `src/lib/equipmentState.ts` mirrors it.
+- `equipment_state_from_movement()` (0125) and its mirror `equipmentStateFromMovement` remain for old tests and the readers of `get_last_movement`; no database object calls it. `AGENTS.md` and the header comment of `src/lib/equipmentState.ts` still name it as the definition: they are wrong.
+- `admin_equipment_state`: its `last_*` columns describe the CURRENT movement (the open workshop entry, else the open site entry, else the latest movement), not the latest one; trailing `site_entry_id`, `site_entry_at`, `site_company_id`, `site_project_id` of the open project visit.
+- `get_equipment_presence(p_equipment_id)` (0195, SECURITY DEFINER): gate `movements.read` or a create key; ONE row with `state`, `site_open`, `workshop_open`, the open visits' `site_*` / `workshop_*` facts and `last_movement_*`. Details are masked by `can_access_movement()` like `get_last_movement`; a recorder still gets the project and foreman names.
+
+### Objects re-created in 0195 that carry a trap (none replaced since)
+
+| Object | The trap |
+| --- | --- |
+| `movement_sequence_violations(uuid)` | Internal, no client grant; counts per-context breaks plus R1. The admin edit refuses an edit that adds one (`invalid_sequence`). |
+| `admin_update_movement` (`movements.edit_delete`) | The pair of a movement is its SAME-CONTEXT partner. |
+| `admin_delete_movement` (`movements.edit_delete`) | Neighbours per context; deleting a workshop EXIT that would put a later site ENTRY inside the re-opened stay is `movement_not_last`. |
+| `admin_correct_visit_driver`, `update_entry_contractor_code`, `driver_equipment_summary.is_current`, `search_site_exit_equipment` | Read the next / latest SITE movement only; workshop rows never close a project visit. |
+| `sync_equipment_rental_status` | «منتهية» only when the latest movement is a site EXIT and no workshop visit is open; active again whenever a visit of either context is open. |
+| `guard_equipment_rental_ended` | `equipment_inside_cannot_end` (23514) while a visit of either context is open. |
+| `purchasing_site_visits`, `purchasing_site_units` | Trailing `in_workshop` (open visit, unit in the workshop now); the «في الورشة» badge of «المعدات في المشاريع». |
+| `get_admin_fleet_equipment` (`home.admin`) | Trailing `site_company_name_ar/en`, `site_project_name_ar/en`. |
+
+- Also re-created in 0195: `equipment_state(equipment)` (now from presence) and the state badge of `search_entry_equipment` / `search_workshop_equipment`.
+- Left as they were on purpose: `get_last_movement` (still called by `EquipmentStep.tsx`, `equipmentInquiry.ts`, `homeStats.ts`), `movement_visits` and the sales / PO views (already per context), `enforce_site_exit_purpose`, `import_movement_rows`. The import's site rows meet the new tokens as its generic `import_failed`.
+
+### Error tokens of a movement save
+
+`movementErrorCode` (`src/lib/movementErrors.ts`) maps the database text to a code and status; `movementSaveErrorKey` (`src/lib/movementSaveErrors.ts`) maps the code to a translation key. `exit_equipment_in_workshop` is matched before `equipment_in_workshop`, which it contains.
+
+| Database text | Raised by | Code, status | Key |
+| --- | --- | --- | --- |
+| `equipment_in_workshop` | trigger step 6 | same, 409 | `entryBlockedInWorkshopMsg` |
+| `exit_equipment_in_workshop` | trigger step 5, site exit | same, 409 | `siteExitEquipmentInWorkshop` |
+| `exit_equipment_on_site` | trigger step 5, workshop exit | same, 409 | `workshopExitEquipmentOnSite` |
+| `exit_not_entry_owner` | trigger step 10 | same, 403 | `siteExitNotEntryOwner` |
+| `sequence would be invalid` | trigger steps 7, 8 | `invalid_sequence`, 409 | `entrySequenceConflict` / `exitSequenceConflict` |
+| `no prior entry found…` | trigger step 7 | `no_prior_entry`, 409 | `noPriorEntryAtSelectedTime` |
+| `movement time cannot be in the future` | trigger step 1 | `future_time`, 409 | `movementTimeCannotBeFuture` |
+| `company_id is required…` / `project_id is required…` | trigger step 2 | `company_required` / `project_required`, 409 | `companyRequiredForEntry` / `projectRequiredForEntry` |
+| `invalid driver_id` | trigger step 2 | `driver_required`, 409 | `driverRequired` |
+| `site_entry_driver_required` | API route / `enforce_site_entry_driver` | same, 400 | `driverRequired` |
+| `foreman role required` / `workshop role required` | trigger step 2 | `access_denied`, 403 | `accessDenied` |
+| `invalid_exit_purpose` | API route: a new site exit not `work_completed` | same, 400 | `exitPurposeInvalid` |
+| `exit_purpose_required` | API route / `enforce_site_exit_purpose` | same, 400 | `exitPurposeRequired` |
+| anything else | | `movement_save_failed`, 409 | `movementSaveFailed` |
+
+`decideMovement` (`src/lib/equipmentPresence.ts`) mirrors steps 5 to 7 so the form can block before the save; the trigger stays authoritative.
+
+## WhatsApp notices of a nested stay (0196)
+
+- 2026-11-15: «خلي رسائل الواتس مختصرة بدون اشعار عدم التسجيل»: the texts say nothing about what to record; the return notice names no project («رسالة الخروج مو شرط لنفس الموقع»).
+- «ابلاغ الفورمان» is REMOVED (its panel, route and action flag). The key `movements.notify_foreman` stays in the catalogue unused, and stored `workshop_arrival` notices stay readable.
+- `movement_notices_kind_check` (0196) accepts `workshop_arrival`, `site_exit`, `workshop_exit`, `workshop_entry`, `workshop_return`; for the two new kinds `entry_log_id` is the project visit's entry.
+- `prepare_movement_notice(p_movement_id)` (0196, SECURITY DEFINER): the movement's own recorder or `movements.edit_delete`, else `movement_not_accessible` (42501). Nothing for a project ENTRY, a movement created over 10 minutes ago, or a workshop ENTRY with no open project visit. Its own advisory key `hashtextextended('movement_notice:' || equipment_id, 0)`, not the sequence key.
+- A workshop ENTRY or EXIT while the latest earlier site movement is an ENTRY: `workshop_entry` / `workshop_return` to that entry's foreman. A workshop EXIT otherwise: the old `workshop_exit` rule, each entry looked up in its own context. Never to the caller himself; one per (movement, kind).
+- OPEN, for the owner: a project EXIT follows the old `site_exit` rule, which needs a `workshop_arrival` notice on the closed entry. Since «ابلاغ الفورمان» is gone, new project visits never get a `site_exit` notice.
+- `prepare_movement_exit_notice` and `request_workshop_arrival_notice` stay in the database, called by no screen. The API schedules the notice with `after()` for every movement but a project entry, so it never delays or fails the save.
+
+## «اضافة زيارة كاملة» (0197)
+
+### Owner rules
+
+- 2026-11-15, design approved in Figma («اعتمد»): a holder of `movements.site.add_past_visit` records a WHOLE PAST project visit, entry and exit together, in a foreman's name.
+- Project visits only; the exit is always «انتهاء عمل»; driver, company number and note optional; no photos; no WhatsApp notice. The form has dates only.
+- The button is a card on the Settings hub («خلي الزر في الاعدادات»), not on `/logs`; the `settings` nav entry also passes on this key (`src/lib/navPermissions.ts`). After saving the app opens `/movements/<entry_id>`.
+- An overlap with another PROJECT visit by Saudi days is refused; a shared boundary day is not a conflict, and a workshop stay inside the period is a nested stop, never a conflict.
+
+### Database
+
+- Key `movements.site.add_past_visit`: group `movements`, unscoped, requires `movements.read`, not admin-only, `enforced_in = 'database'`, granted to the admin role, assignable to any role.
+- `add_past_site_visit(p_equipment_id, p_supervisor_id, p_company_id, p_project_id, p_entry_date, p_exit_date, p_driver_id, p_contractor_equipment_code, p_notes)`, SECURITY DEFINER, returns `entry_id`, `exit_id`. Order: gate, validation, the sequence advisory key before any read of the unit's movements, overlap, the fitted instants, the two inserts.
+- Overlap: an existing site visit (entry day `d1`, closing day `d2` = the next site movement's day, infinity while open) conflicts when `d1 < p_exit_date AND d2 > p_entry_date`.
+- Instants: 12:00 Saudi time (same day: the exit one minute later); the entry moved to one minute after the last movement of the earlier visits and after a workshop exit of that day; the exit capped at `now()` and one minute before the next visit's entry.
+- The rows pass the normal triggers: chain and R1, exit purpose, audit with the CALLER as actor (the foreman is `supervisor_id`), rental lifecycle. The note is written on both rows.
+- The marker: the function sets the transaction-local `app.past_site_visit` to the unit's id for its two inserts only. `enforce_movement_sequence` exempts a row only when it is a SITE row, the marker equals its unit AND the caller holds the key: then no `movements.site.create`, no `exit_not_entry_owner`, and its ENTRY may stand right before a later ENTRY (its EXIT follows in the same call). `enforce_site_entry_driver` (0197) makes the driver optional for it.
+- Security: PostgREST cannot set an `app.*` setting, and the marker opens nothing without the key. Never add a public wrapper of `set_config`.
+
+| Token | Raised when |
+| --- | --- |
+| `past_visit_required` (42501) | no session or no key |
+| `invalid_equipment`, `invalid_company`, `invalid_project`, `invalid_driver` (22023) | unknown row |
+| `invalid_supervisor` (22023) | not a profile whose active role holds `movements.site.create`, nor the admin role |
+| `invalid_contractor_code` / `invalid_notes` (22023) | over 50 / 1000 characters |
+| `invalid_dates`, `exit_before_entry` (22023) | a date missing; exit day before entry day |
+| `visit_in_future` (22023) | exit after the Saudi today |
+| `visit_overlap` (55000) | overlap by days; DETAIL = JSON `{entry_id, entry_at, exit_at, project_name_ar, project_name_en}` of the earliest conflict |
+| `visit_no_gap` (55000) | the two instants cannot keep their days and order |
+| `equipment_in_workshop` | trigger R1 at the entry instant |
+| the other sequence texts | trigger; one form message `pastVisitErrorSequence` |
+
+- `pastVisitErrorOutcome` (`src/lib/pastVisit.ts`) maps the tokens to fields, a form message or the conflict panel; `parsePastVisitConflict` rejects any DETAIL that is not exactly that shape, and raw database text is never shown.
+- The dialog limits both dates by the DEVICE's today (`pastVisitTodayKey`), while the database uses the Saudi today.
+- The database accepts an admin as the foreman; the dialog's foreman list offers only profiles of roles holding `movements.site.create`.
+
+## Replaced
+
+- The one chain of 0043 and the exit context swap of 0155 («سياق الخروج حسب سياق الدخول»): still in their migrations and older tests.
+- Project exits «للصيانة» recorded before 2026-11-14 stay in the data.

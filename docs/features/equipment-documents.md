@@ -1,0 +1,79 @@
+# Equipment documents, list, add / edit pages, unit page and photos
+
+Current state on 2026-12-06, from the owner's decisions of 2026-11-22 to 2026-11-30, checked against `HEAD` and migrations 0216 to 0221. Ownership, state, codes and types: `AGENTS.md`. Write a new decision under its section and correct the lines it changes; do not append a dated paragraph.
+
+## Summary
+
+- Live: 0216 to 0221 applied, screens pushed. Every screen was approved in Figma first; a change of look follows the same order.
+
+## Owner rules in force
+
+### Documents
+
+- 2026-11-26, «معدات الموردين مابتكون ضمن الي نرفع لها مستندات»: a «مالك اخر» unit (`external_supplier`) has no documents, no ring, no documents tab, is never counted missing; the database refuses its files. Takween, F and B have documents like Al-Azani.
+- His final nine documents (2026-11-28, «اعتمد»; «بطاقة المبايعة» dropped), as seeded by 0216 with 0221 applied:
+
+| # | Document (key) | Expiry | Needed by |
+| --- | --- | --- | --- |
+| 1 | الاستمارة او البطاقة الجمركية (`registration`) | Required for «استمارة», optional for «بطاقة جمركية» (0221) | Every unit; the file carries its kind `istimara` / `customs_card` |
+| 2 | التامين (`insurance`) | Required | Every unit |
+| 3 | شهادة الفحص الدوري (`periodic_inspection`) | Optional | Only while document 1 is a «استمارة» (also while no registration is uploaded) |
+| 4 | بطاقة التشغيل (`operating_card`) | Optional | `registration_type = public_transport` («نقل عام») |
+| 5 | شهادة ساسو (`saso`) | None (refused if given) | All except صهاريج |
+| 6 | TUV المعدة (`tuv_equipment`) | Required | All except صهاريج |
+| 7 | TUV الجنازير (`tuv_chains`) | Required | رافعات + بوم ترك («السطحات هي boom trucks») |
+| 8 | TUV webbing sling (`tuv_webbing`) | Required | رافعات + بوم ترك |
+| 9 | TUV shackle (`tuv_shackle`) | Required | رافعات only |
+
+- An empty optional expiry never expires («ساري»). «قرب ينتهي» = 30 days or less. A unit of any asset status needs its documents (agent's choices, told to the owner, as is document 3's rule).
+- The nine carry a `key` and are never deleted; more types may be added in Settings, `optional` included.
+- 2026-11-28, «لاتسوي لها زر في الاعدادات, بس خليه كرابط»: `/settings/document-types` has no hub card and no link; it opens by its address.
+- 2026-11-28, the 14 categories «على مستوى قاعدة البيانات فقط … مبدئيا المستندات فقط»: only the document rules read them; no other use without his word. Shown in English (2026-11-29).
+- 2026-11-29: «مستندات اخرى» count in the overview's documents card and the tab's four counts; the red count on the tab stays the needed documents (expired plus missing).
+- 2026-11-30, «خلاص الغ التاريخ الهجري»: the Hijri expiry input was built and cancelled. Never propose Hijri dates again unasked (`tests/customsCardExpiry0221.test.cjs` checks none is left).
+- Documents are never edited from the add / edit form.
+
+### List, form, unit page
+
+- The list (2026-11-26 / 28): light colours only («الالوان الفاتحة مطلب»); from 1360 px the row is NOT a link (text selectable), a black button at its end opens it; no copy buttons («لالا شيله»), no icon in the code square.
+- Documents cell: a dotted ring, one piece per NEEDED document, and «N منتهي» only («الحالة الوحيدة المهمة هي منتهي»).
+- Filters beside the search, not in a dialog, without labels; «الحالة التشغيلية» empty means all; asset status defaults to «نشطة».
+- Add / edit pages (2026-11-28) have no project and no expiry / last-maintenance fields: «المكان يجي من الحركات، والتواريخ من المستندات». The columns `registration_expiry`, `insurance_expiry`, `last_maintenance_date` stay, still in the Excel import; the unit page shows them only where filled.
+- Add-page files go up after the unit is saved; a failed file never undoes the unit.
+- Registration type (2026-11-29): «نقل خاص», «نقل عام», «اشغال عامة» (`heavy_equipment`, the value keeps its old name); every unit is «اشغال عامة» unless picked otherwise.
+- Brand (2026-11-29, «عشان ماتتكرر الاسماء»): a select from `equipment_brands` with «اضافة براند جديد».
+- Unit page tabs in this order (2026-11-29): «نظرة عامة», «الحركات» (visits log only), «المستندات», «الصور», «المشتريات والمبيعات».
+- The «سجل التعديلات» card was excluded by the owner on 2026-11-02.
+
+### Photos
+
+- 2026-11-29: photos on the unit page only, for every owner, «مالك اخر» included.
+- «لا تكتب حد الصور الاقصى, شيل الاولى هي الرئيسية, 5 ميقا للصورة»: never write the maximum, never say the first photo becomes the main one; 5 MB a photo.
+- «ماله داعي تضيف اسم الي رفع الصورة»: no uploader name under a photo or in the viewer; `uploaded_by` stays stored.
+
+## Database
+
+- Keys (unscoped, admin, assignable): `equipment.documents.view`, `equipment.documents.manage` (writes, the types), `equipment.photos.manage` (photos; reading needs `equipment.read`). Not `equipment.edit` on purpose: the purchasing and sales roles hold it.
+- Documents are in `equipment_documents`, not on `equipment`, because `select_equipment` is `USING (true)`.
+- `enforce_equipment_document_row`: the latest body is 0221 (0216, then 0217). It locks the unit, type and file after insert, sets `created_at := clock_timestamp()` (newest by `(created_at, id)` is current), and checks the path on INSERT only.
+- `can_upload_equipment_document_object`: latest is 0217 (folder = code). Read and delete rules stay 0216.
+- Storage: new objects at `<code as stored>/<uuid>.<ext>` (0217, owner «اعتمد الاقتراح الاول»); after a code change old files keep the old folder and nothing moves. Write order: upload, then the row (file removed if refused); delete the row, then the file.
+- The views `equipment_document_requirements`, `_summary`, `_type_list` are security_invoker and return rows only for `equipment.documents.view`; `requiredDocumentTypes` (`src/lib/equipmentDocuments.ts`) only mirrors the requirements view.
+- Types are written only by `save_equipment_document_type` / `delete_equipment_document_type` (manage key); delete refuses a keyed type (`document_type_system`) or one with files (`document_type_in_use`).
+- Photos (0219, size from 0220): at most 10 a unit under the unit row lock (`equipment_photo_limit`), one cover; deleting the cover makes the oldest remaining one the cover.
+- 0218: `registration_type` NOT NULL default `heavy_equipment`. `equipment.brand` is an FK to `equipment_brands(name)`, normalised to the list's spelling; an unknown brand (Excel included) is refused. Brands: insert with `equipment.create` or `.edit`, rename / delete with `settings.equipment_types` (no screen does).
+- Tokens map to messages in `equipmentDocumentErrorKey` and `equipmentPhotoErrorKey`.
+
+## Not built, deferred, open
+
+- Documents barcode (QR), on his word only (2026-11-29, «بنكملها بعدين»): option C (files public to anyone who scans), the current file of each typed document only, «ناقص» reads «لا يوجد», the «الباركود» button last in the documents tab header. Drawn on «المعدات» from y 26300, NOT approved, nothing built.
+- Barcode open points: his OK for the service role key in Vercel (server only) to sign links for anonymous viewers; a random 32-character token per unit (rotate / stop), scan log, rate limit, noindex, 5-minute links.
+- Equipment dashboard (2026-11-22): drawn at `116:21120` on «المعدات», not built; «تقارير المعدات» is a Notion row with no scope from him.
+- Excel date import broken (found 2026-11-22, `parseDate` in `src/lib/excel.ts` unchanged): real date cells, `15/12/2026` and `05/12/2026` are misread. Fix before anyone bulk-fills dates. In the Excel update a missing column was found to clear its field and a missing owner column to become `alazani` (not re-checked).
+- «كرابط»: no link to `/settings/document-types` exists anywhere in `src/`; whether he meant a link from some screen is not confirmed.
+- Every unit was `heavy_equipment` when checked: document 4 binds no unit until «نقل عام» is set.
+- Another session has uncommitted work in `src/components/equipmentDocuments/*`, `src/lib/equipmentDocumentsData.ts`, `src/i18n/translations.ts` and `tests/equipmentDocumentsTab.test.cjs` as of 2026-12-06; this file describes the committed state.
+
+## Replaced
+
+- 0216's text puts objects at `<equipment id>/` (0217 replaced it); 0219's 10 MB photos (0220: 5 MB); the label «معدات ثقيلة» (Excel still accepts it).
