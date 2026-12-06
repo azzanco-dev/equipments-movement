@@ -166,23 +166,28 @@ export interface SalesEquipmentCardRow {
   /** 0185: any of the four units (the purchasing type still names two). */
   supplier_rate_unit: SaleRateUnit | null
   has_supplier_po: boolean
-  // 0174: the card's own client price («اسعار المعدات») and its approval.
-  card_client_price: number | null
+  // 0174: the card's pricing approval.
   pricing_status: CardPricingStatus
   pricing_approved_at: string | null
   pricing_approved_by: string | null
   pricing_approved_by_name: string | null
-  card_margin: number | null
-  card_margin_pct: number | null
   supplier_po_approval_status: string | null
-  /** 0185: the unit of `card_client_price` (month for every earlier card). */
-  card_client_price_unit: SaleRateUnit
+  // 0223: the client price is the rental contract line's (legacy card price
+  // only for a card with no contract line), never the legacy card_* columns.
+  /** The card's price unit (purchasing's). */
+  card_rate_unit: SaleRateUnit
+  effective_client_price: number | null
+  effective_client_price_unit: SaleRateUnit | null
+  /** 'contract' | 'card' | null (no price anywhere). */
+  client_price_source: 'contract' | 'card' | null
+  effective_margin: number | null
+  effective_margin_pct: number | null
 }
 
-/** The 0174 trailing columns of `sales_equipment_cards` (and the 0185
- *  unit of the card's client price). */
+/** The pricing columns of `sales_equipment_cards`: the approval (0174) and
+ *  the 0223 EFFECTIVE client price, unit, source and margin. */
 export const CARD_PRICING_COLUMNS =
-  'card_client_price,pricing_status,pricing_approved_at,pricing_approved_by,pricing_approved_by_name,card_margin,card_margin_pct,supplier_po_approval_status,card_client_price_unit'
+  'pricing_status,pricing_approved_at,pricing_approved_by,pricing_approved_by_name,supplier_po_approval_status,card_rate_unit,effective_client_price,effective_client_price_unit,client_price_source,effective_margin,effective_margin_pct'
 
 /** Every column of the view the cards list and the card page show. */
 export const EQUIPMENT_CARDS_SELECT = `card_id,equipment_id,company_id,project_id,rate_unit,standard_hours,note,entry_log_id,entry_at,created_at,updated_at,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,equipment_lessor_id,equipment_lessor_name,company_name_ar,company_name_en,project_name_ar,project_name_en,client_line_id,client_po_id,client_po_number,client_po_status,client_price,client_rate_unit,client_standard_hours,client_quantity,has_client_po,supplier_line_id,supplier_po_id,supplier_po_number,supplier_price,supplier_rate_unit,has_supplier_po,${CARD_PRICING_COLUMNS}`
@@ -221,20 +226,21 @@ export type OperationsCardRow = Pick<
   | 'supplier_po_number'
   | 'supplier_rate_unit'
   | 'supplier_price'
-  | 'card_client_price'
-  | 'card_client_price_unit'
-  | 'card_margin'
-  | 'card_margin_pct'
+  | 'card_rate_unit'
+  | 'effective_client_price'
+  | 'effective_client_price_unit'
+  | 'effective_margin'
+  | 'effective_margin_pct'
   | 'pricing_status'
 > & {
   /** 0189: the exit that closes the card's entry; NULL while inside. */
   exit_at: string | null
 }
 
-/** Only what the wide card shows: the read-only money columns of the
- *  applied view (no column of the unapplied 0223). */
+/** Only what the wide card shows: the read-only money columns, with the
+ *  0223 EFFECTIVE client price (contract line first). */
 export const OPERATIONS_CARDS_SELECT =
-  'card_id,equipment_id,company_id,project_id,entry_at,exit_at,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,equipment_lessor_name,company_name_ar,company_name_en,project_name_ar,project_name_en,client_po_id,client_po_number,has_client_po,supplier_line_id,supplier_po_id,supplier_po_number,supplier_rate_unit,supplier_price,card_client_price,card_client_price_unit,card_margin,card_margin_pct,pricing_status'
+  'card_id,equipment_id,company_id,project_id,entry_at,exit_at,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,equipment_lessor_name,company_name_ar,company_name_en,project_name_ar,project_name_en,client_po_id,client_po_number,has_client_po,supplier_line_id,supplier_po_id,supplier_po_number,supplier_rate_unit,supplier_price,card_rate_unit,effective_client_price,effective_client_price_unit,effective_margin,effective_margin_pct,pricing_status'
 
 /** The movement facts of a card's entry (`movement_visits`). */
 export interface CardVisitRow {
@@ -676,11 +682,10 @@ export async function returnEquipmentCardPricing(input: {
 // Stage 2 — «عقود التاجير» (/sales/contracts, migrations 0222–0224)
 // ===================================================================================
 //
-// NEW constants and wrappers only: the selects of the pages that run today
-// (`EQUIPMENT_CARDS_SELECT`, `OPERATIONS_CARDS_SELECT`,
-// `CLIENT_PO_SELECT` and the selects built on it) are unchanged. Everything
-// below reads or calls what 0222–0224 add, so it fails until the owner
-// applies them (no fallback, by the lead's rule).
+// Everything below, and since package E the card selects
+// (`EQUIPMENT_CARDS_SELECT`, `OPERATIONS_CARDS_SELECT`), read or call what
+// 0222–0224 add, so they fail until the owner applies them (no fallback, by
+// the lead's rule).
 
 /**
  * One wide card of «حسب المعدات» (`sales_equipment_cards`, always on a

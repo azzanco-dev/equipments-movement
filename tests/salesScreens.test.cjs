@@ -304,7 +304,11 @@ test('the selects of the screens name only columns of the 0169 views', () => {
   }
   const check = (constant, view) => {
     const sql = viewBody(view)
-    for (const column of selectOf(constant))
+    // The 0223 effective columns live in migration 0223 (own tests).
+    for (const column of selectOf(constant).filter(
+      (c) =>
+        !/^(effective_|card_rate_unit$|client_price_source$)/.test(c),
+    ))
       assert.match(
         sql,
         new RegExp(`(AS |\\.)${column}[, \\n]`),

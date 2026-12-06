@@ -98,10 +98,7 @@ import {
   EQUIPMENT_CARD_EVENT_LABEL_KEYS,
   SALE_PER_UNIT_KEYS,
   SALE_RATE_UNIT_LABEL_KEYS,
-  cardMargin,
-  cardMarginPct,
   cardMonthState,
-  cardPricingApprovalBlocker,
   cardPricingStatusOf,
   contractHours,
   currentSaudiMonthKey,
@@ -135,6 +132,7 @@ import {
   type EquipmentCardEventRow,
   type SalesEquipmentCardRow,
 } from '@/lib/salesData'
+import { rentalUnitApprovalBlocker } from '@/lib/rentalContracts'
 import { supabase } from '@/lib/supabase'
 
 export interface EquipmentCardDetailProps {
@@ -670,18 +668,14 @@ function CardDetail({
   // Card pricing (0174): the card's own client price (in its unit since
   // 0185), its state and, for sales.approve, «اعتماد» / «رجوع للتعديل».
   const pricingStatus = cardPricingStatusOf(card.pricing_status)
-  const pricingMargin = cardMargin(
-    card.card_client_price,
-    card.card_client_price_unit,
-    card.supplier_price,
-    card.supplier_rate_unit,
-  )
-  const approvalBlocker = cardPricingApprovalBlocker(card)
+  const clientPriceUnit = card.effective_client_price_unit ?? card.card_rate_unit
+  const pricingMargin = card.effective_margin
+  const approvalBlocker = rentalUnitApprovalBlocker(card)
   const pricingTarget: CardPricingTarget = {
     card_id: card.card_id,
     equipment_code: card.equipment_code,
-    client_price: card.card_client_price,
-    client_price_unit: card.card_client_price_unit,
+    client_price: card.effective_client_price,
+    client_price_unit: clientPriceUnit,
     supplier_price: card.supplier_price,
     supplier_rate_unit: card.supplier_rate_unit,
     supplier_po_number: card.supplier_po_number,
@@ -726,7 +720,7 @@ function CardDetail({
       icon: <Coins size={16} />,
       label: t('cardPriceClient'),
       value:
-        card.card_client_price === null ? (
+        card.effective_client_price === null ? (
           <Badge tone="warning" size="sm">
             {t('cardMonthNeedsPrice')}
           </Badge>
@@ -736,8 +730,8 @@ function CardDetail({
               <Lock size={14} aria-hidden="true" className="text-muted" />
             )}
             <SaleAmountOrDash
-              value={card.card_client_price}
-              unit={card.card_client_price_unit}
+              value={card.effective_client_price}
+              unit={clientPriceUnit}
             />
           </span>
         ),
@@ -1070,17 +1064,17 @@ function CardDetail({
             <StatCard
               label={t('cardPriceClient')}
               value={
-                card.card_client_price === null ? (
+                card.effective_client_price === null ? (
                   <span className="text-muted">—</span>
                 ) : (
                   <SaleAmountOrDash
-                    value={card.card_client_price}
-                    unit={card.card_client_price_unit}
+                    value={card.effective_client_price}
+                    unit={clientPriceUnit}
                   />
                 )
               }
               hint={
-                card.card_client_price === null
+                card.effective_client_price === null
                   ? t('cardMonthNeedsPrice')
                   : undefined
               }
@@ -1106,9 +1100,9 @@ function CardDetail({
               value={
                 <CardMarginCell
                   margin={pricingMargin}
-                  pct={cardMarginPct(pricingMargin, card.card_client_price)}
-                  clientPrice={card.card_client_price}
-                  clientRateUnit={card.card_client_price_unit}
+                  pct={card.effective_margin_pct}
+                  clientPrice={card.effective_client_price}
+                  clientRateUnit={clientPriceUnit}
                   supplierPrice={card.supplier_price}
                   supplierRateUnit={card.supplier_rate_unit}
                   alignEnd={false}

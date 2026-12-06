@@ -165,7 +165,7 @@ test('the card page hides the months behind SHOW_CARD_MONTHS = false and shows t
   // the approver, the approve / return actions for sales.approve.
   assert.match(page, /const canApprove = can\('sales\.approve'\)/)
   assert.match(page, /label: t\('cardPriceClient'\)/)
-  assert.match(page, /unit=\{card\.card_client_price_unit\}/)
+  assert.match(page, /unit=\{clientPriceUnit\}/)
   assert.match(
     page,
     /<CardPricingStatusBadge\s+status=\{pricingStatus\}\s+approvedBy=\{card\.pricing_approved_by_name\}\s+approvedAt=\{card\.pricing_approved_at\}/,
@@ -176,7 +176,7 @@ test('the card page hides the months behind SHOW_CARD_MONTHS = false and shows t
   )
   assert.match(
     page,
-    /const approvalBlocker = cardPricingApprovalBlocker\(card\)/,
+    /const approvalBlocker = rentalUnitApprovalBlocker\(card\)/,
   )
   assert.match(page, /<ApproveCardPricingDialog/)
   assert.match(page, /<ReturnCardPricingDialog/)
@@ -207,7 +207,7 @@ test('the card page hides the months behind SHOW_CARD_MONTHS = false and shows t
   const data = read('src', 'lib', 'salesData.ts')
   assert.match(
     data,
-    /export const CARD_PRICING_COLUMNS =\s+'card_client_price,pricing_status,pricing_approved_at,pricing_approved_by,pricing_approved_by_name,card_margin,card_margin_pct,supplier_po_approval_status,card_client_price_unit'/,
+    /export const CARD_PRICING_COLUMNS =\s+'pricing_status,pricing_approved_at,pricing_approved_by,pricing_approved_by_name,supplier_po_approval_status,card_rate_unit,effective_client_price,effective_client_price_unit,client_price_source,effective_margin,effective_margin_pct'/,
   )
   assert.match(data, /has_supplier_po,\$\{CARD_PRICING_COLUMNS\}`/)
 })

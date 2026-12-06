@@ -167,8 +167,8 @@ test('the money is read only: shown, never written, approved or linked', () => {
     assert.doesNotMatch(code(source), WRITES, name)
   // The card component itself prints no money: the page's end slot does.
   assert.doesNotMatch(code(CARD), /price|margin|RiyalSign|SalePrice/)
-  // The select reads the money columns of the APPLIED view only (0189):
-  // none of the unapplied 0222-0224 (effective_*, card_rate_unit, …).
+  // The select reads the 0223 EFFECTIVE money columns (package E), none of
+  // the legacy card_client_price* / card_margin*.
   const select = SALES_DATA.slice(
     SALES_DATA.indexOf('export const OPERATIONS_CARDS_SELECT'),
   )
@@ -176,17 +176,18 @@ test('the money is read only: shown, never written, approved or linked', () => {
   for (const column of [
     'supplier_price',
     'supplier_rate_unit',
-    'card_client_price',
-    'card_client_price_unit',
-    'card_margin',
-    'card_margin_pct',
+    'effective_client_price',
+    'effective_client_price_unit',
+    'card_rate_unit',
+    'effective_margin',
+    'effective_margin_pct',
     'pricing_status',
     'exit_at',
   ])
     assert.match(line, new RegExp(`\\b${column}\\b`), column)
   assert.doesNotMatch(
     line,
-    /effective_|card_rate_unit|client_price_source|additional_shift|reference_type|standard_hours|quantity/,
+    /card_client_price|card_margin|client_price_source|additional_shift|reference_type|standard_hours|quantity/,
   )
   assert.match(SALES_DATA, /export const EQUIPMENT_CARDS_SELECT = `[^`]*client_price/)
   // No sort of the list config sorts by a price (unchanged).
@@ -201,13 +202,13 @@ test('the money block: rent, supplier price, margin, then the status', () => {
   const supplier = LIST.indexOf("<MoneyCell label={t('cardPriceSupplier')}>")
   const margin = LIST.indexOf("<MoneyCell label={t('equipmentCardMargin')}>")
   assert.ok(rent > 0 && rent < supplier && supplier < margin)
-  assert.match(LIST, /value=\{row\.card_client_price\}\s+unit=\{row\.card_client_price_unit\}/)
+  assert.match(LIST, /value=\{row\.effective_client_price\}\s+unit=\{row\.effective_client_price_unit \?\? row\.card_rate_unit\}/)
   assert.match(LIST, /value=\{row\.supplier_price\}\s+unit=\{row\.supplier_rate_unit\}/)
   assert.match(LIST, /t\(SALE_PER_UNIT_KEYS\[unit\]\)/)
   // A supplier line with no price yet reads «تحتاج سعر»; no line, a dash.
   assert.match(LIST, /row\.supplier_line_id \? \(\s+<Badge tone="warning" size="sm">\s+\{t\('cardMonthNeedsPrice'\)\}/)
   // The margin is the view's, its share beside it; a loss in red.
-  assert.match(LIST, /formatMarginPct\(row\.card_margin_pct\)/)
+  assert.match(LIST, /formatMarginPct\(row\.effective_margin_pct\)/)
   assert.match(LIST, /Number\(margin\) < 0 && 'text-danger'/)
   // The grey box and the status beside it from 1360 px (432 + 190 px).
   assert.match(LIST, /const MONEY_BOX = 'lg:w-72 lg:shrink-0 xl:w-\[27rem\]'/)
@@ -216,7 +217,7 @@ test('the money block: rent, supplier price, margin, then the status', () => {
   // The heading carries the same widths and names the three columns.
   assert.match(LIST, /<UnitWideCardsHead end=\{<CardMoneyHead \/>\} \/>/)
   // On a phone the status beside the code (the card's badge slot).
-  assert.match(LIST, /badge=\{<PriceStateBadge state=\{cardPriceState\(row\)\} \/>\}/)
+  assert.match(LIST, /badge=\{<PriceStateBadge state=\{operationsCardPriceState\(row\)\} \/>\}/)
   assert.match(CARD, /\{badge && <span className="shrink-0 lg:hidden">\{badge\}<\/span>\}/)
   assert.match(LIST, /<div className=\{cn\('hidden lg:flex', STATUS_COLUMN\)\}>/)
 })
@@ -229,6 +230,16 @@ test('the pricing status of a card: the four states of the frame', () => {
     card_client_price: 150,
     ...over,
   })
+  // The page reads the EFFECTIVE client price (package E).
+  assert.equal(
+    lib.operationsCardPriceState({
+      pricing_status: 'draft',
+      supplier_line_id: 'l',
+      supplier_price: 100,
+      effective_client_price: null,
+    }),
+    'no_client_price',
+  )
   assert.equal(lib.cardPriceState(row({ pricing_status: 'approved' })), 'approved')
   assert.equal(
     lib.cardPriceState(row({ pricing_status: 'approved', card_client_price: null })),

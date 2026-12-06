@@ -172,6 +172,22 @@ export function cardPriceState(row: {
   return 'pending'
 }
 
+/** `cardPriceState` of a «كروت المعدات» row: the EFFECTIVE client price
+ *  (the contract line's, else the legacy card price). */
+export function operationsCardPriceState(row: {
+  pricing_status: string | null
+  supplier_line_id: string | null
+  supplier_price: number | string | null
+  effective_client_price: number | string | null
+}): CardPriceState {
+  return cardPriceState({
+    pricing_status: row.pricing_status,
+    supplier_line_id: row.supplier_line_id,
+    supplier_price: row.supplier_price,
+    card_client_price: row.effective_client_price,
+  })
+}
+
 export type CardPriceTone = 'success' | 'warning' | 'neutral'
 
 /** A price state's badge colour: approved green, a missing price amber. */

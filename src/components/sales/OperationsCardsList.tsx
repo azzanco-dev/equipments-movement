@@ -22,7 +22,7 @@ import {
   CARDS_CHIPS,
   CARDS_CHIP_TONE,
   cardContractState,
-  cardPriceState,
+  operationsCardPriceState,
   cardVisitState,
   type CardsChip,
   type CardsChipTone,
@@ -205,7 +205,7 @@ const Dash = () => <span className="text-[13px] text-muted lg:text-sm">—</span
  */
 function CardMoney({ row }: { row: OperationsCardRow }) {
   const { t } = useI18n()
-  const margin = row.card_margin
+  const margin = row.effective_margin
   return (
     <div className={cn(END_BLOCK, 'border-t pt-2 lg:border-t-0 lg:pt-0')}>
       <div
@@ -219,12 +219,12 @@ function CardMoney({ row }: { row: OperationsCardRow }) {
           label={t('opsCardsRentValue')}
           phoneLabel={t('opsCardsRentShort')}
         >
-          {row.card_client_price === null ? (
+          {row.effective_client_price === null ? (
             <Dash />
           ) : (
             <MoneyAmount
-              value={row.card_client_price}
-              unit={row.card_client_price_unit}
+              value={row.effective_client_price}
+              unit={row.effective_client_price_unit ?? row.card_rate_unit}
             />
           )}
         </MoneyCell>
@@ -253,7 +253,7 @@ function CardMoney({ row }: { row: OperationsCardRow }) {
                 Number(margin) < 0 && 'text-danger',
               )}
               after={
-                row.card_margin_pct !== null && (
+                row.effective_margin_pct !== null && (
                   <bdi
                     dir="ltr"
                     className={cn(
@@ -261,7 +261,7 @@ function CardMoney({ row }: { row: OperationsCardRow }) {
                       Number(margin) < 0 ? 'text-danger' : 'text-muted',
                     )}
                   >
-                    {formatMarginPct(row.card_margin_pct)}
+                    {formatMarginPct(row.effective_margin_pct)}
                   </bdi>
                 )
               }
@@ -270,7 +270,7 @@ function CardMoney({ row }: { row: OperationsCardRow }) {
         </MoneyCell>
       </div>
       <div className={cn('hidden lg:flex', STATUS_COLUMN)}>
-        <PriceStateBadge state={cardPriceState(row)} />
+        <PriceStateBadge state={operationsCardPriceState(row)} />
       </div>
     </div>
   )
@@ -421,7 +421,7 @@ export function OperationsCardsList({
                         }
                       : null
                   }
-                  badge={<PriceStateBadge state={cardPriceState(row)} />}
+                  badge={<PriceStateBadge state={operationsCardPriceState(row)} />}
                   end={<CardMoney row={row} />}
                 />
               </li>
