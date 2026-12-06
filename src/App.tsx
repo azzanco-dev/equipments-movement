@@ -257,7 +257,7 @@ const OperationsCardsScreen = dynamic(
 )
 const OperationsHoursScreen = dynamic(
   () =>
-    import('@/screens/operations/OperationsScreen').then(
+    import('@/screens/operations/OperationsHoursScreen').then(
       (module) => module.OperationsHoursScreen,
     ),
   { loading: listLoading },

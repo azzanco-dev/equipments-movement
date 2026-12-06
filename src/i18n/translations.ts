@@ -238,6 +238,13 @@ export const translations = {
     // end rental-contracts-nav
     // rental-contracts-readside (2026-12-06)
     // end rental-contracts-readside
+    // operations-hours (2026-12-06)
+    opsHoursHeadState: 'الحالة',
+    opsHoursSave: 'حفظ ساعات {units}',
+    opsHoursUnsaved: 'غير محفوظ: ساعات {units}',
+    opsHoursSaved: 'حُفظت ساعات {units}',
+    opsHoursNote: 'الصفوف الفارغة لا تحفظ. الايام تبدا بايام تواجد المعدة في الشهر.',
+    // end operations-hours
     // sidebar-clients-users (2026-12-05)
     navClients: 'العملاء',
     usersCardDesc: 'حسابات المستخدمين وادوارهم.',
@@ -4405,6 +4412,13 @@ export const translations = {
     // end rental-contracts-nav
     // rental-contracts-readside (2026-12-06)
     // end rental-contracts-readside
+    // operations-hours (2026-12-06)
+    opsHoursHeadState: 'State',
+    opsHoursSave: 'Save hours of {units}',
+    opsHoursUnsaved: 'Unsaved: hours of {units}',
+    opsHoursSaved: 'Hours saved for {units}',
+    opsHoursNote: "Empty rows are not saved. Days start from the days the unit was present in the month.",
+    // end operations-hours
     // sidebar-clients-users (2026-12-05)
     navClients: 'Clients',
     usersCardDesc: 'User accounts and their roles.',

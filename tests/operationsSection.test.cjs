@@ -318,7 +318,7 @@ test('the section\'s paths: /operations opens the cards', () => {
     )
 })
 
-test('the two screens: each its own header; the cards list, the hours an empty state', () => {
+test('the two screens: each its own header; the cards list here, the hours in its own file', () => {
   const screen = read('src', 'screens', 'operations', 'OperationsScreen.tsx')
   // No tabs any more: two pages.
   assert.doesNotMatch(screen, /<Tabs|TabsList|TabsTrigger|readOperationsTab/)
@@ -326,10 +326,7 @@ test('the two screens: each its own header; the cards list, the hours an empty s
     screen,
     /export function OperationsCardsScreen[\s\S]*?<PageHeader\s+title=\{t\('operationsTabCards'\)\}\s+description=\{t\('opsCardsPageDesc'\)\}\s+\/>\s+<EquipmentCardsScreen\s+onSelectCard=\{onSelectCard\}\s+onOpenSupplierPo=\{onOpenSupplierPo\}\s+onOpenContract=\{onOpenContract\}\s+\/>/,
   )
-  assert.match(
-    screen,
-    /export function OperationsHoursScreen[\s\S]*?<PageHeader\s+title=\{t\('operationsTabHours'\)\}\s+description=\{t\('opsHoursPageDesc'\)\}\s+\/>\s+<EmptyState\s+icon=\{<Clock size=\{28\} aria-hidden="true" \/>\}\s+title=\{t\('operationsTabHours'\)\}\s+description=\{t\('operationsHoursEmptyDesc'\)\}/,
-  )
+  assert.doesNotMatch(screen, /OperationsHoursScreen/)
   // The old hidden screens are not embedded or linked.
   assert.doesNotMatch(
     screen.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, ''),

@@ -1,5 +1,4 @@
-import { Clock } from 'lucide-react'
-import { EmptyState, PageHeader } from '@/components/ui'
+import { PageHeader } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import { EquipmentCardsScreen } from '@/screens/sales/EquipmentCardsScreen'
 
@@ -20,8 +19,7 @@ export interface OperationsCardsScreenProps {
  * - «كروت المعدات» = /operations/cards (/operations and the old
  *   /sales/cards open it): the wide cards list, with its own search,
  *   filters, chips, sort and paging in the URL;
- * - «ساعات التشغيل» = /operations/hours: an empty state until its page is
- *   built.
+ * - «ساعات التشغيل» = /operations/hours: its own screen file.
  *
  * Both are gated on sales.view by the router.
  */
@@ -41,26 +39,6 @@ export function OperationsCardsScreen({
         onSelectCard={onSelectCard}
         onOpenSupplierPo={onOpenSupplierPo}
         onOpenContract={onOpenContract}
-      />
-    </div>
-  )
-}
-
-/** «ساعات التشغيل» (/operations/hours): not built yet — the hours page is
- *  the next step. The old hidden screens (/sales/timesheets, /sales/months)
- *  are not shown here. */
-export function OperationsHoursScreen() {
-  const { t } = useI18n()
-  return (
-    <div className="space-y-4">
-      <PageHeader
-        title={t('operationsTabHours')}
-        description={t('opsHoursPageDesc')}
-      />
-      <EmptyState
-        icon={<Clock size={28} aria-hidden="true" />}
-        title={t('operationsTabHours')}
-        description={t('operationsHoursEmptyDesc')}
       />
     </div>
   )
