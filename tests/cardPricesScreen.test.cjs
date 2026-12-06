@@ -1,5 +1,7 @@
-// Card pricing («اسعار المعدات», owner decisions 2026-11-04, migration 0174):
-// the one listed sales page, the four earlier sales pages hidden (URL only),
+// Card pricing («اسعار المعدات», owner decisions 2026-11-04, migration 0174).
+// 2026-12-06: the page itself merged into «عقود التاجير» (the shell rules are in
+// rentalContractsShell.test.cjs, the list and its save in rentalUnitsView.test.cjs);
+// what stays here: the two hidden sales pages,
 // the card page's months section behind SHOW_CARD_MONTHS, and the pure
 // helpers of src/lib/sales.ts — the margin rule must equal the view's.
 const { test } = require('node:test')
@@ -49,27 +51,24 @@ const v = loadLibModule('formValidation')
 const sales = loadLibModule('sales')
 const nav = loadLibModule('navPermissions')
 const configs = loadLibModule('listConfigs')
-const pricesList = loadLibModule('cardPricesList')
 
 const HAMZA_ALIF = /[أإآ]/
 const PALETTE =
   /\b(?:bg|text|border)-(?:gray|zinc|slate|emerald|green|amber|red|blue)-\d{2,3}\b/
 
 const NEW_FILES = [
-  ['src', 'screens', 'sales', 'CardPricesScreen.tsx'],
   ['src', 'components', 'sales', 'CardPricingCells.tsx'],
   ['src', 'components', 'sales', 'CardPricingDialogs.tsx'],
-  ['src', 'lib', 'cardPricesList.ts'],
 ]
 
 // --- Navigation --------------------------------------------------------------------
 
-// 2026-12-05: «كروت المعدات» left the tree for «العمليات والتشغيل», so the
-// prices are the second child (they were the third since 0185).
-test('«اسعار المعدات» is the second child of «المبيعات»; the two phase 2 pages are hidden, still gated and routable', () => {
+// 2026-12-06: «اسعار المعدات» and «PO العملاء» merged into «عقود التاجير», the
+// first child of «المبيعات».
+test('«عقود التاجير» is the first child of «المبيعات»; the two phase 2 pages are hidden, still gated and routable', () => {
   const entry = nav.NAV_ENTRIES.find((item) => item.key === 'sales')
-  assert.deepEqual(plain(entry.children[1]), {
-    key: 'sales/prices',
+  assert.deepEqual(plain(entry.children[0]), {
+    key: 'sales/contracts',
     requires: [{ key: 'sales.view' }],
   })
   const hidden = entry.children.filter((child) => child.hidden)
@@ -79,32 +78,17 @@ test('«اسعار المعدات» is the second child of «المبيعات»;
   ])
   for (const child of entry.children)
     assert.deepEqual(plain(child.requires), [{ key: 'sales.view' }])
-  // The sidebar lists the client POs and the prices (0185); the cards are a
-  // tab of «العمليات والتشغيل» since 2026-12-05.
   const state = {
     status: 'ready',
     permissions: new Map([['sales.view', 'all']]),
   }
-  const items = nav.visibleNavItems(state)
-  assert.deepEqual(plain(items.find((item) => item.key === 'sales')), {
-    key: 'sales',
-    // 0199: «عروض الاسعار» is listed last.
-    children: ['sales/orders', 'sales/prices', 'sales/quotations'],
-  })
-  // /sales lands on the client POs (0185); the hidden pages still open by URL.
-  assert.equal(nav.routePageOf(['sales']), 'sales/orders')
-  assert.equal(nav.routePageOf(['sales', 'prices']), 'sales/prices')
-  assert.equal(nav.routePageOf(['sales', 'orders']), 'sales/orders')
-  // The old URL of the cards list opens «العمليات والتشغيل › كروت المعدات».
   assert.equal(nav.routePageOf(['sales', 'cards']), 'operations/cards')
   assert.equal(nav.routePageOf(['sales', 'timesheets']), 'sales/timesheets')
   assert.equal(nav.routePageOf(['sales', 'months']), 'sales/months')
   assert.equal(nav.routePageOf(['sales', 'p1']), 'sales/:id')
   const plan = nav.planShell(state)
-  assert.equal(plan.landing, 'sales/orders')
   for (const page of [
-    'sales/prices',
-    'sales/orders',
+    'sales/contracts',
     'operations',
     'sales/timesheets',
     'sales/months',
@@ -112,164 +96,21 @@ test('«اسعار المعدات» is the second child of «المبيعات»;
     'sales/cards/:id',
   ])
     assert.ok(plan.pages.has(page), page)
-  assert.deepEqual(plain(nav.pageGate('sales/prices')), [{ key: 'sales.view' }])
   // Nothing without the key.
   const none = nav.planShell({
     status: 'ready',
     permissions: new Map([['purchasing.view', 'all']]),
   })
-  assert.ok(!none.pages.has('sales/prices'))
-  assert.ok(!none.pages.has('sales/orders'))
-  // The route, the label, the title.
-  const app = read('src', 'App.tsx')
-  assert.match(app, /'sales\/prices': 'cardPrices',/)
-  assert.match(app, /page === 'sales\/prices' && \(\s+<CardPricesScreen/)
-  assert.match(
-    app,
-    /import\('@\/screens\/sales\/CardPricesScreen'\)\.then\(\s+\(module\) => module\.CardPricesScreen,/,
-  )
-  const titles = read('src', 'lib', 'pageTitle.ts')
-  assert.match(
-    titles,
-    /'sales\/prices': \{ kind: 'sub', name: 'cardPrices', section: 'sales' \}/,
-  )
-})
-
-// --- The list config and the always-on condition ------------------------------------------
-
-test('cardPricesListConfig: search, no default filter since 0189, the owner / supplier / company / project / status filters, the sorts', () => {
-  const config = configs.cardPricesListConfig
-  assert.equal(config.id, 'cardPrices')
-  assert.deepEqual(plain(config.searchFields), [
-    'equipment_code',
-    'equipment_plate_digits',
-    'equipment_chassis_number',
-    'supplier_po_number',
-  ])
-  // Owner 2026-11-07 (0184): the latest modification first.
-  assert.equal(config.defaultSort, 'last_modified_at')
-  assert.equal(config.defaultDirection, 'desc')
-  // 0189 (owner 2026-11-11): a card is neither open nor ended — no
-  // `is_open` filter.
-  assert.deepEqual(plain(config.filterFields.map((field) => field.key)), [
-    'pricing_status',
-    'equipment_ownership_status',
-    'equipment_lessor_id',
-    'company_id',
-    'project_id',
-  ])
-  // The supplier only while the owner filter selects «مالك اخر» (the
-  // purchasing lists' field).
-  const supplier = config.filterFields.find(
-    (field) => field.key === 'equipment_lessor_id',
-  )
-  assert.deepEqual(plain(supplier.visibleWhen), {
-    field: 'equipment_ownership_status',
-    includes: 'external_supplier',
-  })
-  const status = config.filterFields.find(
-    (field) => field.key === 'pricing_status',
-  )
-  assert.deepEqual(plain(status.options.map((option) => option.value)), [
-    'draft',
-    'approved',
-  ])
-  // It opened on the open cards until 0189; now every card on a supplier PO.
-  assert.equal(config.defaultFilters, undefined)
-  assert.equal(pricesList.CARD_PRICES_DEFAULT_FILTER, undefined)
-  assert.deepEqual(plain(config.sortableFields.map((field) => field.key)), [
-    'equipment_code',
-    'company_name_ar',
-    'supplier_price',
-    'card_client_price',
-    'card_margin_pct',
-    'pricing_status',
-    'last_modified_at',
-  ])
-})
-
-test('the query always carries supplier_line_id IS NOT NULL, whatever the filters', () => {
-  assert.equal(pricesList.CARD_PRICES_REQUIRED_COLUMN, 'supplier_line_id')
-  const calls = []
-  const recorder = {
-    not: (...args) => {
-      calls.push(args)
-      return recorder
-    },
-  }
-  assert.equal(pricesList.withSupplierLineOnly(recorder), recorder)
-  assert.deepEqual(calls, [['supplier_line_id', 'is', null]])
-  const screen = read('src', 'screens', 'sales', 'CardPricesScreen.tsx')
-  assert.match(
-    screen,
-    /withSupplierLineOnly\(\s+supabase\s+\.from\('sales_equipment_cards'\)\s+\.select\(CARD_PRICES_SELECT, \{ count: 'exact' \}\),\s+\)/,
-  )
-  // Server-side search, filters and paging; a failed load is an error state.
-  assert.match(
-    screen,
-    /buildSearchFilter\(\s+cardPricesListConfig\.searchFields,/,
-  )
-  assert.match(screen, /applyListFilters\(\s+query,\s+list\.filters,/)
-  assert.match(
-    screen,
-    /\.range\(\(list\.page - 1\) \* list\.pageSize, list\.page \* list\.pageSize - 1\)/,
-  )
-  assert.match(
-    screen,
-    /<ErrorState\s+description=\{t\('cardPricesLoadError'\)\}\s+onRetry=\{fetchRows\}\s+\/>/,
-  )
+  assert.ok(!none.pages.has('sales/contracts'))
 })
 
 // --- The batch save and the approval actions ------------------------------------------------
 
-test('the save sends only the changed, non-approved rows in ONE set_equipment_card_client_prices call', () => {
-  const screen = read('src', 'screens', 'sales', 'CardPricesScreen.tsx')
-  assert.match(
-    screen,
-    /const changed = rows\.filter\(\s+\(row\) => row\.pricing_status !== 'approved' && isChanged\(row\),\s+\)/,
-  )
-  assert.match(
-    screen,
-    // 0185: each item carries the chosen unit too.
-    /const items: CardPriceBatchItem\[\] = changed\.map\(\(row\) => \(\{\s+card_id: row\.card_id,\s+price: parseCardPrice\(draftOf\(row\)\),\s+rate_unit: unitOf\(row\),\s+\}\)\)/,
-  )
-  assert.match(screen, /await setEquipmentCardClientPrices\(items\)/)
-  assert.equal(
-    (screen.match(/setEquipmentCardClientPrices\(/g) ?? []).length,
-    1,
-  )
-  assert.doesNotMatch(
-    screen,
-    /\.from\('equipment_cards'\)|\.update\(|\.insert\(|\.rpc\(/,
-  )
-  // sales.manage for the inputs and the bar, sales.approve for the actions.
-  assert.match(screen, /const canManage = can\('sales\.manage'\)/)
-  assert.match(screen, /const canApprove = can\('sales\.approve'\)/)
-  assert.match(screen, /\{canManage && !loadError && rows\.length > 0 && \(/)
-  assert.match(
-    screen,
-    /disabled=\{changed\.length === 0 \|\| invalid\.length > 0\}/,
-  )
-  // An approved price is read-only with the lock.
-  assert.match(screen, /if \(approved \|\| !canManage\)/)
-  assert.match(screen, /<Lock\s+size=\{14\}/)
-  // The approve action is disabled with its reason; the return opens the dialog.
-  assert.match(
-    screen,
-    /cardPricingApprovalBlocker\(\{\s+\.\.\.row,\s+unsaved: isChanged\(row\),\s+\}\)/,
-  )
-  assert.match(screen, /disabled=\{blocker !== null\}/)
-  assert.match(screen, /onClick=\{\(\) => setReturning\(target\(row\)\)\}/)
-  // The sticky bar and the toast.
-  assert.match(screen, /sticky bottom-0 z-10/)
-  assert.match(
-    screen,
-    /t\('cardPricesSaved'\)\.replace\(\s+'\{prices\}',\s+pricesCountLabel\(result\.data, lang\),/,
-  )
-
+// The page's save (one set_equipment_card_client_prices call, only the changed
+// rows) moved to RentalUnitsView (tests/rentalUnitsView.test.cjs).
+test('the pricing functions are called by name; the dialogs call the two approval functions', () => {
   const data = read('src', 'lib', 'salesData.ts')
   for (const fn of [
-    'set_equipment_card_client_price',
     'set_equipment_card_client_prices',
     'approve_equipment_card_pricing',
     'return_equipment_card_pricing',
@@ -665,10 +506,6 @@ test('the new copy uses the plain alif and tokens, never palette colours', () =>
       2,
       key,
     )
-  // The main-list look on the prices table.
-  const screen = read('src', 'screens', 'sales', 'CardPricesScreen.tsx')
-  assert.match(screen, /cellTextClassName="text-\[13px\]"/)
-  assert.match(screen, /cellClassName="py-2"/)
   // The feature file's paragraph (moved out of AGENTS.md on 2026-12-06).
   const agents = read('docs', 'features', 'purchasing-sales-cards.md')
   assert.match(

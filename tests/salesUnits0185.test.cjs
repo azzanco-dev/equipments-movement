@@ -75,13 +75,12 @@ function dbCardMonthDue(price, unit, hours, standard, days) {
 // --- Navigation ----------------------------------------------------------------------
 
 // 2026-12-05: «كروت المعدات» left the tree for «العمليات والتشغيل».
-test('«المبيعات»: PO العملاء, اسعار المعدات listed; the phase 2 pages hidden; /sales lands on the client POs', () => {
+test('«المبيعات»: «عقود التاجير» listed; the phase 2 pages hidden; /sales lands on it (2026-12-06)', () => {
   const entry = nav.NAV_ENTRIES.find((item) => item.key === 'sales')
   assert.deepEqual(
     plain(entry.children.map((child) => [child.key, Boolean(child.hidden)])),
     [
-      ['sales/orders', false],
-      ['sales/prices', false],
+      ['sales/contracts', false],
       // 0199: «عروض الاسعار», listed last.
       ['sales/quotations', false],
       ['sales/timesheets', true],
@@ -96,16 +95,16 @@ test('«المبيعات»: PO العملاء, اسعار المعدات listed;
     plain(nav.visibleNavItems(state).find((item) => item.key === 'sales')),
     {
       key: 'sales',
-      children: ['sales/orders', 'sales/prices', 'sales/quotations'],
+      children: ['sales/contracts', 'sales/quotations'],
     },
   )
-  assert.equal(nav.routePageOf(['sales']), 'sales/orders')
-  assert.equal(nav.routePageOf(['sales', 'orders']), 'sales/orders')
-  assert.equal(nav.routePageOf(['sales', 'prices']), 'sales/prices')
+  assert.equal(nav.routePageOf(['sales']), 'sales/contracts')
+  assert.equal(nav.routePageOf(['sales', 'orders']), 'sales/contracts')
+  assert.equal(nav.routePageOf(['sales', 'prices']), 'sales/contracts')
   assert.equal(nav.routePageOf(['sales', 'timesheets']), 'sales/timesheets')
   assert.equal(nav.routePageOf(['sales', 'months']), 'sales/months')
   const plan = nav.planShell(state)
-  assert.equal(plan.landing, 'sales/orders')
+  assert.equal(plan.landing, 'sales/contracts')
   for (const page of ['sales/timesheets', 'sales/months'])
     assert.ok(plan.pages.has(page), page)
   // The months stay hidden on the card page too.
@@ -317,32 +316,16 @@ test('cardMargin only between two prices of the same unit, as the 0185 view', ()
   assert.match(translations, /cardPriceMarginUnitsDiffer: 'وحدتان مختلفتان'/)
 })
 
-test('«اسعار المعدات»: the unit select, the supplier unit for an unpriced card, a unit change counts, the payload', () => {
-  const screen = read('src', 'screens', 'sales', 'CardPricesScreen.tsx')
+// 2026-12-06: the prices page merged into «عقود التاجير»; sales no longer picks
+// the unit (the card's unit is purchasing's), so the unit select, the
+// supplier-unit default and the unit-change cases of the old page are gone:
+// «حسب المعدات» always sends the card's unit.
+test('«حسب المعدات»: the batch payload carries the card unit; the 0185 setter takes the unit', () => {
+  const screen = read('src', 'screens', 'sales', 'RentalUnitsView.tsx')
   const data = read('src', 'lib', 'salesData.ts')
-  assert.match(data, /card_client_price_unit'/)
-  assert.match(
-    screen,
-    /row\.card_client_price === null && isSaleRateUnit\(row\.supplier_rate_unit\)\s+\? row\.supplier_rate_unit\s+: savedUnit\(row\)/,
-  )
-  assert.match(
-    screen,
-    /isPriceChanged\(row\) \|\|\s+\(row\.card_client_price !== null && unitOf\(row\) !== savedUnit\(row\)\)/,
-  )
-  assert.match(screen, /<Select\s+size="sm"/)
-  assert.match(screen, /rate_unit: unitOf\(row\),/)
-  assert.match(
-    screen,
-    /cardMargin\(\s+client,\s+unit,\s+row\.supplier_price,\s+row\.supplier_rate_unit,\s+\)/,
-  )
-  assert.match(
-    data,
-    /supabase\.rpc\('set_equipment_card_client_price', \{\s+p_card_id: input\.cardId,\s+p_price: input\.price,\s+p_rate_unit: input\.rateUnit,/,
-  )
-  assert.match(
-    data,
-    /p_items: items\.map\(\(item\) => \(\{\s+card_id: item\.card_id,\s+price: item\.price,\s+rate_unit: item\.rate_unit,\s+\}\)\)/,
-  )
+  assert.match(screen, /cardRateUnit: draft\.row\.card_rate_unit,/)
+  assert.doesNotMatch(screen, /<Select\b/)
+  assert.match(data, /p_items: unitPricesPayload\(items\)/)
   // The 0185 setter takes the unit (NULL = unchanged).
   assert.match(
     MIGRATION,

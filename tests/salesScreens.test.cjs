@@ -57,8 +57,10 @@ const PALETTE =
   /\b(?:bg|text|border)-(?:gray|zinc|slate|emerald|green|amber|red|blue)-\d{2,3}\b/
 
 const SCREENS = [
-  ['src', 'screens', 'sales', 'ClientPosListScreen.tsx'],
-  ['src', 'screens', 'sales', 'ClientPoUnitsList.tsx'],
+  // 2026-12-06: «عقود التاجير» replaced the two old list screens.
+  ['src', 'screens', 'sales', 'RentalContractsScreen.tsx'],
+  ['src', 'screens', 'sales', 'RentalUnitsView.tsx'],
+  ['src', 'screens', 'sales', 'RentalContractsView.tsx'],
   ['src', 'screens', 'sales', 'ClientPoDetail.tsx'],
   ['src', 'screens', 'sales', 'EquipmentCardsScreen.tsx'],
   ['src', 'screens', 'sales', 'EquipmentCardDetail.tsx'],
@@ -84,11 +86,10 @@ test('the sales section: a parent with its children on sales.view, like purchasi
     key: 'sales',
     requires: [{ key: 'sales.view' }],
     children: [
-      // 0185 (owner 2026-11-08): the client POs are listed again, before
-      // the prices (0174). 2026-12-05: the cards left the tree for the page
+      // 2026-12-06: «عقود التاجير» replaced the client POs (0185) and the
+      // prices (0174). 2026-12-05: the cards left the tree for the page
       // «العمليات والتشغيل» (tests/operationsSection.test.cjs).
-      { key: 'sales/orders', requires: [{ key: 'sales.view' }] },
-      { key: 'sales/prices', requires: [{ key: 'sales.view' }] },
+      { key: 'sales/contracts', requires: [{ key: 'sales.view' }] },
       // 0199: «عروض الاسعار», listed last.
       { key: 'sales/quotations', requires: [{ key: 'sales.view' }] },
       // Phase 2 (0172): «كروت التشغيل» and «الشهور».
@@ -108,9 +109,11 @@ test('the sales section: a parent with its children on sales.view, like purchasi
   assert.deepEqual(plain(nav.pageGate('sales/cards/:id')), [
     { key: 'sales.view' },
   ])
-  // /sales opens the client POs (0185); /sales/cards/:id is a card.
-  assert.equal(nav.routePageOf(['sales']), 'sales/orders')
-  assert.equal(nav.routePageOf(['sales', 'orders']), 'sales/orders')
+  // /sales and the two old URLs open «عقود التاجير»; /sales/cards/:id is a card.
+  assert.equal(nav.routePageOf(['sales']), 'sales/contracts')
+  assert.equal(nav.routePageOf(['sales', 'orders']), 'sales/contracts')
+  assert.equal(nav.routePageOf(['sales', 'prices']), 'sales/contracts')
+  assert.equal(nav.routePageOf(['sales', 'contracts']), 'sales/contracts')
   // /sales/cards is the old URL of the cards list: «العمليات والتشغيل ›
   // كروت المعدات» now.
   assert.equal(nav.routePageOf(['sales', 'cards']), 'operations/cards')
@@ -122,7 +125,7 @@ test('the sales section: a parent with its children on sales.view, like purchasi
     permissions: new Map([['sales.view', 'all']]),
   })
   assert.equal(plan.kind, 'admin')
-  assert.equal(plan.landing, 'sales/orders')
+  assert.equal(plan.landing, 'sales/contracts')
   assert.deepEqual([...plan.pages].sort(), [
     // «العمليات والتشغيل» on the same key: the parent (2026-12-05) and its
     // two pages, the cards and the hours (2026-12-06).
@@ -132,9 +135,8 @@ test('the sales section: a parent with its children on sales.view, like purchasi
     'sales',
     'sales/:id',
     'sales/cards/:id',
+    'sales/contracts',
     'sales/months',
-    'sales/orders',
-    'sales/prices',
     'sales/quotations',
     'sales/quotations/:id',
     'sales/timesheets',
@@ -144,7 +146,7 @@ test('the sales section: a parent with its children on sales.view, like purchasi
     status: 'ready',
     permissions: new Map([['purchasing.view', 'all']]),
   })
-  assert.ok(!none.pages.has('sales/orders'))
+  assert.ok(!none.pages.has('sales/contracts'))
   assert.ok(!none.pages.has('sales/:id'))
 })
 
@@ -154,12 +156,12 @@ test('App.tsx routes the sales pages, the cards list inside «العمليات �
     app,
     /sales: \{ label: 'sales', icon: <Receipt size=\{18\} \/> \}/,
   )
-  assert.match(app, /'sales\/orders': 'clientPos',/)
+  assert.match(app, /'sales\/contracts': 'clientPos',/)
   // The cards list is no child of «المبيعات» any more.
   assert.doesNotMatch(app, /'sales\/cards': 'equipmentCards',/)
   assert.match(app, /page === 'sales\/:id' \? \(\s+<ClientPoDetail/)
   assert.match(app, /page === 'sales\/cards\/:id' \? \(\s+<EquipmentCardDetail/)
-  assert.match(app, /page === 'sales\/orders' && \(\s+<ClientPosListScreen/)
+  assert.match(app, /page === 'sales\/contracts' && \(\s+<RentalContractsScreen/)
   assert.match(app, /page === 'operations\/cards' && \(\s+<OperationsCardsScreen/)
   assert.match(
     read('src', 'screens', 'operations', 'OperationsScreen.tsx'),
@@ -216,9 +218,12 @@ test('the purchasing structure review page moved to /sales-structure', () => {
 
 test('every write goes through the five 0169 functions; no direct insert / update', () => {
   const data = read('src', 'lib', 'salesData.ts')
+  // 2026-12-06: no per-unit add any more (add_client_po_equipment): units join
+  // a contract through link_cards_to_client_po or create_client_po's p_cards.
   for (const fn of [
     'create_client_po',
-    'add_client_po_equipment',
+    'link_cards_to_client_po',
+    'remove_client_po_equipment',
     'update_client_po',
     'update_client_po_equipment',
     'close_client_po',
@@ -233,16 +238,17 @@ test('every write goes through the five 0169 functions; no direct insert / updat
       /\.from\('(?:client_po[a-z_]*|equipment_cards)'\)[\s\S]*?\.(?:insert|update|upsert|delete)\(/,
       `${name} never writes a sales table`,
     )
-    assert.doesNotMatch(source, /\.(?:insert|upsert|delete)\(/, name)
+    // A query chain only (a `Map.delete` of a selection is no write).
+    assert.doesNotMatch(
+      source,
+      /supabase[\s\S]{0,300}?\.(?:insert|upsert|delete)\(/,
+      name,
+    )
   }
   // The dialogs call the wrappers.
   assert.match(
-    read('src', 'components', 'sales', 'CreateClientPoDialog.tsx'),
-    /await createClientPo\(form, lines\)/,
-  )
-  assert.match(
-    read('src', 'components', 'sales', 'AddClientPoEquipmentDialog.tsx'),
-    /await addClientPoEquipment\(\{/,
+    read('src', 'components', 'sales', 'CreateRentalContractDialog.tsx'),
+    /await createRentalContract\(\{/,
   )
   assert.match(
     read('src', 'components', 'sales', 'EditClientPoDialog.tsx'),
@@ -305,7 +311,6 @@ test('the selects of the screens name only columns of the 0169 views', () => {
         `${view}.${column}`,
       )
   }
-  check('SALES_PO_UNITS_SELECT', 'sales_po_units')
   check('EQUIPMENT_CARDS_SELECT', 'sales_equipment_cards')
   // The list configs' search, filter and sort fields are view columns too.
   const configs = read('src', 'lib', 'listConfigs.ts')
@@ -320,14 +325,6 @@ test('the selects of the screens name only columns of the 0169 views', () => {
       ...block.matchAll(/\{ key: '(\w+)', label:/g),
     ].map((m) => m[1])
   }
-  const units = fieldsOf('clientPoUnitsListConfig', 'clientPosListConfig')
-  assert.ok(units.length >= 12)
-  for (const field of units)
-    assert.match(
-      viewBody('sales_po_units'),
-      new RegExp(`(AS |\\.)${field}[, \\n]`),
-      field,
-    )
   // The phase-2 «الشهور» config (0172) follows it in the file.
   const cards = fieldsOf('equipmentCardsListConfig', 'cardMonthsListConfig')
   assert.ok(cards.length >= 12)
@@ -338,7 +335,8 @@ test('the selects of the screens name only columns of the 0169 views', () => {
       field,
     )
   // The orders list reads client_pos columns and the computed column.
-  const orders = fieldsOf('clientPosListConfig', 'equipmentCardsListConfig')
+  // (rentalContractsListConfig is the last config of the file.)
+  const orders = fieldsOf('rentalContractsListConfig')
   for (const field of orders)
     assert.ok(
       MIGRATION.includes(`  ${field} `) ||
@@ -389,16 +387,10 @@ test('tokens only, plain alif, logical direction utilities, AppLink for navigati
   // Real links: the PO pill, «تفاصيل», the rows and the ticket's client stub.
   const pill = read('src', 'components', 'sales', 'PoPill.tsx')
   assert.match(pill, /<AppLink\s+href=\{href\}/)
-  const list = read('src', 'screens', 'sales', 'ClientPosListScreen.tsx')
-  assert.match(
-    list,
-    /<Button size="sm" variant="primary" asChild>\s+<AppLink\s+href=\{`\/sales\/\$\{row\.id\}`\}/,
-  )
-  const units = read('src', 'screens', 'sales', 'ClientPoUnitsList.tsx')
-  assert.match(
-    units,
-    /rowHref=\{\(row\) => `\/sales\/\$\{row\.client_po_id\}`\}/,
-  )
+  // 2026-12-06: a contract row is a real link (`rowHref`); the units view's
+  // identity link is asserted in tests/rentalUnitsView.test.cjs.
+  const list = read('src', 'screens', 'sales', 'RentalContractsView.tsx')
+  assert.match(list, /rowHref=\{\(row\) => rentalContractHref\(row\.id\)\}/)
   // «كروت المعدات» (since 2026-12-06 wide cards): the identity is the link.
   const cards = read('src', 'components', 'sales', 'UnitWideCard.tsx')
   assert.match(cards, /<AppLink\s+href=\{href\}/)
@@ -422,11 +414,13 @@ test('tokens only, plain alif, logical direction utilities, AppLink for navigati
   assert.doesNotMatch(app, /onSelectClientPo/)
 })
 
-test('the list screens: two views with the purchasing URL rule, the approved table look, error states', () => {
-  const list = read('src', 'screens', 'sales', 'ClientPosListScreen.tsx')
-  assert.match(list, /const VIEWS: PoListView\[\] = \['units', 'orders'\]/)
-  assert.match(list, /return hasOrdersState\(params\) \? 'orders' : 'units'/)
-  assert.match(list, /className=\{PRIMARY_ACTIVE_TRIGGER\}/)
+test('the page «عقود التاجير»: two views with the purchasing URL rule, the approved table look, error states', () => {
+  const page = read('src', 'screens', 'sales', 'RentalContractsScreen.tsx')
+  assert.match(page, /const VIEWS: RentalView\[\] = \['units', 'contracts'\]/)
+  assert.match(page, /resolveRentalContractsView\(pathname, \(name\) => params\.get\(name\)\)/)
+  assert.match(page, /withRentalContractsView\(pathname, params\.toString\(\), next\)/)
+  assert.match(page, /className=\{PRIMARY_ACTIVE_TRIGGER\}/)
+  const list = read('src', 'screens', 'sales', 'RentalContractsView.tsx')
   assert.match(list, /\.from\('client_pos'\)/)
   assert.match(list, /\.select\(CLIENT_PO_LIST_SELECT, \{ count: 'exact' \}\)/)
   assert.match(list, /cellTextClassName="text-\[13px\]"/)
@@ -436,12 +430,8 @@ test('the list screens: two views with the purchasing URL rule, the approved tab
     /<ErrorState description=\{loadError\} onRetry=\{fetchRows\} \/>/,
   )
   assert.match(list, /const canManage = can\('sales\.manage'\)/)
-  const units = read('src', 'screens', 'sales', 'ClientPoUnitsList.tsx')
-  assert.match(units, /export const CLIENT_PO_UNITS_URL_PREFIX = 'u'/)
-  assert.match(units, /\.from\('sales_po_units'\)/)
-  assert.match(units, /\.select\(SALES_PO_UNITS_SELECT, \{ count: 'exact' \}\)/)
-  // The supplier side's PO muted under the client pill.
-  assert.match(units, /<PoPill number=\{row\.supplier_po_number\} muted \/>/)
+  const units = read('src', 'screens', 'sales', 'RentalUnitsView.tsx')
+  assert.match(units, /RENTAL_UNITS_URL_PREFIX/)
   const cards = read('src', 'screens', 'sales', 'EquipmentCardsScreen.tsx')
   assert.match(cards, /\.from\('sales_equipment_cards'\)/)
   // Since 2026-12-06 the narrower select of the wide cards (no money), and

@@ -6,19 +6,15 @@ import { rentalUnitsListConfig } from '@/lib/listConfigs'
 import {
   type EquipmentCardRef,
   type NamedRef,
-  type PartyVisit,
   PURCHASING_UNIT_SELECT,
   type RpcResult,
 } from '@/lib/purchasingData'
 import {
-  clientPoEquipmentPayload,
   monthStartOf,
   type CardMonthBatchItem,
   type CardPriceBatchItem,
   type CardPricingStatus,
-  type ClientPoCreateLine,
   type ClientPoEventType,
-  type ClientPoFormValues,
   type ClientPoStatus,
   type EquipmentCardEventType,
   type SaleRateUnit,
@@ -42,7 +38,7 @@ import {
 } from '@/lib/rentalContracts'
 import { saudiDateKey, saudiDayStart } from '@/lib/saudiTime'
 import { buildSearchFilter } from '@/lib/search'
-import { latestVisitPerUnit, recentVisitOrClause } from '@/lib/siteVisits'
+import { recentVisitOrClause } from '@/lib/siteVisits'
 import { supabase } from '@/lib/supabase'
 import { unwrapRows } from '@/lib/supabaseResult'
 import type { OwnershipStatus } from '@/lib/types'
@@ -125,54 +121,6 @@ export interface EquipmentSalesRow extends ClientPoLineRow {
 }
 
 /**
- * One unit on a client PO (`sales_po_units`): a line flattened with its PO,
- * the PO's company and project, the unit, its card period and the supplier
- * side of the same card (NULL for a reader without `purchasing.view`). The
- * «حسب المعدات» view of the client PO list.
- */
-export interface SalesPoUnitRow {
-  line_id: string
-  price: number | null
-  rate_unit: SaleRateUnit
-  standard_hours: number
-  quantity: number | null
-  line_note: string | null
-  line_created_at: string
-  updated_at: string
-  is_priced: boolean
-  client_po_id: string
-  po_number: string
-  po_status: ClientPoStatus
-  issue_date: string
-  expiry_date: string | null
-  po_standard_hours: number
-  company_id: string | null
-  company_name_ar: string | null
-  company_name_en: string | null
-  project_id: string | null
-  project_name_ar: string | null
-  project_name_en: string | null
-  equipment_card_id: string
-  equipment_id: string
-  equipment_code: string | null
-  equipment_type: string | null
-  equipment_plate_number: string | null
-  equipment_chassis_number: string | null
-  equipment_ownership_status: OwnershipStatus | null
-  equipment_lessor_id: string | null
-  equipment_lessor_name: string | null
-  supplier_po_id: string | null
-  supplier_po_number: string | null
-  supplier_price: number | null
-  /** 0185: any of the four units (the purchasing type still names two). */
-  supplier_rate_unit: SaleRateUnit | null
-}
-
-/** Only what the «حسب المعدات» table shows and its row opens. */
-export const SALES_PO_UNITS_SELECT =
-  'line_id,price,rate_unit,standard_hours,quantity,line_note,line_created_at,updated_at,is_priced,client_po_id,po_number,po_status,issue_date,expiry_date,po_standard_hours,company_id,company_name_ar,company_name_en,project_id,project_name_ar,project_name_en,equipment_card_id,equipment_id,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,equipment_lessor_id,equipment_lessor_name,supplier_po_id,supplier_po_number,supplier_price,supplier_rate_unit'
-
-/**
  * One «كرت المعدة» with both sides (`sales_equipment_cards`): the unit, the
  * company and project, the entry it was created from (its visit; a card has
  * no period and no open / ended state since 0189), the client PO line (the
@@ -238,52 +186,6 @@ export const CARD_PRICING_COLUMNS =
 
 /** Every column of the view the cards list and the card page show. */
 export const EQUIPMENT_CARDS_SELECT = `card_id,equipment_id,company_id,project_id,rate_unit,standard_hours,note,entry_log_id,entry_at,created_at,updated_at,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,equipment_lessor_id,equipment_lessor_name,company_name_ar,company_name_en,project_name_ar,project_name_en,client_line_id,client_po_id,client_po_number,client_po_status,client_price,client_rate_unit,client_standard_hours,client_quantity,has_client_po,supplier_line_id,supplier_po_id,supplier_po_number,supplier_price,supplier_rate_unit,has_supplier_po,${CARD_PRICING_COLUMNS}`
-
-/**
- * One row of «اسعار المعدات» (`sales_equipment_cards` WHERE supplier_line_id
- * IS NOT NULL): the unit, the company and project, the supplier side and
- * the card's own pricing. Only what the page shows.
- */
-export type CardPriceRow = Pick<
-  SalesEquipmentCardRow,
-  | 'card_id'
-  | 'equipment_id'
-  | 'company_id'
-  | 'project_id'
-  | 'equipment_code'
-  | 'equipment_type'
-  | 'equipment_plate_number'
-  | 'equipment_chassis_number'
-  | 'equipment_ownership_status'
-  | 'equipment_lessor_id'
-  | 'equipment_lessor_name'
-  | 'company_name_ar'
-  | 'company_name_en'
-  | 'project_name_ar'
-  | 'project_name_en'
-  | 'supplier_line_id'
-  | 'supplier_po_id'
-  | 'supplier_po_number'
-  | 'supplier_price'
-  | 'supplier_rate_unit'
-  | 'card_client_price'
-  | 'pricing_status'
-  | 'pricing_approved_at'
-  | 'pricing_approved_by'
-  | 'pricing_approved_by_name'
-  | 'card_margin'
-  | 'card_margin_pct'
-  | 'supplier_po_approval_status'
-  | 'card_client_price_unit'
-> & {
-  /**
-   * 0184: the latest of the card's, the client PO's and the supplier PO's
-   * `updated_at` — the page's default sort (newest first).
-   */
-  last_modified_at: string
-}
-
-export const CARD_PRICES_SELECT = `card_id,equipment_id,company_id,project_id,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,equipment_lessor_id,equipment_lessor_name,company_name_ar,company_name_en,project_name_ar,project_name_en,supplier_line_id,supplier_po_id,supplier_po_number,supplier_price,supplier_rate_unit,${CARD_PRICING_COLUMNS},last_modified_at`
 
 /**
  * One wide card of «كروت المعدات», a page of «العمليات والتشغيل» (owner
@@ -393,106 +295,6 @@ export function clientPoCompanyProject(
 
 // --- Reads ---------------------------------------------------------------------
 
-/** The visit columns the sales pickers search (the purchasing ones). */
-const VISIT_SEARCH_FIELDS = [
-  'equipment_code',
-  'equipment_type_search',
-  'equipment_plate_number',
-  'equipment_plate_digits',
-] as const
-
-const VISIT_SELECT =
-  'entry_id,equipment_id,equipment_code,equipment_type,equipment_plate_number,entry_at,exit_at,company_id,company_name_ar,company_name_en,project_id,project_name_ar,project_name_en'
-
-/**
- * Every site visit (`movement_visits`), whatever the unit's owner, inside a
- * project now OR exited within the last 60 Saudi days (0188, owner
- * 2026-11-09: a unit that entered and left within a day can join a PO).
- */
-function recentSiteVisits() {
-  return supabase
-    .from('movement_visits')
-    .select(VISIT_SELECT)
-    .eq('movement_context', 'site')
-    .or(recentVisitOrClause())
-}
-
-/** A page of visits; the loop below reads them all. */
-export const RECENT_VISITS_PAGE = 500
-
-/**
- * Every unit inside a project now or exited from it within 60 days (0188),
- * one visit per unit and project (`latestVisitPerUnit`: the open one, else
- * the latest — the visit `add_client_po_equipment` picks), grouped by the
- * create dialog into the companies (and under each, the projects) and the
- * units of the chosen project. ALL of them, read page by page by equipment
- * code then entry (the purchasing lesson of 2026-10-31: a single capped
- * request dropped units).
- */
-export async function fetchRecentSiteVisits(): Promise<PartyVisit[]> {
-  const rows: PartyVisit[] = []
-  for (let from = 0; ; from += RECENT_VISITS_PAGE) {
-    const page = unwrapRows<PartyVisit>(
-      await recentSiteVisits()
-        .order('equipment_code')
-        .order('entry_id')
-        .range(from, from + RECENT_VISITS_PAGE - 1),
-    )
-    rows.push(...page)
-    if (page.length < RECENT_VISITS_PAGE) return latestVisitPerUnit(rows)
-  }
-}
-
-/**
- * «اضافة معدة» on a client PO (the 0169 join rule, widened by 0188): the
- * units with a site visit of the PO's company and project, inside now or
- * exited within the last 60 Saudi days, one option per unit (an exited one
- * marked with `exitedLabel`), first 20 by code; no entry-day rule on the
- * client side. The database re-checks in `add_client_po_equipment`.
- */
-export function equipmentAtClientProjectOptionLoader(
-  companyId: string,
-  projectId: string,
-  options: {
-    excludeEquipmentIds?: readonly string[]
-    exitedLabel?: string
-  } = {},
-): (query: string) => Promise<AsyncSearchSelectOption[]> {
-  const excluded = options.excludeEquipmentIds ?? []
-  return async (query) => {
-    let request = recentSiteVisits()
-      .eq('company_id', companyId)
-      .eq('project_id', projectId)
-      .order('equipment_code')
-      // The open visit of a unit first, then its latest exit.
-      .order('exit_at', { ascending: false, nullsFirst: true })
-      .limit(20)
-    // Units already on the PO are not offered again.
-    if (excluded.length)
-      request = request.not('equipment_id', 'in', `(${excluded.join(',')})`)
-    const searchFilter = buildSearchFilter(VISIT_SEARCH_FIELDS, query)
-    if (searchFilter) request = request.or(searchFilter)
-    const seen = new Set<string>()
-    return unwrapRows<PartyVisit>(await request)
-      .filter((visit) => {
-        if (seen.has(visit.equipment_id)) return false
-        seen.add(visit.equipment_id)
-        return true
-      })
-      .map((visit) => ({
-        value: visit.equipment_id,
-        label: visit.equipment_code,
-        description: [
-          visit.equipment_type,
-          visit.equipment_plate_number,
-          visit.exit_at ? options.exitedLabel : null,
-        ]
-          .filter(Boolean)
-          .join(' · '),
-      }))
-  }
-}
-
 // --- Writes (the five functions of 0169) --------------------------------------------
 
 function asResult<T>(result: {
@@ -515,53 +317,6 @@ function asResult<T>(result: {
       },
     }
   return { data: result.data as T, error: null }
-}
-
-/** `create_client_po`: the PO and its lines in one call; returns the id. */
-export async function createClientPo(
-  values: ClientPoFormValues,
-  lines: readonly ClientPoCreateLine[] = [],
-): Promise<RpcResult<string>> {
-  return asResult<string>(
-    await supabase.rpc('create_client_po', {
-      p_company_id: values.company_id,
-      p_project_id: values.project_id,
-      p_po_number: values.po_number.trim() || null,
-      p_issue_date: values.issue_date,
-      p_expiry_date: values.expiry_date || null,
-      p_standard_hours: values.standard_hours.trim()
-        ? Number(values.standard_hours.trim())
-        : null,
-      p_notes: values.notes.trim() || null,
-      p_equipment: clientPoEquipmentPayload(lines),
-    }),
-  )
-}
-
-/** `add_client_po_equipment`: returns the new line id. */
-export async function addClientPoEquipment(input: {
-  poId: string
-  equipmentId: string
-  /** null = «تحتاج سعر». */
-  price: number | null
-  rateUnit: SaleRateUnit
-  /** null = the PO's default. */
-  standardHours: number | null
-  /** null = no ceiling. */
-  quantity: number | null
-  note: string
-}): Promise<RpcResult<string>> {
-  return asResult<string>(
-    await supabase.rpc('add_client_po_equipment', {
-      p_client_po_id: input.poId,
-      p_equipment_id: input.equipmentId,
-      p_price: input.price,
-      p_rate_unit: input.rateUnit,
-      p_standard_hours: input.standardHours,
-      p_quantity: input.quantity,
-      p_note: input.note.trim() || null,
-    }),
-  )
 }
 
 /** `update_client_po`: the dates and the notes of an open PO. */
@@ -876,22 +631,6 @@ export async function deleteEquipmentCardMonth(input: {
 
 // --- Card pricing (the four functions of 0174) ----------------------------------------------
 
-/** `set_equipment_card_client_price`: the client's price of ONE card;
- *  null = no price; since 0185 its unit (null = unchanged). */
-export async function setEquipmentCardClientPrice(input: {
-  cardId: string
-  price: number | null
-  rateUnit: SaleRateUnit | null
-}): Promise<RpcResult<null>> {
-  return asResult<null>(
-    await supabase.rpc('set_equipment_card_client_price', {
-      p_card_id: input.cardId,
-      p_price: input.price,
-      p_rate_unit: input.rateUnit,
-    }),
-  )
-}
-
 /** `set_equipment_card_client_prices`: the «اسعار المعدات» save in ONE
  *  transaction (a refused item refuses the whole batch with its own token);
  *  returns the number of items processed. */
@@ -938,7 +677,7 @@ export async function returnEquipmentCardPricing(input: {
 // ===================================================================================
 //
 // NEW constants and wrappers only: the selects of the pages that run today
-// (`EQUIPMENT_CARDS_SELECT`, `CARD_PRICES_SELECT`, `OPERATIONS_CARDS_SELECT`,
+// (`EQUIPMENT_CARDS_SELECT`, `OPERATIONS_CARDS_SELECT`,
 // `CLIENT_PO_SELECT` and the selects built on it) are unchanged. Everything
 // below reads or calls what 0222–0224 add, so it fails until the owner
 // applies them (no fallback, by the lead's rule).

@@ -396,29 +396,15 @@ test('the pickers offer closed visits, marked, never a unit already on the PO', 
   assert.match(create, /key=\{visit\.entry_id\}/)
   assert.match(create, /\{visit\.exit_at && \(/)
 
+  // 2026-12-06: the client PO create / add dialogs and their visit reads
+  // (fetchRecentSiteVisits, equipmentAtClientProjectOptionLoader) were deleted
+  // with the old «PO العملاء» page; a unit joins a contract through the link
+  // dialog now. The rule stays on the supplier side above.
   const sales = read('src', 'lib', 'salesData.ts')
-  assert.match(
+  assert.doesNotMatch(
     sales,
-    /\.eq\('movement_context', 'site'\)\s+\.or\(recentVisitOrClause\(\)\)/,
+    /fetchRecentSiteVisits|equipmentAtClientProjectOptionLoader/,
   )
-  assert.doesNotMatch(sales, /\.eq\('is_open', true\)/)
-  assert.match(sales, /return latestVisitPerUnit\(rows\)/)
-  assert.match(sales, /visit\.exit_at \? options\.exitedLabel : null/)
-  const addClient = read(
-    'src',
-    'components',
-    'sales',
-    'AddClientPoEquipmentDialog.tsx',
-  )
-  assert.match(addClient, /exitedLabel: t\('siteUnitsExited'\),/)
-  const createClient = read(
-    'src',
-    'components',
-    'sales',
-    'CreateClientPoDialog.tsx',
-  )
-  assert.match(createClient, /fetchRecentSiteVisits\(\)/)
-  assert.match(createClient, /\{visit\.exit_at && \(/)
 })
 
 test('one visit per unit: the open one first, else the latest', () => {

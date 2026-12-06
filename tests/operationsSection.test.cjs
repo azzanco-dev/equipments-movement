@@ -130,7 +130,7 @@ test('the menu of a sales.view reader: «العمليات والتشغيل» lis
   assert.deepEqual(plain(nav.visibleNavItems(state)), [
     {
       key: 'sales',
-      children: ['sales/orders', 'sales/prices', 'sales/quotations'],
+      children: ['sales/contracts', 'sales/quotations'],
     },
     { key: 'operations', children: ['operations/cards', 'operations/hours'] },
   ])
@@ -150,8 +150,7 @@ test('the menu of a sales.view reader: «العمليات والتشغيل» lis
   assert.deepEqual(
     plain(sales.children.map((child) => [child.key, Boolean(child.hidden)])),
     [
-      ['sales/orders', false],
-      ['sales/prices', false],
+      ['sales/contracts', false],
       ['sales/quotations', false],
       // The old hours screens stay hidden, URL only.
       ['sales/timesheets', true],
@@ -179,7 +178,7 @@ test('/operations/cards and /operations/hours; /operations and /sales/cards open
   assert.equal(nav.routePageOf(['operations', 'other']), 'operations/cards')
   assert.equal(nav.routePageOf(['sales', 'cards']), 'operations/cards')
   assert.equal(nav.routePageOf(['sales', 'cards', 'c1']), 'sales/cards/:id')
-  assert.equal(nav.routePageOf(['sales']), 'sales/orders')
+  assert.equal(nav.routePageOf(['sales']), 'sales/contracts')
   // The old hidden screens are untouched.
   assert.equal(nav.routePageOf(['sales', 'timesheets']), 'sales/timesheets')
   assert.equal(nav.routePageOf(['sales', 'months']), 'sales/months')
@@ -212,7 +211,8 @@ test('/operations/cards and /operations/hours; /operations and /sales/cards open
     ['src', 'lib', 'adminAttention.ts'],
     ['src', 'lib', 'globalSearch.ts'],
     ['src', 'screens', 'sales', 'EquipmentCardDetail.tsx'],
-    ['src', 'screens', 'sales', 'CardPricesScreen.tsx'],
+    ['src', 'screens', 'sales', 'RentalUnitsView.tsx'],
+    ['src', 'components', 'sales', 'RentalUnitsList.tsx'],
   ]) {
     const code = read(...file).replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
     assert.doesNotMatch(code, withoutId, file.join('/'))
@@ -297,10 +297,10 @@ test('the entry sits right after `sales`, and no landing page changes', () => {
   // The six roles land on their home, as always.
   for (const role of ROLES)
     assert.equal(nav.planShell(ready(LEGACY.get(role))).landing, 'dashboard', role)
-  // The sales reader still lands on «PO العملاء».
+  // The sales reader lands on «عقود التاجير» (2026-12-06).
   assert.equal(
     nav.planShell(ready([['sales.view', 'all']])).landing,
-    'sales/orders',
+    'sales/contracts',
   )
 })
 

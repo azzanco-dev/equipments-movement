@@ -59,10 +59,9 @@ const PAGE_TITLES: Readonly<
     section: 'purchasing',
   },
   'purchasing/units': { kind: 'sub', name: 'siteUnits', section: 'purchasing' },
-  // Card pricing (migration 0174): «اسعار المعدات · المبيعات».
-  'sales/prices': { kind: 'sub', name: 'cardPrices', section: 'sales' },
-  // Sales phase 1 (migration 0169): «PO العملاء».
-  'sales/orders': { kind: 'sub', name: 'clientPos', section: 'sales' },
+  // 2026-12-06: «عقود التاجير · المبيعات» (replaced «اسعار المعدات» and
+  // «PO العملاء»).
+  'sales/contracts': { kind: 'sub', name: 'clientPos', section: 'sales' },
   // Sales phase 2 (migration 0172): «كروت التشغيل» and «الشهور».
   'sales/timesheets': { kind: 'sub', name: 'cardTimesheets', section: 'sales' },
   'sales/months': { kind: 'sub', name: 'cardMonths', section: 'sales' },

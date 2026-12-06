@@ -34,6 +34,13 @@ const PURCHASING: Parent = ['purchasing', '/purchasing']
 const SALES: Parent = ['sales', '/sales']
 const INSTALLMENTS: Parent = ['installments', '/installments']
 const OPERATIONS: Parent = ['navOperations', '/operations']
+// Equals RENTAL_CONTRACTS_LIST_HREF (src/lib/rentalContracts.ts, asserted by
+// tests/rentalContractsShell.test.cjs); written out here so this pure module
+// keeps no runtime import.
+const RENTAL_CONTRACTS_LIST: Parent = [
+  'clientPos',
+  '/sales/contracts?view=contracts',
+]
 
 type TrailSpec = {
   parents: readonly Parent[]
@@ -66,7 +73,9 @@ const SPECS: Partial<Record<RoutePage, TrailSpec>> = {
   'purchasing/:id': {
     parents: [PURCHASING, ['supplierPos', '/purchasing/orders']],
   },
-  'sales/:id': { parents: [SALES, ['clientPos', '/sales/orders']] },
+  // 2026-12-06: «المبيعات › عقود التاجير › <رقم العقد>»; the parent opens the
+  // contracts view.
+  'sales/:id': { parents: [SALES, RENTAL_CONTRACTS_LIST] },
   // «العمليات والتشغيل › كروت المعدات › A291» (2026-12-06: the cards are a
   // page of that section; a tab of it on 2026-12-05, «المبيعات › اسعار
   // المعدات» since 0174).

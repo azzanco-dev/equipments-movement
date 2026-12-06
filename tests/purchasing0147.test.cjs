@@ -222,8 +222,9 @@ test('the list config allowlists its filters and sorts, units without a PO first
   const source = read('src', 'lib', 'listConfigs.ts')
   const start = source.indexOf('export const siteUnitsListConfig')
   assert.ok(start > 0)
-  // The sales configs (0169) follow it in the file.
-  const end = source.indexOf('export const clientPoUnitsListConfig')
+  // The sales configs (0169) follow it in the file (the cards list first since
+  // 2026-12-06, when the old client PO lists were deleted).
+  const end = source.indexOf('export const equipmentCardsListConfig')
   assert.ok(end > start)
   const config = source.slice(start, end)
   assert.match(config, /defaultSort: 'has_po',\s+defaultDirection: 'asc',/)

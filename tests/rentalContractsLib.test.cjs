@@ -804,9 +804,10 @@ test('the two list configs: units over the 0223 view, contracts as the old order
   const contracts = configs.rentalContractsListConfig
   assert.deepEqual(plain(contracts.searchFields), ['po_number'])
   assert.ok(!contracts.sortableFields.some((field) => field.key === 'expiry_date'))
-  // The old configs stay for the live pages.
-  assert.ok(configs.clientPosListConfig)
-  assert.ok(configs.cardPricesListConfig)
+  // The old configs left with the old pages (package F, 2026-12-06).
+  assert.equal(configs.clientPosListConfig, undefined)
+  assert.equal(configs.clientPoUnitsListConfig, undefined)
+  assert.equal(configs.cardPricesListConfig, undefined)
 })
 
 // --- Translations ------------------------------------------------------------------------------------

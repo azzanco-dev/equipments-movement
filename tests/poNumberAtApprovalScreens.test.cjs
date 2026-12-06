@@ -106,13 +106,6 @@ test('the client schema accepts a blank number and caps it at 60', () => {
   assert.equal(bad.error.issues[0].message, 'clientPoNumberInvalid')
 })
 
-test('create_client_po sends null for a blank number', () => {
-  const src = read('src', 'lib', 'salesData.ts')
-  assert.match(src, /p_po_number: values\.po_number\.trim\(\) \|\| null/)
-  const dialog = read('src', 'components', 'sales', 'CreateClientPoDialog.tsx')
-  assert.match(dialog, /clientPoNumberOptionalHint/)
-})
-
 test('the new keys exist once per language and the Arabic has no hamza alif', () => {
   const src = read('src', 'i18n', 'translations.ts')
   for (const key of [

@@ -231,8 +231,10 @@ test('App feeds the trail and every detail page uses the back rule', () => {
   const app = read('src', 'App.tsx')
   assert.match(app, /setNavTrail\(recordCurrentVisit\(currentUrl\)\)/)
   assert.match(app, /<PageTrailProvider value=\{trailValue\}>/)
-  for (const fallback of ['/equipment', '/sales/orders', '/operations/cards', '/purchasing/orders', '/drivers', '/users'])
+  for (const fallback of ['/equipment', '/operations/cards', '/purchasing/orders', '/drivers', '/users'])
     assert.ok(app.includes(`onBack={goBackTo('${fallback}')}`), fallback)
+  // 2026-12-06: a rental contract goes back to the contracts view.
+  assert.ok(app.includes('onBack={goBackTo(RENTAL_CONTRACTS_LIST_HREF)}'))
   assert.doesNotMatch(app, /onBack=\{\(\) => router\.(push|back)/)
   for (const file of [
     ['src', 'screens', 'EquipmentDetail.tsx'],

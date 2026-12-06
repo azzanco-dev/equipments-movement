@@ -53,13 +53,15 @@ test('the view is 0174 verbatim plus the three trailing columns', () => {
   assert.doesNotMatch(sql, /DROP VIEW|CREATE TABLE|ALTER TABLE|CREATE POLICY|CREATE (OR REPLACE )?FUNCTION/)
 })
 
-test('the page selects it, sorts by it newest first and shows it last', () => {
+// 2026-12-06: «اسعار المعدات» merged into «عقود التاجير» — «حسب المعدات»
+// (RentalUnitsView) keeps the rule: its select carries the column and its list
+// config sorts by it, newest first. The wide cards do not print the column
+// (the old table's «اخر تعديل» is gone), so only the sort is asserted.
+test('«حسب المعدات» selects it and sorts by it newest first', () => {
   const data = read('src', 'lib', 'salesData.ts')
-  assert.match(data, /CARD_PRICES_SELECT = `[^`]*,last_modified_at`/)
+  assert.match(data, /RENTAL_UNITS_SELECT =\s+'[^']*,last_modified_at,/)
   const configs = read('src', 'lib', 'listConfigs.ts')
-  const prices = configs.slice(configs.indexOf('export const cardPricesListConfig'))
-  assert.match(prices, /defaultSort: 'last_modified_at',\s+defaultDirection: 'desc',/)
-  const screen = read('src', 'screens', 'sales', 'CardPricesScreen.tsx')
-  assert.match(screen, /key: 'last_modified_at',\s+header: t\('updatedAt'\),\s+sortable: true,/)
-  assert.match(screen, /<RelativeTime value=\{row\.last_modified_at\} \/>/)
+  const units = configs.slice(configs.indexOf('export const rentalUnitsListConfig'))
+  assert.match(units, /defaultSort: 'last_modified_at',\s+defaultDirection: 'desc',/)
+  assert.match(units, /\{ key: 'last_modified_at', label: 'updatedAt' \}/)
 })

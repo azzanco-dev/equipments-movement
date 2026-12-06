@@ -54,8 +54,7 @@ export type NavChildKey =
   | 'projects'
   | 'purchasing/orders'
   | 'purchasing/units'
-  | 'sales/prices'
-  | 'sales/orders'
+  | 'sales/contracts'
   | 'sales/timesheets'
   | 'sales/months'
   | 'sales/quotations'
@@ -168,8 +167,8 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     key: 'sales',
     requires: [{ key: 'sales.view' }],
     children: [
-      { key: 'sales/orders', requires: [{ key: 'sales.view' }] },
-      { key: 'sales/prices', requires: [{ key: 'sales.view' }] },
+      // 2026-12-06: «عقود التاجير» replaced «PO العملاء» and «اسعار المعدات».
+      { key: 'sales/contracts', requires: [{ key: 'sales.view' }] },
       // «عروض الاسعار» (0199, owner 2026-11-16): listed LAST, so /sales and
       // every earlier landing stay as they are.
       { key: 'sales/quotations', requires: [{ key: 'sales.view' }] },
@@ -492,8 +491,15 @@ export function routePageOf(segments: readonly string[]): RoutePage {
     // /sales opens its first section, like /purchasing — since 0185 «PO
     // العملاء» again (0174 had the prices); /sales/cards/:id is an equipment
     // card, any other second segment a client PO id.
-    if (!second || second === 'orders') return 'sales/orders'
-    if (second === 'prices') return 'sales/prices'
+    // 2026-12-06: «عقود التاجير» replaced «PO العملاء» and «اسعار المعدات»;
+    // /sales and both old URLs open it (the URL is not rewritten).
+    if (
+      !second ||
+      second === 'orders' ||
+      second === 'prices' ||
+      second === 'contracts'
+    )
+      return 'sales/contracts'
     // 2026-12-05: the cards list lives under «العمليات والتشغيل»; its old URL
     // /sales/cards stays an alias of that page (old links, with their query).
     if (second === 'cards') return third ? 'sales/cards/:id' : 'operations/cards'
@@ -613,8 +619,7 @@ const ADMIN_SHELL_PAGES: readonly RoutePage[] = [
   'purchasing/units',
   'purchasing/:id',
   'sales',
-  'sales/prices',
-  'sales/orders',
+  'sales/contracts',
   'sales/timesheets',
   'sales/months',
   'sales/:id',

@@ -234,6 +234,7 @@ export const translations = {
       'قيمة الايجار والكمية التعاقدية والملاحظة. وحدة السعر يحددها امر شراء المورد ولا تتغير من هنا.',
     // end rental-contracts-contracts
     // rental-contracts-nav (2026-12-06)
+    rentalViewContracts: 'حسب العقود',
     // end rental-contracts-nav
     // rental-contracts-readside (2026-12-06)
     // end rental-contracts-readside
@@ -4355,7 +4356,7 @@ export const translations = {
     rentalUnitsUnsaved: 'Unsaved: {prices}',
     rentalUnitsSavedToast: 'Rent values saved: {units}',
     rentalUnitsLoadError: 'Could not load the units. Try again.',
-    rentalUnitsEmpty: 'No units on a supplier PO yet.',
+    rentalUnitsEmpty: 'No units on supplier purchase orders yet.',
     rentalUnitsNoPurchasingView:
       'The supplier price needs the purchasing view permission, so no units show here. Ask the system admin for it.',
     // end rental-contracts-units
@@ -4400,6 +4401,7 @@ export const translations = {
       'The rent value, the contract quantity and the note. The supplier PO sets the price unit; it cannot change from here.',
     // end rental-contracts-contracts
     // rental-contracts-nav (2026-12-06)
+    rentalViewContracts: 'By contract',
     // end rental-contracts-nav
     // rental-contracts-readside (2026-12-06)
     // end rental-contracts-readside

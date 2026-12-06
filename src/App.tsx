@@ -13,6 +13,10 @@ import { TabTitleProvider, useTabTitleRecord } from '@/components/TabTitle'
 import { tabTitle } from '@/lib/pageTitle'
 import { pageTrail } from '@/lib/pageTrail'
 import {
+  RENTAL_CONTRACTS_LIST_HREF,
+  rentalContractHref,
+} from '@/lib/rentalContracts'
+import {
   backTargetPath,
   planBack,
   readLastUrls,
@@ -225,12 +229,12 @@ const SupplierPoDetail = dynamic(
     ),
   { loading: screenLoading },
 )
-// Sales phase 1 (migration 0169, screens 2026-11-02): the client PO list and
-// page and the equipment card page, behind the `sales.view` gates.
-const ClientPosListScreen = dynamic(
+// «عقود التاجير» (2026-12-06): the page that replaced «اسعار المعدات» and
+// «PO العملاء», and the contract page, behind the `sales.view` gates.
+const RentalContractsScreen = dynamic(
   () =>
-    import('@/screens/sales/ClientPosListScreen').then(
-      (module) => module.ClientPosListScreen,
+    import('@/screens/sales/RentalContractsScreen').then(
+      (module) => module.RentalContractsScreen,
     ),
   { loading: listLoading },
 )
@@ -278,15 +282,6 @@ const CardMonthsListScreen = dynamic(
   () =>
     import('@/screens/sales/CardMonthsListScreen').then(
       (module) => module.CardMonthsListScreen,
-    ),
-  { loading: listLoading },
-)
-// Card pricing (migration 0174, owner 2026-11-04): «اسعار المعدات», the one
-// listed sales page; the four pages above stay reachable by URL.
-const CardPricesScreen = dynamic(
-  () =>
-    import('@/screens/sales/CardPricesScreen').then(
-      (module) => module.CardPricesScreen,
     ),
   { loading: listLoading },
 )
@@ -414,8 +409,7 @@ const NAV_CHILD_LABELS: Record<NavChildKey, TranslationKey> = {
   projects: 'projects',
   'purchasing/orders': 'supplierPos',
   'purchasing/units': 'siteUnits',
-  'sales/prices': 'cardPrices',
-  'sales/orders': 'clientPos',
+  'sales/contracts': 'clientPos',
   'sales/timesheets': 'cardTimesheets',
   'sales/months': 'cardMonths',
   'sales/quotations': 'quotations',
@@ -733,7 +727,7 @@ function AppContent() {
         ) : page === 'sales/:id' ? (
           <ClientPoDetail
             poId={detailId}
-            onBack={goBackTo('/sales/orders')}
+            onBack={goBackTo(RENTAL_CONTRACTS_LIST_HREF)}
             onOpenEquipment={
               canOpenEquipment
                 ? (id) => router.push(`/equipment/${id}`)
@@ -865,19 +859,15 @@ function AppContent() {
                 }
               />
             )}
-            {page === 'sales/prices' && (
-              <CardPricesScreen
+            {page === 'sales/contracts' && (
+              <RentalContractsScreen
                 onOpenCard={(id) => router.push(`/sales/cards/${id}`)}
                 onOpenSupplierPo={
                   shell.pages.has('purchasing/:id')
                     ? (id) => router.push(`/purchasing/${id}`)
                     : undefined
                 }
-              />
-            )}
-            {page === 'sales/orders' && (
-              <ClientPosListScreen
-                onSelectPo={(id) => router.push(`/sales/${id}`)}
+                onSelectContract={(id) => router.push(rentalContractHref(id))}
               />
             )}
             {page === 'operations/cards' && (

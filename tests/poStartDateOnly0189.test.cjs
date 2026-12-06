@@ -374,7 +374,8 @@ test('the screens read no status, no closing and no period', () => {
     ['src', 'components', 'purchasing', 'SupplierPoPrintSheet.tsx'],
     ['src', 'components', 'purchasing', 'SupplierPoLinesPanel.tsx'],
     ['src', 'components', 'purchasing', 'SupplierPoStatusBadge.tsx'],
-    ['src', 'screens', 'sales', 'CardPricesScreen.tsx'],
+    ['src', 'screens', 'sales', 'RentalUnitsView.tsx'],
+    ['src', 'components', 'sales', 'RentalUnitsList.tsx'],
     ['src', 'screens', 'sales', 'EquipmentCardsScreen.tsx'],
     ['src', 'screens', 'sales', 'EquipmentCardDetail.tsx'],
     ['src', 'components', 'sales', 'EquipmentSalesCard.tsx'],
@@ -430,13 +431,14 @@ test('the lists: no status filter, sort or default on the supplier side', () => 
   const cards = slice('equipmentCardsListConfig')
   assert.match(cards, /defaultSort: 'entry_at',\s+defaultDirection: 'desc',/)
   assert.doesNotMatch(cards, /is_open|period_from/)
-  const prices = slice('cardPricesListConfig')
+  // 2026-12-06: «حسب المعدات» of «عقود التاجير» replaced the prices list.
+  const prices = slice('rentalUnitsListConfig')
   assert.doesNotMatch(prices, /is_open|defaultFilters/)
-  // The client PO lists keep their open / closed filter and default.
-  assert.match(slice('clientPosListConfig'), /key: 'status'/)
-  assert.match(slice('clientPoUnitsListConfig'), /id: 'default-po-status'/)
+  // The contracts list keeps its open / closed filter and default.
+  assert.match(slice('rentalContractsListConfig'), /key: 'status'/)
+  assert.match(slice('rentalContractsListConfig'), /id: 'default-status'/)
   assert.match(
-    slice('clientPoUnitsListConfig'),
+    slice('rentalContractsListConfig'),
     /\{ key: 'issue_date', label: 'clientPoIssueDate' \}/,
   )
 })
