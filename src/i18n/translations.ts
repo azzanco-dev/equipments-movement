@@ -243,7 +243,9 @@ export const translations = {
     opsHoursSave: 'حفظ ساعات {units}',
     opsHoursUnsaved: 'غير محفوظ: ساعات {units}',
     opsHoursSaved: 'حُفظت ساعات {units}',
-    opsHoursNote: 'الصفوف الفارغة لا تحفظ. الايام تبدا بايام تواجد المعدة في الشهر.',
+    opsHoursHeadAmount: 'الساعات / الايام',
+    opsHoursNote:
+      'الصفوف الفارغة لا تحفظ. المعدة المسعرة بالساعة او بالشهر تكتب ساعاتها، والمسعرة باليوم او بالاسبوع تكتب ايامها.',
     // end operations-hours
     // sidebar-clients-users (2026-12-05)
     navClients: 'العملاء',
@@ -4417,7 +4419,9 @@ export const translations = {
     opsHoursSave: 'Save hours of {units}',
     opsHoursUnsaved: 'Unsaved: hours of {units}',
     opsHoursSaved: 'Hours saved for {units}',
-    opsHoursNote: "Empty rows are not saved. Days start from the days the unit was present in the month.",
+    opsHoursHeadAmount: 'Hours / days',
+    opsHoursNote:
+      'Empty rows are not saved. A unit priced per hour or per month takes its hours; one priced per day or per week takes its days.',
     // end operations-hours
     // sidebar-clients-users (2026-12-05)
     navClients: 'Clients',

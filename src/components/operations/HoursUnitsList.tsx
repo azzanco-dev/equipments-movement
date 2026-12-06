@@ -24,6 +24,14 @@ import {
 import type { CardMonthSlotRow } from '@/lib/salesData'
 
 /** What is typed for one slot of the month. */
+/** The figure a unit's month takes, by its price unit: a unit priced per
+ *  day or per week takes DAYS, per hour or per month (and one with no price
+ *  unit yet) takes HOURS — the figure its due is computed from. */
+export function hoursRowTakesDays(row: CardMonthSlotRow): boolean {
+  const unit = row.supplier_rate_unit ?? row.client_rate_unit
+  return unit === 'day' || unit === 'week'
+}
+
 export interface HoursDraft {
   hours: string
   days: string
@@ -40,7 +48,6 @@ const OWNER_LABEL: Readonly<Record<string, TranslationKey>> = {
 
 /** The widths the card's end block and the header row share. */
 const HOURS_COL = 'lg:w-24 lg:shrink-0'
-const DAYS_COL = 'lg:w-20 lg:shrink-0'
 const NOTE_COL = 'xl:w-44 xl:shrink-0'
 const STATE_COL = 'lg:w-16 lg:shrink-0'
 const END_ROW =
@@ -98,8 +105,7 @@ export function HoursUnitsList(props: HoursUnitsListProps) {
         <UnitWideCardsHead
           end={
             <span className={END_ROW}>
-              <span className={HOURS_COL}>{t('cardMonthHours')}</span>
-              <span className={DAYS_COL}>{t('cardMonthDays')}</span>
+              <span className={HOURS_COL}>{t('opsHoursHeadAmount')}</span>
               <span className={cn('hidden', NOTE_COL, 'xl:block')}>
                 {t('cardMonthNote')}
               </span>
@@ -171,15 +177,20 @@ export function HoursUnitsList(props: HoursUnitsListProps) {
 function EndField({
   label,
   className,
+  alwaysLabel = false,
   children,
 }: {
   label: string
   className?: string
+  /** Keep the label visible on wide screens too (the figure's unit). */
+  alwaysLabel?: boolean
   children: ReactNode
 }) {
   return (
     <label className={cn('flex min-w-0 flex-col gap-1 text-xs', className)}>
-      <span className="text-muted lg:sr-only">{label}</span>
+      <span className={cn('text-muted', !alwaysLabel && 'lg:sr-only')}>
+        {label}
+      </span>
       {children}
     </label>
   )
@@ -214,7 +225,9 @@ function HoursUnitCard({
   const daysInvalid =
     draft.days.trim() !== '' && !isValidCardMonthDays(draft.days)
   const presence = row.presence_days
+  const takesDays = hoursRowTakesDays(row)
   const differs =
+    takesDays &&
     presence !== null &&
     presence !== undefined &&
     draft.days.trim() !== String(presence)
@@ -269,59 +282,74 @@ function HoursUnitCard({
       badge={<CardMonthStateBadge state={cardMonthState(row, currentMonth)} />}
       end={
         <div className={cn(END_ROW, 'border-t pt-2 lg:border-t-0 lg:pt-0')}>
-          <EndField
-            label={t('cardMonthHours')}
-            className={cn('w-24', HOURS_COL)}
-          >
-            {canManage ? (
-              <Input
-                type="number"
-                inputMode="decimal"
-                dir="ltr"
-                min={0}
-                max={9999}
-                step={1}
-                aria-label={`${label('cardMonthHours')} · ${monthLabel(month, lang)}`}
-                value={draft.hours}
-                onChange={(event) =>
-                  onDraft(row, { hours: event.target.value })
-                }
-                placeholder={row.recorded ? String(row.hours) : '0'}
-                invalid={hoursInvalid}
-                className="text-end tabular-nums"
-              />
-            ) : (
-              <ReadValue value={row.recorded ? row.hours : null} />
-            )}
-          </EndField>
-          <EndField label={t('cardMonthDays')} className={cn('w-20', DAYS_COL)}>
-            {canManage ? (
-              <Input
-                type="number"
-                inputMode="decimal"
-                dir="ltr"
-                min={0}
-                max={31}
-                step={1}
-                aria-label={`${label('cardMonthDays')} · ${monthLabel(month, lang)}`}
-                value={draft.days}
-                onChange={(event) => onDraft(row, { days: event.target.value })}
-                placeholder="0"
-                invalid={daysInvalid}
-                className="text-end tabular-nums"
-              />
-            ) : (
-              <ReadValue value={row.recorded ? row.days : null} />
-            )}
-            {differs && (
-              <span className="text-xs text-muted">
-                {t('cardMonthPresenceDays').replace(
-                  '{days}',
-                  formatDaysText(presence, lang),
-                )}
-              </span>
-            )}
-          </EndField>
+          {!takesDays && (
+            <EndField
+              label={t('cardMonthHours')}
+              alwaysLabel
+              className={cn('w-24', HOURS_COL)}
+            >
+              {canManage ? (
+                <Input
+                  type="number"
+                  inputMode="decimal"
+                  dir="ltr"
+                  min={0}
+                  max={9999}
+                  step={1}
+                  aria-label={`${label('cardMonthHours')} · ${monthLabel(month, lang)}`}
+                  value={draft.hours}
+                  onChange={(event) =>
+                    onDraft(row, { hours: event.target.value })
+                  }
+                  placeholder={row.recorded ? String(row.hours) : '0'}
+                  invalid={hoursInvalid}
+                  className="text-end tabular-nums"
+                />
+              ) : (
+                <ReadValue value={row.recorded ? row.hours : null} />
+              )}
+            </EndField>
+          )}
+          {takesDays && (
+            <EndField
+              label={t('cardMonthDays')}
+              alwaysLabel
+              className={cn('w-24', HOURS_COL)}
+            >
+              {canManage ? (
+                <Input
+                  type="number"
+                  inputMode="decimal"
+                  dir="ltr"
+                  min={0}
+                  max={31}
+                  step={1}
+                  aria-label={`${label('cardMonthDays')} · ${monthLabel(month, lang)}`}
+                  value={draft.days}
+                  onChange={(event) =>
+                    onDraft(row, { days: event.target.value })
+                  }
+                  placeholder={
+                    presence !== null && presence !== undefined
+                      ? String(presence)
+                      : '0'
+                  }
+                  invalid={daysInvalid}
+                  className="text-end tabular-nums"
+                />
+              ) : (
+                <ReadValue value={row.recorded ? row.days : null} />
+              )}
+              {differs && (
+                <span className="text-xs text-muted">
+                  {t('cardMonthPresenceDays').replace(
+                    '{days}',
+                    formatDaysText(presence, lang),
+                  )}
+                </span>
+              )}
+            </EndField>
+          )}
           <EndField
             label={t('cardMonthNote')}
             className={cn(

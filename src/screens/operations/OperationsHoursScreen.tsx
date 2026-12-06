@@ -6,6 +6,7 @@ import { AsyncSearchSelect } from '@/components/AsyncSearchSelect'
 import { useListRequest } from '@/components/data-list/useListRequest'
 import {
   HoursUnitsList,
+  hoursRowTakesDays,
   type HoursDraft,
 } from '@/components/operations/HoursUnitsList'
 import {
@@ -228,11 +229,9 @@ function HoursScreen() {
     (row: CardMonthSlotRow): HoursDraft =>
       drafts[row.slot_id] ?? {
         hours: row.recorded && row.hours !== null ? String(row.hours) : '',
-        // A recorded month keeps its days; a new one starts with the
-        // unit's presence days in the month (0185).
-        days: row.recorded
-          ? numberText(row.days)
-          : numberText(row.presence_days),
+        // A recorded month keeps its days; a new one starts empty (the
+        // unit's presence days show as the placeholder and the hint).
+        days: row.recorded ? numberText(row.days) : '',
         note: row.note ?? '',
       },
     [drafts],
@@ -247,23 +246,46 @@ function HoursScreen() {
 
   // The rows with hours typed; among them the invalid ones, and the ones the
   // save writes: a new record or a changed one. An empty row is never saved.
+  // A unit takes ONE figure by its price unit (owner 2026-12-06, «حط على حسب
+  // الوحدة»): days for a unit priced per day or week, hours for the others.
+  // The other figure keeps what is stored (hours are required by the
+  // database: 0 for a days unit never recorded).
   const filled = rows
     .map((row) => ({ row, draft: draftOf(row) }))
-    .filter(({ draft }) => draft.hours.trim() !== '')
-  const daysValid = (draft: HoursDraft) =>
-    draft.days.trim() === '' || isValidCardMonthDays(draft.days)
-  const invalid = filled.filter(
-    ({ draft }) => !isValidCardMonthHours(draft.hours) || !daysValid(draft),
-  )
-  const changed = filled
-    .filter(
-      ({ draft }) => isValidCardMonthHours(draft.hours) && daysValid(draft),
+    .filter(({ row, draft }) =>
+      hoursRowTakesDays(row)
+        ? draft.days.trim() !== ''
+        : draft.hours.trim() !== '',
     )
-    .map((item) => ({
-      ...item,
-      hours: Number(item.draft.hours.trim()),
-      days: parseCardMonthDays(item.draft.days),
-    }))
+  const figureValid = ({
+    row,
+    draft,
+  }: {
+    row: CardMonthSlotRow
+    draft: HoursDraft
+  }) =>
+    hoursRowTakesDays(row)
+      ? isValidCardMonthDays(draft.days)
+      : isValidCardMonthHours(draft.hours)
+  const invalid = filled.filter((item) => !figureValid(item))
+  const changed = filled
+    .filter(figureValid)
+    .map((item) => {
+      const takesDays = hoursRowTakesDays(item.row)
+      const storedHours =
+        item.row.recorded && item.row.hours !== null
+          ? Number(item.row.hours)
+          : 0
+      const storedDays =
+        item.row.recorded && item.row.days !== null
+          ? Number(item.row.days)
+          : null
+      return {
+        ...item,
+        hours: takesDays ? storedHours : Number(item.draft.hours.trim()),
+        days: takesDays ? parseCardMonthDays(item.draft.days) : storedDays,
+      }
+    })
     .filter(
       ({ row, draft, hours, days }) =>
         !row.recorded ||
