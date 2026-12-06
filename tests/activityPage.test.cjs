@@ -22,7 +22,7 @@ const actorFilter = read('src', 'lib', 'activityActorFilter.ts')
 const configs = read('src', 'lib', 'listConfigs.ts')
 const app = read('src', 'App.tsx')
 const translations = read('src', 'i18n', 'translations.ts')
-const agents = read('AGENTS.md')
+const agents = read('docs', 'features', 'lists-and-exports.md')
 
 const configStart = configs.indexOf('export const activityListConfig')
 assert.ok(configStart > 0, 'activityListConfig exists')
@@ -541,7 +541,7 @@ test('the new Arabic copy uses plain alif (no أ / إ / آ)', () => {
   const arDesc = translations.match(/activityLogDesc:\s*\n?\s*'([^']*)'/)[1]
   assert.doesNotMatch(arDesc, /[أإآ]/)
   assert.match(arDesc, /المعدات/)
-  // AGENTS.md records the page and the owner's exclusion of the equipment card.
+  // The feature file records the page and the owner's exclusion of the equipment card.
   assert.match(agents, /activity_log/)
   assert.match(agents, /سجل التعديلات/)
 })

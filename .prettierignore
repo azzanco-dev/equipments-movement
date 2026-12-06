@@ -7,5 +7,6 @@ supabase/migrations
 package-lock.json
 next-env.d.ts
 AGENTS.md
+docs/features
 README.md
 .bolt

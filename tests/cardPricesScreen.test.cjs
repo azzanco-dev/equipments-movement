@@ -669,8 +669,8 @@ test('the new copy uses the plain alif and tokens, never palette colours', () =>
   const screen = read('src', 'screens', 'sales', 'CardPricesScreen.tsx')
   assert.match(screen, /cellTextClassName="text-\[13px\]"/)
   assert.match(screen, /cellClassName="py-2"/)
-  // The AGENTS.md bullet.
-  const agents = read('AGENTS.md')
+  // The feature file's paragraph (moved out of AGENTS.md on 2026-12-06).
+  const agents = read('docs', 'features', 'purchasing-sales-cards.md')
   assert.match(
     agents,
     /Card pricing \(«اسعار المعدات», owner decisions 2026-11-04, migration 0174\)/,

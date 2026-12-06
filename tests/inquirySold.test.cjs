@@ -303,7 +303,7 @@ test('the look: tokens only, flat, Arabic without hamza', () => {
     assert.doesNotMatch(values[0][1], /[أإآ]/, key)
   }
   // The decisions are written down for the next agent.
-  const agents = read('AGENTS.md')
+  const agents = read('docs', 'features', 'inquiry.md')
   assert.match(agents, /مو شرط تاريخ البيع/)
   assert.match(agents, /equipment_code_changes[^\n]*«الرحلة»|«الرحلة»[^\n]*equipment_code_changes/)
 })
