@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { CalendarDays, Truck } from 'lucide-react'
 import { usePermissions } from '@/auth/PermissionsContext'
+import { AsyncSearchSelect } from '@/components/AsyncSearchSelect'
 import { useListRequest } from '@/components/data-list/useListRequest'
 import {
   HoursUnitsList,
@@ -164,6 +165,24 @@ function HoursScreen() {
   )
   const companyName =
     companyOptions.find((option) => option.value === companyId)?.label ?? ''
+  // The company search: over the companies that have cards (already read
+  // with the places), by the Arabic or the English name, first 20.
+  const loadCompanyOptions = async (query: string) => {
+    const needle = query.trim().toLowerCase()
+    if (!needle) return companyOptions.slice(0, 20)
+    const names = new Map<string, string>()
+    for (const place of places)
+      names.set(
+        place.company_id,
+        [place.company_name_ar, place.company_name_en]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase(),
+      )
+    return companyOptions
+      .filter((option) => (names.get(option.value) ?? '').includes(needle))
+      .slice(0, 20)
+  }
   const projectName =
     projectOptions.find((option) => option.value === projectId)?.label ?? ''
 
@@ -325,17 +344,23 @@ function HoursScreen() {
                   placesState === 'loading' ? (
                     <Skeleton className="h-10 w-full md:h-9" />
                   ) : (
-                    <Select
+                    <AsyncSearchSelect
                       {...control}
+                      size="md"
                       value={companyId}
-                      onValueChange={(next) =>
+                      selectedOption={
+                        companyId
+                          ? { value: companyId, label: companyName }
+                          : null
+                      }
+                      onChange={(next) =>
                         setParams({
-                          [PARAM_COMPANY]: next,
+                          [PARAM_COMPANY]: next || null,
                           [PARAM_PROJECT]: null,
                         })
                       }
                       placeholder={t('cardMonthCompanyPlaceholder')}
-                      options={companyOptions}
+                      loadOptions={loadCompanyOptions}
                     />
                   )
                 }
