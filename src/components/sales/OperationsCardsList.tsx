@@ -3,6 +3,8 @@ import { Check } from 'lucide-react'
 import { CardPriceStateBadge as PriceStateBadge } from '@/components/sales/CardPricingCells'
 import { SalePrice } from '@/components/sales/SalePrice'
 import {
+  UNIT_WIDE_CARD_LABEL,
+  UNIT_WIDE_CARDS_GAP,
   UnitWideCard,
   UnitWideCardSkeleton,
   UnitWideCardsHead,
@@ -132,31 +134,41 @@ export function OperationsCardsChips({
  * The cards' end block and its heading share these widths. From `lg` the
  * grey box of the three amounts («قيمة الايجار», «سعر المورد», «الهامش»),
  * narrower until `xl`; the pricing status sits under it, and beside it from
- * 1360 px (the frame's 432 + 190 px) where the row has room for both.
+ * 1360 px (the frame's 432 px + a 160 px status column, the frame's 190 less 30 for the details) where the row has room for both.
  */
 const END_BLOCK =
   'flex flex-col gap-2 lg:shrink-0 min-[1360px]:flex-row min-[1360px]:items-center min-[1360px]:gap-4'
 const MONEY_BOX = 'lg:w-72 lg:shrink-0 xl:w-[27rem]'
 const MONEY_GAP = 'lg:gap-3 lg:px-3'
-const STATUS_COLUMN = 'min-[1360px]:w-[11.875rem] min-[1360px]:shrink-0'
+const STATUS_COLUMN = 'min-[1360px]:w-40 min-[1360px]:shrink-0'
 
-/** An amount with its unit: on one line on a phone, the unit under the
- *  amount from `lg` (the frame). */
+/** An amount with its unit: on one line on a phone (medium, as the phone
+ *  frame), the unit under the amount from `lg` where the rent and the
+ *  margin are semi-bold and the supplier price regular (the frame). */
 function MoneyAmount({
   value,
   unit,
+  strong = false,
   className,
   after,
 }: {
   value: number | string
   unit?: string | null
+  strong?: boolean
   className?: string
   after?: ReactNode
 }) {
   const { t } = useI18n()
   return (
-    <span className="inline-flex flex-wrap items-baseline gap-x-1.5 lg:flex-col lg:gap-0.5">
-      <SalePrice value={value} className={cn('text-[13px] lg:text-sm', className)} />
+    <span className="inline-flex flex-nowrap items-baseline gap-x-1.5 whitespace-nowrap lg:flex-col lg:items-start lg:gap-0.5">
+      <SalePrice
+        value={value}
+        className={cn(
+          'text-[13px] font-medium lg:text-sm',
+          strong ? 'lg:font-semibold' : 'lg:font-normal',
+          className,
+        )}
+      />
       {isSaleRateUnit(unit) && (
         <span className="text-xs text-muted">{t(SALE_PER_UNIT_KEYS[unit])}</span>
       )}
@@ -177,8 +189,10 @@ function MoneyCell({
   children: ReactNode
 }) {
   return (
-    <div className="flex min-h-6 items-baseline justify-between gap-3 lg:min-w-0 lg:flex-1 lg:flex-col lg:justify-start lg:gap-0">
-      <span className="text-xs text-muted lg:sr-only">
+    <div className="flex min-h-6 items-baseline gap-2 lg:min-w-0 lg:flex-1 lg:flex-col lg:items-start lg:gap-0">
+      {/* On a phone every label has the same width, so the amounts of the
+          rows (and the contract and supplier lines above) share one edge. */}
+      <span className={cn('text-xs text-muted lg:sr-only', UNIT_WIDE_CARD_LABEL)}>
         {phoneLabel ? (
           <>
             <span className="lg:hidden">{phoneLabel}</span>
@@ -225,6 +239,7 @@ function CardMoney({ row }: { row: OperationsCardRow }) {
             <MoneyAmount
               value={row.effective_client_price}
               unit={row.effective_client_price_unit ?? row.card_rate_unit}
+              strong
             />
           )}
         </MoneyCell>
@@ -248,10 +263,8 @@ function CardMoney({ row }: { row: OperationsCardRow }) {
           ) : (
             <MoneyAmount
               value={margin}
-              className={cn(
-                'font-semibold',
-                Number(margin) < 0 && 'text-danger',
-              )}
+              strong
+              className={cn(Number(margin) < 0 && 'text-danger')}
               after={
                 row.effective_margin_pct !== null && (
                   <bdi
@@ -362,13 +375,17 @@ export function OperationsCardsList({
     <div className="space-y-3">
       <UnitWideCardsHead end={<CardMoneyHead />} />
       {loading ? (
-        <div className="space-y-3" aria-busy="true">
+        <div className={UNIT_WIDE_CARDS_GAP} aria-busy="true">
           {Array.from({ length: loadingRows }, (_, index) => (
             <UnitWideCardSkeleton key={index} end={<CardMoneySkeleton />} />
           ))}
         </div>
       ) : (
-        <ul role="list" aria-label={t('equipmentCards')} className="space-y-3">
+        <ul
+          role="list"
+          aria-label={t('equipmentCards')}
+          className={UNIT_WIDE_CARDS_GAP}
+        >
           {rows.map((row) => {
             const contract = cardContractState(row)
             const supplierPoId = row.supplier_po_id

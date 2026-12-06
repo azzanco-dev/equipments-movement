@@ -212,7 +212,7 @@ test('the money block: rent, supplier price, margin, then the status', () => {
   assert.match(LIST, /Number\(margin\) < 0 && 'text-danger'/)
   // The grey box and the status beside it from 1360 px (432 + 190 px).
   assert.match(LIST, /const MONEY_BOX = 'lg:w-72 lg:shrink-0 xl:w-\[27rem\]'/)
-  assert.match(LIST, /const STATUS_COLUMN = 'min-\[1360px\]:w-\[11\.875rem\] min-\[1360px\]:shrink-0'/)
+  assert.match(LIST, /const STATUS_COLUMN = 'min-\[1360px\]:w-40 min-\[1360px\]:shrink-0'/)
   assert.match(LIST, /lg:rounded-lg lg:bg-surface lg:py-2\.5/)
   // The heading carries the same widths and names the three columns.
   assert.match(LIST, /<UnitWideCardsHead end=\{<CardMoneyHead \/>\} \/>/)
@@ -298,7 +298,7 @@ test('the wide card: one real link, inner links keep their click, the slots', ()
   assert.doesNotMatch(LIST, /ownershipBadge/)
   // The phone frame: the visit badge and days from lg only; the contract
   // line before the supplier line, the supplier as the label «المورد».
-  assert.match(CARD, /className="hidden flex-wrap items-center gap-x-1\.5 gap-y-1 lg:inline-flex"/)
+  assert.match(CARD, /className="hidden shrink-0 items-center gap-x-1\.5 whitespace-nowrap lg:inline-flex"/)
   assert.match(CARD, /className="order-2 flex min-h-7[^"]*lg:order-none"/)
   assert.match(CARD, /className="order-1 flex min-h-7[^"]*lg:order-none"/)
   assert.match(CARD, /t\('supplierPoSupplier'\)/)

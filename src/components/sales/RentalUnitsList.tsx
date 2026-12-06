@@ -13,6 +13,8 @@ import {
 import { CardPriceStateBadge } from '@/components/sales/CardPricingCells'
 import { SalePrice } from '@/components/sales/SalePrice'
 import {
+  UNIT_WIDE_CARD_LABEL,
+  UNIT_WIDE_CARDS_GAP,
   UnitWideCard,
   UnitWideCardSkeleton,
   UnitWideCardsHead,
@@ -249,7 +251,7 @@ const END_BLOCK =
   'flex flex-col gap-2 lg:shrink-0 min-[1360px]:flex-row min-[1360px]:items-center min-[1360px]:gap-4'
 const MONEY_BOX = 'lg:w-72 lg:shrink-0 xl:w-[27rem]'
 const MONEY_GAP = 'lg:gap-3 lg:px-3'
-const STATUS_COLUMN = 'min-[1360px]:w-[11.875rem] min-[1360px]:shrink-0'
+const STATUS_COLUMN = 'min-[1360px]:w-40 min-[1360px]:shrink-0'
 
 function MoneyCell({
   label,
@@ -259,11 +261,16 @@ function MoneyCell({
   children: ReactNode
 }) {
   return (
-    <div className="flex min-h-6 items-center justify-between gap-3 lg:min-w-0 lg:flex-1 lg:flex-col lg:items-stretch lg:justify-start lg:gap-0">
-      <span className="text-xs text-muted lg:sr-only">{label}</span>
+    <div className="flex min-h-6 items-center gap-2 lg:min-w-0 lg:flex-1 lg:flex-col lg:items-stretch lg:gap-0">
+      {/* On a phone every label has the same width, so the values of the
+          rows start on one edge, right after their labels (the phone
+          frame). */}
+      <span className={cn('text-xs text-muted lg:sr-only', UNIT_WIDE_CARD_LABEL)}>
+        {label}
+      </span>
       {/* On a phone the amount and its unit share one line (stage 1's
           rule); from lg the unit sits under the amount (the frame). */}
-      <div className="flex min-w-0 flex-wrap items-baseline justify-end gap-x-1.5 gap-y-0.5 lg:flex-col lg:flex-nowrap lg:items-start lg:justify-start lg:gap-x-0">
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 lg:flex-col lg:flex-nowrap lg:items-start lg:gap-x-0">
         {children}
       </div>
     </div>
@@ -296,7 +303,7 @@ function MarginAmount({
       <SalePrice
         value={margin}
         className={cn(
-          'text-[13px] font-semibold lg:text-sm',
+          'text-[13px] font-medium lg:text-sm lg:font-semibold',
           negative && 'text-danger',
         )}
       />
@@ -525,7 +532,7 @@ export function RentalUnitsList(props: RentalUnitsListProps) {
         <div className="space-y-3">
           <UnitWideCardsHead end={<EndHead />} selection={canManage} />
           {loading ? (
-            <div className="space-y-3" aria-busy="true">
+            <div className={UNIT_WIDE_CARDS_GAP} aria-busy="true">
               {Array.from({ length: loadingRows }, (_, index) => (
                 <UnitWideCardSkeleton key={index} end={<EndSkeleton />} />
               ))}
@@ -534,7 +541,7 @@ export function RentalUnitsList(props: RentalUnitsListProps) {
             <ul
               role="list"
               aria-label={t('rentalUnitsListLabel')}
-              className="space-y-3"
+              className={UNIT_WIDE_CARDS_GAP}
             >
               {rows.map((row) => (
                 <li key={row.card_id}>
@@ -685,7 +692,7 @@ function RentalUnitCard({
           />
           <UnitLine unit={row.card_rate_unit} />
           {mismatch && (
-            <span className="text-xs text-warning">
+            <span className="basis-full text-xs text-warning">
               {t('rentalUnitsOldPrice')}{' '}
               <SalePrice
                 value={row.effective_client_price}
@@ -712,7 +719,7 @@ function RentalUnitCard({
           )}
           <SalePrice
             value={row.effective_client_price}
-            className="text-[13px] font-semibold lg:text-sm"
+            className="text-[13px] font-medium lg:text-sm lg:font-semibold"
           />
         </span>
         <UnitLine unit={unit} />
@@ -859,7 +866,7 @@ function RentalUnitCard({
                 <>
                   <SalePrice
                     value={row.supplier_price}
-                    className="text-[13px] lg:text-sm"
+                    className="text-[13px] font-medium lg:text-sm lg:font-normal"
                   />
                   <UnitLine unit={row.supplier_rate_unit} />
                 </>
@@ -879,7 +886,7 @@ function RentalUnitCard({
               (the card's `badge`), so only the action stays here. */}
           <div
             className={cn(
-              'min-h-6 items-center justify-end gap-2 lg:flex lg:flex-col lg:items-start lg:justify-start lg:gap-1.5',
+              'min-h-6 items-center justify-end gap-2 lg:flex lg:flex-col lg:items-start lg:justify-start',
               action ? 'flex' : 'hidden',
               STATUS_COLUMN,
             )}

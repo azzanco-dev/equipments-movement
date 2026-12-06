@@ -60,8 +60,19 @@ export interface UnitWideCardProps {
 }
 
 /** The widths the card and its header row share. */
-const IDENTITY_COLUMN = 'lg:w-[9.5rem] lg:shrink-0'
+/** 144 px (the frame's 150 less 6): a 17-character chassis still fits on
+ *  one line, a long type is cut with its title; the rest goes to the
+ *  details column. */
+const IDENTITY_COLUMN = 'lg:w-[9rem] lg:shrink-0'
 const CARD_PADDING = 'lg:px-4'
+
+/** The gap between two cards of a list (the frame's 10 px). */
+export const UNIT_WIDE_CARDS_GAP = 'space-y-2.5'
+
+/** A line label on a phone («عقد التاجير», «المورد», «الايجار», «الهامش»):
+ *  one width for all, so the values after them start on one edge. */
+export const UNIT_WIDE_CARD_LABEL =
+  'min-w-[4.5rem] shrink-0 whitespace-nowrap lg:min-w-0'
 
 /** Elements that handle their own click inside the clickable card. */
 const INTERACTIVE =
@@ -140,18 +151,23 @@ export function UnitWideCard({
           href={href}
           onNavigate={onOpen}
           className={cn(
-            'group/unit flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-sm text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:flex-none lg:flex-col lg:items-start lg:gap-x-0',
+            'group/unit flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 rounded-sm text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:flex-none lg:flex-col lg:items-start lg:gap-x-0',
             IDENTITY_COLUMN,
           )}
         >
-          <bdi
-            dir="ltr"
-            className="text-[15px] font-bold leading-5 underline-offset-2 group-hover/unit:underline lg:text-base"
-          >
-            {unit.code ?? '—'}
-          </bdi>
+          {/* Every line of the identity starts on the card's start edge:
+              each is a box in the page's direction, the code and the plate
+              keep their LTR order inside a `bdi`. */}
+          <span className="max-w-full whitespace-nowrap text-start">
+            <bdi
+              dir="ltr"
+              className="text-[15px] font-bold leading-5 underline-offset-2 group-hover/unit:underline lg:text-base"
+            >
+              {unit.code ?? '—'}
+            </bdi>
+          </span>
           <span
-            className="order-3 min-w-0 max-w-full basis-full truncate-safe text-xs lg:order-none lg:basis-auto"
+            className="order-3 min-w-0 max-w-full basis-full truncate-safe text-start text-xs text-muted lg:order-none lg:basis-auto lg:text-fg"
             title={unit.type ?? ''}
           >
             {unit.type ?? '—'}
@@ -168,22 +184,22 @@ export function UnitWideCard({
           each after its label. */}
       <div className="flex min-w-0 flex-1 flex-col gap-2 lg:gap-1.5">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b pb-2 text-[13px] lg:border-b-0 lg:pb-0 lg:text-xs lg:text-muted">
-          {/* From lg a long place is cut (its full name in the title) so the
-              badge and the days stay on the same line on every card. */}
-          <span
-            className="min-w-0 max-w-full truncate-safe lg:max-w-[55%]"
-            title={place ?? ''}
-          >
+          {/* «الشركة · المشروع» is NEVER cut (lead 2026-12-06: the project
+              name matters more than one line): it shows in full and wraps
+              inside its column. The visit group (badge + days) is kept
+              together and moves, whole, to the next line on the start edge
+              when the first line has no room for it. */}
+          <span className="min-w-0 break-words text-start">
             {place ?? '—'}
           </span>
-          <span className="hidden flex-wrap items-center gap-x-1.5 gap-y-1 lg:inline-flex">
+          <span className="hidden shrink-0 items-center gap-x-1.5 whitespace-nowrap lg:inline-flex">
             {visit && (
               <Badge tone={visit === 'inside' ? 'success' : 'neutral'} size="sm">
                 {t(visit === 'inside' ? 'siteUnitsInside' : 'siteUnitsExited')}
               </Badge>
             )}
             {entryAt && (
-              <span className="whitespace-nowrap">
+              <span>
                 {t('opsCardsEntered')}{' '}
                 <bdi dir="ltr" className="tabular-nums">
                   {formatDate(entryAt)}
@@ -192,7 +208,7 @@ export function UnitWideCard({
             )}
             {entryAt && exitAt && <span aria-hidden="true">·</span>}
             {exitAt && (
-              <span className="whitespace-nowrap">
+              <span>
                 {t('siteUnitsExited')}{' '}
                 <bdi dir="ltr" className="tabular-nums">
                   {formatDate(exitAt)}
@@ -207,13 +223,17 @@ export function UnitWideCard({
         <div className="order-2 flex min-h-7 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 lg:order-none">
           {/* The supplier's name from lg; on a phone the label «المورد», or
               «مملوكة» alone for an owned unit without a PO. */}
-          <span
-            className="hidden min-w-0 max-w-full truncate-safe text-xs text-muted lg:inline"
-            title={supplierName}
-          >
+          {/* The name is NEVER cut: it wraps inside the column, and the PO
+              pill drops to the next line on the start edge without room. */}
+          <span className="hidden min-w-0 break-words text-start text-xs text-muted lg:inline">
             {supplierName}
           </span>
-          <span className="text-xs text-muted lg:hidden">
+          <span
+            className={cn(
+              'text-xs text-muted lg:hidden',
+              !(owned && !supplierPo) && UNIT_WIDE_CARD_LABEL,
+            )}
+          >
             {owned && !supplierPo ? supplierName : t('supplierPoSupplier')}
           </span>
           {supplierPo ? (
@@ -234,7 +254,7 @@ export function UnitWideCard({
         <div className="order-1 flex min-h-7 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 lg:order-none">
           {contract ? (
             <>
-              <span className="text-xs text-muted">
+              <span className={cn('text-xs text-muted', UNIT_WIDE_CARD_LABEL)}>
                 {t('opsCardsContract')}
               </span>
               <PoPill

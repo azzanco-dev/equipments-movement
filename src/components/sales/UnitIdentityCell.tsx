@@ -1,26 +1,32 @@
 import { splitPlateForDisplay } from '@/lib/plate'
 
-/** The plate's digits, then its letters spaced by letter-spacing (as on
- *  the purchasing lists); the chassis as it is; nothing without either. */
+/**
+ * The plate («5429 DRA»: the digits, a space, the letters) or the chassis
+ * as it is; nothing without either. ONE line that never breaks, with no
+ * letter-spacing (owner 2026-12-06: the plate broke into «5429» and a
+ * spaced «D R A» off the code's edge). The outer span keeps the page's
+ * direction, so the line sits on the same start edge as the code; the
+ * `bdi` keeps the digits and the letters in their LTR order inside it.
+ */
 export function PlateOrChassis({
   plate,
   chassis,
+  className,
 }: {
   plate: string | null
   chassis: string | null
+  className?: string
 }) {
   const parts = plate ? splitPlateForDisplay(plate) : null
-  const text = plate?.trim() || chassis?.trim()
-  if (!parts)
-    return text ? (
-      <span dir="ltr" className="text-xs text-muted">
-        {text}
-      </span>
-    ) : null
+  const text = parts
+    ? `${parts.digits} ${parts.letters}`.trim()
+    : plate?.trim() || chassis?.trim()
+  if (!text) return null
   return (
-    <span dir="ltr" className="text-xs text-muted">
-      {parts.digits}{' '}
-      <span className="-me-[0.15em] tracking-[0.15em]">{parts.letters}</span>
+    <span
+      className={`whitespace-nowrap text-start text-xs text-muted ${className ?? ''}`}
+    >
+      <bdi dir="ltr">{text}</bdi>
     </span>
   )
 }
