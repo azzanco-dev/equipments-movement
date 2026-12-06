@@ -1,0 +1,138 @@
+/**
+ * «كروت المعدات», a page of «العمليات والتشغيل» (owner 2026-12-06,
+ * the Figma frame «كروت المعدات / القائمة»): the cards as WIDE CARDS with NO
+ * money, under the chips «الكل / داخل الان / خرجت / بدون عقد تاجير».
+ *
+ * The chip lives in the URL under its own key (`chip`; no key = «الكل»),
+ * beside the list's unprefixed keys. It is applied on
+ * the server as plain conditions over `sales_equipment_cards`:
+ *
+ * - «داخل الان»: the card's entry is known and no exit closes it
+ *   (`entry_at` set, `exit_at` NULL). A card whose movement the reader may
+ *   not see has neither date and is in neither visit chip.
+ * - «خرجت»: `exit_at` set.
+ * - «بدون عقد تاجير»: `has_client_po = false` — no OPEN rental contract
+ *   (client PO), the condition of the list's own contract filter.
+ *
+ * This file has no runtime imports so the node tests can load it directly.
+ */
+
+export type CardsChip = 'all' | 'inside' | 'exited' | 'no_contract'
+
+/** The chips in their order; the first is the default. */
+export const CARDS_CHIPS: readonly CardsChip[] = [
+  'all',
+  'inside',
+  'exited',
+  'no_contract',
+]
+
+export const DEFAULT_CARDS_CHIP: CardsChip = 'all'
+
+/** The URL key of the chosen chip. */
+export const CARDS_CHIP_KEY = 'chip'
+
+/** The chosen chip from the query string; an unknown value is «الكل». */
+export function readCardsChip(
+  get: (name: string) => string | null,
+): CardsChip {
+  const value = get(CARDS_CHIP_KEY) as CardsChip | null
+  return value && CARDS_CHIPS.includes(value) ? value : DEFAULT_CARDS_CHIP
+}
+
+/** What the chip writes to the URL: nothing for «الكل». */
+export function cardsChipParam(chip: CardsChip): string | null {
+  return chip === DEFAULT_CARDS_CHIP ? null : chip
+}
+
+/**
+ * The query string after a chip is chosen: the chip's own key is set (or
+ * dropped for «الكل») and the page goes back to the first; every other key —
+ * the list's own — stays as it was.
+ */
+export function withCardsChip(search: string, chip: CardsChip): string {
+  const query = new URLSearchParams(search)
+  const value = cardsChipParam(chip)
+  if (value) query.set(CARDS_CHIP_KEY, value)
+  else query.delete(CARDS_CHIP_KEY)
+  query.delete('page')
+  return query.toString()
+}
+
+export type CardsChipTone = 'neutral' | 'success' | 'warning'
+
+/** A chip's colour: inside green, without a contract amber, else neutral. */
+export const CARDS_CHIP_TONE: Readonly<Record<CardsChip, CardsChipTone>> = {
+  all: 'neutral',
+  inside: 'success',
+  exited: 'neutral',
+  no_contract: 'warning',
+}
+
+/** One server-side condition of a chip. */
+export type CardsChipCondition =
+  | { column: string; test: 'null' }
+  | { column: string; test: 'not_null' }
+  | { column: string; test: 'eq'; value: boolean }
+
+/** The conditions a chip adds to the query (none for «الكل»). */
+export function cardsChipConditions(
+  chip: CardsChip,
+): readonly CardsChipCondition[] {
+  if (chip === 'inside')
+    return [
+      { column: 'entry_at', test: 'not_null' },
+      { column: 'exit_at', test: 'null' },
+    ]
+  if (chip === 'exited') return [{ column: 'exit_at', test: 'not_null' }]
+  if (chip === 'no_contract')
+    return [{ column: 'has_client_po', test: 'eq', value: false }]
+  return []
+}
+
+type ChipQuery = {
+  is: (column: string, value: null) => ChipQuery
+  not: (column: string, operator: 'is', value: null) => ChipQuery
+  eq: (column: string, value: boolean) => ChipQuery
+}
+
+/** Applies a chip's conditions to a PostgREST query; typed loosely (as
+ *  `applyListFilters`) so the pure tests can pass a recorder. */
+export function applyCardsChip<T>(source: T, chip: CardsChip): T {
+  let query = source as unknown as ChipQuery
+  for (const condition of cardsChipConditions(chip)) {
+    if (condition.test === 'null') query = query.is(condition.column, null)
+    else if (condition.test === 'not_null')
+      query = query.not(condition.column, 'is', null)
+    else query = query.eq(condition.column, condition.value)
+  }
+  return query as unknown as T
+}
+
+/** Where a card's visit stands, as the card's badge shows it: `null` when
+ *  the entry is not known to the reader (no badge, never a guess). */
+export type CardVisitState = 'inside' | 'exited'
+
+export function cardVisitState(row: {
+  entry_at: string | null
+  exit_at: string | null
+}): CardVisitState | null {
+  if (row.exit_at) return 'exited'
+  return row.entry_at ? 'inside' : null
+}
+
+/**
+ * The rental contract of a card as the card prints it: `open` = on an open
+ * contract (the green pill), `closed` = its latest contract is closed (the
+ * muted pill; the card is in «بدون عقد تاجير» like any card without an open
+ * one), `none` = on no contract.
+ */
+export type CardContractState = 'open' | 'closed' | 'none'
+
+export function cardContractState(row: {
+  client_po_number: string | null
+  has_client_po: boolean
+}): CardContractState {
+  if (!row.client_po_number) return 'none'
+  return row.has_client_po ? 'open' : 'closed'
+}

@@ -241,13 +241,20 @@ const ClientPoDetail = dynamic(
     ),
   { loading: screenLoading },
 )
-// «العمليات والتشغيل» (owner 2026-12-05): the one page of the sidebar section
-// «التشغيل», with the tabs «كروت المعدات» (the cards list that was at
-// /sales/cards) and «ساعات التشغيل»; behind the `sales.view` gate.
-const OperationsScreen = dynamic(
+// «العمليات والتشغيل» (owner 2026-12-05; two pages since 2026-12-06): «كروت
+// المعدات» (the cards list that was at /sales/cards) and «ساعات التشغيل»;
+// behind the `sales.view` gate.
+const OperationsCardsScreen = dynamic(
   () =>
     import('@/screens/operations/OperationsScreen').then(
-      (module) => module.OperationsScreen,
+      (module) => module.OperationsCardsScreen,
+    ),
+  { loading: listLoading },
+)
+const OperationsHoursScreen = dynamic(
+  () =>
+    import('@/screens/operations/OperationsScreen').then(
+      (module) => module.OperationsHoursScreen,
     ),
   { loading: listLoading },
 )
@@ -412,6 +419,8 @@ const NAV_CHILD_LABELS: Record<NavChildKey, TranslationKey> = {
   'sales/timesheets': 'cardTimesheets',
   'sales/months': 'cardMonths',
   'sales/quotations': 'quotations',
+  'operations/cards': 'operationsTabCards',
+  'operations/hours': 'operationsTabHours',
 }
 
 /**
@@ -734,7 +743,7 @@ function AppContent() {
         ) : page === 'sales/cards/:id' ? (
           <EquipmentCardDetail
             cardId={segments[2] ?? ''}
-            onBack={goBackTo('/operations')}
+            onBack={goBackTo('/operations/cards')}
             onOpenEquipment={
               canOpenEquipment
                 ? (id) => router.push(`/equipment/${id}`)
@@ -871,11 +880,23 @@ function AppContent() {
                 onSelectPo={(id) => router.push(`/sales/${id}`)}
               />
             )}
-            {page === 'operations' && (
-              <OperationsScreen
+            {page === 'operations/cards' && (
+              <OperationsCardsScreen
                 onSelectCard={(id) => router.push(`/sales/cards/${id}`)}
+                // The card's pills are links only to pages the shell opens.
+                onOpenSupplierPo={
+                  shell.pages.has('purchasing/:id')
+                    ? (id) => router.push(`/purchasing/${id}`)
+                    : undefined
+                }
+                onOpenContract={
+                  shell.pages.has('sales/:id')
+                    ? (id) => router.push(`/sales/${id}`)
+                    : undefined
+                }
               />
             )}
+            {page === 'operations/hours' && <OperationsHoursScreen />}
             {page === 'sales/timesheets' && (
               <CardMonthsBatchScreen
                 onOpenCard={(id) => router.push(`/sales/cards/${id}`)}

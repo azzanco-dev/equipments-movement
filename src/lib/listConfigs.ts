@@ -1319,7 +1319,9 @@ export const clientPosListConfig: DataListConfig = {
 /**
  * sales-screens (migration 0169), «كروت المعدات»: every «كرت المعدة» with
  * both sides, over `sales_equipment_cards`. Server-side search, filters and
- * sort like every list; the open cards first by default.
+ * sort like every list; the newest entry first by default. Since 2026-12-06
+ * the list is the first tab of «العمليات والتشغيل», where the client PO is
+ * called «عقد التاجير» (the filter's labels) and nothing sorts by a price.
  */
 export const equipmentCardsListConfig: DataListConfig = {
   id: 'equipmentCards',
@@ -1359,19 +1361,19 @@ export const equipmentCardsListConfig: DataListConfig = {
     },
     {
       key: 'has_client_po',
-      label: 'clientPo',
+      label: 'opsCardsContract',
       type: 'select',
       operators: ['eq'],
       options: [
         {
           value: 'false',
-          label: 'بدون PO عميل',
-          labelI18n: 'equipmentCardNoClientPo',
+          label: 'بدون عقد تاجير',
+          labelI18n: 'opsCardsNoContract',
         },
         {
           value: 'true',
-          label: 'عليها PO عميل',
-          labelI18n: 'equipmentCardHasClientPo',
+          label: 'عليها عقد تاجير',
+          labelI18n: 'opsCardsHasContract',
         },
       ],
     },

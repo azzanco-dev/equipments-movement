@@ -444,12 +444,12 @@ test('«بانتظار الانهاء» is gone since 0189: no switch, no view r
   assert.doesNotMatch(data, /sales_cards_awaiting_end|CARDS_AWAITING_END_LIMIT/)
   const screen = read('src', 'screens', 'sales', 'EquipmentCardsScreen.tsx')
   assert.doesNotMatch(screen, /awaiting|is_open|period_from|period_to/)
-  // The list shows the entry day of the card's visit instead of a period.
-  assert.match(screen, /key: 'entry_at',\s+header: t\('supplierPoEntryDate'\),/)
-  assert.match(
-    screen,
-    /rowHref=\{\(row\) => `\/sales\/cards\/\$\{row\.card_id\}`\}/,
-  )
+  // The list shows the entry day of the card's visit instead of a period
+  // (since 2026-12-06 on the wide card: «دخلت 16/09/2026»).
+  const list = read('src', 'components', 'sales', 'OperationsCardsList.tsx')
+  assert.doesNotMatch(list, /awaiting|is_open|period_from|period_to/)
+  assert.match(list, /entryAt=\{row\.entry_at\}/)
+  assert.match(list, /href=\{`\/sales\/cards\/\$\{row\.card_id\}`\}/)
   assert.match(
     read(
       'supabase',

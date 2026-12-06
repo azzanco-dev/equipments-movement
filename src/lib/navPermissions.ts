@@ -59,6 +59,9 @@ export type NavChildKey =
   | 'sales/timesheets'
   | 'sales/months'
   | 'sales/quotations'
+  // «العمليات والتشغيل» (2026-12-06): its two pages.
+  | 'operations/cards'
+  | 'operations/hours'
 
 /** One permission key, optionally limited to some of its scopes. */
 export interface NavGate {
@@ -179,12 +182,21 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     ],
   },
   // «العمليات والتشغيل» (owner 2026-12-05, «نبغى نضيف قسم جديد "التشغيل"
-  // وتحته العمليات والتشغيل»): ONE plain page with the tabs «كروت المعدات» and
-  // «ساعات التشغيل», under its own sidebar heading «التشغيل» (NAV_GROUPS). The
-  // readers of the cards, so sales.view and no new key. It sits right AFTER
-  // `sales` on purpose: whoever passes it passes `sales` first, so it is
-  // never the first open section and no landing page changes.
-  { key: 'operations', requires: [{ key: 'sales.view' }] },
+  // وتحته العمليات والتشغيل»), under its own sidebar heading «التشغيل»
+  // (NAV_GROUPS). Since 2026-12-06 (owner «خليها صفحتين, الكروت والساعات,
+  // كلها تحت العمليات والتشغيل») a parent with two pages, «كروت المعدات» and
+  // «ساعات التشغيل» (they were two tabs of one page); /operations opens the
+  // cards. The readers of the cards, so sales.view and no new key. It sits
+  // right AFTER `sales` on purpose: whoever passes it passes `sales` first,
+  // so it is never the first open section and no landing page changes.
+  {
+    key: 'operations',
+    requires: [{ key: 'sales.view' }],
+    children: [
+      { key: 'operations/cards', requires: [{ key: 'sales.view' }] },
+      { key: 'operations/hours', requires: [{ key: 'sales.view' }] },
+    ],
+  },
   { key: 'drivers', requires: [{ key: 'drivers.read' }] },
   // Owner 2026-12-05 («والمستخدمون داخل صفحة الاعدادات»): «المستخدمون» left
   // the sidebar for a card of the Settings hub, like «سجل النشاط»; /users and
@@ -482,9 +494,9 @@ export function routePageOf(segments: readonly string[]): RoutePage {
     // card, any other second segment a client PO id.
     if (!second || second === 'orders') return 'sales/orders'
     if (second === 'prices') return 'sales/prices'
-    // 2026-12-05: the cards list lives on «العمليات والتشغيل»; its old URL
+    // 2026-12-05: the cards list lives under «العمليات والتشغيل»; its old URL
     // /sales/cards stays an alias of that page (old links, with their query).
-    if (second === 'cards') return third ? 'sales/cards/:id' : 'operations'
+    if (second === 'cards') return third ? 'sales/cards/:id' : 'operations/cards'
     // Phase 2 (0172): the batch entry and the months list.
     if (second === 'timesheets') return 'sales/timesheets'
     if (second === 'months') return 'sales/months'
@@ -493,6 +505,9 @@ export function routePageOf(segments: readonly string[]): RoutePage {
       return third ? 'sales/quotations/:id' : 'sales/quotations'
     return 'sales/:id'
   }
+  // «العمليات والتشغيل» (2026-12-06): /operations opens its first page.
+  if (first === 'operations')
+    return second === 'hours' ? 'operations/hours' : 'operations/cards'
   if (first === 'settings') {
     if (second === 'roles') return 'settings/roles'
     // AdminSettings matches these sub-pages on the exact pathname.
@@ -607,6 +622,8 @@ const ADMIN_SHELL_PAGES: readonly RoutePage[] = [
   'sales/quotations',
   'sales/quotations/:id',
   'operations',
+  'operations/cards',
+  'operations/hours',
   'installments',
   'installments/new',
   'installments/:id',

@@ -1,70 +1,126 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { usePathname, useSearchParams } from 'next/navigation'
 import { CreditCard } from 'lucide-react'
-import { RelativeTime } from '@/components/RelativeTime'
-import { CompanyProjectCell } from '@/components/data-list/CompanyProjectCell'
 import { DataListPagination } from '@/components/data-list/DataListPagination'
 import { DataListToolbar } from '@/components/data-list/DataListToolbar'
 import { useCompanyProjectFilters } from '@/components/data-list/relationFilters'
 import { useDataListState } from '@/components/data-list/useDataListState'
 import { useListRequest } from '@/components/data-list/useListRequest'
-import { PurchasingUnitCell } from '@/components/purchasing/PurchasingUnitCell'
-import { PoPill } from '@/components/sales/PoPill'
-import { SaleAmountOrDash } from '@/components/sales/SalePrice'
 import {
-  Badge,
-  DataTable,
-  EmptyState,
-  ErrorState,
-  type DataTableColumn,
-} from '@/components/ui'
+  OperationsCardsChips,
+  OperationsCardsList,
+  type CardsChipCounts,
+} from '@/components/sales/OperationsCardsList'
+import { EmptyState, ErrorState } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import { applyListFilters } from '@/lib/applyListFilters'
-import { formatDate } from '@/lib/dateFormat'
 import { equipmentCardsListConfig } from '@/lib/listConfigs'
-import { saleRateUnitOf } from '@/lib/sales'
 import {
-  EQUIPMENT_CARDS_SELECT,
-  type SalesEquipmentCardRow,
+  CARDS_CHIPS,
+  applyCardsChip,
+  readCardsChip,
+  withCardsChip,
+  type CardsChip,
+} from '@/lib/operationsCards'
+import {
+  OPERATIONS_CARDS_SELECT,
+  type OperationsCardRow,
 } from '@/lib/salesData'
 import { buildSearchFilter } from '@/lib/search'
 import { supabase } from '@/lib/supabase'
 
 export interface EquipmentCardsScreenProps {
   onSelectCard: (cardId: string) => void
+  /** Given only when the shell opens the supplier PO page. */
+  onOpenSupplierPo?: (poId: string) => void
+  /** Given only when the shell opens the rental contract (client PO) page. */
+  onOpenContract?: (poId: string) => void
 }
 
-/** An Al-Azani unit never has a supplier side: «مملوكة». */
-const isOwned = (row: SalesEquipmentCardRow) =>
-  row.equipment_ownership_status === 'alazani'
+const FILTER_KEYS = new Set(
+  equipmentCardsListConfig.filterFields.map((field) => field.key),
+)
+
+/** No chip has a number yet (or its read failed). */
+const NO_COUNTS: CardsChipCounts = {
+  all: null,
+  inside: null,
+  exited: null,
+  no_contract: null,
+}
 
 /**
- * «كروت المعدات» (migration 0169, the /ui-kit mockup the owner approved on
- * 2026-11-02; since 2026-12-05 the first tab of «العمليات والتشغيل»,
- * /operations, which gives the page header — /sales/cards opens that page):
- * every «كرت المعدة» with both sides over
- * `sales_equipment_cards` in the main-list look — the unit, «الشركة ·
- * المشروع», the entry day of its visit, the client PO pill or «بدون», the
- * supplier PO pill, «بدون» or «مملوكة», the sale and purchase prices;
- * search, filters (company, project, without a client PO, without a
- * supplier PO), sort and paging server-side, the newest entry first. A row
- * opens the card page. Since migration 0189 (owner 2026-11-11) a card has
- * no period and is neither open nor ended: the period and status columns,
- * the open / ended filter and the 0185 switch «بانتظار الانهاء» are gone.
+ * «كروت المعدات», a page of «العمليات والتشغيل» (/operations/cards, whose
+ * wrapper gives the page header — /operations and /sales/cards open it). Since 2026-12-06
+ * (owner, the Figma frame «كروت المعدات / القائمة») every «كرت المعدة» of
+ * `sales_equipment_cards` is a WIDE CARD — the unit, its place and visit,
+ * the supplier with its PO, the rental contract (the client PO) — and the
+ * page shows NO money: the prices, the margin and their approval belong to
+ * the rental contracts page, which reuses the same card.
+ *
+ * Above the toolbar the chips «الكل / داخل الان / خرجت / بدون عقد تاجير»
+ * with their counts; the chip lives in the URL (`chip`) beside the list's
+ * own keys and is applied on the server like the search, the filters
+ * (company, project, with or without a contract or a supplier PO), the sort
+ * and the paging — the newest entry first. A card opens the card page.
  */
 export function EquipmentCardsScreen({
   onSelectCard,
+  onOpenSupplierPo,
+  onOpenContract,
 }: EquipmentCardsScreenProps) {
   const { t } = useI18n()
+  const pathname = usePathname()
+  const params = useSearchParams()
   const list = useDataListState(equipmentCardsListConfig)
-  const [rows, setRows] = useState<SalesEquipmentCardRow[]>([])
+  const [rows, setRows] = useState<OperationsCardRow[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
+  const [counts, setCounts] = useState<CardsChipCounts>(NO_COUNTS)
+  const [reloadKey, setReloadKey] = useState(0)
+
+  const chip = useMemo(
+    () => readCardsChip((name) => params.get(name)),
+    [params],
+  )
+  // A chip changes its own key and goes back to the first page; every other
+  // key of the URL (the list's own) stays.
+  const setChip = useCallback(
+    (next: CardsChip) => {
+      const search = withCardsChip(params.toString(), next)
+      if (search !== params.toString())
+        window.history.replaceState(
+          null,
+          '',
+          search ? `${pathname}?${search}` : pathname,
+        )
+    },
+    [params, pathname],
+  )
 
   const companyProjectFilters = useCompanyProjectFilters()
   const asyncFields = useMemo(
     () => ({ ...companyProjectFilters }),
     [companyProjectFilters],
+  )
+
+  // One query builder for the rows and for every chip's count: the search
+  // and the filters, then the chip. `head` reads no row, only the count.
+  const cardsQuery = useCallback(
+    (columns: string, head: boolean, forChip: CardsChip) => {
+      let query = supabase
+        .from('sales_equipment_cards')
+        .select(columns, { count: 'exact', head })
+      const searchFilter = buildSearchFilter(
+        equipmentCardsListConfig.searchFields,
+        list.search,
+      )
+      if (searchFilter) query = query.or(searchFilter)
+      query = applyListFilters(query, list.filters, FILTER_KEYS)
+      return applyCardsChip(query, forChip)
+    },
+    [list.filters, list.search],
   )
 
   const startListRequest = useListRequest()
@@ -73,156 +129,74 @@ export function EquipmentCardsScreen({
     setLoading(true)
     setLoadError(false)
     const ascending = list.direction === 'asc'
-    let query = supabase
-      .from('sales_equipment_cards')
-      .select(EQUIPMENT_CARDS_SELECT, { count: 'exact' })
+    const { data, error, count } = await cardsQuery(
+      OPERATIONS_CARDS_SELECT,
+      false,
+      chip,
+    )
       .order(list.sort, { ascending, nullsFirst: false })
       // Within the sort key the newest card first, then the card id:
       // deterministic paging.
       .order('created_at', { ascending: false })
       .order('card_id', { ascending: true })
       .range((list.page - 1) * list.pageSize, list.page * list.pageSize - 1)
-    const searchFilter = buildSearchFilter(
-      equipmentCardsListConfig.searchFields,
-      list.search,
-    )
-    if (searchFilter) query = query.or(searchFilter)
-    query = applyListFilters(
-      query,
-      list.filters,
-      new Set(equipmentCardsListConfig.filterFields.map((field) => field.key)),
-    )
-    const { data, error, count } = await query.abortSignal(signal)
+      .abortSignal(signal)
     if (signal.aborted) return
     if (error) {
       setLoadError(true)
       setRows([])
       setTotal(0)
     } else {
-      setRows((data as unknown as SalesEquipmentCardRow[] | null) ?? [])
+      setRows((data as unknown as OperationsCardRow[] | null) ?? [])
       setTotal(count ?? 0)
     }
     setLoading(false)
   }, [
+    cardsQuery,
+    chip,
     list.direction,
-    list.filters,
     list.page,
     list.pageSize,
-    list.search,
     list.sort,
     startListRequest,
   ])
 
   useEffect(() => {
     fetchRows()
-  }, [fetchRows])
+  }, [fetchRows, reloadKey])
 
-  const filtered = Boolean(list.search.trim()) || list.filters.length > 0
+  // The chips' counts: one head-only count per chip under the current
+  // search and filters (no row is read), again only when those change. A
+  // count that fails shows no number, never 0.
+  useEffect(() => {
+    const controller = new AbortController()
+    Promise.all(
+      CARDS_CHIPS.map(async (value) => {
+        const { count, error } = await cardsQuery(
+          'card_id',
+          true,
+          value,
+        ).abortSignal(controller.signal)
+        return [value, error ? null : count] as const
+      }),
+    )
+      .then((entries) => {
+        if (!controller.signal.aborted)
+          setCounts({ ...NO_COUNTS, ...Object.fromEntries(entries) })
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setCounts(NO_COUNTS)
+      })
+    return () => controller.abort()
+  }, [cardsQuery, reloadKey])
 
-  const without = (
-    <Badge tone="warning" size="sm">
-      {t('equipmentCardWithout')}
-    </Badge>
-  )
-
-  const columns: DataTableColumn<SalesEquipmentCardRow>[] = [
-    {
-      key: 'equipment_code',
-      header: t('supplierPoEquipmentField'),
-      sortable: true,
-      cell: (row) => (
-        <PurchasingUnitCell
-          unit={{
-            code: row.equipment_code ?? '—',
-            type: row.equipment_type ?? '',
-            plate_number: row.equipment_plate_number,
-            chassis_number: row.equipment_chassis_number,
-          }}
-          withType
-        />
-      ),
-    },
-    {
-      key: 'company_project',
-      header: t('supplierPoCompanyProject'),
-      hideBelow: 'md',
-      cell: (row) => <CompanyProjectCell row={row} />,
-    },
-    // 0189: the entry day of the card's visit (a card has no period).
-    {
-      key: 'entry_at',
-      header: t('supplierPoEntryDate'),
-      sortable: true,
-      className: 'tabular-nums',
-      cell: (row) =>
-        row.entry_at ? (
-          <bdi dir="ltr" className="whitespace-nowrap">
-            {formatDate(row.entry_at)}
-          </bdi>
-        ) : (
-          <span className="text-muted">—</span>
-        ),
-    },
-    {
-      key: 'client_po',
-      header: t('clientPo'),
-      cell: (row) =>
-        row.client_po_number ? (
-          <PoPill number={row.client_po_number} muted={!row.has_client_po} />
-        ) : (
-          without
-        ),
-    },
-    {
-      key: 'supplier_po',
-      header: t('supplierPo'),
-      hideBelow: 'sm',
-      cell: (row) =>
-        isOwned(row) ? (
-          <span className="text-xs text-muted">{t('equipmentCardOwned')}</span>
-        ) : row.supplier_po_number ? (
-          <PoPill number={row.supplier_po_number} />
-        ) : (
-          without
-        ),
-    },
-    {
-      key: 'client_price',
-      header: t('salePrice'),
-      hideBelow: 'md',
-      cell: (row) => (
-        <SaleAmountOrDash
-          value={row.client_price}
-          unit={row.client_rate_unit}
-        />
-      ),
-    },
-    {
-      key: 'supplier_price',
-      header: t('purchasePrice'),
-      hideBelow: 'md',
-      cell: (row) =>
-        isOwned(row) || row.supplier_price === null ? (
-          <span className="text-muted">—</span>
-        ) : (
-          <SaleAmountOrDash
-            value={row.supplier_price}
-            unit={saleRateUnitOf(row.supplier_rate_unit)}
-          />
-        ),
-    },
-    {
-      key: 'updated_at',
-      header: t('updatedAt'),
-      sortable: true,
-      className: 'text-muted',
-      hideBelow: 'lg',
-      cell: (row) => <RelativeTime value={row.updated_at} />,
-    },
-  ]
+  const retry = useCallback(() => setReloadKey((key) => key + 1), [])
+  const filtered =
+    Boolean(list.search.trim()) || list.filters.length > 0 || chip !== 'all'
 
   return (
     <div className="space-y-4">
+      <OperationsCardsChips chip={chip} counts={counts} onChip={setChip} />
       <DataListToolbar
         config={equipmentCardsListConfig}
         search={list.searchInput}
@@ -238,7 +212,7 @@ export function EquipmentCardsScreen({
       {loadError ? (
         <ErrorState
           description={t('equipmentCardsLoadError')}
-          onRetry={fetchRows}
+          onRetry={retry}
         />
       ) : !loading && rows.length === 0 ? (
         <EmptyState
@@ -250,20 +224,12 @@ export function EquipmentCardsScreen({
           }
         />
       ) : (
-        <DataTable
-          size="md"
-          columns={columns}
+        <OperationsCardsList
           rows={rows}
-          rowKey={(row) => row.card_id}
           loading={loading}
-          loadingRows={6}
-          caption={t('equipmentCards')}
-          sort={{ key: list.sort, direction: list.direction }}
-          onSortChange={list.setSort}
-          onRowClick={(row) => onSelectCard(row.card_id)}
-          rowHref={(row) => `/sales/cards/${row.card_id}`}
-          cellTextClassName="text-[13px]"
-          cellClassName="py-2"
+          onOpenCard={onSelectCard}
+          onOpenSupplierPo={onOpenSupplierPo}
+          onOpenContract={onOpenContract}
         />
       )}
       {!loadError && total > 0 && (

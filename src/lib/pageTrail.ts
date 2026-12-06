@@ -67,9 +67,12 @@ const SPECS: Partial<Record<RoutePage, TrailSpec>> = {
     parents: [PURCHASING, ['supplierPos', '/purchasing/orders']],
   },
   'sales/:id': { parents: [SALES, ['clientPos', '/sales/orders']] },
-  // 2026-12-05: «العمليات والتشغيل › A291» — the cards list is a tab of that
-  // page (it was «المبيعات › اسعار المعدات» since 0174).
-  'sales/cards/:id': { parents: [OPERATIONS] },
+  // «العمليات والتشغيل › كروت المعدات › A291» (2026-12-06: the cards are a
+  // page of that section; a tab of it on 2026-12-05, «المبيعات › اسعار
+  // المعدات» since 0174).
+  'sales/cards/:id': {
+    parents: [OPERATIONS, ['operationsTabCards', '/operations/cards']],
+  },
   // 0199: «المبيعات › عروض الاسعار › QT-…».
   'sales/quotations/:id': {
     parents: [SALES, ['quotations', '/sales/quotations']],

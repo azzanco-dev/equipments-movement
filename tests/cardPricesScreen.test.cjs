@@ -95,8 +95,8 @@ test('«اسعار المعدات» is the second child of «المبيعات»;
   assert.equal(nav.routePageOf(['sales']), 'sales/orders')
   assert.equal(nav.routePageOf(['sales', 'prices']), 'sales/prices')
   assert.equal(nav.routePageOf(['sales', 'orders']), 'sales/orders')
-  // The old URL of the cards list opens «العمليات والتشغيل».
-  assert.equal(nav.routePageOf(['sales', 'cards']), 'operations')
+  // The old URL of the cards list opens «العمليات والتشغيل › كروت المعدات».
+  assert.equal(nav.routePageOf(['sales', 'cards']), 'operations/cards')
   assert.equal(nav.routePageOf(['sales', 'timesheets']), 'sales/timesheets')
   assert.equal(nav.routePageOf(['sales', 'months']), 'sales/months')
   assert.equal(nav.routePageOf(['sales', 'p1']), 'sales/:id')

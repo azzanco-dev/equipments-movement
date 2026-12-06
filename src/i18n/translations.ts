@@ -120,12 +120,19 @@ export const translations = {
     // operations-section (2026-12-05)
     navGroupOperations: 'التشغيل',
     navOperations: 'العمليات والتشغيل',
-    operationsDesc: 'كروت المعدات وساعات تشغيلها في صفحة واحدة.',
-    operationsTabsLabel: 'اقسام العمليات والتشغيل',
     operationsTabCards: 'كروت المعدات',
     operationsTabHours: 'ساعات التشغيل',
     operationsHoursEmptyDesc:
       'ادخال ساعات الشهر لكل معدة يبنى في الخطوة القادمة.',
+    // operations-cards (2026-12-06)
+    opsCardsContract: 'عقد التاجير',
+    opsCardsNoContract: 'بدون عقد تاجير',
+    opsCardsHasContract: 'عليها عقد تاجير',
+    opsCardsEntered: 'دخلت',
+    opsCardsHeadDetails: 'الشركة · المشروع · المورد · عقد التاجير',
+    opsCardsChipsLabel: 'تصفية كروت المعدات',
+    opsCardsPageDesc: 'زيارة كل معدة للمشروع مع PO المورد وعقد التاجير.',
+    opsHoursPageDesc: 'ساعات تشغيل كل معدة في كل شهر.',
     // sidebar-clients-users (2026-12-05)
     navClients: 'العملاء',
     usersCardDesc: 'حسابات المستخدمين وادوارهم.',
@@ -4174,12 +4181,20 @@ export const translations = {
     // operations-section (2026-12-05)
     navGroupOperations: 'Operations',
     navOperations: 'Operations',
-    operationsDesc: 'Equipment cards and their operating hours on one page.',
-    operationsTabsLabel: 'Operations sections',
     operationsTabCards: 'Equipment cards',
     operationsTabHours: 'Operating hours',
     operationsHoursEmptyDesc:
       "Entering each unit's monthly hours is built in the next step.",
+    // operations-cards (2026-12-06)
+    opsCardsContract: 'Rental contract',
+    opsCardsNoContract: 'No rental contract',
+    opsCardsHasContract: 'On a rental contract',
+    opsCardsEntered: 'Entered',
+    opsCardsHeadDetails: 'Company · project · supplier · rental contract',
+    opsCardsChipsLabel: 'Filter the equipment cards',
+    opsCardsPageDesc:
+      "Each unit's visit to the project, with its supplier PO and rental contract.",
+    opsHoursPageDesc: "Each unit's operating hours for every month.",
     // sidebar-clients-users (2026-12-05)
     navClients: 'Clients',
     usersCardDesc: 'User accounts and their roles.',

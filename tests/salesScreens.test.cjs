@@ -111,8 +111,9 @@ test('the sales section: a parent with its children on sales.view, like purchasi
   // /sales opens the client POs (0185); /sales/cards/:id is a card.
   assert.equal(nav.routePageOf(['sales']), 'sales/orders')
   assert.equal(nav.routePageOf(['sales', 'orders']), 'sales/orders')
-  // /sales/cards is the old URL of the cards list: «العمليات والتشغيل» now.
-  assert.equal(nav.routePageOf(['sales', 'cards']), 'operations')
+  // /sales/cards is the old URL of the cards list: «العمليات والتشغيل ›
+  // كروت المعدات» now.
+  assert.equal(nav.routePageOf(['sales', 'cards']), 'operations/cards')
   assert.equal(nav.routePageOf(['sales', 'cards', 'c1']), 'sales/cards/:id')
   assert.equal(nav.routePageOf(['sales', 'p1']), 'sales/:id')
   // A sales.view holder (the custom «المبيعات» role) lands on the section.
@@ -123,8 +124,11 @@ test('the sales section: a parent with its children on sales.view, like purchasi
   assert.equal(plan.kind, 'admin')
   assert.equal(plan.landing, 'sales/orders')
   assert.deepEqual([...plan.pages].sort(), [
-    // 2026-12-05: the page of the cards list, on the same key.
+    // «العمليات والتشغيل» on the same key: the parent (2026-12-05) and its
+    // two pages, the cards and the hours (2026-12-06).
     'operations',
+    'operations/cards',
+    'operations/hours',
     'sales',
     'sales/:id',
     'sales/cards/:id',
@@ -156,10 +160,10 @@ test('App.tsx routes the sales pages, the cards list inside «العمليات �
   assert.match(app, /page === 'sales\/:id' \? \(\s+<ClientPoDetail/)
   assert.match(app, /page === 'sales\/cards\/:id' \? \(\s+<EquipmentCardDetail/)
   assert.match(app, /page === 'sales\/orders' && \(\s+<ClientPosListScreen/)
-  assert.match(app, /page === 'operations' && \(\s+<OperationsScreen/)
+  assert.match(app, /page === 'operations\/cards' && \(\s+<OperationsCardsScreen/)
   assert.match(
     read('src', 'screens', 'operations', 'OperationsScreen.tsx'),
-    /<EquipmentCardsScreen onSelectCard=\{onSelectCard\} \/>/,
+    /<EquipmentCardsScreen\s+onSelectCard=\{onSelectCard\}/,
   )
   // The equipment page opens a client PO only when the shell opens it.
   assert.match(
@@ -395,10 +399,12 @@ test('tokens only, plain alif, logical direction utilities, AppLink for navigati
     units,
     /rowHref=\{\(row\) => `\/sales\/\$\{row\.client_po_id\}`\}/,
   )
-  const cards = read('src', 'screens', 'sales', 'EquipmentCardsScreen.tsx')
+  // «كروت المعدات» (since 2026-12-06 wide cards): the identity is the link.
+  const cards = read('src', 'components', 'sales', 'UnitWideCard.tsx')
+  assert.match(cards, /<AppLink\s+href=\{href\}/)
   assert.match(
-    cards,
-    /rowHref=\{\(row\) => `\/sales\/cards\/\$\{row\.card_id\}`\}/,
+    read('src', 'components', 'sales', 'OperationsCardsList.tsx'),
+    /href=\{`\/sales\/cards\/\$\{row\.card_id\}`\}/,
   )
   // The «المعدات في المشاريع» ticket carries the supplier stub only: the
   // client stub was removed on the owner's word (2026-11-04, «شيل PO العميل
@@ -438,10 +444,10 @@ test('the list screens: two views with the purchasing URL rule, the approved tab
   assert.match(units, /<PoPill number=\{row\.supplier_po_number\} muted \/>/)
   const cards = read('src', 'screens', 'sales', 'EquipmentCardsScreen.tsx')
   assert.match(cards, /\.from\('sales_equipment_cards'\)/)
-  assert.match(
-    cards,
-    /\.select\(EQUIPMENT_CARDS_SELECT, \{ count: 'exact' \}\)/,
-  )
+  // Since 2026-12-06 the narrower select of the wide cards (no money), and
+  // the chips' counts are head-only reads of the same query.
+  assert.match(cards, /\.select\(columns, \{ count: 'exact', head \}\)/)
+  assert.match(cards, /OPERATIONS_CARDS_SELECT,\s+false,/)
   assert.match(
     cards,
     /<ErrorState\s+description=\{t\('equipmentCardsLoadError'\)\}/,

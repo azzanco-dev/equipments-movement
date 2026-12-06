@@ -34,6 +34,17 @@ const PAGE_TITLES: Readonly<
   sales: { kind: 'top', name: 'sales' },
   // 2026-12-05: «العمليات والتشغيل · حركة المعدات».
   operations: { kind: 'top', name: 'navOperations' },
+  // 2026-12-06: its two pages, «كروت المعدات · العمليات والتشغيل».
+  'operations/cards': {
+    kind: 'sub',
+    name: 'operationsTabCards',
+    section: 'navOperations',
+  },
+  'operations/hours': {
+    kind: 'sub',
+    name: 'operationsTabHours',
+    section: 'navOperations',
+  },
   drivers: { kind: 'top', name: 'drivers' },
   // 2026-12-05: a page of the Settings hub, «المستخدمون · الاعدادات».
   users: { kind: 'sub', name: 'users', section: 'settings' },

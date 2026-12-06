@@ -91,7 +91,7 @@ const ROLES = [
 
 // --- The sidebar ---------------------------------------------------------------------------
 
-test('the section «التشغيل» sits between «البيانات» and «المالية» with one plain item', () => {
+test('the section «التشغيل» sits between «البيانات» and «المالية» with one parent and two pages', () => {
   assert.deepEqual(
     plain(groups.NAV_GROUPS.map((group) => group.key)),
     ['home', 'data', 'operations', 'finance', 'admin'],
@@ -102,11 +102,16 @@ test('the section «التشغيل» sits between «البيانات» and «ا�
     labelKey: 'navGroupOperations',
     items: ['operations'],
   })
-  // No tree: the entry has no children, and it is listed (not hidden).
+  // Since 2026-12-06 (owner «خليها صفحتين, الكروت والساعات, كلها تحت
+  // العمليات والتشغيل») a tree: two listed pages under the parent.
   const entry = nav.NAV_ENTRIES.find((item) => item.key === 'operations')
   assert.deepEqual(plain(entry), {
     key: 'operations',
     requires: [{ key: 'sales.view' }],
+    children: [
+      { key: 'operations/cards', requires: [{ key: 'sales.view' }] },
+      { key: 'operations/hours', requires: [{ key: 'sales.view' }] },
+    ],
   })
   // Its label and icon; the icon is used by no other sidebar entry.
   const app = read('src', 'App.tsx')
@@ -115,6 +120,9 @@ test('the section «التشغيل» sits between «البيانات» and «ا�
     /operations: \{ label: 'navOperations', icon: <Activity size=\{18\} \/> \}/,
   )
   assert.equal((app.match(/<Activity size=\{18\} \/>/g) ?? []).length, 1)
+  // The two pages' labels in the sidebar tree.
+  assert.match(app, /'operations\/cards': 'operationsTabCards',/)
+  assert.match(app, /'operations\/hours': 'operationsTabHours',/)
 })
 
 test('the menu of a sales.view reader: «العمليات والتشغيل» listed, «كروت المعدات» gone from «المبيعات»', () => {
@@ -124,7 +132,7 @@ test('the menu of a sales.view reader: «العمليات والتشغيل» lis
       key: 'sales',
       children: ['sales/orders', 'sales/prices', 'sales/quotations'],
     },
-    { key: 'operations' },
+    { key: 'operations', children: ['operations/cards', 'operations/hours'] },
   ])
   // Shown under its own heading, before «المالية».
   assert.deepEqual(
@@ -164,15 +172,20 @@ test('the menu of a sales.view reader: «العمليات والتشغيل» lis
 
 // --- Routing ---------------------------------------------------------------------------------
 
-test('/operations is the page, /sales/cards its alias, the card page keeps its URL', () => {
-  assert.equal(nav.routePageOf(['operations']), 'operations')
-  assert.equal(nav.routePageOf(['sales', 'cards']), 'operations')
+test('/operations/cards and /operations/hours; /operations and /sales/cards open the cards', () => {
+  assert.equal(nav.routePageOf(['operations']), 'operations/cards')
+  assert.equal(nav.routePageOf(['operations', 'cards']), 'operations/cards')
+  assert.equal(nav.routePageOf(['operations', 'hours']), 'operations/hours')
+  assert.equal(nav.routePageOf(['operations', 'other']), 'operations/cards')
+  assert.equal(nav.routePageOf(['sales', 'cards']), 'operations/cards')
   assert.equal(nav.routePageOf(['sales', 'cards', 'c1']), 'sales/cards/:id')
   assert.equal(nav.routePageOf(['sales']), 'sales/orders')
   // The old hidden screens are untouched.
   assert.equal(nav.routePageOf(['sales', 'timesheets']), 'sales/timesheets')
   assert.equal(nav.routePageOf(['sales', 'months']), 'sales/months')
   assert.deepEqual(plain(nav.pageGate('operations')), [{ key: 'sales.view' }])
+  for (const page of ['operations/cards', 'operations/hours'])
+    assert.deepEqual(plain(nav.pageGate(page)), [{ key: 'sales.view' }], page)
   assert.deepEqual(plain(nav.pageGate('sales/cards/:id')), [
     { key: 'sales.view' },
   ])
@@ -180,10 +193,13 @@ test('/operations is the page, /sales/cards its alias, the card page keeps its U
   assert.deepEqual(plain(nav.pageGate('sales/cards')), [{ key: '' }])
   const plan = nav.planShell(ready([['sales.view', 'all']]))
   assert.ok(plan.pages.has('operations'))
+  assert.ok(plan.pages.has('operations/cards'))
+  assert.ok(plan.pages.has('operations/hours'))
   assert.ok(plan.pages.has('sales/cards/:id'))
   assert.ok(!plan.pages.has('sales/cards'))
   // The sidebar marks «العمليات والتشغيل» on the page and on a card.
-  assert.equal(nav.navKeyOfPage('operations'), 'operations')
+  assert.equal(nav.navKeyOfPage('operations/cards'), 'operations')
+  assert.equal(nav.navKeyOfPage('operations/hours'), 'operations')
   assert.equal(nav.navKeyOfPage('sales/cards/:id'), 'operations')
   assert.equal(nav.navKeyOfPage('sales/:id'), 'sales')
   // Nothing in the app builds the old list URL (a card URL has an id).
@@ -268,7 +284,8 @@ test('the entry sits right after `sales`, and no landing page changes', () => {
 
   for (const [name, permissions] of sets) {
     const plan = nav.planShell(ready(permissions))
-    assert.notEqual(plan.landing, 'operations', name)
+    for (const page of ['operations', 'operations/cards', 'operations/hours'])
+      assert.notEqual(plan.landing, page, name)
     // With a home the landing is the home; without one, the first open
     // section — the same one the menu had before the new entry.
     const home = ['home.admin', 'home.foreman', 'home.workshop'].some((key) =>
@@ -287,97 +304,79 @@ test('the entry sits right after `sales`, and no landing page changes', () => {
   )
 })
 
-// --- The page and its tabs -------------------------------------------------------------------
+// --- The two pages --------------------------------------------------------------------------
 
-test('the two tabs and the `tab` URL key', () => {
+test('the section\'s paths: /operations opens the cards', () => {
   assert.equal(ops.OPERATIONS_PATH, '/operations')
-  assert.deepEqual(plain(ops.OPERATIONS_TABS), ['cards', 'hours'])
-  assert.equal(ops.DEFAULT_OPERATIONS_TAB, 'cards')
-  assert.equal(ops.OPERATIONS_TAB_KEY, 'tab')
-  const from = (query) => {
-    const params = new URLSearchParams(query)
-    return ops.readOperationsTab((name) => params.get(name))
-  }
-  assert.equal(from(''), 'cards')
-  assert.equal(from('tab=hours'), 'hours')
-  assert.equal(from('tab=cards'), 'cards')
-  // An unknown value never breaks the page; the list's keys are not the tab.
-  assert.equal(from('tab=months'), 'cards')
-  assert.equal(from('q=A2&page=3&filters=x'), 'cards')
-  assert.equal(ops.operationsTabParam('cards'), null)
-  assert.equal(ops.operationsTabParam('hours'), 'hours')
-  assert.equal(ops.operationsHref(), '/operations')
-  assert.equal(ops.operationsHref('hours'), '/operations?tab=hours')
-  // The cards list keeps its own unprefixed keys: none of them is `tab`.
-  const list = read('src', 'components', 'data-list', 'useDataListState.ts')
-  assert.match(list, /\['q', 'page', 'size', 'sort', 'dir', 'filters'\]/)
+  assert.deepEqual(plain(ops.OPERATIONS_PAGES), ['cards', 'hours'])
+  assert.equal(ops.operationsHref(), '/operations/cards')
+  assert.equal(ops.operationsHref('hours'), '/operations/hours')
+  for (const page of ops.OPERATIONS_PAGES)
+    assert.equal(
+      nav.routePageOf(ops.operationsHref(page).split('/').filter(Boolean)),
+      `operations/${page}`,
+    )
 })
 
-test('OperationsScreen: the shared header and tabs, the cards list embedded, the hours tab an empty state', () => {
+test('the two screens: each its own header; the cards list, the hours an empty state', () => {
   const screen = read('src', 'screens', 'operations', 'OperationsScreen.tsx')
+  // No tabs any more: two pages.
+  assert.doesNotMatch(screen, /<Tabs|TabsList|TabsTrigger|readOperationsTab/)
   assert.match(
     screen,
-    /<PageHeader title=\{t\('navOperations'\)\} description=\{t\('operationsDesc'\)\} \/>/,
-  )
-  // The default underline tabs of the shared component, in this order.
-  assert.match(screen, /<TabsList aria-label=\{t\('operationsTabsLabel'\)\}>/)
-  assert.ok(
-    screen.indexOf('<TabsTrigger value="cards">') <
-      screen.indexOf('<TabsTrigger value="hours">'),
+    /export function OperationsCardsScreen[\s\S]*?<PageHeader\s+title=\{t\('operationsTabCards'\)\}\s+description=\{t\('opsCardsPageDesc'\)\}\s+\/>\s+<EquipmentCardsScreen\s+onSelectCard=\{onSelectCard\}\s+onOpenSupplierPo=\{onOpenSupplierPo\}\s+onOpenContract=\{onOpenContract\}\s+\/>/,
   )
   assert.match(
     screen,
-    /<TabsContent value="cards" className="mt-0">\s+<EquipmentCardsScreen onSelectCard=\{onSelectCard\} \/>/,
-  )
-  assert.match(
-    screen,
-    /<EmptyState\s+icon=\{<Clock size=\{28\} aria-hidden="true" \/>\}\s+title=\{t\('operationsTabHours'\)\}\s+description=\{t\('operationsHoursEmptyDesc'\)\}/,
+    /export function OperationsHoursScreen[\s\S]*?<PageHeader\s+title=\{t\('operationsTabHours'\)\}\s+description=\{t\('opsHoursPageDesc'\)\}\s+\/>\s+<EmptyState\s+icon=\{<Clock size=\{28\} aria-hidden="true" \/>\}\s+title=\{t\('operationsTabHours'\)\}\s+description=\{t\('operationsHoursEmptyDesc'\)\}/,
   )
   // The old hidden screens are not embedded or linked.
   assert.doesNotMatch(
     screen.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, ''),
     /CardMonths|timesheets|sales\/months/,
   )
-  // A tab switch replaces the URL (no history entry) and changes `tab` only.
-  assert.match(screen, /window\.history\.replaceState\(/)
-  assert.match(
-    screen,
-    /if \(value\) query\.set\(OPERATIONS_TAB_KEY, value\)\s+else query\.delete\(OPERATIONS_TAB_KEY\)/,
-  )
   assert.doesNotMatch(screen, /router\.(push|replace)/)
   assert.doesNotMatch(
     screen,
     /\b(?:bg|text|border)-(?:gray|zinc|slate|emerald|green|amber|red|blue)-\d{2,3}\b|#[0-9a-fA-F]{6}\b/,
   )
-  // The list gives no page header of its own any more.
+  // The list gives no page header of its own.
   const cards = read('src', 'screens', 'sales', 'EquipmentCardsScreen.tsx')
   assert.doesNotMatch(cards, /PageHeader/)
   assert.match(cards, /useDataListState\(equipmentCardsListConfig\)/)
+  // The cards are wide cards whose identity is the real link to the card
+  // page (tests/operationsCardsTab.test.cjs).
   assert.match(
-    cards,
-    /rowHref=\{\(row\) => `\/sales\/cards\/\$\{row\.card_id\}`\}/,
+    read('src', 'components', 'sales', 'OperationsCardsList.tsx'),
+    /href=\{`\/sales\/cards\/\$\{row\.card_id\}`\}/,
   )
-  // App renders the page for /operations and for the alias.
+  // App renders each page; /operations and the alias give the cards page.
   const app = read('src', 'App.tsx')
   assert.match(
     app,
-    /page === 'operations' && \(\s+<OperationsScreen\s+onSelectCard=\{\(id\) => router\.push\(`\/sales\/cards\/\$\{id\}`\)\}/,
+    /page === 'operations\/cards' && \(\s+<OperationsCardsScreen\s+onSelectCard=\{\(id\) => router\.push\(`\/sales\/cards\/\$\{id\}`\)\}/,
   )
+  assert.match(
+    app,
+    /\{page === 'operations\/hours' && <OperationsHoursScreen \/>\}/,
+  )
+  assert.doesNotMatch(app, /page === 'operations' &&/)
   assert.doesNotMatch(app, /page === 'sales\/cards' &&/)
   assert.ok(exists('src', 'screens', 'operations', 'OperationsScreen.tsx'))
 })
 
 // --- The card page: trail, back, tab title ---------------------------------------------------
 
-test('the card page hangs under «العمليات والتشغيل»: trail, back and tab title', () => {
+test('the card page hangs under «العمليات والتشغيل › كروت المعدات»: trail, back and tab title', () => {
   const t = (key) => `<${key}>`
   const card = trail.pageTrail('sales/cards/:id', t, 'A291')
   assert.deepEqual(plain(card.crumbs), [
     { label: '<navOperations>', href: '/operations' },
+    { label: '<operationsTabCards>', href: '/operations/cards' },
     { label: 'A291' },
   ])
-  assert.equal(card.parentPath, '/operations')
-  assert.equal(card.parentLabel, '<navOperations>')
+  assert.equal(card.parentPath, '/operations/cards')
+  assert.equal(card.parentLabel, '<operationsTabCards>')
   // A reader whose shell does not open the page sees the parent as text.
   assert.deepEqual(
     plain(
@@ -386,16 +385,21 @@ test('the card page hangs under «العمليات والتشغيل»: trail, ba
     ),
     { label: '<navOperations>' },
   )
-  // The page itself is a top-level page: no trail.
-  assert.equal(trail.pageTrail('operations', t, null), null)
+  // The two pages are lists of the sidebar: no trail.
+  assert.equal(trail.pageTrail('operations/cards', t, null), null)
+  assert.equal(trail.pageTrail('operations/hours', t, null), null)
   const app = read('src', 'App.tsx')
   assert.match(
     app,
-    /<EquipmentCardDetail\s+cardId=\{segments\[2\] \?\? ''\}\s+onBack=\{goBackTo\('\/operations'\)\}/,
+    /<EquipmentCardDetail\s+cardId=\{segments\[2\] \?\? ''\}\s+onBack=\{goBackTo\('\/operations\/cards'\)\}/,
   )
   assert.equal(
-    titles.tabTitle('operations', t, null),
-    '<navOperations> · <tabAppName>',
+    titles.tabTitle('operations/cards', t, null),
+    '<operationsTabCards> · <navOperations>',
+  )
+  assert.equal(
+    titles.tabTitle('operations/hours', t, null),
+    '<operationsTabHours> · <navOperations>',
   )
   assert.equal(
     titles.tabTitle('sales/cards/:id', t, 'A291'),
@@ -425,8 +429,6 @@ test('the operations-section keys: one block per language, Arabic without hamza'
   for (const key of [
     'navGroupOperations',
     'navOperations',
-    'operationsDesc',
-    'operationsTabsLabel',
     'operationsTabCards',
     'operationsTabHours',
     'operationsHoursEmptyDesc',
