@@ -120,6 +120,9 @@ test('the backfill: the card unit from the latest supplier line, open lines foll
   assert.match(block, /SET rate_unit = s\.rate_unit/)
   assert.match(block, /ORDER BY sl\.equipment_card_id, sp\.created_at DESC, sp\.id DESC/)
   assert.match(block, /AND c\.rate_unit <> s\.rate_unit;/)
+  // Owner 2026-12-06: unit B113 is left as it is, in the backfill and in the guard.
+  assert.match(block, /upper\(btrim\(e\.code\)\) = 'B113'/)
+  assert.equal(CODE.split("upper(btrim(e.code)) = 'B113'").length - 1, 2)
   assert.match(block, /SET rate_unit = c\.rate_unit/)
   assert.match(block, /AND p\.status = 'open'/)
   assert.match(block, /'via', '0223'/)

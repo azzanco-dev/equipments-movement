@@ -39,7 +39,9 @@
 -- C. Backfill (equipment_cards_updated_at, client_po_equipment_updated_at
 --    and client_po_equipment_touch_po DISABLED around it, so no updated_at
 --    moves): every card's rate_unit := the unit of its latest supplier line
---    where it differs; then the rate_unit of every line on an OPEN client PO
+--    where it differs — EXCEPT the cards of unit B113, left as they are on
+--    the owner's word (2026-12-06; the closing guard skips them too); then
+--    the rate_unit of every line on an OPEN client PO
 --    := its card's where it differs (client PO event line_updated {via:
 --    '0223'}, no actor). The legacy client_price / client_price_unit are not
 --    touched, nor any pricing state.
@@ -259,6 +261,13 @@ FROM (
   ORDER BY sl.equipment_card_id, sp.created_at DESC, sp.id DESC
 ) s
 WHERE c.id = s.card_id
+  -- Owner 2026-12-06 («طبق بس لا تسوي شي ل B113»): the cards of unit B113
+  -- are left exactly as they are (its approved client price is per month
+  -- against a supplier line per day; the team decides it later).
+  AND NOT EXISTS (
+    SELECT 1 FROM public.equipment e
+    WHERE e.id = c.equipment_id AND upper(btrim(e.code)) = 'B113'
+  )
   AND c.rate_unit <> s.rate_unit;
 
 WITH changed AS (
@@ -2115,6 +2124,11 @@ BEGIN
       LIMIT 1
     ) s
     WHERE c.rate_unit <> s.rate_unit
+      -- B113 is left as it is on the owner's word (see the backfill).
+      AND NOT EXISTS (
+        SELECT 1 FROM public.equipment e
+        WHERE e.id = c.equipment_id AND upper(btrim(e.code)) = 'B113'
+      )
   ) THEN
     RAISE EXCEPTION '0223: a card''s rate_unit differs from its latest supplier line''s';
   END IF;
