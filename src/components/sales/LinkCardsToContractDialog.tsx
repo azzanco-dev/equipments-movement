@@ -395,7 +395,6 @@ export function LinkCardsToContractDialog({
             required
             hint={t('rentalLinkContractHint')}
             error={contractError && t(contractError)}
-            className="sm:max-w-[calc(50%-0.5rem)]"
           >
             {(control) => (
               <AsyncSearchSelect
