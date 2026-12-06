@@ -246,11 +246,11 @@ test('every write goes through the five 0169 functions; no direct insert / updat
   )
   assert.match(
     read('src', 'components', 'sales', 'EditClientPoDialog.tsx'),
-    /await updateClientPo\(\{/,
+    /await updateRentalContract\(\{/,
   )
   assert.match(
     read('src', 'components', 'sales', 'EditClientPoLineDialog.tsx'),
-    /await updateClientPoEquipment\(\{/,
+    /await updateContractLine\(\{/,
   )
   assert.match(
     read('src', 'components', 'sales', 'CloseClientPoDialog.tsx'),

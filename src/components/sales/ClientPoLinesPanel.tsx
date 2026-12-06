@@ -12,8 +12,7 @@ import { supabase } from '@/lib/supabase'
 const PANEL = 'sticky start-0 max-w-[min(48rem,calc(100vw-3rem))] px-4 py-3'
 
 /**
- * The units of one client PO inside its opened row in the «حسب الاوامر»
- * list: unit, type, period, the price unit and the sale price, unpriced
+ * The units of one rental contract inside an opened row: unit, type, period, the price unit and the sale price, unpriced
  * lines marked. Loads the PO's lines when it mounts, i.e. only for the row
  * that is open; a PO holds a handful of lines.
  */
@@ -97,7 +96,7 @@ export function ClientPoLinesPanel({ poId }: { poId: string }) {
                 <td className="py-2.5 text-end">
                   {line.price === null ? (
                     <Badge tone="warning" size="sm">
-                      {t('supplierPoNoPrice')}
+                      {t('poUnitsNeedsPrice')}
                     </Badge>
                   ) : (
                     <SalePrice value={line.price} />

@@ -4,7 +4,6 @@ import {
   ArrowUp,
   Building2,
   Calendar,
-  CalendarDays,
   Clock,
   Coins,
   Edit2,
@@ -15,7 +14,7 @@ import {
   Plus,
   Receipt,
   StickyNote,
-  Timer,
+  Trash2,
   Truck,
   User,
 } from 'lucide-react'
@@ -23,8 +22,7 @@ import { usePermissions } from '@/auth/PermissionsContext'
 import { useListRequest } from '@/components/data-list/useListRequest'
 import { fetchProfileNames } from '@/components/details/profileNames'
 import { PurchasingUnitCell } from '@/components/purchasing/PurchasingUnitCell'
-import { AddClientPoEquipmentDialog } from '@/components/sales/AddClientPoEquipmentDialog'
-import { HoursFigure } from '@/components/sales/CardMonthCells'
+import { AddContractCardsDialog } from '@/components/sales/AddContractCardsDialog'
 import { ClientPoOptionsMenu } from '@/components/sales/ClientPoOptionsMenu'
 import { ClientPoStatusBadge } from '@/components/sales/ClientPoStatusBadge'
 import { CloseClientPoDialog } from '@/components/sales/CloseClientPoDialog'
@@ -48,6 +46,9 @@ import {
   Select,
   Skeleton,
   StatCard,
+  ToastProvider,
+  useConfirm,
+  useToast,
   type DescriptionListItem,
 } from '@/components/ui'
 import { InfoGridSkeleton } from '@/components/ui/InfoGrid'
@@ -56,21 +57,21 @@ import { useTabTitle } from '@/components/TabTitle'
 import { formatDate, formatDateTime } from '@/lib/dateFormat'
 import { localizedName } from '@/lib/localizedName'
 import { vatOf, withVat } from '@/lib/purchasing'
+import { RENTAL_CONTRACTS_LIST_HREF } from '@/lib/rentalContracts'
 import {
   CLIENT_PO_EVENTS_LIMIT,
-  SALE_RATE_UNIT_LABEL_KEYS,
+  clientPoFormMessage,
   clientPoTotalsByUnit,
-  contractHours,
-  contractHoursTotal,
   saleRateUnitOf,
 } from '@/lib/sales'
 import {
   CLIENT_PO_EVENT_SELECT,
   CLIENT_PO_LINE_SELECT,
-  CLIENT_PO_SELECT,
+  fetchRentalContract,
+  removeContractLine,
   type ClientPoEventRow,
   type ClientPoLineRow,
-  type ClientPoRow,
+  type RentalContractRow,
 } from '@/lib/salesData'
 import { supabase } from '@/lib/supabase'
 
@@ -83,8 +84,8 @@ export interface ClientPoDetailProps {
 type SortKey = 'equipment' | 'price'
 type SortDirection = 'asc' | 'desc'
 
-/** The list the page returns to (the «PO العملاء» child of «المبيعات»). */
-export const CLIENT_POS_PATH = '/sales/orders'
+/** The list the page returns to («عقود التاجير» › «حسب العقود»). */
+export const CLIENT_POS_PATH = RENTAL_CONTRACTS_LIST_HREF
 
 function PageSkeleton({ label }: { label: string }) {
   return (
@@ -122,7 +123,7 @@ function PageSkeleton({ label }: { label: string }) {
 }
 
 /**
- * The client PO page (/sales/:id), the approved detail-page pattern as the
+ * The rental contract page (/sales/:id), the approved detail-page pattern as the
  * owner approved it on /ui-kit (2026-11-02): header card (the client's
  * number, status, the CLIENT company on its own line with the project under
  * it, «خيارات» for `sales.manage`), the summary strip (one amount per
@@ -132,7 +133,15 @@ function PageSkeleton({ label }: { label: string }) {
  * RLS (`sales.view`); every write goes through the 0169 functions, which
  * check `sales.manage` again. No approval and no PDF on this side.
  */
-export function ClientPoDetail({
+export function ClientPoDetail(props: ClientPoDetailProps) {
+  return (
+    <ToastProvider>
+      <ClientPoDetailInner {...props} />
+    </ToastProvider>
+  )
+}
+
+function ClientPoDetailInner({
   poId,
   onBack,
   onOpenEquipment,
@@ -140,7 +149,7 @@ export function ClientPoDetail({
   const { t, lang } = useI18n()
   const { can } = usePermissions()
   const canManage = can('sales.manage')
-  const [po, setPo] = useState<ClientPoRow | null>(null)
+  const [po, setPo] = useState<RentalContractRow | null>(null)
   useTabTitle(po?.po_number)
   const [lines, setLines] = useState<ClientPoLineRow[]>([])
   const [events, setEvents] = useState<ClientPoEventRow[]>([])
@@ -150,6 +159,9 @@ export function ClientPoDetail({
   const [loadError, setLoadError] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
   const [editing, setEditing] = useState<ClientPoLineRow | null>(null)
+  const [removeMessage, setRemoveMessage] = useState<string | null>(null)
+  const { confirm, confirmDialog } = useConfirm()
+  const toast = useToast()
   const [editOpen, setEditOpen] = useState(false)
   const [closeOpen, setCloseOpen] = useState(false)
   const [sort, setSort] = useState<{ key: SortKey; direction: SortDirection }>({
@@ -163,12 +175,10 @@ export function ClientPoDetail({
     setLoadError(false)
     const signal = startRequest()
     const [poResult, linesResult, eventsResult] = await Promise.all([
-      supabase
-        .from('client_pos')
-        .select(CLIENT_PO_SELECT)
-        .eq('id', poId)
-        .abortSignal(signal)
-        .maybeSingle(),
+      fetchRentalContract(poId).then(
+        (row) => ({ data: row, error: null }),
+        () => ({ data: null, error: true }),
+      ),
       supabase
         .from('client_po_equipment')
         .select(CLIENT_PO_LINE_SELECT)
@@ -187,7 +197,7 @@ export function ClientPoDetail({
         .abortSignal(signal),
     ])
     if (signal.aborted) return
-    const poRow = poResult.data as unknown as ClientPoRow | null
+    const poRow = poResult.data
     // The events carry the actor's name; only the creator is looked up.
     const names = await fetchProfileNames(supabase, [poRow?.created_by], signal)
     if (signal.aborted) return
@@ -276,42 +286,31 @@ export function ClientPoDetail({
       value: projectName,
     },
     {
+      key: 'reference',
+      icon: <FileText size={16} />,
+      label: t('rentalReferenceNumber'),
+      value: po.po_number,
+      dir: 'ltr',
+    },
+    {
       key: 'issue',
       icon: <Calendar size={16} />,
-      label: t('clientPoIssueDate'),
+      label: t('rentalStartDate'),
       value: formatDate(po.issue_date),
       dir: 'ltr',
     },
     {
-      key: 'expiry',
-      icon: <CalendarDays size={16} />,
-      label: t('clientPoExpiryDate'),
-      value: po.expiry_date
-        ? formatDate(po.expiry_date)
-        : t('clientPoNoExpiry'),
-      dir: po.expiry_date ? 'ltr' : undefined,
-    },
-    {
-      key: 'hours',
-      icon: <Timer size={16} />,
-      label: t('clientPoStandardHours'),
-      value: (
-        <>
+      key: 'shiftPct',
+      icon: <Percent size={16} />,
+      label: t('rentalShiftPct'),
+      value:
+        po.additional_shift_pct === null ? (
+          '—'
+        ) : (
           <bdi dir="ltr" className="tabular-nums">
-            {po.standard_hours}
-          </bdi>{' '}
-          {t('clientPoHoursPerMonth')}
-        </>
-      ),
-    },
-    {
-      // Owner 2026-11-04: the lines' contract hours (quantity × standard
-      // hours; an hourly line its quantity; a daily line none) summed over
-      // the lines that have a total.
-      key: 'contractHours',
-      icon: <Clock size={16} />,
-      label: t('clientPoContractHours'),
-      value: <HoursFigure hours={contractHoursTotal(lines)} strong={false} />,
+            {po.additional_shift_pct}%
+          </bdi>
+        ),
     },
     {
       key: 'createdBy',
@@ -352,6 +351,28 @@ export function ClientPoDetail({
       onClose={() => setCloseOpen(true)}
     />
   )
+
+  const removeLine = async (line: ClientPoLineRow) => {
+    const confirmed = await confirm({
+      title: t('rentalRemoveLineTitle'),
+      description: t('rentalRemoveLineDesc'),
+      confirmLabel: t('rentalRemove'),
+      tone: 'danger',
+    })
+    if (!confirmed) return
+    setRemoveMessage(null)
+    const result = await removeContractLine(line.id)
+    if (result.error) {
+      setRemoveMessage(
+        clientPoFormMessage(result.error) === 'supplierPoSaveFailed'
+          ? t('rentalRemoveLineFailed')
+          : t(clientPoFormMessage(result.error)),
+      )
+      return
+    }
+    toast({ title: t('rentalLineRemoved'), tone: 'success' })
+    fetchData()
+  }
 
   const sortOptions: { value: SortKey; label: string }[] = [
     { value: 'equipment', label: t('supplierPoEquipmentField') },
@@ -399,7 +420,7 @@ export function ClientPoDetail({
       icon={<Plus size={14} aria-hidden="true" />}
       onClick={() => setAddOpen(true)}
     >
-      {t('supplierPoAddEquipment')}
+      {t('rentalLinkUnits')}
     </Button>
   )
 
@@ -410,6 +431,11 @@ export function ClientPoDetail({
       {loadError && (
         <Notice tone="danger" size="compact">
           {t('clientPoLoadError')}
+        </Notice>
+      )}
+      {removeMessage && (
+        <Notice tone="danger" size="compact">
+          {removeMessage}
         </Notice>
       )}
 
@@ -509,7 +535,7 @@ export function ClientPoDetail({
                   <Badge size="sm">{lines.length}</Badge>
                 </span>
               }
-              description={t('clientPoEquipmentDesc')}
+              description={t('rentalLinesDesc')}
               action={
                 <div className="flex flex-wrap items-center gap-2">
                   {lines.length > 1 && sortControls}
@@ -553,25 +579,6 @@ export function ClientPoDetail({
                         )}
                       </div>
                       <div className="min-w-0 flex-1 space-y-1 sm:basis-3/5">
-                        <p className="flex items-center gap-1.5 text-xs text-muted">
-                          <Timer
-                            size={12}
-                            aria-hidden="true"
-                            className="shrink-0"
-                          />
-                          <span>
-                            {t('clientPoStandardHours')}{' '}
-                            <bdi dir="ltr" className="font-medium text-fg">
-                              {line.standard_hours}
-                            </bdi>{' '}
-                            ·{' '}
-                            {t(
-                              SALE_RATE_UNIT_LABEL_KEYS[
-                                saleRateUnitOf(line.rate_unit)
-                              ],
-                            )}
-                          </span>
-                        </p>
                         {line.note && (
                           <p className="flex items-start gap-1.5 text-xs text-muted">
                             <StickyNote
@@ -594,7 +601,7 @@ export function ClientPoDetail({
                             <p className="text-lg font-semibold">
                               {line.price === null ? (
                                 <Badge tone="warning">
-                                  {t('supplierPoNoPrice')}
+                                  {t('poUnitsNeedsPrice')}
                                 </Badge>
                               ) : (
                                 <SalePrice
@@ -605,27 +612,30 @@ export function ClientPoDetail({
                             </p>
                           </div>
                           {showActions && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              icon={<Edit2 size={14} aria-hidden="true" />}
-                              onClick={() => setEditing(line)}
-                            >
-                              {t('edit')}
-                            </Button>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                icon={<Edit2 size={14} aria-hidden="true" />}
+                                onClick={() => setEditing(line)}
+                              >
+                                {t('edit')}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                icon={<Trash2 size={14} aria-hidden="true" />}
+                                onClick={() => removeLine(line)}
+                              >
+                                {t('rentalRemove')}
+                              </Button>
+                            </div>
                           )}
                         </div>
                         <QuantityCell
                           quantity={line.quantity}
                           unit={line.rate_unit}
                         />
-                        {/* Owner 2026-11-04: the line's total contract
-                            hours under its quantity («—» for a daily line
-                            or no quantity). */}
-                        <p className="text-xs text-muted">
-                          {t('clientPoContractHoursShort')}:{' '}
-                          <HoursFigure hours={contractHours(line)} />
-                        </p>
                       </div>
                     </div>
                   </li>
@@ -672,27 +682,24 @@ export function ClientPoDetail({
             icon={<Plus size={16} aria-hidden="true" />}
             onClick={() => setAddOpen(true)}
           >
-            {t('supplierPoAddEquipment')}
+            {t('rentalLinkUnits')}
           </Button>
           {optionsMenu('h-11')}
         </div>
       )}
 
-      <AddClientPoEquipmentDialog
+      <AddContractCardsDialog
         open={addOpen}
         onOpenChange={setAddOpen}
-        po={po}
-        excludeEquipmentIds={lines.flatMap((line) =>
-          line.card?.equipment?.id ? [line.card.equipment.id] : [],
-        )}
-        onAdded={() => {
+        contract={po}
+        onLinked={() => {
           setAddOpen(false)
           fetchData()
         }}
       />
+      {confirmDialog}
       <EditClientPoLineDialog
         line={editing}
-        poStandardHours={po.standard_hours}
         onOpenChange={(next) => {
           if (!next) setEditing(null)
         }}

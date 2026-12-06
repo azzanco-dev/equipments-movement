@@ -171,10 +171,67 @@ export const translations = {
       'المعدات المختارة من مشاريع مختلفة. اختر معدات مشروع واحد.',
     // end rental-contracts-a
     // rental-contracts-units (2026-12-06)
+    rentalUnitsChipsLabel: 'تصفية المعدات حسب الاسعار',
+    rentalUnitsListLabel: 'معدات عقود التاجير',
+    rentalUnitsSelected: 'المحدد: {units}',
+    rentalUnitsClearSelection: 'الغاء التحديد',
+    rentalUnitsSelect: 'تحديد المعدة {unit}',
+    rentalUnitsLinkOne: 'ربط بعقد تاجير',
+    rentalUnitsApprove: 'اعتماد',
+    rentalUnitsMore: 'خيارات المعدة {unit}',
+    rentalUnitsRentInput: 'قيمة الايجار للمعدة {unit}',
+    rentalUnitsOldPrice: 'السعر السابق:',
+    rentalUnitsHintWaitSupplier: 'ينتظر سعر المشتريات',
+    rentalUnitsHintTypeAndSave: 'اكتب القيمة ثم احفظ',
+    rentalUnitsHintClosed: 'اربطها بعقد تاجير جديد',
+    rentalUnitsHintRetype: 'اكتب القيمة من جديد',
+    rentalUnitsSave: 'حفظ {prices}',
+    rentalUnitsUnsaved: 'غير محفوظ: {prices}',
+    rentalUnitsSavedToast: 'حُفظت قيم الايجار: {units}',
+    rentalUnitsLoadError: 'تعذر تحميل المعدات، حاول مرة اخرى.',
+    rentalUnitsEmpty: 'لا توجد معدات على اوامر شراء الموردين بعد.',
+    rentalUnitsNoPurchasingView:
+      'سعر المورد يحتاج صلاحية عرض المشتريات، فلا تظهر لك معدات هنا. اطلبها من مدير النظام.',
     // end rental-contracts-units
     // rental-contracts-link (2026-12-06)
+    rentalLinkModeNew: 'عقد تاجير جديد',
+    rentalLinkModeExisting: 'عقد مسجل من قبل',
+    rentalLinkContractPlaceholder: 'ابحث برقم العقد',
+    rentalLinkContractHint: 'عقود التاجير المفتوحة لهذه الشركة وهذا المشروع.',
+    rentalLinkContractRequired: 'اختر عقد التاجير.',
+    rentalLinkSelectedUnits: 'المعدات المحددة',
+    rentalLinkColUnit: 'المعدة',
+    rentalLinkQuantityPlaceholder: 'حسب العمل',
+    rentalLinkInfo:
+      'قيمة الايجار تُحفظ في عقد التاجير، ووحدتها من امر شراء المورد. نسبة ايجار الدوام الاضافي للعقد كله وتسري على كل معداته. المعدة المعتمدة اسعارها ترجع الى «بانتظار اعتماد الاسعار» اذا تغيرت قيمتها بالربط.',
+    rentalLinkSubmit: 'ربط',
     // end rental-contracts-link
     // rental-contracts-contracts (2026-12-06)
+    rentalContractCreateDesc:
+      'اختر الشركة والمشروع واكتب بيانات العقد. المعدات تربط به بعد الانشاء، من صفحة العقد او من «حسب المعدات».',
+    rentalContractCompanyPlaceholder: 'ابحث عن الشركة',
+    rentalContractProjectPlaceholder: 'ابحث عن المشروع',
+    rentalContractCreated: 'العقد جاهز',
+    rentalLinkUnits: 'ربط معدات',
+    rentalAddCardsDesc:
+      'معدات شركة العقد ومشروعه التي ليست على عقد تاجير مفتوح. اختر المعدات واكتب قيمة ايجار كل معدة، او اتركها بلا سعر مؤقتا.',
+    rentalAddCardsEmpty: 'لا معدات متاحة للربط في هذا المشروع.',
+    rentalAddCardsEmptySearch: 'لا معدات تطابق البحث.',
+    rentalAddCardsLoadError: 'تعذر تحميل المعدات، حاول مرة اخرى.',
+    rentalAddCardsPickOne: 'اختر معدة واحدة على الاقل.',
+    rentalQuantityPlaceholder: 'حسب العمل',
+    rentalRemove: 'ازالة',
+    rentalRemoveLineTitle: 'ازالة المعدة من العقد؟',
+    rentalRemoveLineDesc:
+      'تخرج المعدة من العقد وتعود بلا عقد تاجير، ويمكن ربطها بعقد من جديد.',
+    rentalRemoveLineFailed: 'تعذرت ازالة المعدة، حاول مرة اخرى.',
+    rentalLineRemoved: 'المعدة خارج العقد الان',
+    rentalLinesDesc:
+      'كل معدة بقيمة ايجارها بدون ضريبة ووحدة السعر وكميتها التعاقدية.',
+    rentalEditDesc:
+      'نوع المستند المرجعي والرقم وتاريخ البداية ونسبة الدوام الاضافي والملاحظات. الشركة والمشروع لا يتغيران بعد الانشاء.',
+    rentalEditLineDesc:
+      'قيمة الايجار والكمية التعاقدية والملاحظة. وحدة السعر يحددها امر شراء المورد ولا تتغير من هنا.',
     // end rental-contracts-contracts
     // rental-contracts-nav (2026-12-06)
     // end rental-contracts-nav
@@ -4280,10 +4337,67 @@ export const translations = {
       'The selected units belong to different projects. Pick units of one project.',
     // end rental-contracts-a
     // rental-contracts-units (2026-12-06)
+    rentalUnitsChipsLabel: 'Filter the units by prices',
+    rentalUnitsListLabel: 'Rental contract units',
+    rentalUnitsSelected: 'Selected: {units}',
+    rentalUnitsClearSelection: 'Clear selection',
+    rentalUnitsSelect: 'Select unit {unit}',
+    rentalUnitsLinkOne: 'Link to a rental contract',
+    rentalUnitsApprove: 'Approve',
+    rentalUnitsMore: 'Options for unit {unit}',
+    rentalUnitsRentInput: 'Rent value of unit {unit}',
+    rentalUnitsOldPrice: 'Previous price:',
+    rentalUnitsHintWaitSupplier: 'Awaiting the purchasing price',
+    rentalUnitsHintTypeAndSave: 'Type the value, then save',
+    rentalUnitsHintClosed: 'Link it to a new rental contract',
+    rentalUnitsHintRetype: 'Type the value again',
+    rentalUnitsSave: 'Save {prices}',
+    rentalUnitsUnsaved: 'Unsaved: {prices}',
+    rentalUnitsSavedToast: 'Rent values saved: {units}',
+    rentalUnitsLoadError: 'Could not load the units. Try again.',
+    rentalUnitsEmpty: 'No units on a supplier PO yet.',
+    rentalUnitsNoPurchasingView:
+      'The supplier price needs the purchasing view permission, so no units show here. Ask the system admin for it.',
     // end rental-contracts-units
     // rental-contracts-link (2026-12-06)
+    rentalLinkModeNew: 'New rental contract',
+    rentalLinkModeExisting: 'Existing contract',
+    rentalLinkContractPlaceholder: 'Search by contract number',
+    rentalLinkContractHint: 'Open rental contracts of this company and project.',
+    rentalLinkContractRequired: 'Pick the rental contract.',
+    rentalLinkSelectedUnits: 'Selected units',
+    rentalLinkColUnit: 'Unit',
+    rentalLinkQuantityPlaceholder: 'As worked',
+    rentalLinkInfo:
+      'The rent value is saved in the rental contract; its unit comes from the supplier PO. The additional shift rent % belongs to the contract and applies to all its units. A unit with approved prices goes back to «Awaiting price approval» if the link changes its value.',
+    rentalLinkSubmit: 'Link',
     // end rental-contracts-link
     // rental-contracts-contracts (2026-12-06)
+    rentalContractCreateDesc:
+      'Pick the company and the project and write the contract details. Units are linked after it is created, from the contract page or from "By equipment".',
+    rentalContractCompanyPlaceholder: 'Search for the company',
+    rentalContractProjectPlaceholder: 'Search for the project',
+    rentalContractCreated: 'Contract is ready',
+    rentalLinkUnits: 'Link equipment',
+    rentalAddCardsDesc:
+      "Equipment of the contract's company and project that is not on an open rental contract. Tick the units and type each unit's rent value, or leave it without a price for now.",
+    rentalAddCardsEmpty: 'No equipment available to link in this project.',
+    rentalAddCardsEmptySearch: 'No equipment matches the search.',
+    rentalAddCardsLoadError: 'Could not load the equipment, try again.',
+    rentalAddCardsPickOne: 'Pick at least one unit.',
+    rentalQuantityPlaceholder: 'As the work goes',
+    rentalRemove: 'Remove',
+    rentalRemoveLineTitle: 'Remove the unit from the contract?',
+    rentalRemoveLineDesc:
+      'The unit leaves the contract and has no rental contract again; it can be linked to a contract later.',
+    rentalRemoveLineFailed: 'Could not remove the unit, try again.',
+    rentalLineRemoved: 'The unit is off the contract now',
+    rentalLinesDesc:
+      'Each unit with its rent value before VAT, the price unit and its contract quantity.',
+    rentalEditDesc:
+      'Reference document type, number, start date, additional shift percentage and notes. The company and the project cannot change after creation.',
+    rentalEditLineDesc:
+      'The rent value, the contract quantity and the note. The supplier PO sets the price unit; it cannot change from here.',
     // end rental-contracts-contracts
     // rental-contracts-nav (2026-12-06)
     // end rental-contracts-nav

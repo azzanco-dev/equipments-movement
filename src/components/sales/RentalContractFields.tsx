@@ -76,6 +76,7 @@ export function RentalContractFields({
           <Input
             {...control}
             dir="ltr"
+            className="text-end"
             disabled={disabled}
             maxLength={60}
             value={values.reference_number}
@@ -112,6 +113,7 @@ export function RentalContractFields({
           <Input
             {...control}
             dir="ltr"
+            className="text-end"
             inputMode="decimal"
             disabled={disabled}
             placeholder="0"

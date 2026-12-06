@@ -337,11 +337,11 @@ test('the card page: the real months table, the consumed header, the latest mont
   // The timeline reads a detail in its own direction (Arabic month details).
   const timeline = read('src', 'components', 'sales', 'EventTimeline.tsx')
   assert.match(timeline, /<bdi dir="auto">\{item\.detail\}<\/bdi>/)
-  // The client PO page: the line's total hours and the PO's total.
+  // The rental contract page (stage 2, 2026-12-06): a contract quantity is
+  // shown as typed in the price unit, never converted to hours, so the page
+  // carries no hours figure or hours total any more.
   const po = read('src', 'screens', 'sales', 'ClientPoDetail.tsx')
-  assert.match(po, /<HoursFigure hours=\{contractHours\(line\)\} \/>/)
-  assert.match(po, /contractHoursTotal\(lines\)/)
-  assert.match(po, /t\('clientPoContractHours'\)/)
+  assert.doesNotMatch(po, /HoursFigure|contractHours|clientPoContractHours/)
 })
 
 // --- The look: tokens, plain alif, logical direction ---------------------------------------

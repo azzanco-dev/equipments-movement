@@ -1,36 +1,32 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  Button,
-  DatePicker,
-  Dialog,
-  Field,
-  Notice,
-  Textarea,
-} from '@/components/ui'
+import { RentalContractFields } from '@/components/sales/RentalContractFields'
+import { Button, Dialog, Notice } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
 import {
   clearFieldErrors,
-  clientPoEditFormSchema,
   focusFirstError,
   hasErrors,
   mapDatabaseErrorToField,
+  rentalContractEditFormSchema,
   validateWithSchema,
   type FieldErrors,
 } from '@/lib/formValidation'
 import {
-  CLIENT_PO_EDIT_FIELD_ORDER,
-  CLIENT_PO_EDIT_FIELD_RULES,
-  clientPoErrorOutcome,
-  type ClientPoEditFormValues,
-} from '@/lib/sales'
-import { updateClientPo, type ClientPoRow } from '@/lib/salesData'
+  EMPTY_RENTAL_CONTRACT_FORM,
+  RENTAL_CONTRACT_FIELD_ORDER,
+  rentalContractFormValuesOf,
+  type RentalContractFormValues,
+} from '@/lib/rentalContracts'
+import { RENTAL_CONTRACT_FIELD_RULES, clientPoErrorOutcome } from '@/lib/sales'
+import { updateRentalContract, type RentalContractRow } from '@/lib/salesData'
 
 /**
- * «تعديل PO العميل» (0169): the issue date, the expiry date and the notes of
- * an open PO; the company, the project and the client's number never change
- * (the cards and lines depend on them). Saves through `update_client_po`,
- * which records old and new as the event `updated`.
+ * «تعديل عقد التاجير»: the reference type and number, the start date, the
+ * additional-shift percentage and the notes of an open contract; the company
+ * and the project never change. Saved through `updateRentalContract`, which
+ * sends the stored end date back unchanged. A contract recorded before the
+ * reference type existed must choose one.
  */
 export function EditClientPoDialog({
   po,
@@ -39,76 +35,91 @@ export function EditClientPoDialog({
   onSaved,
 }: {
   po: Pick<
-    ClientPoRow,
-    'id' | 'po_number' | 'issue_date' | 'expiry_date' | 'notes'
+    RentalContractRow,
+    | 'id'
+    | 'po_number'
+    | 'issue_date'
+    | 'expiry_date'
+    | 'notes'
+    | 'reference_type'
+    | 'additional_shift_pct'
   >
   open: boolean
   onOpenChange: (open: boolean) => void
   onSaved: () => void
 }) {
   const { t } = useI18n()
-  const [form, setForm] = useState<ClientPoEditFormValues>({
-    issue_date: '',
-    expiry_date: '',
-    notes: '',
-  })
-  const [errors, setErrors] = useState<FieldErrors<ClientPoEditFormValues>>({})
+  const [form, setForm] = useState<RentalContractFormValues>(
+    EMPTY_RENTAL_CONTRACT_FORM,
+  )
+  const [errors, setErrors] = useState<FieldErrors<RentalContractFormValues>>(
+    {},
+  )
   const [message, setMessage] = useState<TranslationKey | null>(null)
   const [saving, setSaving] = useState(false)
   const bodyRef = useRef<HTMLDivElement>(null)
-  const { issue_date: issueDate, expiry_date: expiryDate, notes } = po
 
   useEffect(() => {
     if (!open) return
-    setForm({
-      issue_date: issueDate,
-      expiry_date: expiryDate ?? '',
-      notes: notes ?? '',
-    })
+    setForm(rentalContractFormValuesOf(po))
     setErrors({})
     setMessage(null)
     setSaving(false)
-  }, [open, issueDate, expiryDate, notes])
+    // Read when the dialog opens (and when the stored row changes).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    open,
+    po.id,
+    po.po_number,
+    po.issue_date,
+    po.notes,
+    po.reference_type,
+    po.additional_shift_pct,
+  ])
 
-  const update = (patch: Partial<ClientPoEditFormValues>) => {
+  const update = (patch: Partial<RentalContractFormValues>) => {
     setForm((current) => ({ ...current, ...patch }))
     setErrors((current) =>
       clearFieldErrors(
         current,
-        Object.keys(patch) as (keyof ClientPoEditFormValues)[],
+        Object.keys(patch) as (keyof RentalContractFormValues)[],
       ),
     )
   }
 
   const save = async () => {
-    const invalid = validateWithSchema(clientPoEditFormSchema, form)
+    const invalid = validateWithSchema(rentalContractEditFormSchema, form)
     if (hasErrors(invalid)) {
       setErrors(invalid)
       setMessage(null)
-      focusFirstError(invalid, CLIENT_PO_EDIT_FIELD_ORDER, {
+      focusFirstError(invalid, RENTAL_CONTRACT_FIELD_ORDER, {
         root: bodyRef.current,
       })
       return
     }
     setSaving(true)
     setMessage(null)
-    const result = await updateClientPo({
-      poId: po.id,
-      issueDate: form.issue_date,
-      expiryDate: form.expiry_date,
-      notes: form.notes,
+    const result = await updateRentalContract({
+      stored: {
+        id: po.id,
+        issue_date: po.issue_date,
+        expiry_date: po.expiry_date,
+        additional_shift_pct: po.additional_shift_pct,
+      },
+      values: form,
     })
     setSaving(false)
     if (!result.error) {
       onSaved()
       return
     }
-    const outcome = clientPoErrorOutcome(result.error, (error) =>
-      mapDatabaseErrorToField(error, CLIENT_PO_EDIT_FIELD_RULES),
+    const outcome = clientPoErrorOutcome<RentalContractFormValues>(
+      result.error,
+      (error) => mapDatabaseErrorToField(error, RENTAL_CONTRACT_FIELD_RULES),
     )
     if ('fieldErrors' in outcome) {
       setErrors(outcome.fieldErrors)
-      focusFirstError(outcome.fieldErrors, CLIENT_PO_EDIT_FIELD_ORDER, {
+      focusFirstError(outcome.fieldErrors, RENTAL_CONTRACT_FIELD_ORDER, {
         root: bodyRef.current,
       })
     } else setMessage(outcome.message)
@@ -123,8 +134,8 @@ export function EditClientPoDialog({
           {t('clientPoEdit')} <bdi dir="ltr">{po.po_number}</bdi>
         </span>
       }
-      description={t('clientPoEditDesc')}
-      size="sm"
+      description={t('rentalEditDesc')}
+      size="md"
       footer={
         <>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
@@ -142,48 +153,12 @@ export function EditClientPoDialog({
             {t(message)}
           </Notice>
         )}
-        <Field
-          label={t('clientPoIssueDate')}
-          name="issue_date"
-          required
-          error={errors.issue_date && t(errors.issue_date)}
-        >
-          {(control) => (
-            <DatePicker
-              {...control}
-              value={form.issue_date}
-              onChange={(value) => update({ issue_date: value })}
-            />
-          )}
-        </Field>
-        <Field
-          label={t('clientPoExpiryDate')}
-          name="expiry_date"
-          hint={t('clientPoNoExpiry')}
-          error={errors.expiry_date && t(errors.expiry_date)}
-        >
-          {(control) => (
-            <DatePicker
-              {...control}
-              value={form.expiry_date}
-              onChange={(value) => update({ expiry_date: value })}
-            />
-          )}
-        </Field>
-        <Field
-          label={t('notes')}
-          name="notes"
-          error={errors.notes && t(errors.notes)}
-        >
-          {(control) => (
-            <Textarea
-              {...control}
-              value={form.notes}
-              placeholder={t('notesPlaceholder')}
-              onChange={(event) => update({ notes: event.target.value })}
-            />
-          )}
-        </Field>
+        <RentalContractFields
+          values={form}
+          errors={errors}
+          onChange={update}
+          disabled={saving}
+        />
       </div>
     </Dialog>
   )
