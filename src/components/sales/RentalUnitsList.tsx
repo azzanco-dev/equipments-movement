@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   Check,
+  CheckCheck,
   Link2,
   ListFilter,
   Lock,
@@ -400,6 +401,10 @@ export interface RentalUnitsListProps {
   selectionBlocker: TranslationKey | null
   onLinkSelection: () => void
   onLinkOne: (row: RentalUnitRow) => void
+  /** «تحديد الكل»: ticks every linkable unit of the current search, filters
+   *  and chip (every page). */
+  onSelectAll?: () => void
+  selectingAll?: boolean
 
   onApprove: (row: RentalUnitRow) => void
   onReturn: (row: RentalUnitRow) => void
@@ -439,6 +444,8 @@ export function RentalUnitsList(props: RentalUnitsListProps) {
     onClearSelection,
     selectionBlocker,
     onLinkSelection,
+    onSelectAll,
+    selectingAll = false,
   } = props
   const { t, lang } = useI18n()
   const selectedCount = selection.size
@@ -499,6 +506,20 @@ export function RentalUnitsList(props: RentalUnitsListProps) {
       )}
 
       {notices}
+
+      {canManage && onSelectAll && !emptyOrError && rows.length > 0 && (
+        <div className="flex justify-end">
+          <Button
+            variant="outline"
+            size="sm"
+            icon={<CheckCheck size={14} aria-hidden="true" />}
+            loading={selectingAll}
+            onClick={onSelectAll}
+          >
+            {t('rentalUnitsSelectAll')}
+          </Button>
+        </div>
+      )}
 
       {emptyOrError ?? (
         <div className="space-y-3">
@@ -630,10 +651,11 @@ function RentalUnitCard({
     )
     pct = cardMarginPct(margin, typed)
   } else {
-    margin =
-      row.effective_margin === null ? null : Number(row.effective_margin)
+    margin = row.effective_margin === null ? null : Number(row.effective_margin)
     pct =
-      row.effective_margin_pct === null ? null : Number(row.effective_margin_pct)
+      row.effective_margin_pct === null
+        ? null
+        : Number(row.effective_margin_pct)
   }
 
   const priceState = rentalUnitPriceState(row)
@@ -682,7 +704,11 @@ function RentalUnitCard({
       <>
         <span className="inline-flex items-center gap-1">
           {mode === 'approved' && (
-            <Lock size={13} aria-hidden="true" className="shrink-0 text-muted" />
+            <Lock
+              size={13}
+              aria-hidden="true"
+              className="shrink-0 text-muted"
+            />
           )}
           <SalePrice
             value={row.effective_client_price}
@@ -809,7 +835,10 @@ function RentalUnitCard({
               />
             </span>
           ) : (
-            <span aria-hidden="true" className="hidden size-5 shrink-0 lg:block" />
+            <span
+              aria-hidden="true"
+              className="hidden size-5 shrink-0 lg:block"
+            />
           )
         ) : undefined
       }

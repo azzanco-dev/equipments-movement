@@ -35,6 +35,7 @@ import { rentalUnitsListConfig } from '@/lib/listConfigs'
 import {
   NO_RENTAL_UNITS_CHIP_COUNTS,
   RENTAL_UNITS_URL_PREFIX,
+  isLinkableUnit,
   linkSelectionBlocker,
   linkableCardOf,
   readRentalUnitsChip,
@@ -71,6 +72,9 @@ export interface RentalUnitsViewProps {
 const SUPPLIER_ASYNC_FIELDS = {
   [SUPPLIER_FILTER_KEY]: lessorFilterOptions(supabase),
 }
+
+/** «تحديد الكل» ticks at most this many units in one go. */
+const SELECT_ALL_LIMIT = 500
 
 /** A typed value with the row it was typed on (kept across pages). */
 interface RentDraft {
@@ -168,6 +172,7 @@ function UnitsView({
     () => new Map(),
   )
   const [linking, setLinking] = useState<LinkableCard[] | null>(null)
+  const [selectingAll, setSelectingAll] = useState(false)
   const [approving, setApproving] = useState<CardPricingTarget | null>(null)
   const [returning, setReturning] = useState<CardPricingTarget | null>(null)
 
@@ -341,6 +346,38 @@ function UnitsView({
       }),
     )
   }
+  // «تحديد الكل» (owner 2026-12-06): every unit with no open contract under
+  // the current search, filters and chip, on every page (the first 500).
+  const selectAll = async () => {
+    setSelectingAll(true)
+    try {
+      const { rows: all, total: count } = await fetchRentalUnitsPage({
+        search: list.search,
+        filters: list.filters,
+        chip,
+        noContract: true,
+        sort: list.sort,
+        direction: list.direction,
+        page: 1,
+        pageSize: SELECT_ALL_LIMIT,
+      })
+      const linkable = all.filter(isLinkableUnit)
+      setSelection(new Map(linkable.map((row) => [row.card_id, cardFor(row)])))
+      setSelectedRows(new Map(linkable.map((row) => [row.card_id, row])))
+      if (count > all.length)
+        toast({
+          title: t('rentalUnitsSelectAllCapped').replace(
+            '{count}',
+            String(SELECT_ALL_LIMIT),
+          ),
+          tone: 'warning',
+        })
+    } catch {
+      toast({ title: t('rentalUnitsLoadError'), tone: 'danger' })
+    } finally {
+      setSelectingAll(false)
+    }
+  }
   const onLinked = (result: LinkCardsResult) => {
     const ids = (linking ?? []).map((card) => card.cardId)
     setSelection((current) => {
@@ -475,6 +512,8 @@ function UnitsView({
         selectionBlocker={selectionBlocker}
         onLinkSelection={linkSelection}
         onLinkOne={(row) => setLinking([cardFor(row)])}
+        onSelectAll={selectAll}
+        selectingAll={selectingAll}
         onApprove={(row) => setApproving(target(row))}
         onReturn={(row) => setReturning(target(row))}
         onOpenCard={onOpenCard}

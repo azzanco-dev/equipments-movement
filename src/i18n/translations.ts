@@ -175,6 +175,9 @@ export const translations = {
     rentalUnitsListLabel: 'معدات عقود التاجير',
     rentalUnitsSelected: 'المحدد: {units}',
     rentalUnitsClearSelection: 'الغاء التحديد',
+    rentalUnitsSelectAll: 'تحديد الكل',
+    rentalUnitsSelectAllCapped:
+      'حُددت اول {count} معدة فقط. ضيق التصفية ثم حدد الباقي.',
     rentalUnitsSelect: 'تحديد المعدة {unit}',
     rentalUnitsLinkOne: 'ربط بعقد تاجير',
     rentalUnitsApprove: 'اعتماد',
@@ -4351,6 +4354,9 @@ export const translations = {
     rentalUnitsListLabel: 'Rental contract units',
     rentalUnitsSelected: 'Selected: {units}',
     rentalUnitsClearSelection: 'Clear selection',
+    rentalUnitsSelectAll: 'Select all',
+    rentalUnitsSelectAllCapped:
+      'Only the first {count} units were selected. Narrow the filters, then select the rest.',
     rentalUnitsSelect: 'Select unit {unit}',
     rentalUnitsLinkOne: 'Link to a rental contract',
     rentalUnitsApprove: 'Approve',
