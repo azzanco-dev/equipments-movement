@@ -186,6 +186,13 @@ test('no later migration re-creates the 0194 objects', () => {
       String.raw`VIEW public\.purchasing_site_visits\b`,
       String.raw`VIEW public\.purchasing_site_units\b`,
     ],
+    // 0224 adds the additional-shift percentage as a trailing parameter of
+    // the two writers; tests/supplierPoAdditionalShift0224.test.cjs checks
+    // they are the 0194 bodies plus that.
+    '20261205120000_0224_supplier_po_additional_shift.sql': [
+      String.raw`FUNCTION public\.create_supplier_po\(`,
+      String.raw`FUNCTION public\.update_supplier_po\(`,
+    ],
   }
   for (const f of later) {
     const text = read(f)

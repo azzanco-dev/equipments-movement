@@ -47,6 +47,12 @@ test('LF line endings and no later migration re-creates the functions', () => {
   // checks they are the 0193 bodies plus its change.
   const recreatedBy = {
     '20261114100000_0194_po_free_start_date.sql': ['guard_movement_with_po', 'create_supplier_po'],
+    // 0224 adds the additional-shift percentage as a trailing parameter;
+    // tests/supplierPoAdditionalShift0224.test.cjs checks the rest of the body.
+    '20261205120000_0224_supplier_po_additional_shift.sql': ['create_supplier_po'],
+    // 0223 reads the EFFECTIVE client price (the rental contract line first);
+    // tests/clientPoCardLink0223.test.cjs checks every 0193 rule is kept.
+    '20261205110000_0223_client_po_card_link.sql': ['approve_equipment_card_pricing'],
   }
   for (const f of later) {
     const text = fs.readFileSync(path.join(dir, f), 'utf8')
