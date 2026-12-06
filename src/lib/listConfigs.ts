@@ -1510,8 +1510,16 @@ export const cardPricesListConfig: DataListConfig = {
       type: 'select',
       operators: ['eq', 'neq'],
       options: [
-        { value: 'draft', label: 'مسودة', labelI18n: 'cardPricingDraft' },
-        { value: 'approved', label: 'معتمد', labelI18n: 'cardPricingApproved' },
+        {
+          value: 'draft',
+          label: 'بانتظار اعتماد الاسعار',
+          labelI18n: 'cardPricingDraft',
+        },
+        {
+          value: 'approved',
+          label: 'الاسعار معتمدة',
+          labelI18n: 'cardPricingApproved',
+        },
       ],
     },
     {
@@ -1771,5 +1779,171 @@ export const installmentDuesListConfig: DataListConfig = {
     { key: 'amount', label: 'instInstallment' },
     { key: 'last_paid_on', label: 'instPaidOnCol' },
     { key: 'contract_number', label: { ar: 'رقم العقد', en: 'Contract number' } },
+  ],
+}
+
+/**
+ * «عقود التاجير» › «حسب المعدات» (stage 2 of the rental cycle, 2026-12-06):
+ * every card on a supplier PO line over `sales_equipment_cards` (the page
+ * always adds `supplier_line_id IS NOT NULL` and its chip / toggle,
+ * `src/lib/rentalContracts.ts`) with the EFFECTIVE client price of 0223, the
+ * supplier price, the margin and the pricing approval. Search adds the
+ * rental contract's reference number; the owner filter as the purchasing
+ * lists, the supplier only while it selects «مالك اخر»; no default filter.
+ * Its URL keys carry the prefix `u`.
+ */
+export const rentalUnitsListConfig: DataListConfig = {
+  id: 'rentalUnits',
+  searchPlaceholder: {
+    ar: 'البحث برقم المعدة او اللوحة او الشاصي او رقم PO المورد او الرقم المرجعي',
+    en: 'Search by unit, plate, chassis, supplier PO or reference number',
+  },
+  searchFields: [
+    'equipment_code',
+    'equipment_plate_digits',
+    'equipment_chassis_number',
+    'supplier_po_number',
+    'client_po_number',
+  ],
+  defaultSort: 'last_modified_at',
+  defaultDirection: 'desc',
+  filterFields: [
+    {
+      key: 'equipment_ownership_status',
+      label: 'ownershipStatus',
+      type: 'select',
+      operators: ['in'],
+      multiple: true,
+      options: [
+        {
+          value: 'alazani',
+          label: 'العزاني',
+          labelI18n: 'adminHomeOwnerAlazani',
+        },
+        {
+          value: 'takween',
+          label: 'تكوين',
+          labelI18n: 'adminHomeOwnerTakween',
+        },
+        {
+          value: 'third_party_f',
+          label: 'طرف ثالث F',
+          labelI18n: 'adminHomeOwnerThirdPartyF',
+        },
+        {
+          value: 'third_party_partnership_b',
+          label: 'طرف ثالث B',
+          labelI18n: 'adminHomeOwnerThirdPartyB',
+        },
+        {
+          value: 'external_supplier',
+          label: 'مالك اخر',
+          labelI18n: 'adminHomeOwnerExternal',
+        },
+      ],
+    },
+    // The supplier, only while the owner filter selects «مالك اخر».
+    SUPPLIER_FILTER_FIELD,
+    {
+      key: 'company_id',
+      label: 'company',
+      type: 'select',
+      operators: ['in'],
+      options: [],
+      multiple: true,
+    },
+    {
+      key: 'project_id',
+      label: 'project',
+      type: 'select',
+      operators: ['in'],
+      options: [],
+      multiple: true,
+    },
+  ],
+  sortableFields: [
+    { key: 'last_modified_at', label: 'updatedAt' },
+    { key: 'equipment_code', label: 'equipmentCode' },
+    { key: 'company_name_ar', label: 'company' },
+    { key: 'supplier_price', label: 'cardPriceSupplier' },
+    { key: 'effective_client_price', label: 'opsCardsRentValue' },
+    { key: 'effective_margin_pct', label: 'cardPriceMarginPct' },
+    { key: 'pricing_status', label: 'cardPricingStatus' },
+  ],
+}
+
+/**
+ * «عقود التاجير» › «حسب العقود»: the rental contracts (`client_pos`; the
+ * list of the old «PO العملاء» under the program's words). Search is the
+ * reference number; the filters are the status, the company and project
+ * (searched server-side through `asyncFields`) and priced / unpriced; the
+ * open contracts by default (a visible, removable filter). A contract has no
+ * end date in the screens, so no sort by it.
+ */
+export const rentalContractsListConfig: DataListConfig = {
+  id: 'rentalContracts',
+  searchPlaceholder: 'clientPoSearchPlaceholder',
+  searchFields: ['po_number'],
+  defaultSort: 'issue_date',
+  defaultDirection: 'desc',
+  filterFields: [
+    {
+      key: 'status',
+      label: 'status',
+      type: 'select',
+      operators: ['eq', 'neq'],
+      options: [
+        { value: 'open', label: 'مفتوح', labelI18n: 'supplierPoStatusOpen' },
+        {
+          value: 'closed',
+          label: 'مغلق',
+          labelI18n: 'supplierPoStatusClosed',
+        },
+      ],
+    },
+    {
+      key: 'company_id',
+      label: 'company',
+      type: 'select',
+      operators: ['in'],
+      options: [],
+      multiple: true,
+    },
+    {
+      key: 'project_id',
+      label: 'project',
+      type: 'select',
+      operators: ['in'],
+      options: [],
+      multiple: true,
+    },
+    // The computed column unpriced_count(client_pos): at least one unit
+    // without a rent value (a yes / no choice).
+    {
+      key: 'unpriced_count',
+      label: 'supplierPoNeedsPrices',
+      type: 'select',
+      operators: ['gt', 'eq'],
+      options: [],
+      choices: [
+        { key: 'needs_prices', operator: 'gt', value: '0', label: 'yes' },
+        { key: 'all_priced', operator: 'eq', value: '0', label: 'no' },
+      ],
+    },
+  ],
+  defaultFilters: [
+    {
+      id: 'default-status',
+      field: 'status',
+      operator: 'eq',
+      value: 'open',
+    },
+  ],
+  sortableFields: [
+    { key: 'issue_date', label: 'clientPoIssueDate' },
+    { key: 'po_number', label: 'clientPoNumber' },
+    { key: 'status', label: 'status' },
+    { key: 'created_at', label: 'supplierPoCreatedAt' },
+    { key: 'updated_at', label: { ar: 'تاريخ التعديل', en: 'Last updated' } },
   ],
 }

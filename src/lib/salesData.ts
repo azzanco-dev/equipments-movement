@@ -1,5 +1,8 @@
 import type { AsyncSearchSelectOption } from '@/components/AsyncSearchSelect'
+import type { ListFilter } from '@/components/data-list/types'
+import { applyListFilters } from '@/lib/applyListFilters'
 import type { CompanyProjectSource } from '@/lib/companyProject'
+import { rentalUnitsListConfig } from '@/lib/listConfigs'
 import {
   type EquipmentCardRef,
   type NamedRef,
@@ -20,6 +23,23 @@ import {
   type EquipmentCardEventType,
   type SaleRateUnit,
 } from '@/lib/sales'
+import {
+  NO_RENTAL_UNITS_CHIP_COUNTS,
+  RENTAL_UNITS_CHIPS,
+  applyRentalUnitsConditions,
+  contractLineUpdateParams,
+  rentalContractCreateParams,
+  rentalContractUpdateParams,
+  rentalLinkItemsPayload,
+  rentalUnitsConditions,
+  unitPricesPayload,
+  type RentalContractFormValues,
+  type RentalLinkItem,
+  type RentalReferenceType,
+  type RentalUnitsChip,
+  type RentalUnitsChipCounts,
+  type StoredRentalContract,
+} from '@/lib/rentalContracts'
 import { saudiDateKey, saudiDayStart } from '@/lib/saudiTime'
 import { buildSearchFilter } from '@/lib/search'
 import { latestVisitPerUnit, recentVisitOrClause } from '@/lib/siteVisits'
@@ -910,5 +930,347 @@ export async function returnEquipmentCardPricing(input: {
       p_card_id: input.cardId,
       p_note: input.note.trim() || null,
     }),
+  )
+}
+
+// ===================================================================================
+// Stage 2 — «عقود التاجير» (/sales/contracts, migrations 0222–0224)
+// ===================================================================================
+//
+// NEW constants and wrappers only: the selects of the pages that run today
+// (`EQUIPMENT_CARDS_SELECT`, `CARD_PRICES_SELECT`, `OPERATIONS_CARDS_SELECT`,
+// `CLIENT_PO_SELECT` and the selects built on it) are unchanged. Everything
+// below reads or calls what 0222–0224 add, so it fails until the owner
+// applies them (no fallback, by the lead's rule).
+
+/**
+ * One wide card of «حسب المعدات» (`sales_equipment_cards`, always on a
+ * supplier PO line): the unit, its place and visit, the supplier side, the
+ * rental contract, and the 0223 EFFECTIVE client price with its margin —
+ * never the legacy `card_client_price*` / `card_margin*` nor the approver.
+ */
+export interface RentalUnitRow {
+  card_id: string
+  equipment_id: string
+  company_id: string
+  project_id: string
+  entry_at: string | null
+  /** 0189: the exit that closes the card's entry; NULL while inside. */
+  exit_at: string | null
+  equipment_code: string | null
+  equipment_type: string | null
+  equipment_plate_number: string | null
+  equipment_chassis_number: string | null
+  equipment_ownership_status: OwnershipStatus | null
+  equipment_lessor_id: string | null
+  equipment_lessor_name: string | null
+  company_name_ar: string | null
+  company_name_en: string | null
+  project_name_ar: string | null
+  project_name_en: string | null
+  /** The open contract's line first, else the latest (closed) one. */
+  client_line_id: string | null
+  client_po_id: string | null
+  /** The contract's reference number. */
+  client_po_number: string | null
+  client_po_status: ClientPoStatus | null
+  /** On an OPEN contract. */
+  has_client_po: boolean
+  supplier_line_id: string | null
+  supplier_po_id: string | null
+  supplier_po_number: string | null
+  supplier_price: number | null
+  supplier_rate_unit: SaleRateUnit | null
+  pricing_status: CardPricingStatus
+  supplier_po_approval_status: string | null
+  /** 0184: the latest change of the card or either PO (default sort). */
+  last_modified_at: string
+  // 0223
+  /** The card's price unit (purchasing's), the unit of every price typed. */
+  card_rate_unit: SaleRateUnit
+  /** The client line's price when the card has one (even NULL), else the
+   *  legacy card price. */
+  effective_client_price: number | null
+  effective_client_price_unit: SaleRateUnit | null
+  /** Where the effective price comes from; null = no price anywhere. */
+  client_price_source: 'contract' | 'card' | null
+  effective_margin: number | null
+  effective_margin_pct: number | null
+}
+
+/** Only what the wide card of «حسب المعدات» shows and links. */
+export const RENTAL_UNITS_SELECT =
+  'card_id,equipment_id,company_id,project_id,entry_at,exit_at,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,equipment_lessor_id,equipment_lessor_name,company_name_ar,company_name_en,project_name_ar,project_name_en,client_line_id,client_po_id,client_po_number,client_po_status,has_client_po,supplier_line_id,supplier_po_id,supplier_po_number,supplier_price,supplier_rate_unit,pricing_status,supplier_po_approval_status,last_modified_at,card_rate_unit,effective_client_price,effective_client_price_unit,client_price_source,effective_margin,effective_margin_pct'
+
+const RENTAL_UNITS_FILTER_KEYS = new Set(
+  rentalUnitsListConfig.filterFields.map((field) => field.key),
+)
+
+/** The list state «حسب المعدات» reads (from `useDataListState(…, 'u')`
+ *  and the URL's chip and toggle). */
+export interface RentalUnitsQuery {
+  search: string
+  filters: ListFilter[]
+  chip: RentalUnitsChip
+  noContract: boolean
+}
+
+/** One query for the rows and for every chip's count: the search and the
+ *  filters, then the base condition, the chip and the toggle. `head` reads
+ *  no row, only the count. */
+function rentalUnitsQuery(
+  columns: string,
+  head: boolean,
+  state: RentalUnitsQuery,
+) {
+  let query = supabase
+    .from('sales_equipment_cards')
+    .select(columns, { count: 'exact', head })
+  const searchFilter = buildSearchFilter(
+    rentalUnitsListConfig.searchFields,
+    state.search,
+  )
+  if (searchFilter) query = query.or(searchFilter)
+  query = applyListFilters(query, state.filters, RENTAL_UNITS_FILTER_KEYS)
+  return applyRentalUnitsConditions(
+    query,
+    rentalUnitsConditions(state.chip, state.noContract),
+  )
+}
+
+/**
+ * One page of «حسب المعدات», sorted on the server (the sort key, then the
+ * unit code and the card id: deterministic paging). A failed read THROWS
+ * (`SupabaseLoadError`): the page shows its error state, never an empty
+ * list.
+ */
+export async function fetchRentalUnitsPage(
+  input: RentalUnitsQuery & {
+    sort: string
+    direction: 'asc' | 'desc'
+    page: number
+    pageSize: number
+    signal?: AbortSignal
+  },
+): Promise<{ rows: RentalUnitRow[]; total: number }> {
+  let request = rentalUnitsQuery(RENTAL_UNITS_SELECT, false, input)
+    .order(input.sort, {
+      ascending: input.direction === 'asc',
+      nullsFirst: false,
+    })
+    .order('equipment_code', { ascending: true })
+    .order('card_id', { ascending: true })
+    .range((input.page - 1) * input.pageSize, input.page * input.pageSize - 1)
+  if (input.signal) request = request.abortSignal(input.signal)
+  const result = await request
+  const rows = unwrapRows<RentalUnitRow>({
+    data: result.data as unknown as RentalUnitRow[] | null,
+    error: result.error,
+  })
+  return { rows, total: result.count ?? 0 }
+}
+
+/**
+ * The chips' counts under the current search, filters and toggle: one
+ * head-only count per chip (no row is read). A failed count is `null` (no
+ * number shown, never 0); it never throws.
+ */
+export async function fetchRentalUnitsChipCounts(
+  input: Omit<RentalUnitsQuery, 'chip'> & { signal?: AbortSignal },
+): Promise<RentalUnitsChipCounts> {
+  const entries = await Promise.all(
+    RENTAL_UNITS_CHIPS.map(async (chip) => {
+      try {
+        let request = rentalUnitsQuery('card_id', true, { ...input, chip })
+        if (input.signal) request = request.abortSignal(input.signal)
+        const { count, error } = await request
+        return [chip, error ? null : (count ?? null)] as const
+      } catch {
+        return [chip, null] as const
+      }
+    }),
+  )
+  return { ...NO_RENTAL_UNITS_CHIP_COUNTS, ...Object.fromEntries(entries) }
+}
+
+/**
+ * The cards that can join a contract (the link side of the contract page):
+ * the cards of the contract's company and project on NO open contract, the
+ * first 20 by code, searched on the server. No supplier line is required
+ * (the database does not ask for one). Throws on a failed read.
+ */
+export async function fetchLinkableCards(input: {
+  companyId: string
+  projectId: string
+  search?: string
+  limit?: number
+}): Promise<RentalUnitRow[]> {
+  let request = supabase
+    .from('sales_equipment_cards')
+    .select(RENTAL_UNITS_SELECT)
+    .eq('company_id', input.companyId)
+    .eq('project_id', input.projectId)
+    .eq('has_client_po', false)
+    .order('equipment_code', { ascending: true })
+    .order('card_id', { ascending: true })
+    .limit(input.limit ?? 20)
+  const searchFilter = buildSearchFilter(
+    ['equipment_code', 'equipment_plate_digits', 'equipment_chassis_number'],
+    input.search ?? '',
+  )
+  if (searchFilter) request = request.or(searchFilter)
+  const result = await request
+  return unwrapRows<RentalUnitRow>({
+    data: result.data as unknown as RentalUnitRow[] | null,
+    error: result.error,
+  })
+}
+
+/**
+ * «عقد مسجل من قبل» in the link dialog: the OPEN contracts of one company
+ * and project, the newest start first, first 20, searched by reference
+ * number on the server. The option's label is the number alone (the type
+ * shows only in the form). Throws on a failed read (`unwrapRows`).
+ */
+export function openRentalContractsOptionLoader(
+  companyId: string,
+  projectId: string,
+): (query: string) => Promise<AsyncSearchSelectOption[]> {
+  return async (query) => {
+    let request = supabase
+      .from('client_pos')
+      .select('id,po_number,issue_date')
+      .eq('company_id', companyId)
+      .eq('project_id', projectId)
+      .eq('status', 'open')
+      .order('issue_date', { ascending: false })
+      .order('id', { ascending: true })
+      .limit(20)
+    const searchFilter = buildSearchFilter(['po_number'], query)
+    if (searchFilter) request = request.or(searchFilter)
+    return unwrapRows<{ id: string; po_number: string; issue_date: string }>(
+      await request,
+    ).map((row) => ({
+      value: row.id,
+      label: row.po_number,
+      description: row.issue_date,
+    }))
+  }
+}
+
+/** The contract page's row: the old select plus the two 0222 columns. */
+export interface RentalContractRow extends ClientPoRow {
+  /** 0222; NULL on the contracts recorded before (decision 5). */
+  reference_type: RentalReferenceType | null
+  /** 0222: «نسبة ايجار الدوام الاضافي %», 0–100, or NULL. */
+  additional_shift_pct: number | null
+}
+
+/** A NEW constant: `CLIENT_PO_SELECT` stays as it is for the live pages
+ *  (its list select is unchanged too). `expiry_date` stays read: the edit
+ *  wrapper sends it back unchanged. */
+export const RENTAL_CONTRACT_SELECT = `${CLIENT_PO_SELECT},reference_type,additional_shift_pct`
+
+/** The contract page's row; null when it does not exist (or is not
+ *  readable); throws on a failed read. */
+export async function fetchRentalContract(
+  contractId: string,
+): Promise<RentalContractRow | null> {
+  const result = await supabase
+    .from('client_pos')
+    .select(RENTAL_CONTRACT_SELECT)
+    .eq('id', contractId)
+    .limit(1)
+  return (
+    unwrapRows<RentalContractRow>({
+      data: result.data as unknown as RentalContractRow[] | null,
+      error: result.error,
+    })[0] ?? null
+  )
+}
+
+// --- Writes of «عقود التاجير» (named parameters of 0223) ---------------------------
+
+/** `set_equipment_card_client_prices`: the typed rent values in ONE
+ *  transaction, each with the CARD's unit (sales never picks a unit); an
+ *  open contract line gets the price, else the card. Returns the count. */
+export async function saveUnitPrices(
+  items: readonly {
+    cardId: string
+    /** null = no price. */
+    price: number | null
+    cardRateUnit: SaleRateUnit
+  }[],
+): Promise<RpcResult<number>> {
+  return asResult<number>(
+    await supabase.rpc('set_equipment_card_client_prices', {
+      p_items: unitPricesPayload(items),
+    }),
+  )
+}
+
+/** `create_client_po` for «عقد تاجير جديد», with the selected cards
+ *  (`p_cards`) or without; returns the new contract's id. */
+export async function createRentalContract(input: {
+  companyId: string
+  projectId: string
+  values: RentalContractFormValues
+  cards?: readonly RentalLinkItem[]
+}): Promise<RpcResult<string>> {
+  return asResult<string>(
+    await supabase.rpc('create_client_po', rentalContractCreateParams(input)),
+  )
+}
+
+/** `link_cards_to_client_po`: the cards onto an OPEN contract of their
+ *  company and project; returns the number linked. */
+export async function linkCardsToContract(input: {
+  contractId: string
+  items: readonly RentalLinkItem[]
+}): Promise<RpcResult<number>> {
+  return asResult<number>(
+    await supabase.rpc('link_cards_to_client_po', {
+      p_client_po_id: input.contractId,
+      p_items: rentalLinkItemsPayload(input.items),
+    }),
+  )
+}
+
+/** `update_client_po` from the edit form: the stored expiry goes back
+ *  unchanged (see `rentalContractUpdateParams`). */
+export async function updateRentalContract(input: {
+  stored: StoredRentalContract
+  values: RentalContractFormValues
+}): Promise<RpcResult<null>> {
+  return asResult<null>(
+    await supabase.rpc(
+      'update_client_po',
+      rentalContractUpdateParams(input.stored, input.values),
+    ),
+  )
+}
+
+/** `update_client_po_equipment` for one contract line: always the current
+ *  price, quantity and note; never the unit nor the standard hours. */
+export async function updateContractLine(input: {
+  lineId: string
+  price: number | null
+  quantity: number | null
+  note: string
+}): Promise<RpcResult<null>> {
+  return asResult<null>(
+    await supabase.rpc(
+      'update_client_po_equipment',
+      contractLineUpdateParams(input),
+    ),
+  )
+}
+
+/** `remove_client_po_equipment`: a unit off an open contract. */
+export async function removeContractLine(
+  lineId: string,
+): Promise<RpcResult<null>> {
+  return asResult<null>(
+    await supabase.rpc('remove_client_po_equipment', { p_line_id: lineId }),
   )
 }

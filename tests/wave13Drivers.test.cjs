@@ -305,7 +305,12 @@ test('the drivers list hides the external supplier by default, NULL kept', () =>
           value: 'open',
         },
       ])
-    else if (config === configs.clientPosListConfig)
+    // «عقود التاجير» › «حسب العقود» (2026-12-06) keeps the orders list's
+    // default: the open contracts.
+    else if (
+      config === configs.clientPosListConfig ||
+      config === configs.rentalContractsListConfig
+    )
       assert.deepEqual(plain(config.defaultFilters), [
         {
           id: 'default-status',

@@ -10,6 +10,11 @@ import {
   vatOf,
   withVat,
 } from '@/lib/purchasing'
+import type {
+  RentalContractFormValues,
+  RentalContractLineFormValues,
+  RentalLinkItemFormValues,
+} from '@/lib/rentalContracts'
 import { saudiDateKey } from '@/lib/saudiTime'
 
 /**
@@ -52,6 +57,8 @@ export type ClientPoEventType =
   | 'line_updated'
   | 'price_changed'
   | 'closed'
+  // 0223: a unit taken off a contract (remove_client_po_equipment).
+  | 'equipment_removed'
 
 export const CLIENT_PO_EVENT_LABEL_KEYS: Readonly<
   Record<ClientPoEventType, TranslationKey>
@@ -62,6 +69,7 @@ export const CLIENT_PO_EVENT_LABEL_KEYS: Readonly<
   line_updated: 'clientPoEventLineUpdated',
   price_changed: 'supplierPoEventPriceChanged',
   closed: 'clientPoEventClosed',
+  equipment_removed: 'supplierPoEventEquipmentRemoved',
 }
 
 /** The PO page shows the latest events only, never a full list. */
@@ -519,6 +527,19 @@ export const CLIENT_PO_FORM_MESSAGES: Readonly<Record<string, TranslationKey>> =
     invalid_rate_unit: 'saleRateUnitInvalid',
     invalid_quantity: 'clientPoQuantityInvalid',
     invalid_note: 'supplierPoLineNoteTooLong',
+    // «عقود التاجير» (0222 / 0223): the tokens of the link, the contract
+    // form and the line writes that no single field holds.
+    invalid_items: 'cardMonthErrorInvalidItems',
+    invalid_card: 'equipmentCardNotFound',
+    card_not_at_po_project: 'rentalErrorCardNotAtProject',
+    invalid_reference_type: 'rentalErrorReferenceType',
+    invalid_additional_shift_pct: 'rentalErrorShiftPct',
+    card_pricing_approved_locked: 'cardPricingErrorApprovedLocked',
+    card_price_unit_from_supplier: 'rentalErrorUnitFromSupplier',
+    invalid_company: 'supplierPoErrorInvalidCompany',
+    invalid_project: 'supplierPoErrorInvalidProject',
+    invalid_standard_hours: 'clientPoStandardHoursInvalid',
+    invalid_notes: 'supplierPoNotesTooLong',
   }
 
 /** Every stable token of migration 0169 the client maps, for the tests. */
@@ -561,9 +582,26 @@ export function clientPoFormMessage(
 ): TranslationKey {
   if (!error) return 'supplierPoSaveFailed'
   const text = errorText(error)
-  for (const [token, key] of Object.entries(CLIENT_PO_FORM_MESSAGES))
+  // The longer tokens first, so `invalid_notes` is never read as
+  // `invalid_note` (the 0169 map listed them in no such order).
+  for (const [token, key] of Object.entries(CLIENT_PO_FORM_MESSAGES).sort(
+    (a, b) => b[0].length - a[0].length,
+  ))
     if (text.includes(token)) return key
   return 'supplierPoSaveFailed'
+}
+
+/**
+ * `card_not_at_po_project` (0223) carries the unit's code in its DETAIL:
+ * the code for the message «المعدة {code} …», or null for any other error.
+ */
+export function cardNotAtProjectCode(
+  error: PostgresLikeError | null | undefined,
+): string | null {
+  if (!error || !errorText(error).includes('card_not_at_po_project'))
+    return null
+  const code = error.details?.trim()
+  return code ? code : null
 }
 
 /**
@@ -581,6 +619,156 @@ export function clientPoErrorOutcome<T>(
   }
   return { message: clientPoFormMessage(error) }
 }
+
+// --- «عقود التاجير» (0222 / 0223): the tokens of the contract form and lines --------------
+
+/**
+ * Tokens of `create_client_po` / `update_client_po` that name one field of
+ * the contract form (`RentalContractFields`). The trap of 0223: a kept
+ * expiry before a NEW start date comes back as `invalid_expiry_date` and is
+ * shown on the start date (the form has no end date).
+ */
+export const RENTAL_CONTRACT_FIELD_RULES: readonly DatabaseFieldRule<RentalContractFormValues>[] =
+  [
+    {
+      on: 'raised',
+      match: 'invalid_reference_type',
+      field: 'reference_type',
+      key: 'rentalErrorReferenceType',
+    },
+    {
+      on: 'raised',
+      match: 'invalid_po_number',
+      field: 'reference_number',
+      key: 'clientPoNumberInvalid',
+    },
+    {
+      on: 'raised',
+      match: 'duplicate_po_number',
+      field: 'reference_number',
+      key: 'clientPoErrorDuplicateNumber',
+    },
+    {
+      on: 'raised',
+      match: 'invalid_issue_date',
+      field: 'start_date',
+      key: 'clientPoIssueDateRequired',
+    },
+    {
+      on: 'raised',
+      match: 'invalid_expiry_date',
+      field: 'start_date',
+      key: 'rentalErrorStartAfterExpiry',
+    },
+    {
+      on: 'raised',
+      match: 'invalid_additional_shift_pct',
+      field: 'additional_shift_pct',
+      key: 'rentalErrorShiftPct',
+    },
+    {
+      on: 'raised',
+      match: 'invalid_notes',
+      field: 'notes',
+      key: 'supplierPoNotesTooLong',
+    },
+  ]
+
+/** Tokens of `update_client_po_equipment` that name a field of the
+ *  contract line form (the price, the quantity, the note). */
+export const RENTAL_CONTRACT_LINE_FIELD_RULES: readonly DatabaseFieldRule<RentalContractLineFormValues>[] =
+  [
+    {
+      on: 'raised',
+      match: 'invalid_price',
+      field: 'price',
+      key: 'supplierPoPriceInvalid',
+    },
+    {
+      on: 'raised',
+      match: 'card_pricing_approved_locked',
+      field: 'price',
+      key: 'cardPricingErrorApprovedLocked',
+    },
+    {
+      on: 'raised',
+      match: 'card_price_unit_from_supplier',
+      field: 'price',
+      key: 'rentalErrorUnitFromSupplier',
+    },
+    {
+      on: 'raised',
+      match: 'invalid_quantity',
+      field: 'quantity',
+      key: 'clientPoQuantityInvalid',
+    },
+    {
+      on: 'raised',
+      match: 'invalid_note',
+      field: 'note',
+      key: 'supplierPoLineNoteTooLong',
+    },
+  ]
+
+/** Tokens of `link_cards_to_client_po` / the `p_cards` of
+ *  `create_client_po` that name a field of ONE link item; the dialog shows
+ *  them on the item whose card the error names, else as a form message. */
+export const RENTAL_LINK_ITEM_FIELD_RULES: readonly DatabaseFieldRule<RentalLinkItemFormValues>[] =
+  [
+    {
+      on: 'raised',
+      match: 'invalid_price',
+      field: 'price',
+      key: 'supplierPoPriceInvalid',
+    },
+    {
+      on: 'raised',
+      match: 'invalid_quantity',
+      field: 'quantity',
+      key: 'clientPoQuantityInvalid',
+    },
+    {
+      on: 'raised',
+      match: 'invalid_note',
+      field: 'note',
+      key: 'supplierPoLineNoteTooLong',
+    },
+  ]
+
+/**
+ * Every stable token the stage's functions raise (0223 `create_client_po`,
+ * `update_client_po`, `link_cards_to_client_po`,
+ * `update_client_po_equipment`, `remove_client_po_equipment`, plus
+ * `equipment_already_on_open_client_po` from the 0169 trigger), for the
+ * tests: each maps to a field rule above or to `CLIENT_PO_FORM_MESSAGES`.
+ */
+export const RENTAL_CONTRACT_ERROR_TOKENS: readonly string[] = [
+  'sales_manage_required',
+  'invalid_company',
+  'invalid_project',
+  'invalid_po_number',
+  'duplicate_po_number',
+  'invalid_issue_date',
+  'invalid_expiry_date',
+  'invalid_standard_hours',
+  'invalid_notes',
+  'invalid_additional_shift_pct',
+  'invalid_reference_type',
+  'invalid_equipment',
+  'invalid_items',
+  'invalid_client_po',
+  'client_po_closed',
+  'invalid_price',
+  'invalid_card',
+  'card_not_at_po_project',
+  'invalid_quantity',
+  'invalid_note',
+  'equipment_already_on_open_client_po',
+  'invalid_line',
+  'invalid_rate_unit',
+  'card_price_unit_from_supplier',
+  'card_pricing_approved_locked',
+]
 
 // --- Event details -------------------------------------------------------------------
 
@@ -1594,6 +1782,8 @@ export const CARD_PRICING_FORM_MESSAGES: Readonly<
   card_pricing_no_supplier_price: 'cardPricingErrorNoSupplierPrice',
   // 0193: the client price's unit differs from the supplier line's.
   card_pricing_unit_mismatch: 'cardPricingBlockedUnitMismatch',
+  // 0223: the typed unit is not the card's (purchasing changed it).
+  card_price_unit_from_supplier: 'rentalErrorUnitFromSupplier',
 }
 
 /** Every stable token of migration 0174 the client maps, for the tests. */
@@ -1612,6 +1802,7 @@ export const CARD_PRICING_ERROR_TOKENS: readonly string[] = [
   'card_pricing_no_supplier_line',
   'card_pricing_no_supplier_price',
   'card_pricing_unit_mismatch', // 0193
+  'card_price_unit_from_supplier', // 0223
 ]
 
 /** The safe message for a rejected pricing write; never the raw text. */

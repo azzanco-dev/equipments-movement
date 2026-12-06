@@ -76,6 +76,7 @@ import {
   isValidClientPoQuantity,
   isValidStandardHours,
 } from '@/lib/sales'
+import { RENTAL_REFERENCE_TYPES } from '@/lib/rentalContracts'
 
 /**
  * Per-field validation messages for one form: the field name maps to the
@@ -894,6 +895,86 @@ export const clientPoEditFormSchema = clientPoFormSchema
   .innerType()
   .pick({ issue_date: true, expiry_date: true, notes: true })
   .superRefine(expiryAfterIssue)
+
+// --- «عقود التاجير» (stage 2, migrations 0222 / 0223) ------------------------------
+
+/** «نسبة ايجار الدوام الاضافي %»: 0 to 100 with at most two decimals
+ *  (`client_pos.additional_shift_pct numeric(5, 2)`). */
+export const ADDITIONAL_SHIFT_PCT_PATTERN = /^\d{1,3}(\.\d{1,2})?$/
+
+export function isValidAdditionalShiftPct(value: string): boolean {
+  const trimmed = value.trim()
+  return ADDITIONAL_SHIFT_PCT_PATTERN.test(trimmed) && Number(trimmed) <= 100
+}
+
+const rentalQuantity = z
+  .string()
+  .trim()
+  .refine(
+    (value) => !value || isValidClientPoQuantity(value),
+    message('clientPoQuantityInvalid'),
+  )
+
+const rentalLineNote = optionalText({
+  max: SUPPLIER_PO_LINE_NOTE_MAX,
+  lengthKey: 'supplierPoLineNoteTooLong',
+})
+
+/**
+ * «عقد تاجير جديد» and its edit form (`RentalContractFields`): the
+ * reference type and number are REQUIRED in the screens (the number at most
+ * 60 characters; the database would number a blank one itself), the start
+ * date is required, the percentage optional between 0 and 100, the notes at
+ * most 1000 characters. No end date and no standard hours.
+ */
+export const rentalContractFormSchema = z.object({
+  reference_type: z
+    .string()
+    .trim()
+    .refine(
+      (value) =>
+        (RENTAL_REFERENCE_TYPES as readonly string[]).includes(value),
+      message('rentalErrorReferenceType'),
+    ),
+  reference_number: requiredText('rentalReferenceNumberRequired', {
+    max: CLIENT_PO_NUMBER_MAX,
+    lengthKey: 'clientPoNumberInvalid',
+  }),
+  start_date: selected('rentalStartDateRequired'),
+  additional_shift_pct: z
+    .string()
+    .trim()
+    .refine(
+      (value) => !value || isValidAdditionalShiftPct(value),
+      message('rentalErrorShiftPct'),
+    ),
+  notes: optionalText({
+    max: SUPPLIER_PO_NOTES_MAX,
+    lengthKey: 'supplierPoNotesTooLong',
+  }),
+})
+
+/** The edit form: the same fields and rules (the company, the project and
+ *  the units never change from it; decision 5 asks the type of the two
+ *  older contracts). */
+export const rentalContractEditFormSchema = rentalContractFormSchema
+
+/** One unit of the link dialog: the rent value optional (empty = «تحتاج
+ *  سعر», else zero or more, two decimals), «الكمية التعاقدية» optional
+ *  above zero, the note at most 500 characters. */
+export const rentalLinkItemSchema = z.object({
+  price: supplierPoPrice({ required: false }),
+  quantity: rentalQuantity,
+  note: rentalLineNote,
+})
+
+/** «تعديل المعدة» on a contract (`update_client_po_equipment`): the
+ *  price, the quantity and the note only. */
+export const rentalContractLineSchema = z.object({
+  price: supplierPoPrice({ required: false }),
+  quantity: rentalQuantity,
+  note: rentalLineNote,
+})
 
 // --- sales phase 2 (migration 0172) ----------------------------------------------
 

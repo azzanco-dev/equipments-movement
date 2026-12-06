@@ -139,6 +139,47 @@ export const translations = {
     opsCardsPricePending: 'بانتظار اعتماد الاسعار',
     opsCardsNoSupplierPrice: 'ناقص سعر المورد',
     opsCardsNoClientPrice: 'ناقص سعر العميل',
+    // rental-contracts-a (2026-12-06)
+    rentalRefTypeContract: 'عقد',
+    rentalRefTypePo: 'امر شراء',
+    rentalRefTypeQuotation: 'عرض سعر',
+    rentalReferenceType: 'نوع المستند المرجعي',
+    rentalReferenceTypePlaceholder: 'اختر النوع',
+    rentalReferenceNumber: 'الرقم المرجعي',
+    rentalReferenceNumberHint:
+      'رقم العقد، او رقم امر الشراء، او رقم عرض السعر الصادر من العزاني',
+    rentalReferenceNumberRequired: 'اكتب الرقم المرجعي.',
+    rentalStartDate: 'تاريخ البداية',
+    rentalStartDateRequired: 'اختر تاريخ البداية.',
+    rentalShiftPct: 'نسبة ايجار الدوام الاضافي %',
+    rentalShiftPctHint: 'من الايجار للدوام الليلي',
+    rentalErrorReferenceType: 'اختر نوع المستند المرجعي.',
+    rentalErrorShiftPct: 'اكتب نسبة بين 0 و 100.',
+    rentalErrorCardNotAtProject:
+      'المعدة {code} في شركة او مشروع غير شركة العقد ومشروعه.',
+    rentalErrorUnitFromSupplier:
+      'وحدة السعر يحددها امر شراء المورد وقد تغيرت. حدث الصفحة واكتب القيمة من جديد.',
+    rentalErrorStartAfterExpiry:
+      'تاريخ البداية بعد تاريخ نهاية العقد المسجل. اختر تاريخا قبله.',
+    rentalUnitClosedContractHint:
+      'عقد التاجير مغلق، فقيمة الايجار للقراءة فقط. اربط المعدة بعقد تاجير جديد.',
+    rentalUnitRetypePrice:
+      'السعر المسجل بوحدة غير وحدة المعدة. اكتب قيمة الايجار من جديد.',
+    rentalLinkMixedCompanies:
+      'المعدات المختارة من شركات مختلفة. اختر معدات شركة واحدة.',
+    rentalLinkMixedProjects:
+      'المعدات المختارة من مشاريع مختلفة. اختر معدات مشروع واحد.',
+    // end rental-contracts-a
+    // rental-contracts-units (2026-12-06)
+    // end rental-contracts-units
+    // rental-contracts-link (2026-12-06)
+    // end rental-contracts-link
+    // rental-contracts-contracts (2026-12-06)
+    // end rental-contracts-contracts
+    // rental-contracts-nav (2026-12-06)
+    // end rental-contracts-nav
+    // rental-contracts-readside (2026-12-06)
+    // end rental-contracts-readside
     // sidebar-clients-users (2026-12-05)
     navClients: 'العملاء',
     usersCardDesc: 'حسابات المستخدمين وادوارهم.',
@@ -2521,22 +2562,22 @@ export const translations = {
     // purchasing-screens — end
     // sales-screens — start (migration 0169, owner approval 2026-11-02)
     sales: 'المبيعات',
-    clientPos: 'PO العملاء',
-    clientPosDesc: 'اوامر الشراء الواردة من العملاء ومعداتها واسعار البيع.',
-    clientPoNew: 'PO عميل جديد',
-    clientPo: 'PO العميل',
+    clientPos: 'عقود التاجير',
+    clientPosDesc: 'عقود تاجير المعدات للعملاء ومعداتها وقيمة ايجارها.',
+    clientPoNew: 'عقد تاجير جديد',
+    clientPo: 'عقد التاجير',
     supplierPo: 'PO المورد',
-    clientPoNumber: 'رقم PO العميل',
-    clientPoNumberHint: 'رقم الامر كما ورد من العميل.',
-    clientPoNumberRequired: 'ادخل رقم PO العميل.',
+    clientPoNumber: 'الرقم المرجعي',
+    clientPoNumberHint: 'الرقم المرجعي كما ورد من العميل.',
+    clientPoNumberRequired: 'اكتب الرقم المرجعي.',
     // po-number-at-approval — start
     supplierPoNumberAtApprovalNotice:
       'هذا مرجع مسودة. رقم الـ PO يصدر عند الاعتماد.',
     clientPoNumberOptionalHint:
-      'اختياري: اتركه فارغا اذا لم يصدر العميل رقما، وياخذ الامر مرجعا داخليا.',
+      'اختياري: اتركه فارغا اذا لم يصدر العميل رقما، وياخذ العقد مرجعا داخليا.',
     // po-number-at-approval — end
-    clientPoNumberInvalid: 'رقم PO العميل حتى 60 حرفا.',
-    clientPoErrorDuplicateNumber: 'لهذا العميل PO بهذا الرقم مسبقا.',
+    clientPoNumberInvalid: 'الرقم المرجعي حتى 60 حرفا.',
+    clientPoErrorDuplicateNumber: 'لهذا العميل عقد تاجير بهذا الرقم المرجعي من قبل.',
     clientPoCompany: 'الشركة (العميل)',
     clientPoIssueDate: 'تاريخ الاصدار',
     clientPoIssueDateRequired: 'اختر تاريخ الاصدار.',
@@ -2545,11 +2586,11 @@ export const translations = {
     clientPoExpiryBeforeIssue: 'تاريخ الانتهاء قبل تاريخ الاصدار.',
     clientPoStandardHours: 'الساعات القياسية',
     clientPoStandardHoursHint:
-      'ساعات الشهر القياسية للـ PO (260 عادة)؛ تنتقل الى كل معدة ويمكن تغييرها لها.',
+      'ساعات الشهر القياسية للعقد (260 عادة)؛ تنتقل الى كل معدة ويمكن تغييرها لها.',
     clientPoStandardHoursRequired: 'ادخل الساعات القياسية.',
     clientPoStandardHoursInvalid: 'الساعات القياسية رقم صحيح اكبر من صفر.',
     clientPoHoursPerMonth: 'ساعة / شهر',
-    clientPoLineStandardHoursHint: 'اتركها فارغة لتاخذ ساعات الـ PO ({hours}).',
+    clientPoLineStandardHoursHint: 'اتركها فارغة لتاخذ ساعات العقد ({hours}).',
     clientPoQuantity: 'الكمية التعاقدية',
     clientPoQuantityHint: 'سقف اختياري بوحدة السعر (اشهر او ايام او ساعات).',
     clientPoQuantityInvalid:
@@ -2561,67 +2602,67 @@ export const translations = {
     saleRateUnitHour: 'بالساعة',
     salePerHour: '/ ساعة',
     saleRateUnitInvalid: 'اختر وحدة السعر: شهري او يومي او بالساعة.',
-    clientPoSearchPlaceholder: 'البحث برقم PO العميل',
-    clientPoEmpty: 'لا توجد PO عملاء بعد.',
-    clientPoEmptyFiltered: 'لا توجد PO عملاء تطابق البحث او الفلاتر.',
-    clientPoListLoadError: 'تعذر تحميل PO العملاء.',
-    clientPoUnitsCaption: 'معدات PO العملاء',
-    clientPoUnitsEmpty: 'لا توجد معدات على PO العملاء بعد.',
-    clientPoUnitsLoadError: 'تعذر تحميل معدات PO العملاء.',
+    clientPoSearchPlaceholder: 'البحث بالرقم المرجعي',
+    clientPoEmpty: 'لا عقود تاجير بعد.',
+    clientPoEmptyFiltered: 'لا عقود تاجير تطابق البحث او الفلاتر.',
+    clientPoListLoadError: 'تعذر تحميل عقود التاجير، حاول مرة اخرى.',
+    clientPoUnitsCaption: 'معدات عقود التاجير',
+    clientPoUnitsEmpty: 'لا معدات على عقود التاجير بعد.',
+    clientPoUnitsLoadError: 'تعذر تحميل معدات عقود التاجير، حاول مرة اخرى.',
     clientPoCreateDesc:
-      'اختر الشركة والمشروع، ثم رقم PO العميل وتاريخه، ثم المعدات الموجودة داخل المشروع واسعار بيعها.',
-    clientPoCreate: 'انشاء الـ PO',
+      'اختر الشركة والمشروع، ثم الرقم المرجعي وتاريخ البداية، ثم المعدات الموجودة داخل المشروع وقيمة ايجارها.',
+    clientPoCreate: 'انشاء العقد',
     clientPoCompanyPlaceholder: 'الشركات التي فيها معدات الان',
     clientPoProjectPlaceholder: 'مشاريع الشركة التي فيها معدات الان',
     clientPoPickProjectFirst: 'اختر الشركة والمشروع اولا.',
     clientPoNoUnitsAtProject:
       'لا معدات داخل هذا المشروع الان ولا خرجت منه منذ 1 اغسطس 2026.',
     clientPoCreateEquipmentDesc:
-      'المعدات داخل المشروع المختار الان او التي خرجت منه منذ 1 اغسطس 2026. اختر ما يدخل في الـ PO واكتب سعر بيعه، او اتركه بلا سعر مؤقتا.',
-    clientPoBackToList: 'الرجوع الى PO العملاء',
-    clientPoDetails: 'بيانات PO العميل',
+      'المعدات داخل المشروع المختار الان او التي خرجت منه منذ 1 اغسطس 2026. اختر ما يدخل في العقد واكتب قيمة ايجاره، او اتركها بلا سعر مؤقتا.',
+    clientPoBackToList: 'الرجوع الى عقود التاجير',
+    clientPoDetails: 'بيانات عقد التاجير',
     clientPoEquipmentDesc:
       'كل معدة بسعر بيعها بدون ضريبة ووحدته وساعاتها القياسية وكميتها التعاقدية.',
-    clientPoNoEquipment: 'لا معدات على هذا الـ PO بعد.',
+    clientPoNoEquipment: 'لا معدات على هذا العقد بعد.',
     clientPoAddEquipmentDesc:
       'اختر المعدة التي زارت المشروع (داخل الان او خرجت منذ 1 اغسطس 2026) وادخل سعر بيعها.',
     clientPoEquipmentAtProjectHint:
-      'تظهر المعدات داخل شركة الـ PO ومشروعه الان او التي خرجت منه منذ 1 اغسطس 2026.',
-    clientPoErrorNotAtProject: 'لا زيارة للمعدة في مشروع الـ PO.',
+      'تظهر المعدات داخل شركة العقد ومشروعه الان او التي خرجت منه منذ 1 اغسطس 2026.',
+    clientPoErrorNotAtProject: 'لا زيارة للمعدة في مشروع العقد.',
     clientPoEditLineDesc:
       'سعر البيع ووحدته والساعات القياسية والكمية والملاحظة. يسجل تغيير السعر في السجل.',
-    clientPoEdit: 'تعديل PO العميل',
+    clientPoEdit: 'تعديل عقد التاجير',
     clientPoEditDesc:
       'تاريخ الاصدار وتاريخ الانتهاء والملاحظات فقط. الشركة والمشروع والرقم لا تتغير بعد الانشاء.',
-    clientPoClose: 'اقفال PO العميل',
-    clientPoActions: 'خيارات PO العميل',
-    clientPoCloseConfirmTitle: 'اقفال PO العميل؟',
+    clientPoClose: 'اقفال عقد التاجير',
+    clientPoActions: 'خيارات عقد التاجير',
+    clientPoCloseConfirmTitle: 'اقفال عقد التاجير؟',
     clientPoCloseConfirmDesc:
       'بعد الاقفال لا تضاف معدات ولا تعدل الاسعار، وتبقى السطور للقراءة فقط.',
-    clientPoCloseTypeNumber: 'رقم PO العميل للتاكيد',
-    clientPoClosedNotice: 'PO مغلق: للقراءة فقط، لا اضافة ولا تعديل.',
+    clientPoCloseTypeNumber: 'الرقم المرجعي للتاكيد',
+    clientPoClosedNotice: 'العقد مغلق: للقراءة فقط، لا اضافة ولا تعديل.',
     clientPoEventsDesc: 'الانشاء واضافة المعدات وتعديل الاسعار والاقفال.',
-    clientPoEventCreated: 'انشاء PO العميل',
-    clientPoEventUpdated: 'تعديل بيانات PO العميل',
+    clientPoEventCreated: 'انشاء عقد التاجير',
+    clientPoEventUpdated: 'تعديل بيانات عقد التاجير',
     clientPoEventLineUpdated: 'تعديل بيانات معدة',
-    clientPoEventClosed: 'اقفال PO العميل',
-    clientPoLoadError: 'تعذر تحميل PO العميل.',
-    clientPoNotFound: 'PO العميل غير موجود.',
+    clientPoEventClosed: 'اقفال عقد التاجير',
+    clientPoLoadError: 'تعذر تحميل عقد التاجير، حاول مرة اخرى.',
+    clientPoNotFound: 'عقد التاجير غير موجود.',
     clientPoErrorAlreadyOnOpenPo:
-      'المعدة موجودة على PO عميل مفتوح اخر لهذه الشركة والمشروع.',
-    clientPoErrorClosed: 'PO العميل مغلق ولا يقبل تعديلا.',
+      'المعدة مربوطة بعقد تاجير مفتوح.',
+    clientPoErrorClosed: 'عقد التاجير مغلق ولا يقبل تعديلا.',
     clientPoErrorManageRequired: 'ليس لديك صلاحية ادارة المبيعات.',
     clientPoSince: 'منذ',
-    equipmentSalesCardDesc: 'PO العملاء التي تقف عليها المعدة، الحالي اولا.',
-    equipmentSalesNone: 'بدون PO عميل',
-    equipmentSalesNoneDesc: 'المعدة ليست على اي PO عميل الان.',
+    equipmentSalesCardDesc: 'عقود التاجير التي تقف عليها المعدة، الحالي اولا.',
+    equipmentSalesNone: 'بدون عقد تاجير',
+    equipmentSalesNoneDesc: 'المعدة ليست على اي عقد تاجير الان.',
     equipmentSalesLoadError: 'تعذر تحميل بيانات المبيعات.',
     equipmentCards: 'كروت المعدات',
     equipmentCardsDesc:
-      'كل معدة في شركة ومشروع خلال فترة، مع سطر PO العميل وسطر PO المورد.',
+      'كل معدة في شركة ومشروع خلال فترة، مع سطر عقد التاجير وسطر PO المورد.',
     equipmentCard: 'كرت المعدة',
-    equipmentCardNoClientPo: 'بدون PO عميل',
-    equipmentCardHasClientPo: 'عليها PO عميل',
+    equipmentCardNoClientPo: 'بدون عقد تاجير',
+    equipmentCardHasClientPo: 'عليها عقد تاجير',
     equipmentCardNoSupplierPo: 'بدون PO مورد',
     equipmentCardHasSupplierPo: 'عليها PO مورد',
     equipmentCardsEmpty: 'لا كروت معدات بعد.',
@@ -2646,7 +2687,7 @@ export const translations = {
     equipmentCardStillInside: 'ما زالت داخل',
     equipmentCardCurrentDriver: 'السائق الحالي',
     equipmentCardNoMovement: 'الكرت غير مرتبط بحركة دخول.',
-    equipmentCardNoClientLine: 'لا سطر PO عميل بعد',
+    equipmentCardNoClientLine: 'لا سطر عقد تاجير بعد',
     equipmentCardNoSupplierLine: 'لا سطر PO مورد بعد',
     equipmentCardMonths: 'الشهور',
     equipmentCardMonthsDesc:
@@ -2654,7 +2695,7 @@ export const translations = {
     equipmentCardMonthsNote:
       'الساعات تاتي من المرحلة الثانية («كروت التشغيل»، التايم شيت الشهري المعتمد من الموقع)؛ المستحق = السعر الشهري × الساعات ÷ الساعات القياسية.',
     equipmentCardEventsDesc:
-      'احداث PO العميل وPO المورد على هذا الكرت، وتسجيل الساعات وتعديلها وحذفها.',
+      'احداث عقد التاجير و PO المورد على هذا الكرت، وتسجيل الساعات وتعديلها وحذفها.',
     // sales phase 2 (migration 0172, owner approval 2026-11-04): «كروت التشغيل»
     cardTimesheets: 'كروت التشغيل',
     cardTimesheetsDesc:
@@ -2710,7 +2751,7 @@ export const translations = {
     cardMonthClientDueHint: 'مستحق العميل:',
     cardMonthUnpricedHint:
       'سطر العميل بلا سعر بعد: الساعات تسجل والمستحق يحسب عند تسعيره.',
-    cardMonthNoLineHint: 'بدون PO عميل: الساعات تسجل فقط.',
+    cardMonthNoLineHint: 'بدون عقد تاجير: الساعات تسجل فقط.',
     cardMonthNoteTooLong: 'الملاحظة حتى 500 حرف.',
     cardMonthDeleteConfirm: 'حذف ساعات {month}؟',
     cardMonthDeleteConfirmYes: 'تاكيد الحذف',
@@ -2749,11 +2790,11 @@ export const translations = {
     cardPriceMarginPct: 'نسبة الهامش',
     cardPriceOwnedHint: 'معدة مملوكة: الهامش سعر العميل كاملا',
     cardPricingStatus: 'حالة التسعير',
-    cardPricingDraft: 'مسودة',
-    cardPricingApproved: 'معتمد',
-    cardPricingApprove: 'اعتماد',
+    cardPricingDraft: 'بانتظار اعتماد الاسعار',
+    cardPricingApproved: 'الاسعار معتمدة',
+    cardPricingApprove: 'اعتماد الاسعار والهامش',
     cardPricingReturn: 'رجوع للتعديل',
-    cardPricingApproveConfirmTitle: 'اعتماد سعر المعدة {unit}',
+    cardPricingApproveConfirmTitle: 'اعتماد الاسعار والهامش للمعدة {unit}',
     cardPricingApproveConfirmDesc:
       'هل انت متاكد من اعتماد السعر؟ اذا اعتمدت اسعار كل معدات الـ PO وكانت كلها مسعرة، يعتمد PO المورد تلقائيا ويصدر له رقم.',
     cardPricingApproveConfirmButton: 'نعم، اعتمد',
@@ -2766,8 +2807,8 @@ export const translations = {
     cardPricingReturnConsequence:
       'يعود سعر العميل مسودة قابلة للتعديل، ويعود PO المورد ومعداته قابلة للتعديل حتى يُعتمد من جديد.',
     cardPricingReturnNote: 'ملاحظة (اختياري)',
-    cardPricingApprovedToast: 'سعر {unit} معتمد',
-    cardPricingReturnedToast: 'رجع سعر {unit} للتعديل',
+    cardPricingApprovedToast: 'اسعار {unit} معتمدة',
+    cardPricingReturnedToast: 'اسعار {unit} رجعت للتعديل',
     cardPricingBlockedNoClientPrice: 'ادخل سعر العميل اولا.',
     cardPricingBlockedNoSupplierPrice: 'سطر المورد بلا سعر بعد.',
     cardPricingBlockedNoSupplierLine: 'المعدة ليست على PO مورد.',
@@ -2783,14 +2824,14 @@ export const translations = {
       'الصفوف التي لم تتغير لا تحفظ، والسعر المعتمد لا يتغير الا بعد رجوعه للتعديل. الهامش = سعر العميل − سعر المورد اذا كانا بنفس الوحدة؛ معدة العزاني هامشها سعر العميل كاملا؛ وحدتان مختلفتان بلا هامش.',
     cardPricesCounts: '{units} معدة · {approved} معتمد · {draft} مسودة',
     cardPricingErrorApprovedLocked: 'السعر معتمد: ارجعه للتعديل اولا.',
-    cardPricingErrorNotDraft: 'التسعير معتمد مسبقا.',
-    cardPricingErrorNotApproved: 'التسعير ليس معتمدا.',
+    cardPricingErrorNotDraft: 'الاسعار معتمدة من قبل.',
+    cardPricingErrorNotApproved: 'الاسعار ليست معتمدة.',
     cardPricingErrorNoClientPrice: 'لا يعتمد كرت بلا سعر عميل.',
     cardPricingErrorNoSupplierPrice: 'لا يعتمد الكرت قبل تسعير سطر المورد.',
-    cardPricingErrorApproveRequired: 'ليس لديك صلاحية اعتماد اسعار الكروت.',
+    cardPricingErrorApproveRequired: 'ليس لديك صلاحية اعتماد الاسعار والهامش.',
     cardPricingEventPriceChanged: 'تغيير سعر العميل',
-    cardPricingEventApproved: 'اعتماد التسعير',
-    cardPricingEventReturned: 'رجوع التسعير للتعديل',
+    cardPricingEventApproved: 'اعتماد الاسعار والهامش',
+    cardPricingEventReturned: 'رجوع الاسعار للتعديل',
     cardPricingPoApprovedDetail: 'واعتمد PO المورد {po}',
     cardPricingPoReturnedDetail: 'وعاد PO المورد مسودة',
     supplierPoEventApprovalReturned: 'رجوع الاعتماد',
@@ -4017,7 +4058,7 @@ export const translations = {
     eqUnitVisitOrders: 'اوامر الزيارة الحالية',
     eqUnitVisitOrdersHint: 'تظهر حسب الصلاحية',
     eqUnitSupplierPo: 'PO المورد',
-    eqUnitClientPo: 'PO العميل',
+    eqUnitClientPo: 'عقد التاجير',
     eqUnitNoPo: 'بدون PO',
     eqUnitOrdersFailed: 'تعذر تحميل الاوامر.',
     eqUnitMoreFailed: 'تعذر تحميل باقي الحركات.',
@@ -4207,6 +4248,47 @@ export const translations = {
     opsCardsPricePending: 'Awaiting price approval',
     opsCardsNoSupplierPrice: 'Supplier price missing',
     opsCardsNoClientPrice: 'Client price missing',
+    // rental-contracts-a (2026-12-06)
+    rentalRefTypeContract: 'Contract',
+    rentalRefTypePo: 'Purchase order',
+    rentalRefTypeQuotation: 'Quotation',
+    rentalReferenceType: 'Reference document type',
+    rentalReferenceTypePlaceholder: 'Pick the type',
+    rentalReferenceNumber: 'Reference number',
+    rentalReferenceNumberHint:
+      'The contract number, the purchase order number, or the number of the quotation issued by Al-Azani',
+    rentalReferenceNumberRequired: 'Enter the reference number.',
+    rentalStartDate: 'Start date',
+    rentalStartDateRequired: 'Pick the start date.',
+    rentalShiftPct: 'Additional shift rent %',
+    rentalShiftPctHint: 'Of the rent, for the night shift',
+    rentalErrorReferenceType: 'Pick the reference document type.',
+    rentalErrorShiftPct: 'Enter a percentage between 0 and 100.',
+    rentalErrorCardNotAtProject:
+      "Unit {code} is at a company or project other than the contract's.",
+    rentalErrorUnitFromSupplier:
+      "The price unit is set by the supplier's PO and has changed. Refresh the page and enter the value again.",
+    rentalErrorStartAfterExpiry:
+      "The start date is after the contract's stored end date. Pick an earlier date.",
+    rentalUnitClosedContractHint:
+      'The rental contract is closed, so the rent value is read-only. Link the unit to a new rental contract.',
+    rentalUnitRetypePrice:
+      "The stored price is in another unit than the card's. Enter the rent value again.",
+    rentalLinkMixedCompanies:
+      'The selected units belong to different companies. Pick units of one company.',
+    rentalLinkMixedProjects:
+      'The selected units belong to different projects. Pick units of one project.',
+    // end rental-contracts-a
+    // rental-contracts-units (2026-12-06)
+    // end rental-contracts-units
+    // rental-contracts-link (2026-12-06)
+    // end rental-contracts-link
+    // rental-contracts-contracts (2026-12-06)
+    // end rental-contracts-contracts
+    // rental-contracts-nav (2026-12-06)
+    // end rental-contracts-nav
+    // rental-contracts-readside (2026-12-06)
+    // end rental-contracts-readside
     // sidebar-clients-users (2026-12-05)
     navClients: 'Clients',
     usersCardDesc: 'User accounts and their roles.',
@@ -6638,24 +6720,24 @@ export const translations = {
     // purchasing-screens — end
     // sales-screens — start (migration 0169, owner approval 2026-11-02)
     sales: 'Sales',
-    clientPos: 'Client POs',
+    clientPos: 'Rental contracts',
     clientPosDesc:
-      'Purchase orders received from clients, their units and sale prices.',
-    clientPoNew: 'New client PO',
-    clientPo: 'Client PO',
+      'Equipment rental contracts with clients, their units and rent values.',
+    clientPoNew: 'New rental contract',
+    clientPo: 'Rental contract',
     supplierPo: 'Supplier PO',
-    clientPoNumber: 'Client PO number',
-    clientPoNumberHint: "The number as it appears on the client's PO.",
-    clientPoNumberRequired: 'Enter the client PO number.',
+    clientPoNumber: 'Reference number',
+    clientPoNumberHint: 'The reference number as the client gave it.',
+    clientPoNumberRequired: 'Enter the reference number.',
     // po-number-at-approval — start
     supplierPoNumberAtApprovalNotice:
       'This is a draft reference. The PO number is issued on approval.',
     clientPoNumberOptionalHint:
-      'Optional: leave it empty when the client issued no number; the PO gets an internal reference.',
+      'Optional: leave it empty when the client issued no number; the contract gets an internal reference.',
     // po-number-at-approval — end
-    clientPoNumberInvalid: 'The client PO number is at most 60 characters.',
+    clientPoNumberInvalid: 'The reference number is at most 60 characters.',
     clientPoErrorDuplicateNumber:
-      'This client already has a PO with this number.',
+      'This client already has a rental contract with this reference number.',
     clientPoCompany: 'Company (client)',
     clientPoIssueDate: 'Issue date',
     clientPoIssueDateRequired: 'Pick the issue date.',
@@ -6664,13 +6746,13 @@ export const translations = {
     clientPoExpiryBeforeIssue: 'The expiry date is before the issue date.',
     clientPoStandardHours: 'Standard hours',
     clientPoStandardHoursHint:
-      "The PO's standard hours a month (usually 260); every unit takes them and can change them.",
+      "The contract's standard hours a month (usually 260); every unit takes them and can change them.",
     clientPoStandardHoursRequired: 'Enter the standard hours.',
     clientPoStandardHoursInvalid:
       'Standard hours are a whole number above zero.',
     clientPoHoursPerMonth: 'hours / month',
     clientPoLineStandardHoursHint:
-      "Leave empty to use the PO's hours ({hours}).",
+      "Leave empty to use the contract's hours ({hours}).",
     clientPoQuantity: 'Contract quantity',
     clientPoQuantityHint:
       'An optional ceiling in the price unit (months, days or hours).',
@@ -6683,68 +6765,68 @@ export const translations = {
     saleRateUnitHour: 'Hourly',
     salePerHour: '/ hour',
     saleRateUnitInvalid: 'Pick the price unit: monthly, daily or hourly.',
-    clientPoSearchPlaceholder: 'Search by client PO number',
-    clientPoEmpty: 'No client POs yet.',
-    clientPoEmptyFiltered: 'No client POs match the search or filters.',
-    clientPoListLoadError: 'Could not load the client POs.',
-    clientPoUnitsCaption: 'Units on client POs',
-    clientPoUnitsEmpty: 'No units on client POs yet.',
-    clientPoUnitsLoadError: 'Could not load the units on client POs.',
+    clientPoSearchPlaceholder: 'Search by reference number',
+    clientPoEmpty: 'No rental contracts yet.',
+    clientPoEmptyFiltered: 'No rental contracts match the search or filters.',
+    clientPoListLoadError: 'Could not load the rental contracts. Try again.',
+    clientPoUnitsCaption: 'Units on rental contracts',
+    clientPoUnitsEmpty: 'No units on rental contracts yet.',
+    clientPoUnitsLoadError: 'Could not load the units on rental contracts. Try again.',
     clientPoCreateDesc:
-      "Pick the company and project, then the client's PO number and dates, then the units inside the project with their sale prices.",
-    clientPoCreate: 'Create PO',
+      'Pick the company and project, then the reference number and start date, then the units inside the project with their rent values.',
+    clientPoCreate: 'Create contract',
     clientPoCompanyPlaceholder: 'Companies with units inside now',
     clientPoProjectPlaceholder: "The company's projects with units inside now",
     clientPoPickProjectFirst: 'Pick the company and project first.',
     clientPoNoUnitsAtProject:
       'No units inside this project now or exited from it since 1 Aug 2026.',
     clientPoCreateEquipmentDesc:
-      'The units inside the chosen project now or exited from it since 1 Aug 2026. Tick the ones on the PO and enter a sale price, or leave it empty for now.',
-    clientPoBackToList: 'Back to client POs',
-    clientPoDetails: 'Client PO details',
+      'The units inside the chosen project now or exited from it since 1 Aug 2026. Tick the ones on the contract and enter a rent value, or leave it empty for now.',
+    clientPoBackToList: 'Back to rental contracts',
+    clientPoDetails: 'Rental contract details',
     clientPoEquipmentDesc:
       'Each unit with its sale price excluding VAT, its unit, standard hours and contract quantity.',
-    clientPoNoEquipment: 'No units on this PO yet.',
+    clientPoNoEquipment: 'No units on this contract yet.',
     clientPoAddEquipmentDesc:
       'Pick a unit that visited the project (inside now or exited since 1 Aug 2026) and enter its sale price.',
     clientPoEquipmentAtProjectHint:
-      "Only the units inside the PO's company and project now or exited from it since 1 Aug 2026 are listed.",
-    clientPoErrorNotAtProject: "The unit has no visit to the PO's project.",
+      "Only the units inside the contract's company and project now or exited from it since 1 Aug 2026 are listed.",
+    clientPoErrorNotAtProject: "The unit has no visit to the contract's project.",
     clientPoEditLineDesc:
       'Sale price, its unit, standard hours, quantity and note. A price change is recorded in the log.',
-    clientPoEdit: 'Edit client PO',
+    clientPoEdit: 'Edit rental contract',
     clientPoEditDesc:
       'Issue date, expiry date and notes only. The company, project and number do not change after creation.',
-    clientPoClose: 'Close client PO',
-    clientPoActions: 'Client PO options',
-    clientPoCloseConfirmTitle: 'Close this client PO?',
+    clientPoClose: 'Close rental contract',
+    clientPoActions: 'Rental contract options',
+    clientPoCloseConfirmTitle: 'Close this rental contract?',
     clientPoCloseConfirmDesc:
       'After closing, no equipment can be added and no price changed; the lines stay read-only.',
-    clientPoCloseTypeNumber: 'Client PO number to confirm',
-    clientPoClosedNotice: 'Closed PO: read-only, nothing is added or changed.',
+    clientPoCloseTypeNumber: 'Reference number to confirm',
+    clientPoClosedNotice: 'Closed contract: read-only, nothing is added or changed.',
     clientPoEventsDesc: 'Creation, added units, price changes and closing.',
-    clientPoEventCreated: 'Client PO created',
-    clientPoEventUpdated: 'Client PO details changed',
+    clientPoEventCreated: 'Rental contract created',
+    clientPoEventUpdated: 'Rental contract details changed',
     clientPoEventLineUpdated: 'Unit details changed',
-    clientPoEventClosed: 'Client PO closed',
-    clientPoLoadError: 'Could not load the client PO.',
-    clientPoNotFound: 'This client PO does not exist.',
+    clientPoEventClosed: 'Rental contract closed',
+    clientPoLoadError: 'Could not load the rental contract. Try again.',
+    clientPoNotFound: 'This rental contract does not exist.',
     clientPoErrorAlreadyOnOpenPo:
-      'The unit already sits on another open client PO for this company and project.',
-    clientPoErrorClosed: 'The client PO is closed and cannot be changed.',
+      'The unit is already on an open rental contract.',
+    clientPoErrorClosed: 'The rental contract is closed and cannot be changed.',
     clientPoErrorManageRequired: 'You do not have permission to manage sales.',
     clientPoSince: 'Since',
     equipmentSalesCardDesc:
-      'The client POs the unit sits on, the current one first.',
-    equipmentSalesNone: 'No client PO',
-    equipmentSalesNoneDesc: 'The unit is not on any client PO right now.',
+      'The rental contracts the unit sits on, the current one first.',
+    equipmentSalesNone: 'No rental contract',
+    equipmentSalesNoneDesc: 'The unit is not on any rental contract right now.',
     equipmentSalesLoadError: 'Could not load the sales data.',
     equipmentCards: 'Equipment cards',
     equipmentCardsDesc:
-      'Every unit in a company and project over a period, with its client PO line and its supplier PO line.',
+      'Every unit in a company and project over a period, with its rental contract line and its supplier PO line.',
     equipmentCard: 'Equipment card',
-    equipmentCardNoClientPo: 'No client PO',
-    equipmentCardHasClientPo: 'On a client PO',
+    equipmentCardNoClientPo: 'No rental contract',
+    equipmentCardHasClientPo: 'On a rental contract',
     equipmentCardNoSupplierPo: 'No supplier PO',
     equipmentCardHasSupplierPo: 'On a supplier PO',
     equipmentCardsEmpty: 'No equipment cards yet.',
@@ -6769,7 +6851,7 @@ export const translations = {
     equipmentCardStillInside: 'Still inside',
     equipmentCardCurrentDriver: 'Current driver',
     equipmentCardNoMovement: 'The card is not linked to an entry movement.',
-    equipmentCardNoClientLine: 'No client PO line yet',
+    equipmentCardNoClientLine: 'No rental contract line yet',
     equipmentCardNoSupplierLine: 'No supplier PO line yet',
     equipmentCardMonths: 'Months',
     equipmentCardMonthsDesc:
@@ -6777,7 +6859,7 @@ export const translations = {
     equipmentCardMonthsNote:
       'The hours come with phase 2 (the monthly timesheets approved by the site); the due = monthly price × hours ÷ standard hours.',
     equipmentCardEventsDesc:
-      'The client PO and supplier PO events on this card, and the hours recorded, changed or deleted.',
+      'The rental contract and supplier PO events on this card, and the hours recorded, changed or deleted.',
     // sales phase 2 (migration 0172, owner approval 2026-11-04): the timesheets
     cardTimesheets: 'Timesheets',
     cardTimesheetsDesc:
@@ -6836,7 +6918,7 @@ export const translations = {
     cardMonthClientDueHint: "Client's due:",
     cardMonthUnpricedHint:
       'The client line has no price yet: the hours are recorded and the due is computed once priced.',
-    cardMonthNoLineHint: 'No client PO: the hours are recorded only.',
+    cardMonthNoLineHint: 'No rental contract: the hours are recorded only.',
     cardMonthNoteTooLong: 'The note is at most 500 characters.',
     cardMonthDeleteConfirm: 'Delete the hours of {month}?',
     cardMonthDeleteConfirmYes: 'Confirm deletion',
@@ -6875,11 +6957,11 @@ export const translations = {
     cardPriceMarginPct: 'Margin %',
     cardPriceOwnedHint: "Owned unit: the margin is the full client price",
     cardPricingStatus: 'Pricing status',
-    cardPricingDraft: 'Draft',
-    cardPricingApproved: 'Approved',
-    cardPricingApprove: 'Approve',
+    cardPricingDraft: 'Awaiting price approval',
+    cardPricingApproved: 'Prices approved',
+    cardPricingApprove: 'Approve prices and margin',
     cardPricingReturn: 'Return for editing',
-    cardPricingApproveConfirmTitle: 'Approve the price of {unit}',
+    cardPricingApproveConfirmTitle: 'Approve the prices and margin of {unit}',
     cardPricingApproveConfirmDesc:
       'Are you sure you want to approve the price? Once every unit of the PO has an approved price and all of them are priced, the supplier PO is approved automatically and issued a number.',
     cardPricingApproveConfirmButton: 'Yes, approve',
@@ -6892,8 +6974,8 @@ export const translations = {
     cardPricingReturnConsequence:
       'The client price becomes an editable draft again, and the supplier PO and its units are editable until approved again.',
     cardPricingReturnNote: 'Note (optional)',
-    cardPricingApprovedToast: 'Approved the pricing of {unit}',
-    cardPricingReturnedToast: 'Returned the pricing of {unit} for editing',
+    cardPricingApprovedToast: 'Prices of {unit} approved',
+    cardPricingReturnedToast: 'Prices of {unit} returned for editing',
     cardPricingBlockedNoClientPrice: 'Enter the client price first.',
     cardPricingBlockedNoSupplierPrice: 'The supplier line has no price yet.',
     cardPricingBlockedNoSupplierLine: 'The unit is not on a supplier PO.',
@@ -6910,17 +6992,17 @@ export const translations = {
     cardPricesCounts: '{units} units · {approved} approved · {draft} draft',
     cardPricingErrorApprovedLocked:
       'The price is approved: return it for editing first.',
-    cardPricingErrorNotDraft: 'The pricing is already approved.',
-    cardPricingErrorNotApproved: 'The pricing is not approved.',
+    cardPricingErrorNotDraft: 'The prices are already approved.',
+    cardPricingErrorNotApproved: 'The prices are not approved.',
     cardPricingErrorNoClientPrice:
       'A card without a client price cannot be approved.',
     cardPricingErrorNoSupplierPrice:
       'The card cannot be approved before its supplier line is priced.',
     cardPricingErrorApproveRequired:
-      'You do not have permission to approve card pricing.',
+      'You do not have permission to approve prices and margin.',
     cardPricingEventPriceChanged: 'Client price changed',
-    cardPricingEventApproved: 'Pricing approved',
-    cardPricingEventReturned: 'Pricing returned for editing',
+    cardPricingEventApproved: 'Prices and margin approved',
+    cardPricingEventReturned: 'Prices returned for editing',
     cardPricingPoApprovedDetail: 'and supplier PO {po} was approved',
     cardPricingPoReturnedDetail: 'and the supplier PO went back to draft',
     supplierPoEventApprovalReturned: 'Approval returned',
@@ -8180,7 +8262,7 @@ export const translations = {
     eqUnitVisitOrders: 'POs of the current visit',
     eqUnitVisitOrdersHint: 'Shown by permission',
     eqUnitSupplierPo: 'Supplier PO',
-    eqUnitClientPo: 'Client PO',
+    eqUnitClientPo: 'Rental contract',
     eqUnitNoPo: 'No PO',
     eqUnitOrdersFailed: 'Could not load the POs.',
     eqUnitMoreFailed: 'Could not load the other movements.',

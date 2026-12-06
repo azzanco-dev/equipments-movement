@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Check } from 'lucide-react'
+import { CardPriceStateBadge as PriceStateBadge } from '@/components/sales/CardPricingCells'
 import { SalePrice } from '@/components/sales/SalePrice'
 import {
   UnitWideCard,
@@ -20,11 +21,9 @@ import { companyProjectNames } from '@/lib/companyProject'
 import {
   CARDS_CHIPS,
   CARDS_CHIP_TONE,
-  CARD_PRICE_TONE,
   cardContractState,
   cardPriceState,
   cardVisitState,
-  type CardPriceState,
   type CardsChip,
   type CardsChipTone,
 } from '@/lib/operationsCards'
@@ -140,22 +139,6 @@ const END_BLOCK =
 const MONEY_BOX = 'lg:w-72 lg:shrink-0 xl:w-[27rem]'
 const MONEY_GAP = 'lg:gap-3 lg:px-3'
 const STATUS_COLUMN = 'min-[1360px]:w-[11.875rem] min-[1360px]:shrink-0'
-
-const PRICE_STATE_LABEL: Record<CardPriceState, TranslationKey> = {
-  approved: 'opsCardsPriceApproved',
-  pending: 'opsCardsPricePending',
-  no_supplier_price: 'opsCardsNoSupplierPrice',
-  no_client_price: 'opsCardsNoClientPrice',
-}
-
-function PriceStateBadge({ state }: { state: CardPriceState }) {
-  const { t } = useI18n()
-  return (
-    <Badge tone={CARD_PRICE_TONE[state]} size="sm">
-      {t(PRICE_STATE_LABEL[state])}
-    </Badge>
-  )
-}
 
 /** An amount with its unit: on one line on a phone, the unit under the
  *  amount from `lg` (the frame). */

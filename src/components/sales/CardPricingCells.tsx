@@ -2,7 +2,9 @@ import { Badge, type BadgeSize } from '@/components/ui/Badge'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { SalePrice } from '@/components/sales/SalePrice'
 import { useI18n } from '@/i18n/I18nContext'
+import type { TranslationKey } from '@/i18n/translations'
 import { formatDateTime } from '@/lib/dateFormat'
+import { CARD_PRICE_TONE, type CardPriceState } from '@/lib/operationsCards'
 import { formatSupplierPoPrice } from '@/lib/purchasing'
 import {
   CARD_PRICING_STATUS_BADGE,
@@ -12,6 +14,38 @@ import {
   SALE_RATE_UNIT_LABEL_KEYS,
   type CardPricingStatus,
 } from '@/lib/sales'
+
+/** «الاسعار معتمدة / بانتظار اعتماد الاسعار / ناقص سعر المورد / ناقص سعر
+ *  العميل». */
+const CARD_PRICE_STATE_LABEL: Readonly<Record<CardPriceState, TranslationKey>> =
+  {
+    approved: 'opsCardsPriceApproved',
+    pending: 'opsCardsPricePending',
+    no_supplier_price: 'opsCardsNoSupplierPrice',
+    no_client_price: 'opsCardsNoClientPrice',
+  }
+
+/**
+ * The four price states of a card as one badge (the approved frames of
+ * «كروت المعدات» and «عقود التاجير»): approved green, a missing price
+ * amber, awaiting approval neutral. The state comes from `cardPriceState`
+ * (the card price, `/operations/cards`) or `rentalUnitPriceState` (the
+ * effective price of 0223, «عقود التاجير»).
+ */
+export function CardPriceStateBadge({
+  state,
+  size = 'sm',
+}: {
+  state: CardPriceState
+  size?: BadgeSize
+}) {
+  const { t } = useI18n()
+  return (
+    <Badge tone={CARD_PRICE_TONE[state]} size={size}>
+      {t(CARD_PRICE_STATE_LABEL[state])}
+    </Badge>
+  )
+}
 
 /**
  * The pricing status of a «كرت المعدة» (migration 0174): «مسودة» neutral,
