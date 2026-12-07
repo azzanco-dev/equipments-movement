@@ -35,6 +35,7 @@ import {
   type RentalUnitsChip,
   type RentalUnitsChipCounts,
   type StoredRentalContract,
+  rentalContractDisplayNumber,
 } from '@/lib/rentalContracts'
 import { saudiDateKey, saudiDayStart } from '@/lib/saudiTime'
 import { buildSearchFilter } from '@/lib/search'
@@ -63,8 +64,12 @@ import type { OwnershipStatus } from '@/lib/types'
 /** `client_pos` with its embeds and, on the list, the line count. */
 export interface ClientPoRow {
   id: string
-  /** The CLIENT's own PO number, as received. */
-  po_number: string
+  /** The reference number («الرقم المرجعي»): the client's own document
+   *  number, as received; NULL = none (optional since 0227). Show
+   *  `po_number ?? contract_number` (`rentalContractDisplayNumber`). */
+  po_number: string | null
+  /** 0227: the internal number (`RC260001`), set by the database. */
+  contract_number: string
   company_id: string
   project_id: string
   issue_date: string
@@ -152,7 +157,10 @@ export interface SalesEquipmentCardRow {
   project_name_en: string | null
   client_line_id: string | null
   client_po_id: string | null
+  /** The contract's reference, else its internal number (0227). */
   client_po_number: string | null
+  /** 0227: the contract's internal number (`RC…`). */
+  client_po_internal_number: string | null
   client_po_status: ClientPoStatus | null
   client_price: number | null
   client_rate_unit: SaleRateUnit | null
@@ -182,6 +190,8 @@ export interface SalesEquipmentCardRow {
   client_price_source: 'contract' | 'card' | null
   effective_margin: number | null
   effective_margin_pct: number | null
+  /** 0227: «ترقيم الشركة» of the card's entry movement; NULL when none. */
+  contractor_equipment_code: string | null
 }
 
 /** The pricing columns of `sales_equipment_cards`: the approval (0174) and
@@ -190,7 +200,7 @@ export const CARD_PRICING_COLUMNS =
   'pricing_status,pricing_approved_at,pricing_approved_by,pricing_approved_by_name,supplier_po_approval_status,card_rate_unit,effective_client_price,effective_client_price_unit,client_price_source,effective_margin,effective_margin_pct'
 
 /** Every column of the view the cards list and the card page show. */
-export const EQUIPMENT_CARDS_SELECT = `card_id,equipment_id,company_id,project_id,rate_unit,standard_hours,note,entry_log_id,entry_at,created_at,updated_at,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,equipment_lessor_id,equipment_lessor_name,company_name_ar,company_name_en,project_name_ar,project_name_en,client_line_id,client_po_id,client_po_number,client_po_status,client_price,client_rate_unit,client_standard_hours,client_quantity,has_client_po,supplier_line_id,supplier_po_id,supplier_po_number,supplier_price,supplier_rate_unit,has_supplier_po,${CARD_PRICING_COLUMNS}`
+export const EQUIPMENT_CARDS_SELECT = `card_id,equipment_id,company_id,project_id,rate_unit,standard_hours,note,entry_log_id,entry_at,created_at,updated_at,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,equipment_lessor_id,equipment_lessor_name,company_name_ar,company_name_en,project_name_ar,project_name_en,client_line_id,client_po_id,client_po_number,client_po_status,client_price,client_rate_unit,client_standard_hours,client_quantity,has_client_po,supplier_line_id,supplier_po_id,supplier_po_number,supplier_price,supplier_rate_unit,has_supplier_po,${CARD_PRICING_COLUMNS},client_po_internal_number,contractor_equipment_code`
 
 /**
  * One wide card of «كروت المعدات», a page of «العمليات والتشغيل» (owner
@@ -220,6 +230,7 @@ export type OperationsCardRow = Pick<
   | 'project_name_en'
   | 'client_po_id'
   | 'client_po_number'
+  | 'client_po_internal_number'
   | 'has_client_po'
   | 'supplier_line_id'
   | 'supplier_po_id'
@@ -232,6 +243,7 @@ export type OperationsCardRow = Pick<
   | 'effective_margin'
   | 'effective_margin_pct'
   | 'pricing_status'
+  | 'contractor_equipment_code'
 > & {
   /** 0189: the exit that closes the card's entry; NULL while inside. */
   exit_at: string | null
@@ -240,7 +252,7 @@ export type OperationsCardRow = Pick<
 /** Only what the wide card shows: the read-only money columns, with the
  *  0223 EFFECTIVE client price (contract line first). */
 export const OPERATIONS_CARDS_SELECT =
-  'card_id,equipment_id,company_id,project_id,entry_at,exit_at,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,equipment_lessor_name,company_name_ar,company_name_en,project_name_ar,project_name_en,client_po_id,client_po_number,has_client_po,supplier_line_id,supplier_po_id,supplier_po_number,supplier_rate_unit,supplier_price,card_rate_unit,effective_client_price,effective_client_price_unit,effective_margin,effective_margin_pct,pricing_status'
+  'card_id,equipment_id,company_id,project_id,entry_at,exit_at,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,equipment_lessor_name,company_name_ar,company_name_en,project_name_ar,project_name_en,client_po_id,client_po_number,has_client_po,supplier_line_id,supplier_po_id,supplier_po_number,supplier_rate_unit,supplier_price,card_rate_unit,effective_client_price,effective_client_price_unit,effective_margin,effective_margin_pct,pricing_status,client_po_internal_number,contractor_equipment_code'
 
 /** The movement facts of a card's entry (`movement_visits`). */
 export interface CardVisitRow {
@@ -261,12 +273,14 @@ export const CARD_VISIT_SELECT =
 
 const NAMED = 'id,name_ar,name_en'
 
-export const CLIENT_PO_SELECT = `id,po_number,company_id,project_id,issue_date,expiry_date,standard_hours,status,closed_at,closed_by,notes,created_by,created_at,updated_at,unpriced_count,company:companies(${NAMED}),project:projects(${NAMED})`
+export const CLIENT_PO_SELECT = `id,po_number,contract_number,company_id,project_id,issue_date,expiry_date,standard_hours,status,closed_at,closed_by,notes,created_by,created_at,updated_at,unpriced_count,company:companies(${NAMED}),project:projects(${NAMED})`
 
 /** The list adds the line count (one embedded count per row). */
 export const CLIENT_PO_LIST_SELECT = `${CLIENT_PO_SELECT},client_po_equipment(count)`
 
-export const CLIENT_PO_LINE_SELECT = `id,client_po_id,equipment_card_id,price,rate_unit,standard_hours,quantity,note,created_at,updated_at,card:equipment_cards(id,equipment_id,entry_log_id,equipment:equipment(${PURCHASING_UNIT_SELECT}))`
+/** 0227: the card's entry carries «ترقيم الشركة» (the purchasing line's
+ *  embed; NULL when the reader may not read the movement). */
+export const CLIENT_PO_LINE_SELECT = `id,client_po_id,equipment_card_id,price,rate_unit,standard_hours,quantity,note,created_at,updated_at,card:equipment_cards(id,equipment_id,entry_log_id,entry:entry_exit_logs(contractor_equipment_code),equipment:equipment(${PURCHASING_UNIT_SELECT}))`
 
 export const CLIENT_PO_EVENT_SELECT =
   'id,client_po_id,event_type,payload,actor_id,actor_name,created_at,seq'
@@ -432,11 +446,16 @@ export interface CardMonthSlotRow {
   client_due: number | string | null
   supplier_due: number | string | null
   margin: number | string | null
+  /** 0227: the contract's internal number (`client_po_number` falls back
+   *  to it). */
+  client_po_internal_number: string | null
+  /** 0227: «ترقيم الشركة» of the card's entry movement. */
+  contractor_equipment_code: string | null
 }
 
 /** The slot columns the «الشهور» list and the batch screen show. */
 export const CARD_MONTH_SLOTS_SELECT =
-  'slot_id,month,recorded,month_id,hours,days,presence_days,note,card_id,equipment_id,company_id,project_id,entry_at,exit_at,standard_hours,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,owned,company_name_ar,company_name_en,project_name_ar,project_name_en,client_line_id,client_po_id,client_po_number,client_price,client_rate_unit,client_standard_hours,supplier_line_id,supplier_po_id,supplier_po_number,supplier_price,supplier_rate_unit,due_standard_hours,client_due,supplier_due,margin'
+  'slot_id,month,recorded,month_id,hours,days,presence_days,note,card_id,equipment_id,company_id,project_id,entry_at,exit_at,standard_hours,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,owned,company_name_ar,company_name_en,project_name_ar,project_name_en,client_line_id,client_po_id,client_po_number,client_price,client_rate_unit,client_standard_hours,supplier_line_id,supplier_po_id,supplier_po_number,supplier_price,supplier_rate_unit,due_standard_hours,client_due,supplier_due,margin,client_po_internal_number,contractor_equipment_code'
 
 /** One RECORDED month of a card (`sales_card_months`), as the card page
  *  lists it: the card's facts are already on the page, so only the record
@@ -715,8 +734,10 @@ export interface RentalUnitRow {
   /** The open contract's line first, else the latest (closed) one. */
   client_line_id: string | null
   client_po_id: string | null
-  /** The contract's reference number. */
+  /** The contract's reference number, else its internal number (0227). */
   client_po_number: string | null
+  /** 0227: the contract's internal number (`RC…`). */
+  client_po_internal_number: string | null
   client_po_status: ClientPoStatus | null
   /** On an OPEN contract. */
   has_client_po: boolean
@@ -740,11 +761,13 @@ export interface RentalUnitRow {
   client_price_source: 'contract' | 'card' | null
   effective_margin: number | null
   effective_margin_pct: number | null
+  /** 0227: «ترقيم الشركة» of the card's entry movement; NULL when none. */
+  contractor_equipment_code: string | null
 }
 
 /** Only what the wide card of «حسب المعدات» shows and links. */
 export const RENTAL_UNITS_SELECT =
-  'card_id,equipment_id,company_id,project_id,entry_at,exit_at,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,equipment_lessor_id,equipment_lessor_name,company_name_ar,company_name_en,project_name_ar,project_name_en,client_line_id,client_po_id,client_po_number,client_po_status,has_client_po,supplier_line_id,supplier_po_id,supplier_po_number,supplier_price,supplier_rate_unit,pricing_status,supplier_po_approval_status,last_modified_at,card_rate_unit,effective_client_price,effective_client_price_unit,client_price_source,effective_margin,effective_margin_pct'
+  'card_id,equipment_id,company_id,project_id,entry_at,exit_at,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,equipment_lessor_id,equipment_lessor_name,company_name_ar,company_name_en,project_name_ar,project_name_en,client_line_id,client_po_id,client_po_number,client_po_status,has_client_po,supplier_line_id,supplier_po_id,supplier_po_number,supplier_price,supplier_rate_unit,pricing_status,supplier_po_approval_status,last_modified_at,card_rate_unit,effective_client_price,effective_client_price_unit,client_price_source,effective_margin,effective_margin_pct,client_po_internal_number,contractor_equipment_code'
 
 const RENTAL_UNITS_FILTER_KEYS = new Set(
   rentalUnitsListConfig.filterFields.map((field) => field.key),
@@ -859,7 +882,12 @@ export async function fetchLinkableCards(input: {
     .order('card_id', { ascending: true })
     .limit(input.limit ?? 20)
   const searchFilter = buildSearchFilter(
-    ['equipment_code', 'equipment_plate_digits', 'equipment_chassis_number'],
+    [
+      'equipment_code',
+      'equipment_plate_digits',
+      'equipment_chassis_number',
+      'contractor_equipment_code',
+    ],
     input.search ?? '',
   )
   if (searchFilter) request = request.or(searchFilter)
@@ -873,8 +901,9 @@ export async function fetchLinkableCards(input: {
 /**
  * «عقد مسجل من قبل» in the link dialog: the OPEN contracts of one company
  * and project, the newest start first, first 20, searched by reference
- * number on the server. The option's label is the number alone (the type
- * shows only in the form). Throws on a failed read (`unwrapRows`).
+ * number and internal number (0227) on the server. The option's label is
+ * the reference, else the internal number (the type shows only in the
+ * form). Throws on a failed read (`unwrapRows`).
  */
 /** An open contract's option, with its extra-shift percentage (0222). */
 export interface RentalContractOption extends AsyncSearchSelectOption {
@@ -888,23 +917,27 @@ export function openRentalContractsOptionLoader(
   return async (query) => {
     let request = supabase
       .from('client_pos')
-      .select('id,po_number,issue_date,additional_shift_pct')
+      .select('id,po_number,contract_number,issue_date,additional_shift_pct')
       .eq('company_id', companyId)
       .eq('project_id', projectId)
       .eq('status', 'open')
       .order('issue_date', { ascending: false })
       .order('id', { ascending: true })
       .limit(20)
-    const searchFilter = buildSearchFilter(['po_number'], query)
+    const searchFilter = buildSearchFilter(
+      ['po_number', 'contract_number'],
+      query,
+    )
     if (searchFilter) request = request.or(searchFilter)
     return unwrapRows<{
       id: string
-      po_number: string
+      po_number: string | null
+      contract_number: string
       issue_date: string
       additional_shift_pct: number | string | null
     }>(await request).map((row) => ({
       value: row.id,
-      label: row.po_number,
+      label: rentalContractDisplayNumber(row),
       description: row.issue_date,
       additionalShiftPct:
         row.additional_shift_pct === null

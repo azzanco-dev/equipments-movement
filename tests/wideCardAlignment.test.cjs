@@ -29,7 +29,8 @@ test('the plate reads on one line, LTR inside a bdi, no letter-spacing', () => {
 })
 
 test('the identity lines share the start edge; the desktop place line never wraps', () => {
-  assert.match(CARD, /<span className="max-w-full whitespace-nowrap text-start">\s+<bdi\s+dir="ltr"/)
+  // The code line also carries «ترقيم الشركة» (0227) after the code.
+  assert.match(CARD, /<span className="inline-flex max-w-full items-center gap-1\.5 whitespace-nowrap text-start">\s+<bdi\s+dir="ltr"/)
   // The place and the supplier's name are never cut: they wrap in full.
   assert.match(CARD, /<span className="min-w-0 break-words text-start">\s+\{place \?\? '—'\}/)
   assert.match(CARD, /"hidden min-w-0 break-words text-start text-xs text-muted lg:inline"/)

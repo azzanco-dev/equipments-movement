@@ -149,6 +149,12 @@ export const translations = {
     rentalReferenceNumberHint:
       'رقم العقد، او رقم امر الشراء، او رقم عرض السعر الصادر من العزاني',
     rentalReferenceNumberRequired: 'اكتب الرقم المرجعي.',
+    // contract-number-screens (0227, 2026-12-07)
+    rentalReferenceNumberOptionalHint:
+      'اختياري، ولكل عقد رقم داخلي يصدر تلقائيا',
+    rentalReferenceTypeNone: 'بدون نوع',
+    rentalInternalNumber: 'الرقم الداخلي',
+    rentalContractNumber: 'رقم العقد',
     rentalStartDate: 'تاريخ البداية',
     rentalStartDateRequired: 'اختر تاريخ البداية.',
     rentalShiftPct: 'نسبة ايجار الدوام الاضافي %',
@@ -2790,7 +2796,7 @@ export const translations = {
     saleRateUnitHour: 'بالساعة',
     salePerHour: '/ ساعة',
     saleRateUnitInvalid: 'اختر وحدة السعر: شهري او يومي او بالساعة.',
-    clientPoSearchPlaceholder: 'البحث بالرقم المرجعي',
+    clientPoSearchPlaceholder: 'البحث بالرقم المرجعي او الرقم الداخلي',
     clientPoEmpty: 'لا عقود تاجير بعد.',
     clientPoEmptyFiltered: 'لا عقود تاجير تطابق البحث او الفلاتر.',
     clientPoListLoadError: 'تعذر تحميل عقود التاجير، حاول مرة اخرى.',
@@ -4446,6 +4452,12 @@ export const translations = {
     rentalReferenceNumberHint:
       'The contract number, the purchase order number, or the number of the quotation issued by Al-Azani',
     rentalReferenceNumberRequired: 'Enter the reference number.',
+    // contract-number-screens (0227, 2026-12-07)
+    rentalReferenceNumberOptionalHint:
+      'Optional; every contract gets an internal number automatically',
+    rentalReferenceTypeNone: 'No type',
+    rentalInternalNumber: 'Internal number',
+    rentalContractNumber: 'Contract number',
     rentalStartDate: 'Start date',
     rentalStartDateRequired: 'Pick the start date.',
     rentalShiftPct: 'Additional shift rent %',
@@ -7143,7 +7155,7 @@ export const translations = {
     saleRateUnitHour: 'Hourly',
     salePerHour: '/ hour',
     saleRateUnitInvalid: 'Pick the price unit: monthly, daily or hourly.',
-    clientPoSearchPlaceholder: 'Search by reference number',
+    clientPoSearchPlaceholder: 'Search by reference or internal number',
     clientPoEmpty: 'No rental contracts yet.',
     clientPoEmptyFiltered: 'No rental contracts match the search or filters.',
     clientPoListLoadError: 'Could not load the rental contracts. Try again.',

@@ -362,7 +362,8 @@ test('the search by equipment is server-side, narrow and limited', () => {
   assert.match(body, /unwrapRows/)
   assert.match(
     DATA,
-    /HOURS_UNIT_SEARCH_SELECT =\s*'card_id,equipment_code,company_id,project_id'/,
+    // 0227: «ترقيم الشركة» too, to show why a unit matched.
+    /HOURS_UNIT_SEARCH_SELECT =\s*'card_id,equipment_code,company_id,project_id,contractor_equipment_code'/,
   )
   assert.match(DATA, /HOURS_UNIT_SEARCH_LIMIT = 20/)
   const hook = read(HOURS_DIR, 'useHoursUnitSearch.ts')

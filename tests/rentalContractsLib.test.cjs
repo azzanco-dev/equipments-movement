@@ -584,10 +584,11 @@ test('update_client_po_equipment: always price, quantity and note; never the uni
 })
 
 test('the live selects are unchanged; the new ones read the 0223 columns', () => {
-  // The contract page reads its own constant; CLIENT_PO_SELECT is untouched.
+  // The contract page reads its own constant; CLIENT_PO_SELECT gained only
+  // the internal number of 0227.
   assert.match(
     SALES_DATA,
-    /export const CLIENT_PO_SELECT = `id,po_number,company_id,project_id,issue_date,expiry_date,standard_hours,status,closed_at,closed_by,notes,created_by,created_at,updated_at,unpriced_count,company:companies\(\$\{NAMED\}\),project:projects\(\$\{NAMED\}\)`/,
+    /export const CLIENT_PO_SELECT = `id,po_number,contract_number,company_id,project_id,issue_date,expiry_date,standard_hours,status,closed_at,closed_by,notes,created_by,created_at,updated_at,unpriced_count,company:companies\(\$\{NAMED\}\),project:projects\(\$\{NAMED\}\)`/,
   )
   assert.match(
     SALES_DATA,
@@ -732,7 +733,7 @@ test('every token of the stage maps to a field or a message; longest token first
 
 // --- Schemas ---------------------------------------------------------------------------------------
 
-test('the contract form: type and number required, start required, pct 0–100, notes ≤ 1000', () => {
+test('the contract form: type and number optional (0227), start required, pct 0–100, notes ≤ 1000', () => {
   const check = (values) =>
     plain(v.validateWithSchema(v.rentalContractFormSchema, values))
   assert.deepEqual(check(FORM), {})
@@ -745,8 +746,6 @@ test('the contract form: type and number required, start required, pct 0–100, 
       notes: '',
     }),
     {
-      reference_type: 'rentalErrorReferenceType',
-      reference_number: 'rentalReferenceNumberRequired',
       start_date: 'rentalStartDateRequired',
     },
   )
@@ -809,7 +808,7 @@ test('the two list configs: units over the 0223 view, contracts as the old order
     ],
   )
   const contracts = configs.rentalContractsListConfig
-  assert.deepEqual(plain(contracts.searchFields), ['po_number'])
+  assert.deepEqual(plain(contracts.searchFields), ['po_number', 'contract_number'])
   assert.ok(!contracts.sortableFields.some((field) => field.key === 'expiry_date'))
   // The old configs left with the old pages (package F, 2026-12-06).
   assert.equal(configs.clientPosListConfig, undefined)

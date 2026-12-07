@@ -22,10 +22,15 @@ export interface RentalContractFieldsProps {
   showNotes?: boolean
 }
 
+/** The option that clears «نوع المستند المرجعي» (shown once a type is
+ *  chosen); never stored. */
+const NO_REFERENCE_TYPE = '__none'
+
 /**
  * The shared fields of «عقد تاجير جديد» (the link dialog and «حسب العقود»)
- * and of the contract's edit form: «نوع المستند المرجعي» (required),
- * «الرقم المرجعي» (required), «تاريخ البداية» (required), «نسبة ايجار
+ * and of the contract's edit form: «نوع المستند المرجعي» (optional since
+ * 0227), «الرقم المرجعي» (optional since 0227: every contract gets its
+ * internal number), «تاريخ البداية» (required), «نسبة ايجار
  * الدوام الاضافي %» (optional) and the optional notes. Two per row from
  * `sm`, one on a phone. Controlled: the caller owns the values, the
  * validation and the save. Each field carries `name` so `focusFirstError`
@@ -44,7 +49,6 @@ export function RentalContractFields({
       <Field
         label={t('rentalReferenceType')}
         name="reference_type"
-        required
         error={errors.reference_type && t(errors.reference_type)}
       >
         {(control) => (
@@ -53,10 +57,21 @@ export function RentalContractFields({
             disabled={disabled}
             value={values.reference_type}
             placeholder={t('rentalReferenceTypePlaceholder')}
-            options={RENTAL_REFERENCE_TYPES.map((type) => ({
-              value: type,
-              label: t(RENTAL_REFERENCE_TYPE_LABEL_KEYS[type]),
-            }))}
+            options={[
+              ...RENTAL_REFERENCE_TYPES.map((type) => ({
+                value: type,
+                label: t(RENTAL_REFERENCE_TYPE_LABEL_KEYS[type]),
+              })),
+              // Radix reserves '' for «no value»: a sentinel clears the type.
+              ...(values.reference_type
+                ? [
+                    {
+                      value: NO_REFERENCE_TYPE,
+                      label: t('rentalReferenceTypeNone'),
+                    },
+                  ]
+                : []),
+            ]}
             onValueChange={(value) =>
               onChange({
                 reference_type: isRentalReferenceType(value) ? value : '',
@@ -68,8 +83,7 @@ export function RentalContractFields({
       <Field
         label={t('rentalReferenceNumber')}
         name="reference_number"
-        required
-        hint={t('rentalReferenceNumberHint')}
+        hint={t('rentalReferenceNumberOptionalHint')}
         error={errors.reference_number && t(errors.reference_number)}
       >
         {(control) => (
@@ -105,9 +119,7 @@ export function RentalContractFields({
         label={t('rentalShiftPct')}
         name="additional_shift_pct"
         hint={t('rentalShiftPctHint')}
-        error={
-          errors.additional_shift_pct && t(errors.additional_shift_pct)
-        }
+        error={errors.additional_shift_pct && t(errors.additional_shift_pct)}
       >
         {(control) => (
           <Input

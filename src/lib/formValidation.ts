@@ -641,7 +641,10 @@ export const quickLessorFormSchema = z.object({
   contactNumber: z
     .string()
     .transform(normalizeQuickNumber)
-    .refine((value) => value !== '', message('quickLessorContactMobileRequired'))
+    .refine(
+      (value) => value !== '',
+      message('quickLessorContactMobileRequired'),
+    )
     .refine(
       (value) => !value || MOBILE_NUMBER_PATTERN.test(value),
       message('mobileNumberFormatInvalid'),
@@ -976,10 +979,12 @@ const rentalLineNote = optionalText({
 
 /**
  * «عقد تاجير جديد» and its edit form (`RentalContractFields`): the
- * reference type and number are REQUIRED in the screens (the number at most
- * 60 characters; the database would number a blank one itself), the start
- * date is required, the percentage optional between 0 and 100, the notes at
- * most 1000 characters. No end date and no standard hours.
+ * reference type and number are OPTIONAL since 0227 (owner 2026-12-07,
+ * «نوع المستند والرقم خليهم اختياري»: every contract gets its internal
+ * `contract_number`; a typed number keeps its 60-character limit, and the
+ * database drops a type given without a number), the start date is
+ * required, the percentage optional between 0 and 100, the notes at most
+ * 1000 characters. No end date and no standard hours.
  */
 export const rentalContractFormSchema = z.object({
   reference_type: z
@@ -987,10 +992,10 @@ export const rentalContractFormSchema = z.object({
     .trim()
     .refine(
       (value) =>
-        (RENTAL_REFERENCE_TYPES as readonly string[]).includes(value),
+        !value || (RENTAL_REFERENCE_TYPES as readonly string[]).includes(value),
       message('rentalErrorReferenceType'),
     ),
-  reference_number: requiredText('rentalReferenceNumberRequired', {
+  reference_number: optionalText({
     max: CLIENT_PO_NUMBER_MAX,
     lengthKey: 'clientPoNumberInvalid',
   }),
@@ -1009,8 +1014,7 @@ export const rentalContractFormSchema = z.object({
 })
 
 /** The edit form: the same fields and rules (the company, the project and
- *  the units never change from it; decision 5 asks the type of the two
- *  older contracts). */
+ *  the units never change from it). */
 export const rentalContractEditFormSchema = rentalContractFormSchema
 
 /** One unit of the link dialog: the rent value optional (empty = «تحتاج
@@ -1624,7 +1628,10 @@ export function installmentContractFormSchema(today: string) {
       )
         refuse('items', 'instItemsCheckRows')
       if (form.vat_mode === 'separate') {
-        if (form.vat_amount.trim() && !parseInstallmentAmount(form.vat_amount)) {
+        if (
+          form.vat_amount.trim() &&
+          !parseInstallmentAmount(form.vat_amount)
+        ) {
           refuse('vat_amount', 'instErrVatAmount')
           return
         }
@@ -1734,7 +1741,9 @@ export const documentTypeFormSchema = z
       max: DOCUMENT_TYPE_NAME_MAX,
       lengthKey: 'eqDocTypeErrName',
     }),
-    requirement: z.enum(DOCUMENT_REQUIREMENTS as [DocumentRequirement, ...DocumentRequirement[]]),
+    requirement: z.enum(
+      DOCUMENT_REQUIREMENTS as [DocumentRequirement, ...DocumentRequirement[]],
+    ),
     categoryIds: z.array(z.string()),
     condition: z.string(),
     expiry: z.enum(DOCUMENT_EXPIRIES as [DocumentExpiry, ...DocumentExpiry[]]),
@@ -1789,7 +1798,11 @@ export function equipmentDocumentFormSchema(options: {
     })
     .superRefine((form, ctx) => {
       const add = (path: string, key: TranslationKey) =>
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message: key })
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [path],
+          message: key,
+        })
       if (
         options.registration &&
         form.variant !== 'istimara' &&
@@ -1808,7 +1821,11 @@ export function equipmentDocumentFormSchema(options: {
         add('expires_on', 'eqDocErrExpiryNotAllowed')
       else if (form.expires_on && !dateKey.test(form.expires_on))
         add('expires_on', 'eqDocErrExpiryRequired')
-      else if (form.issued_on && form.expires_on && form.issued_on > form.expires_on)
+      else if (
+        form.issued_on &&
+        form.expires_on &&
+        form.issued_on > form.expires_on
+      )
         add('expires_on', 'eqDocErrDates')
       if (options.needsFile && !form.file) add('file', 'eqDocUpFileRequired')
     })

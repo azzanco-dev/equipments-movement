@@ -79,6 +79,7 @@ import {
 } from '@/components/ui'
 import { InfoGridSkeleton } from '@/components/ui/InfoGrid'
 import { useI18n } from '@/i18n/I18nContext'
+import { CompanyNumberChip } from '@/components/sales/UnitIdentityCell'
 import { useTabTitle } from '@/components/TabTitle'
 import { formatDate, formatDateTime } from '@/lib/dateFormat'
 import { displayDriverName } from '@/lib/driverDisplayName'
@@ -668,7 +669,8 @@ function CardDetail({
   // Card pricing (0174): the card's own client price (in its unit since
   // 0185), its state and, for sales.approve, «اعتماد» / «رجوع للتعديل».
   const pricingStatus = cardPricingStatusOf(card.pricing_status)
-  const clientPriceUnit = card.effective_client_price_unit ?? card.card_rate_unit
+  const clientPriceUnit =
+    card.effective_client_price_unit ?? card.card_rate_unit
   const pricingMargin = card.effective_margin
   const approvalBlocker = rentalUnitApprovalBlocker(card)
   const pricingTarget: CardPricingTarget = {
@@ -986,6 +988,7 @@ function CardDetail({
   const unitCell = (
     <span className="flex flex-col gap-0.5">
       <span className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted">
+        <CompanyNumberChip value={card.contractor_equipment_code} />
         <EquipmentIdentifierTag
           row={{
             equipment_plate_number: card.equipment_plate_number,

@@ -244,6 +244,7 @@ function HoursUnitCard({
         type: row.equipment_type,
         plate: row.equipment_plate_number,
         chassis: row.equipment_chassis_number,
+        companyNumber: row.contractor_equipment_code,
       }}
       place={place}
       visit={cardVisitState(row)}

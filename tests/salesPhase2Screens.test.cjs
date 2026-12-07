@@ -57,6 +57,21 @@ const configs = loadLibModule('listConfigs')
 const monthsList = loadLibModule('cardMonthsList')
 const saudi = loadLibModule('saudiTime')
 
+// 0227 appends two trailing columns to the sales views (own tests in
+// contractNumber0227 / contractNumberScreens): checked against 0227.
+const MIGRATION_0227 = read(
+  'supabase',
+  'migrations',
+  '20261207120000_0227_contract_number_company_code.sql',
+)
+const COLUMNS_0227 = new Set([
+  'client_po_internal_number',
+  'contractor_equipment_code',
+])
+const isColumn0227 = (column) =>
+  COLUMNS_0227.has(column) &&
+  new RegExp(`(AS |\\.)${column}[, \\n]`).test(MIGRATION_0227)
+
 const HAMZA_ALIF = /[أإآ]/
 const PALETTE =
   /\b(?:bg|text|border)-(?:gray|zinc|slate|emerald|green|amber|red|blue)-\d{2,3}\b/
@@ -220,7 +235,7 @@ test('the selects and the «الشهور» config name only columns of the 0172 
     // The 0172 definition and the columns 0185 appended (days, presence_days).
     const sql = `${viewBody(view)}
 ${viewBody0185(view)}`
-    for (const column of selectOf(constant))
+    for (const column of selectOf(constant).filter((c) => !isColumn0227(c)))
       assert.match(
         sql,
         new RegExp(`(AS |\\.)${column}[, \\n]`),
@@ -248,7 +263,7 @@ ${viewBody0185(view)}`
     ...config.sortableFields.map((field) => field.key),
   ]
   assert.ok(fields.length >= 12)
-  for (const field of fields)
+  for (const field of fields.filter((f) => !isColumn0227(f)))
     assert.match(sql, new RegExp(`(AS |\\.)${field}[, \\n]`), field)
   // The default: the previous Saudi month, visible and removable; pending
   // months first.

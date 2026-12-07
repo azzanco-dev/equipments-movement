@@ -278,7 +278,9 @@ export function LinkCardsToContractDialog({
       const contractId =
         mode === 'new' ? String(result.data) : (contract?.value ?? '')
       const contractNumber =
-        mode === 'new' ? form.reference_number.trim() : (contract?.label ?? '')
+        mode === 'new'
+          ? form.reference_number.trim()
+          : String(contract?.label ?? '')
       const linked =
         mode === 'existing' && typeof result.data === 'number'
           ? result.data

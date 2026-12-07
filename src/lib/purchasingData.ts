@@ -113,7 +113,11 @@ export interface EquipmentCardRef {
   entry_log_id?: string | null
   /** The visit's entry movement, for its date on the PO page's line (owner
    *  2026-11-14). NULL when the reader may not read the movement (RLS). */
-  entry?: { recorded_at: string } | null
+  entry?: {
+    recorded_at?: string
+    /** 0227 (the contract page's lines): «ترقيم الشركة» of the entry. */
+    contractor_equipment_code?: string | null
+  } | null
   equipment: PurchasingUnit | null
 }
 

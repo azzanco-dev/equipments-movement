@@ -1,4 +1,37 @@
+import { useI18n } from '@/i18n/I18nContext'
 import { splitPlateForDisplay } from '@/lib/plate'
+
+/**
+ * «ترقيم الشركة» of the unit's entry (`contractor_equipment_code`, 0227;
+ * owner 2026-12-07, «اظهار ترقيم الشركات في جميع صفحات التشغيل»): a small
+ * muted chip right after the equipment code, LTR, named for screen readers
+ * and in its tooltip. Nothing when there is none. It never grows past its
+ * cap: a long number is cut (the full one in the tooltip), so the identity
+ * column keeps its width.
+ */
+export function CompanyNumberChip({
+  value,
+  className,
+}: {
+  value: string | null | undefined
+  className?: string
+}) {
+  const { t } = useI18n()
+  const text = value?.trim()
+  if (!text) return null
+  const label = t('contractorEquipmentCode')
+  return (
+    <span
+      title={`${label}: ${text}`}
+      className={`inline-flex min-w-0 max-w-[6rem] shrink items-center rounded border bg-surface px-1 text-[11px] font-normal leading-4 text-muted ${className ?? ''}`}
+    >
+      <span className="sr-only">{label}: </span>
+      <bdi dir="ltr" className="min-w-0 truncate-safe">
+        {text}
+      </bdi>
+    </span>
+  )
+}
 
 /**
  * The plate («5429 DRA»: the digits, a space, the letters) or the chassis
@@ -34,18 +67,22 @@ export function PlateOrChassis({
 /**
  * The identity cell of the sales lists (the purchasing lists' look): the
  * bold code with the plate («1128 XVV») or the chassis beside it, the type
- * under them. Shared by «حسب المعدات», the batch screen and «الشهور».
+ * under them, and «ترقيم الشركة» after the code when there is one. Shared
+ * by «حسب المعدات», the batch screen and «الشهور».
  */
 export function UnitIdentityCell({
   code,
   type,
   plate,
   chassis,
+  companyNumber,
 }: {
   code: string | null
   type: string | null
   plate: string | null
   chassis: string | null
+  /** «ترقيم الشركة» (0227), shown as a chip after the code. */
+  companyNumber?: string | null
 }) {
   return (
     <span className="flex flex-col text-start">
@@ -53,6 +90,7 @@ export function UnitIdentityCell({
         <span dir="ltr" className="font-semibold">
           {code ?? '—'}
         </span>
+        <CompanyNumberChip value={companyNumber} />
         <PlateOrChassis plate={plate} chassis={chassis} />
       </span>
       {type && (

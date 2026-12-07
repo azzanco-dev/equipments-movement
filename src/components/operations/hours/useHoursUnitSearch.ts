@@ -12,7 +12,7 @@ export type HoursUnitSearchState = 'idle' | 'loading' | 'error' | 'ready'
 
 /**
  * The hub's search by equipment (owner 2026-12-07): about 300 ms after the
- * last key, the units of the month whose code or plate matches, read on the
+ * last key, the units of the month whose code, plate or «ترقيم الشركة» matches, read on the
  * server (`searchHoursUnits`); a newer text aborts the request before it.
  */
 export function useHoursUnitSearch(month: MonthKey, query: string) {

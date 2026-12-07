@@ -131,6 +131,24 @@ export interface HoursUnitMatch {
   equipment_code: string | null
   company_id: string
   project_id: string
+  /** 0227: «ترقيم الشركة» of the card's entry; NULL when none. */
+  contractor_equipment_code: string | null
+}
+
+/**
+ * The «ترقيم الشركة» to show beside a matching unit code: only when the
+ * search matched it and NOT the unit code itself (so the user sees why the
+ * unit matched); null otherwise. Case-insensitive, like the server's ilike.
+ */
+export function matchedCompanyNumber(
+  match: Pick<HoursUnitMatch, 'equipment_code' | 'contractor_equipment_code'>,
+  query: string,
+): string | null {
+  const term = query.trim().toLowerCase()
+  const companyNumber = match.contractor_equipment_code?.trim()
+  if (!term || !companyNumber) return null
+  if ((match.equipment_code ?? '').toLowerCase().includes(term)) return null
+  return companyNumber.toLowerCase().includes(term) ? companyNumber : null
 }
 
 /** The matching codes of the search by equipment, by project (hub key),
@@ -195,6 +213,8 @@ export interface HoursUnitRow {
   additional_days: number | string | null
   client_due_total: number | string | null
   quantity_unusual: boolean
+  /** 0227: «ترقيم الشركة» of the card's entry movement; NULL when none. */
+  contractor_equipment_code: string | null
 }
 
 /** A slot of the project panel: the 0172 / 0185 slot columns plus the

@@ -18,6 +18,7 @@ import {
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import { formatDate } from '@/lib/dateFormat'
+import { rentalContractDisplayNumber } from '@/lib/rentalContracts'
 import { saleRateUnitOf } from '@/lib/sales'
 import {
   EQUIPMENT_SALES_LIMIT,
@@ -91,7 +92,7 @@ export function EquipmentSalesCard({
         row.po ? (
           <span className="flex flex-wrap items-center gap-1.5">
             <PoPill
-              number={row.po.po_number}
+              number={rentalContractDisplayNumber(row.po)}
               href={onOpenPo ? `/sales/${row.po.id}` : undefined}
               onNavigate={onOpenPo ? () => onOpenPo(row.po!.id) : undefined}
             />

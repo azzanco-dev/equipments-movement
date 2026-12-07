@@ -2,13 +2,17 @@ import { useEffect, useState } from 'react'
 import { Button, Dialog, Field, Input, Notice } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
+import { rentalContractDisplayNumber } from '@/lib/rentalContracts'
 import { clientPoFormMessage } from '@/lib/sales'
 import { closeClientPo, type ClientPoRow } from '@/lib/salesData'
 
 /** The typed number matches the PO's, whatever the case, spaces or dashes.
  *  It lived in the supplier PO's close dialog until migration 0189 removed
  *  closing from the supplier side (owner 2026-11-11). */
-export function closeConfirmationMatches(typed: string, poNumber: string): boolean {
+export function closeConfirmationMatches(
+  typed: string,
+  poNumber: string,
+): boolean {
   const bare = (value: string) => value.replace(/[\s-]+/g, '').toUpperCase()
   return bare(typed) !== '' && bare(typed) === bare(poNumber)
 }
@@ -25,7 +29,8 @@ export function CloseClientPoDialog({
   onOpenChange,
   onClosed,
 }: {
-  po: Pick<ClientPoRow, 'id' | 'po_number'>
+  po: Pick<ClientPoRow, 'id' | 'po_number'> &
+    Partial<Pick<ClientPoRow, 'contract_number'>>
   open: boolean
   onOpenChange: (open: boolean) => void
   onClosed: () => void
@@ -34,7 +39,9 @@ export function CloseClientPoDialog({
   const [typed, setTyped] = useState('')
   const [message, setMessage] = useState<TranslationKey | null>(null)
   const [saving, setSaving] = useState(false)
-  const matches = closeConfirmationMatches(typed, po.po_number)
+  // 0227: the number the user sees (the reference, else the internal one).
+  const shownNumber = rentalContractDisplayNumber(po)
+  const matches = closeConfirmationMatches(typed, shownNumber)
 
   useEffect(() => {
     if (!open) return
@@ -106,7 +113,7 @@ export function CloseClientPoDialog({
             <span>
               {t('supplierPoCloseTypeNumberHint')}{' '}
               <bdi dir="ltr" className="font-semibold text-fg">
-                {po.po_number}
+                {shownNumber}
               </bdi>
             </span>
           }
@@ -117,7 +124,7 @@ export function CloseClientPoDialog({
               dir="ltr"
               autoComplete="off"
               spellCheck={false}
-              placeholder={po.po_number}
+              placeholder={shownNumber}
               value={typed}
               onChange={(event) => setTyped(event.target.value)}
             />

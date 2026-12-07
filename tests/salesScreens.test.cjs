@@ -52,6 +52,22 @@ const v = loadLibModule('formValidation')
 const sales = loadLibModule('sales')
 const nav = loadLibModule('navPermissions')
 
+// 0227 appends two trailing columns to the sales views and the internal
+// number to client_pos (own tests in contractNumber0227 /
+// contractNumberScreens): checked against 0227.
+const MIGRATION_0227 = read(
+  'supabase',
+  'migrations',
+  '20261207120000_0227_contract_number_company_code.sql',
+)
+const COLUMNS_0227 = new Set([
+  'client_po_internal_number',
+  'contractor_equipment_code',
+])
+const isColumn0227 = (column) =>
+  COLUMNS_0227.has(column) &&
+  new RegExp(`(AS |\\.)${column}[, \\n]`).test(MIGRATION_0227)
+
 const HAMZA_ALIF = /[أإآ]/
 const PALETTE =
   /\b(?:bg|text|border)-(?:gray|zinc|slate|emerald|green|amber|red|blue)-\d{2,3}\b/
@@ -312,7 +328,8 @@ test('the selects of the screens name only columns of the 0169 views', () => {
     // The 0223 effective columns live in migration 0223 (own tests).
     for (const column of selectOf(constant).filter(
       (c) =>
-        !/^(effective_|card_rate_unit$|client_price_source$)/.test(c),
+        !/^(effective_|card_rate_unit$|client_price_source$)/.test(c) &&
+        !isColumn0227(c),
     ))
       assert.match(
         sql,
@@ -337,7 +354,7 @@ test('the selects of the screens name only columns of the 0169 views', () => {
   // The phase-2 «الشهور» config (0172) follows it in the file.
   const cards = fieldsOf('equipmentCardsListConfig', 'cardMonthsListConfig')
   assert.ok(cards.length >= 12)
-  for (const field of cards)
+  for (const field of cards.filter((f) => !isColumn0227(f)))
     assert.match(
       viewBody('sales_equipment_cards'),
       new RegExp(`(AS |\\.)${field}[, \\n]`),
@@ -359,7 +376,10 @@ test('the selects of the screens name only columns of the 0169 views', () => {
           'expiry_date',
           'created_at',
           'updated_at',
-        ].includes(field),
+        ].includes(field) ||
+        // 0227: the contract's internal number.
+        (field === 'contract_number' &&
+          MIGRATION_0227.includes('ADD COLUMN contract_number text')),
       field,
     )
 })

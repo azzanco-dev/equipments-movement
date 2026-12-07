@@ -1,5 +1,8 @@
 import type { MouseEvent, ReactNode } from 'react'
-import { PlateOrChassis } from '@/components/sales/UnitIdentityCell'
+import {
+  CompanyNumberChip,
+  PlateOrChassis,
+} from '@/components/sales/UnitIdentityCell'
 import { PoPill } from '@/components/sales/PoPill'
 import {
   AppLink,
@@ -29,6 +32,8 @@ export interface UnitWideCardProps {
     type: string | null
     plate: string | null
     chassis: string | null
+    /** «ترقيم الشركة» of the card's entry (0227); a chip after the code. */
+    companyNumber?: string | null
   }
   /** «الشركة · المشروع», already in the interface language. */
   place: string | null
@@ -158,13 +163,14 @@ export function UnitWideCard({
           {/* Every line of the identity starts on the card's start edge:
               each is a box in the page's direction, the code and the plate
               keep their LTR order inside a `bdi`. */}
-          <span className="max-w-full whitespace-nowrap text-start">
+          <span className="inline-flex max-w-full items-center gap-1.5 whitespace-nowrap text-start">
             <bdi
               dir="ltr"
               className="text-[15px] font-bold leading-5 underline-offset-2 group-hover/unit:underline lg:text-base"
             >
               {unit.code ?? '—'}
             </bdi>
+            <CompanyNumberChip value={unit.companyNumber} />
           </span>
           <span
             className="order-3 min-w-0 max-w-full basis-full truncate-safe text-start text-xs text-muted lg:order-none lg:basis-auto lg:text-fg"

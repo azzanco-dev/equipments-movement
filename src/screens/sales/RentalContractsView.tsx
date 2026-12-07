@@ -23,7 +23,11 @@ import { applyListFilters } from '@/lib/applyListFilters'
 import { formatDate } from '@/lib/dateFormat'
 import { rentalContractsListConfig } from '@/lib/listConfigs'
 import { localizedName } from '@/lib/localizedName'
-import { rentalContractHref } from '@/lib/rentalContracts'
+import {
+  rentalContractDisplayNumber,
+  rentalContractHref,
+  rentalContractSecondaryNumber,
+} from '@/lib/rentalContracts'
 import {
   CLIENT_PO_LIST_SELECT,
   clientPoLineCount,
@@ -119,13 +123,29 @@ function RentalContractsViewInner({
   const columns: DataTableColumn<ClientPoRow>[] = [
     {
       key: 'po_number',
-      header: t('rentalReferenceNumber'),
+      header: t('rentalContractNumber'),
       sortable: true,
-      cell: (row) => (
-        <bdi dir="ltr" className="font-semibold">
-          {row.po_number}
-        </bdi>
-      ),
+      // 0227: the reference when there is one, else the internal number;
+      // the internal number under a reference.
+      cell: (row) => {
+        const secondary = rentalContractSecondaryNumber(row)
+        return (
+          <span className="flex flex-col text-start">
+            <bdi dir="ltr" className="font-semibold">
+              {rentalContractDisplayNumber(row)}
+            </bdi>
+            {secondary && (
+              <bdi
+                dir="ltr"
+                className="text-xs text-muted"
+                title={t('rentalInternalNumber')}
+              >
+                {secondary}
+              </bdi>
+            )}
+          </span>
+        )
+      },
     },
     {
       key: 'company',

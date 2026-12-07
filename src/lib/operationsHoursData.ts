@@ -113,17 +113,19 @@ export async function fetchHoursSlots(
 
 /** The columns a search by equipment reads: no more than the list needs. */
 export const HOURS_UNIT_SEARCH_SELECT =
-  'card_id,equipment_code,company_id,project_id'
-/** The fields a search by equipment matches (the view's code and plate). */
+  'card_id,equipment_code,company_id,project_id,contractor_equipment_code'
+/** The fields a search by equipment matches (the view's code and plate,
+ *  and since 0227 «ترقيم الشركة» of the card's entry). */
 export const HOURS_UNIT_SEARCH_FIELDS = [
   'equipment_code',
   'equipment_plate_number',
+  'contractor_equipment_code',
 ] as const
 /** The first / best matches of a search by equipment. */
 export const HOURS_UNIT_SEARCH_LIMIT = 20
 
 /** The hub's search by equipment (owner 2026-12-07): the units of the month
- *  whose code or plate matches, SERVER-side over `sales_card_month_slots`
+ *  whose code, plate or «ترقيم الشركة» matches, SERVER-side over `sales_card_month_slots`
  *  (filtered by the month, at most 20). Throws on a failed query. */
 export async function searchHoursUnits(
   month: MonthKey,

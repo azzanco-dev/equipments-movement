@@ -8,10 +8,12 @@ import {
   hubRowKey,
   hubRowMatches,
   hubStageLine,
+  matchedCompanyNumber,
   otherProjectsWords,
   type HoursHubRow,
   type HoursUnitMatch,
 } from '@/lib/operationsHours'
+import { CompanyNumberChip } from '@/components/sales/UnitIdentityCell'
 import { HoursProgressBar } from './HoursProgressBar'
 import {
   HoursProjectPickerSkeleton,
@@ -146,6 +148,7 @@ export function HoursProjectsList({
                     units={
                       searching ? unitMatches.get(hubRowKey(row)) : undefined
                     }
+                    query={query}
                   />
                 ))}
               </section>
@@ -194,16 +197,28 @@ function SearchEmpty({
 }
 
 /** The codes the search by equipment found in a project, small; the line
- *  reads left to right (A101 A103) at the start of the RTL row. */
-function MatchedCodes({ units }: { units: readonly HoursUnitMatch[] }) {
+ *  reads left to right (A101 A103) at the start of the RTL row. A unit
+ *  found by its «ترقيم الشركة» (0227) shows that number beside its code,
+ *  so the user sees why it matched. */
+function MatchedCodes({
+  units,
+  query,
+}: {
+  units: readonly HoursUnitMatch[]
+  query: string
+}) {
   return (
     <span
       dir="ltr"
       className="inline-flex flex-wrap gap-x-2 gap-y-0.5 self-start text-xs text-info"
     >
       {units.map((unit) => (
-        <span key={unit.card_id} className="font-medium">
+        <span
+          key={unit.card_id}
+          className="inline-flex items-center gap-1 font-medium"
+        >
           {unit.equipment_code ?? '—'}
+          <CompanyNumberChip value={matchedCompanyNumber(unit, query)} />
         </span>
       ))}
     </span>
@@ -215,12 +230,15 @@ function ProjectItem({
   selected,
   onSelect: select,
   units,
+  query = '',
 }: {
   row: HoursHubRow
   selected: boolean
   onSelect: (row: HoursHubRow, cardId?: string) => void
   /** The units of this project the search by equipment found. */
   units?: readonly HoursUnitMatch[]
+  /** The search text (to show a matched «ترقيم الشركة»). */
+  query?: string
 }) {
   const { t, lang } = useI18n()
   const line = hubStageLine(row)
@@ -242,7 +260,9 @@ function ProjectItem({
           <span className="text-xs text-muted">
             {localizedName(lang, row.company_name_ar, row.company_name_en)}
           </span>
-          {units && units.length > 0 && <MatchedCodes units={units} />}
+          {units && units.length > 0 && (
+            <MatchedCodes units={units} query={query} />
+          )}
         </span>
         <span
           className={cn(
@@ -323,6 +343,7 @@ export function HoursProjectPicker({
                   onSelect(item, cardId)
                 }}
                 units={unitMatches.get(hubRowKey(row))}
+                query={query}
               />
             ))
           )}

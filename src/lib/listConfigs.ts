@@ -1170,9 +1170,10 @@ export const siteUnitsListConfig: DataListConfig = {
 export const equipmentCardsListConfig: DataListConfig = {
   id: 'equipmentCards',
   searchPlaceholder: {
-    ar: 'البحث برقم المعدة او النوع او اللوحة او الشاصي او رقم PO',
-    en: 'Search by unit, type, plate, chassis or PO number',
+    ar: 'البحث برقم المعدة او ترقيم الشركة او النوع او اللوحة او الشاصي او رقم PO او العقد',
+    en: 'Search by unit, company number, type, plate, chassis, PO or contract',
   },
+  // 0227: «ترقيم الشركة» and the contract's internal number (`RC…`) too.
   searchFields: [
     'equipment_code',
     'equipment_type_search',
@@ -1180,7 +1181,9 @@ export const equipmentCardsListConfig: DataListConfig = {
     'equipment_chassis_number',
     'equipment_plate_digits',
     'client_po_number',
+    'client_po_internal_number',
     'supplier_po_number',
+    'contractor_equipment_code',
   ],
   // 0189: a card is its visit — the newest entry first (it was the open
   // cards first; a card is neither open nor ended any more).
@@ -1265,6 +1268,7 @@ export const cardMonthsListConfig: DataListConfig = {
     'equipment_code',
     'equipment_plate_digits',
     'equipment_chassis_number',
+    'contractor_equipment_code',
   ],
   defaultSort: 'recorded',
   defaultDirection: 'asc',
@@ -1438,7 +1442,11 @@ export const installmentContractsListConfig: DataListConfig = {
       options: [
         { value: 'active', label: 'ساري', labelI18n: 'instContractActive' },
         { value: 'paid_off', label: 'مسدد', labelI18n: 'instContractPaidOff' },
-        { value: 'cancelled', label: 'ملغي', labelI18n: 'instContractCancelled' },
+        {
+          value: 'cancelled',
+          label: 'ملغي',
+          labelI18n: 'instContractCancelled',
+        },
       ],
     },
     {
@@ -1473,7 +1481,10 @@ export const installmentContractsListConfig: DataListConfig = {
     { key: 'remaining_total', label: 'instRemaining' },
     { key: 'financed_amount', label: 'instFinanced' },
     { key: 'description', label: 'instContract' },
-    { key: 'contract_number', label: { ar: 'رقم العقد', en: 'Contract number' } },
+    {
+      key: 'contract_number',
+      label: { ar: 'رقم العقد', en: 'Contract number' },
+    },
   ],
 }
 
@@ -1512,7 +1523,10 @@ export const installmentDuesListConfig: DataListConfig = {
     // not «المتبقي»), and the payment date of «المسددة» (0207).
     { key: 'amount', label: 'instInstallment' },
     { key: 'last_paid_on', label: 'instPaidOnCol' },
-    { key: 'contract_number', label: { ar: 'رقم العقد', en: 'Contract number' } },
+    {
+      key: 'contract_number',
+      label: { ar: 'رقم العقد', en: 'Contract number' },
+    },
   ],
 }
 
@@ -1529,15 +1543,19 @@ export const installmentDuesListConfig: DataListConfig = {
 export const rentalUnitsListConfig: DataListConfig = {
   id: 'rentalUnits',
   searchPlaceholder: {
-    ar: 'البحث برقم المعدة او اللوحة او الشاصي او رقم PO المورد او الرقم المرجعي',
-    en: 'Search by unit, plate, chassis, supplier PO or reference number',
+    ar: 'البحث برقم المعدة او ترقيم الشركة او اللوحة او الشاصي او رقم PO المورد او رقم العقد',
+    en: 'Search by unit, company number, plate, chassis, supplier PO or contract number',
   },
+  // 0227: «ترقيم الشركة» and the contract's internal number (`RC…`) too;
+  // `client_po_number` is the reference, else the internal number.
   searchFields: [
     'equipment_code',
     'equipment_plate_digits',
     'equipment_chassis_number',
     'supplier_po_number',
     'client_po_number',
+    'client_po_internal_number',
+    'contractor_equipment_code',
   ],
   defaultSort: 'last_modified_at',
   defaultDirection: 'desc',
@@ -1609,7 +1627,7 @@ export const rentalUnitsListConfig: DataListConfig = {
 /**
  * «عقود التاجير» › «حسب العقود»: the rental contracts (`client_pos`; the
  * list of the old «PO العملاء» under the program's words). Search is the
- * reference number; the filters are the status, the company and project
+ * reference number and the internal number (0227); the filters are the status, the company and project
  * (searched server-side through `asyncFields`) and priced / unpriced; the
  * open contracts by default (a visible, removable filter). A contract has no
  * end date in the screens, so no sort by it.
@@ -1617,7 +1635,8 @@ export const rentalUnitsListConfig: DataListConfig = {
 export const rentalContractsListConfig: DataListConfig = {
   id: 'rentalContracts',
   searchPlaceholder: 'clientPoSearchPlaceholder',
-  searchFields: ['po_number'],
+  // 0227: the reference number and the internal number (`RC260001`).
+  searchFields: ['po_number', 'contract_number'],
   defaultSort: 'issue_date',
   defaultDirection: 'desc',
   filterFields: [

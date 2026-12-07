@@ -134,7 +134,7 @@ Keys whose name says what they gate and that carry no trap are left out (equipme
 
 ## Not built, deferred, open
 
-- Migration 0226 (the scope `takween` and the role «تكوين») is written and NOT applied; its screens are not pushed. Order: apply 0226 (it comes after 0225, which is also not applied), deploy the screens, then give the role to a user. Never checked with a signed-in Takween account.
+- Migration 0226 (the scope `takween` and the role «تكوين») was rehearsed (rolled back: the admin and the monitor read the same 1798 movements before and after, a user given the role reads exactly the 307 movements of Takween-owned units and `can_access_movement` follows) and APPLIED on 2026-12-07 on the owner's «طبق الجميع وارفع», and its screens were pushed the same day. The role is assigned to nobody yet: the owner creates the user and gives him the role. Never checked with a signed-in Takween account.
 - Left as it is for the scope `takween`, the owner's «screens only» choice: `get_equipment_presence` / `get_last_movement` called directly still answer any unit's state, open flags and times (the visit details stay masked by `can_access_movement`); `equipment`, `equipment_code_changes` and the master lists stay readable through the API; the log's filter lists still name every owner, foreman, company and project (another owner just returns no rows).
 - The assignments page and the user page's «تعديل الاسناد» were never checked in a signed-in browser.
 - The assignments page lists by role key, not by permission: a new foreman role will not show there until `ASSIGNMENT_ROLE_KEYS` changes. Waits for the owner if it matters.

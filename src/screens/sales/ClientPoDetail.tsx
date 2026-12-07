@@ -53,11 +53,16 @@ import {
 } from '@/components/ui'
 import { InfoGridSkeleton } from '@/components/ui/InfoGrid'
 import { useI18n } from '@/i18n/I18nContext'
+import { CompanyNumberChip } from '@/components/sales/UnitIdentityCell'
 import { useTabTitle } from '@/components/TabTitle'
 import { formatDate, formatDateTime } from '@/lib/dateFormat'
 import { localizedName } from '@/lib/localizedName'
 import { vatOf, withVat } from '@/lib/purchasing'
-import { RENTAL_CONTRACTS_LIST_HREF } from '@/lib/rentalContracts'
+import {
+  RENTAL_CONTRACTS_LIST_HREF,
+  rentalContractDisplayNumber,
+  rentalContractSecondaryNumber,
+} from '@/lib/rentalContracts'
 import {
   CLIENT_PO_EVENTS_LIMIT,
   clientPoFormMessage,
@@ -150,7 +155,7 @@ function ClientPoDetailInner({
   const { can } = usePermissions()
   const canManage = can('sales.manage')
   const [po, setPo] = useState<RentalContractRow | null>(null)
-  useTabTitle(po?.po_number)
+  useTabTitle(po ? rentalContractDisplayNumber(po) : undefined)
   const [lines, setLines] = useState<ClientPoLineRow[]>([])
   const [events, setEvents] = useState<ClientPoEventRow[]>([])
   const [createdByName, setCreatedByName] = useState<string | null>(null)
@@ -289,7 +294,14 @@ function ClientPoDetailInner({
       key: 'reference',
       icon: <FileText size={16} />,
       label: t('rentalReferenceNumber'),
-      value: po.po_number,
+      value: po.po_number ?? '—',
+      dir: 'ltr',
+    },
+    {
+      key: 'internalNumber',
+      icon: <FileText size={16} />,
+      label: t('rentalInternalNumber'),
+      value: po.contract_number,
       dir: 'ltr',
     },
     {
@@ -444,10 +456,19 @@ function ClientPoDetailInner({
       <div className="card space-y-4 p-4">
         <DetailHeader
           as="h1"
-          identifier={po.po_number}
+          identifier={rentalContractDisplayNumber(po)}
           identifierLtr
           subtitle={
             <span className="flex flex-col gap-0.5">
+              {/* 0227: the internal number under a reference number. */}
+              {rentalContractSecondaryNumber(po) && (
+                <span
+                  className="text-xs text-muted"
+                  title={t('rentalInternalNumber')}
+                >
+                  <bdi dir="ltr">{rentalContractSecondaryNumber(po)}</bdi>
+                </span>
+              )}
               <span className="flex items-center gap-1.5 text-base font-semibold text-fg">
                 <Building2
                   size={16}
@@ -559,6 +580,8 @@ function ClientPoDetailInner({
             <ul className="space-y-2 p-4 pt-3">
               {sortedLines.map((line) => {
                 const unit = line.card?.equipment ?? null
+                const companyNumber =
+                  line.card?.entry?.contractor_equipment_code ?? null
                 return (
                   <li
                     key={line.id}
@@ -577,6 +600,11 @@ function ClientPoDetailInner({
                         ) : (
                           <PurchasingUnitCell unit={unit} withType />
                         )}
+                        {/* 0227: «ترقيم الشركة» of the card's entry. */}
+                        <CompanyNumberChip
+                          value={companyNumber}
+                          className="mt-1"
+                        />
                       </div>
                       <div className="min-w-0 flex-1 space-y-1 sm:basis-3/5">
                         {line.note && (

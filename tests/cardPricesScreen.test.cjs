@@ -211,7 +211,11 @@ test('the card page hides the months behind SHOW_CARD_MONTHS = false and shows t
     data,
     /export const CARD_PRICING_COLUMNS =\s+'pricing_status,pricing_approved_at,pricing_approved_by,pricing_approved_by_name,supplier_po_approval_status,card_rate_unit,effective_client_price,effective_client_price_unit,client_price_source,effective_margin,effective_margin_pct'/,
   )
-  assert.match(data, /has_supplier_po,\$\{CARD_PRICING_COLUMNS\}`/)
+  // 0227 appends the contract's internal number and «ترقيم الشركة».
+  assert.match(
+    data,
+    /has_supplier_po,\$\{CARD_PRICING_COLUMNS\},client_po_internal_number,contractor_equipment_code`/,
+  )
 })
 
 // --- The pure helpers ----------------------------------------------------------------

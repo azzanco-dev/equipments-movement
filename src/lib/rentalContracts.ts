@@ -544,6 +544,34 @@ export function isRentalReferenceType(
   return RENTAL_REFERENCE_TYPES.includes(value as RentalReferenceType)
 }
 
+// --- The contract's numbers (0227) --------------------------------------------------------
+
+/**
+ * A contract carries its internal number (`client_pos.contract_number`,
+ * `RC260001`, set by the database) and an optional reference number
+ * (`po_number`, «الرقم المرجعي»). The identity shown is the reference when
+ * there is one, else the internal number; the internal number is the
+ * secondary line only when a reference exists.
+ */
+export function rentalContractDisplayNumber(row: {
+  po_number: string | null
+  contract_number?: string | null
+}): string {
+  const reference = row.po_number?.trim()
+  return reference || row.contract_number?.trim() || ''
+}
+
+/** The internal number to show UNDER the identity: only when the identity
+ *  is the reference (else it would repeat). */
+export function rentalContractSecondaryNumber(row: {
+  po_number: string | null
+  contract_number?: string | null
+}): string | null {
+  const reference = row.po_number?.trim()
+  const internal = row.contract_number?.trim()
+  return reference && internal ? internal : null
+}
+
 // --- The contract form -----------------------------------------------------------------------
 
 /**
@@ -552,11 +580,10 @@ export function isRentalReferenceType(
  * the selected cards or the form's own pickers, never from these fields.
  */
 export interface RentalContractFormValues {
-  /** '' until chosen; required on save (decision 5 asks it of the two
-   *  older contracts too). */
+  /** '' = none; optional since 0227. */
   reference_type: RentalReferenceType | ''
-  /** `client_pos.po_number`: the reference number, required in the
-   *  screens, at most 60 characters. */
+  /** `client_pos.po_number`: the reference number, optional since 0227
+   *  (the contract has its internal number), at most 60 characters. */
   reference_number: string
   /** `client_pos.issue_date` («تاريخ البداية»), `YYYY-MM-DD`. */
   start_date: string
@@ -601,7 +628,7 @@ export interface RentalContractLineFormValues {
 /** The form values of a stored contract (the edit form's start). */
 export function rentalContractFormValuesOf(stored: {
   reference_type: string | null
-  po_number: string
+  po_number: string | null
   issue_date: string
   additional_shift_pct: number | string | null
   notes: string | null
@@ -611,7 +638,7 @@ export function rentalContractFormValuesOf(stored: {
     reference_type: isRentalReferenceType(stored.reference_type)
       ? stored.reference_type
       : '',
-    reference_number: stored.po_number,
+    reference_number: stored.po_number ?? '',
     start_date: stored.issue_date,
     additional_shift_pct: pct === null ? '' : String(pct),
     notes: stored.notes ?? '',
@@ -679,17 +706,20 @@ export function rentalContractCreateParams(input: {
   values: RentalContractFormValues
   cards?: readonly RentalLinkItem[]
 }): Record<string, unknown> {
+  // 0227: a blank number is stored NULL (no reference; the contract has
+  // its internal number) and a type without a number is not sent.
+  const reference = input.values.reference_number.trim()
   const params: Record<string, unknown> = {
     p_company_id: input.companyId,
     p_project_id: input.projectId,
-    p_po_number: input.values.reference_number.trim(),
+    p_po_number: reference || null,
     p_issue_date: input.values.start_date,
     p_expiry_date: null,
     p_notes: input.values.notes.trim() || null,
     p_additional_shift_pct: parseAdditionalShiftPct(
       input.values.additional_shift_pct,
     ),
-    p_reference_type: input.values.reference_type || null,
+    p_reference_type: reference ? input.values.reference_type || null : null,
   }
   if (input.cards && input.cards.length > 0)
     params.p_cards = rentalLinkItemsPayload(input.cards)
@@ -710,8 +740,10 @@ export interface StoredRentalContract {
  * expiry it receives (NULL erases it), so the stored `expiry_date` goes back
  * unchanged; the start date is the form's (the stored one when untouched);
  * the percentage is sent when typed, and `p_clear_additional_shift` only when
- * a stored percentage is emptied (never both). The reference number is
- * required by the form (blank would mean «unchanged» to the function).
+ * a stored percentage is emptied (never both). The reference number and
+ * type are always sent as the form holds them (an untouched value is the
+ * stored one): since 0227 a blank string CLEARS them (NULL would mean
+ * «unchanged»), so an emptied field sends `''`, never null.
  */
 export function rentalContractUpdateParams(
   stored: StoredRentalContract,
@@ -727,7 +759,7 @@ export function rentalContractUpdateParams(
     p_additional_shift_pct: pct,
     p_clear_additional_shift: clear,
     p_po_number: values.reference_number.trim(),
-    p_reference_type: values.reference_type || null,
+    p_reference_type: values.reference_type,
   }
 }
 
@@ -791,7 +823,8 @@ export interface LinkableCard {
 export interface LinkCardsResult {
   /** `client_pos.id` of the contract the cards are on now. */
   contractId: string
-  /** Its reference number (`client_pos.po_number`). */
+  /** Its number as shown: the reference (`client_pos.po_number`), else the
+   *  internal number (`contract_number`, 0227). */
   contractNumber: string
   /** True when the dialog created the contract («عقد تاجير جديد»). */
   created: boolean

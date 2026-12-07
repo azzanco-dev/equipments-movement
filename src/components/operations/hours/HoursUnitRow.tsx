@@ -11,7 +11,10 @@ import {
 } from 'lucide-react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { SalePrice } from '@/components/sales/SalePrice'
-import { PlateOrChassis } from '@/components/sales/UnitIdentityCell'
+import {
+  CompanyNumberChip,
+  PlateOrChassis,
+} from '@/components/sales/UnitIdentityCell'
 import {
   AppLink,
   Badge,
@@ -451,8 +454,15 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
 
   const identity = (
     <div className="flex w-full min-w-0 flex-col gap-0.5 text-start">
-      <span dir="ltr" className="self-start text-base font-bold text-fg">
-        {code}
+      <span className="flex min-w-0 max-w-full items-center gap-1.5 self-start">
+        <bdi
+          dir="ltr"
+          className="whitespace-nowrap text-base font-bold text-fg"
+        >
+          {code}
+        </bdi>
+        {/* 0227: «ترقيم الشركة» of the card's entry. */}
+        <CompanyNumberChip value={row.contractor_equipment_code} />
       </span>
       <span className="flex w-full min-w-0 items-center gap-x-1.5 text-xs">
         {row.equipment_type && (

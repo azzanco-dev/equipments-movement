@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { RentalContractFields } from '@/components/sales/RentalContractFields'
-import { Button, Dialog, Notice } from '@/components/ui'
+import { Button, Dialog, Field, Input, Notice } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
 import {
@@ -15,6 +15,7 @@ import {
 import {
   EMPTY_RENTAL_CONTRACT_FORM,
   RENTAL_CONTRACT_FIELD_ORDER,
+  rentalContractDisplayNumber,
   rentalContractFormValuesOf,
   type RentalContractFormValues,
 } from '@/lib/rentalContracts'
@@ -25,8 +26,9 @@ import { updateRentalContract, type RentalContractRow } from '@/lib/salesData'
  * «تعديل عقد التاجير»: the reference type and number, the start date, the
  * additional-shift percentage and the notes of an open contract; the company
  * and the project never change. Saved through `updateRentalContract`, which
- * sends the stored end date back unchanged. A contract recorded before the
- * reference type existed must choose one.
+ * sends the stored end date back unchanged. The reference type and number
+ * are optional (0227); the internal number (`contract_number`) shows read
+ * only above them.
  */
 export function EditClientPoDialog({
   po,
@@ -38,6 +40,7 @@ export function EditClientPoDialog({
     RentalContractRow,
     | 'id'
     | 'po_number'
+    | 'contract_number'
     | 'issue_date'
     | 'expiry_date'
     | 'notes'
@@ -131,7 +134,8 @@ export function EditClientPoDialog({
       onOpenChange={onOpenChange}
       title={
         <span>
-          {t('clientPoEdit')} <bdi dir="ltr">{po.po_number}</bdi>
+          {t('clientPoEdit')}{' '}
+          <bdi dir="ltr">{rentalContractDisplayNumber(po)}</bdi>
         </span>
       }
       description={t('rentalEditDesc')}
@@ -152,6 +156,20 @@ export function EditClientPoDialog({
           <Notice tone="danger" size="compact">
             {t(message)}
           </Notice>
+        )}
+        {po.contract_number && (
+          <Field label={t('rentalInternalNumber')} name="contract_number">
+            {(control) => (
+              <Input
+                {...control}
+                dir="ltr"
+                className="text-end"
+                readOnly
+                disabled
+                value={po.contract_number ?? ''}
+              />
+            )}
+          </Field>
         )}
         <RentalContractFields
           values={form}
