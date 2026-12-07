@@ -11,7 +11,7 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 
 - Owner 2026-11-03 / 2026-11-04 (EM-260, then «البنك والايبان»): every added field is OPTIONAL. Only the supplier's name is mandatory; a client needs both `name_ar` and `name_en`.
 - `tax_number` (exactly 15 digits) and `commercial_register` (4 to 20 digits) are unique per table when set (`<table>_tax_number_unique`, `<table>_commercial_register_unique`). `short_address` is not unique.
-- Supplier `contact_person` / `contact_number` stay free text with no check (since 0001): do not validate them, old numbers must keep saving. The client's have CHECKs (120 / 30).
+- Supplier `contact_person` / `contact_number` stay free text with no check (since 0001): do not validate them, old numbers must keep saving. The client's have CHECKs (120 / 30). The one exception is the quick supplier of the movement form (see Quick Create supplier).
 - `iban` is a Saudi IBAN, `^SA[0-9]{4}[0-9A-Z]{18}$`. `bank_name` is a foreign key to `banks(name)` (see Banks).
 - Latest definition of the normalising triggers `normalise_lessor_fields` / `normalise_company_fields` is 0181: trim, blank to NULL, strip spaces and dashes from the two numbers, the IBAN (suppliers only) and the short address, upper-case the IBAN and the short address, lower-case the email. `src/lib/partyFields.ts` mirrors it (Arabic-Indic digits accepted); keep the two in step.
 - «الرقم الوطني الموحد» (owner 2026-11-05, «حقل السجل التجاري يصير الرقم الوطني الموحّد»): the column stays `commercial_register` with its 4 to 20 digit check (the 10-digit number starting with 7 fits); every field label, message, placeholder and the PO PDF say «الرقم الوطني الموحد» / «Unified No.». The imports still accept the old CR headers.
@@ -23,6 +23,14 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 - Excel imports of both (the supplier import is for `lessors.edit`) mark per row a bad shape, a tax or unified number already stored or repeated in the file, and for suppliers a name already stored or repeated; a bank must be one of the list and is written in the list's spelling.
 - The supplier PO PDF prints the tax and unified numbers under the supplier's name when set (`SUPPLIER_PO_SELECT` embeds them).
 - No RLS change: suppliers are written with `lessors.edit`, clients with `companies_projects.edit`.
+
+## Quick Create supplier (0228, written, NOT applied)
+
+- Owner 2026-12-07: «عند اضافة مورد جديد سريع, ضيف حقل الشخص المسؤول ورقم جواله, وخليهم الزاميين». The quick supplier dialog of the movement form (`QuickLessorDialog`, opened from the supplier selector of the quick equipment) asks for the name, «الشخص المسؤول» (`contact_person`) and «رقم جوال المسؤول» (`contact_number`), all three required, each message under its field (`quickLessorFormSchema`, `validateQuickLessorForm`, `quickLessorSaveFieldErrors` in `src/lib/lessorForm.ts`).
+- The contact person is at most 120 characters. The mobile is the general phone rule, 7 to 15 digits with an optional leading `+`, after Arabic-Indic digits become Latin and spaces and dashes are dropped; the 05 / 10-digit rule was asked for the driver only.
+- Migration 0228 re-creates `quick_create_lessor_by_name(p_name, p_contact_person DEFAULT NULL, p_contact_number DEFAULT NULL)` (the one-argument signature is dropped). When either contact argument is sent both are required, refused with `quick_lessor_contact_person_required` / `_too_long`, `quick_lessor_contact_number_required` / `_invalid`, and stored with the new supplier. A supplier found by name is returned unchanged (its contact fields are not overwritten). A call with the name only (the live site until the push) keeps the old rule; a later migration, after the push, should make the contact arguments mandatory.
+- No table CHECK: the full supplier form and the Excel import keep their free-text contact fields. Tests: `tests/quickCreate0228.test.cjs`.
+- Rollout: apply 0228 BEFORE pushing the new form (the new form's arguments do not exist before it).
 
 ## Banks
 

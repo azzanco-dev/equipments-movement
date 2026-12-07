@@ -148,6 +148,13 @@ Outside that list, `AGENTS.md` «Equipment ownership» is also out of date: the 
 - The dialog limits both dates by the DEVICE's today (`pastVisitTodayKey`), while the database uses the Saudi today.
 - The database accepts an admin as the foreman; the dialog's foreman list offers only profiles of roles holding `movements.site.create`.
 
+## Quick Create driver in the entry form (0228, written, NOT applied)
+
+- Owner 2026-12-07: «عند اضافة سائق جديد سريع, حقل رقم الجوال يلزم يكون له معيار معين, مثلا لازم يبدا ب05 والاجمالي يكون 10 ارقام, واضف رقم الهوية ويكون الزامي». The quick driver panel of a site ENTRY (`QuickDriverForm`) asks for the full name, the mobile and «رقم الهوية», all required, each message under its field (`quickDriverFormSchema`, `QUICK_DRIVER_DATABASE_RULES` in `src/lib/driverForm.ts`).
+- The mobile is exactly 10 digits starting with 05 (`QUICK_DRIVER_MOBILE_PATTERN`), with the hint «10 ارقام تبدا ب 05». The ID number has no format of its own (the owner gave none): required, trimmed, and only the existing column rule `drivers_id_number_check` (5 to 20 digits). Both fields are numeric, LTR, and turn Arabic-Indic digits typed on a phone into Latin ones. The full driver form keeps its own rules (ID optional, mobile 7 to 15 digits).
+- Migration 0228 re-creates `quick_create_driver(p_full_name, p_mobile_number, p_equipment_id DEFAULT NULL, p_id_number DEFAULT NULL)` (the three-argument signature is dropped). With `p_id_number`: `quick_driver_mobile_invalid`, `quick_driver_id_required`, `quick_driver_id_invalid`; a mobile already stored is returned as before unless that driver carries a different ID number (`quick_driver_mobile_other_id`; a driver without an ID is returned as is, his ID is not filled in); an ID stored for a driver with another mobile is `quick_driver_id_taken` («اختره من قائمة السائقين»: the selector searches the ID). A race still meets the unique indexes, mapped to the same fields. The new row stores the ID; the 0119 employment-type rule is unchanged.
+- A call without `p_id_number` (the live site until the push) keeps the old rule (7 to 15 digits, no ID); a later migration, after the push, should make it mandatory. Rollout: apply 0228 BEFORE pushing the new form. Tests: `tests/quickCreate0228.test.cjs`.
+
 ## Replaced
 
 - The one chain of 0043 and the exit context swap of 0155 («سياق الخروج حسب سياق الدخول»): still in their migrations and older tests.

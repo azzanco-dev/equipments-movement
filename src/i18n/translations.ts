@@ -475,6 +475,18 @@ export const translations = {
     addNewDriver: 'إضافة سائق جديد',
     quickDriverAdd: 'إضافة سريعة لسائق',
     quickEquipmentAdd: 'إضافة سريعة لمعدة',
+    // Quick Create (migration 0228, owner 2026-12-07)
+    quickDriverMobileHint: '10 ارقام تبدا ب 05',
+    quickDriverMobileInvalid: 'رقم الجوال 10 ارقام ويبدا ب 05',
+    quickDriverIdRequired: 'رقم الهوية مطلوب',
+    quickDriverIdTaken: 'رقم الهوية مسجل لسائق اخر، اختره من قائمة السائقين',
+    quickDriverMobileOtherId:
+      'رقم الجوال مسجل لسائق برقم هوية مختلف، تحقق من الرقمين',
+    quickLessorContactMobile: 'رقم جوال المسؤول',
+    quickLessorContactPersonRequired: 'اسم الشخص المسؤول مطلوب',
+    quickLessorContactMobileRequired: 'رقم جوال المسؤول مطلوب',
+    dialogDescQuickLessorContact:
+      'اسم المورد والشخص المسؤول ورقم جواله مطلوبة، ويُختار المورد تلقائيا بعد الحفظ',
     editDriver: 'تعديل السائق',
     driverDetails: 'تفاصيل السائق',
     backToDrivers: 'العودة للسائقين',
@@ -4767,6 +4779,19 @@ export const translations = {
     addNewDriver: 'Add New Driver',
     quickDriverAdd: 'Quick Driver Add',
     quickEquipmentAdd: 'Quick Equipment Add',
+    // Quick Create (migration 0228, owner 2026-12-07)
+    quickDriverMobileHint: '10 digits starting with 05',
+    quickDriverMobileInvalid: 'Enter a 10-digit mobile number starting with 05.',
+    quickDriverIdRequired: 'The ID number is required.',
+    quickDriverIdTaken:
+      'This ID number belongs to another driver; pick that driver from the driver list.',
+    quickDriverMobileOtherId:
+      'This mobile number belongs to a driver with a different ID number; check both numbers.',
+    quickLessorContactMobile: 'Contact person mobile',
+    quickLessorContactPersonRequired: 'The contact person is required.',
+    quickLessorContactMobileRequired: 'The mobile of the contact person is required.',
+    dialogDescQuickLessorContact:
+      'The supplier name, the contact person and their mobile are required; the supplier is selected automatically after saving.',
     editDriver: 'Edit Driver',
     driverDetails: 'Driver Details',
     backToDrivers: 'Back to Drivers',

@@ -49,7 +49,7 @@ export const SHORT_ADDRESS_LETTERS = 4
 export const SHORT_ADDRESS_DIGITS = 4
 
 /** Latin digits for the Arabic-Indic and Persian ones a keyboard may send. */
-function latinDigits(value: string): string {
+export function latinDigits(value: string): string {
   return value.replace(/[٠-٩۰-۹]/g, (digit) =>
     String(
       digit.charCodeAt(0) -

@@ -52,6 +52,7 @@ import {
   SAUDI_IBAN_PATTERN,
   SHORT_ADDRESS_PATTERN,
   TAX_NUMBER_PATTERN,
+  latinDigits,
   normalizeIban,
   normalizeShortAddress,
   normalizeRegistryNumber,
@@ -385,14 +386,48 @@ export const driverFormSchema = z.object({
   }),
 })
 
-/** Quick Create driver: the name and a valid mobile are both required. */
+/**
+ * Quick Create driver mobile (owner 2026-12-07, «لازم يبدا ب05 والاجمالي
+ * يكون 10 ارقام»): exactly 10 digits starting with 05. Mirrors
+ * `quick_create_driver` (migration 0228); the full driver form keeps the
+ * 7 to 15 digit rule of the column.
+ */
+export const QUICK_DRIVER_MOBILE_PATTERN = /^05\d{8}$/
+
+/** What the quick-create functions store for a typed number: Latin digits
+ *  (a phone keyboard may send Arabic-Indic ones), no spaces or dashes. */
+export function normalizeQuickNumber(value: string): string {
+  return latinDigits(value).replace(/[\s-]/g, '')
+}
+
+/**
+ * Quick Create driver: the name, a 05 mobile of 10 digits and the ID number
+ * are required (owner 2026-12-07, «واضف رقم الهوية ويكون الزامي»). The ID
+ * number has no format of its own: it only has to fit the existing column
+ * rule `drivers_id_number_check` (5 to 20 digits).
+ */
 export const quickDriverFormSchema = z.object({
   fullName: requiredText('fullNameRequired', {
     min: PERSON_NAME_MIN,
     max: PERSON_NAME_MAX,
     lengthKey: 'nameLengthInvalid',
   }),
-  mobile: mobileNumber('mobileNumberRequired'),
+  mobile: z
+    .string()
+    .transform(normalizeQuickNumber)
+    .refine((value) => value !== '', message('mobileNumberRequired'))
+    .refine(
+      (value) => !value || QUICK_DRIVER_MOBILE_PATTERN.test(value),
+      message('quickDriverMobileInvalid'),
+    ),
+  idNumber: z
+    .string()
+    .transform((value) => latinDigits(value).trim())
+    .refine((value) => value !== '', message('quickDriverIdRequired'))
+    .refine(
+      (value) => !value || ID_NUMBER_PATTERN.test(value),
+      message('idNumberFormatInvalid'),
+    ),
 })
 
 /** The asset status values the database CHECK allows (migration 0125;
@@ -586,12 +621,31 @@ export const lessorFormSchema = z.object({
     ),
 })
 
-/** Quick Create supplier: `quick_create_lessor_by_name` takes 150 characters. */
+/**
+ * Quick Create supplier: `quick_create_lessor_by_name` takes 150 characters
+ * of name, and since migration 0228 (owner 2026-12-07, «ضيف حقل الشخص
+ * المسؤول ورقم جواله, وخليهم الزاميين») the contact person (at most 120
+ * characters) and his mobile, both required. The mobile follows the general
+ * phone rule (7 to 15 digits, an optional leading +): the 05 rule was given
+ * for the driver only.
+ */
 export const quickLessorFormSchema = z.object({
   name: requiredText('lessorNameRequired', {
     max: 150,
     lengthKey: 'lessorNameTooLong',
   }),
+  contactPerson: requiredText('quickLessorContactPersonRequired', {
+    max: PARTY_CONTACT_PERSON_MAX,
+    lengthKey: 'contactPersonTooLong',
+  }),
+  contactNumber: z
+    .string()
+    .transform(normalizeQuickNumber)
+    .refine((value) => value !== '', message('quickLessorContactMobileRequired'))
+    .refine(
+      (value) => !value || MOBILE_NUMBER_PATTERN.test(value),
+      message('mobileNumberFormatInvalid'),
+    ),
 })
 
 /** Equipment types (Settings): a non-blank name (`equipment_types` check). */
