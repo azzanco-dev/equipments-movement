@@ -24,13 +24,13 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 - The supplier PO PDF prints the tax and unified numbers under the supplier's name when set (`SUPPLIER_PO_SELECT` embeds them).
 - No RLS change: suppliers are written with `lessors.edit`, clients with `companies_projects.edit`.
 
-## Quick Create supplier (0228, written, NOT applied)
+## Quick Create supplier (0228, applied and live 2026-12-07)
 
 - Owner 2026-12-07: «عند اضافة مورد جديد سريع, ضيف حقل الشخص المسؤول ورقم جواله, وخليهم الزاميين». The quick supplier dialog of the movement form (`QuickLessorDialog`, opened from the supplier selector of the quick equipment) asks for the name, «الشخص المسؤول» (`contact_person`) and «رقم جوال المسؤول» (`contact_number`), all three required, each message under its field (`quickLessorFormSchema`, `validateQuickLessorForm`, `quickLessorSaveFieldErrors` in `src/lib/lessorForm.ts`).
 - The contact person is at most 120 characters. The mobile is the general phone rule, 7 to 15 digits with an optional leading `+`, after Arabic-Indic digits become Latin and spaces and dashes are dropped; the 05 / 10-digit rule was asked for the driver only.
 - Migration 0228 re-creates `quick_create_lessor_by_name(p_name, p_contact_person DEFAULT NULL, p_contact_number DEFAULT NULL)` (the one-argument signature is dropped). When either contact argument is sent both are required, refused with `quick_lessor_contact_person_required` / `_too_long`, `quick_lessor_contact_number_required` / `_invalid`, and stored with the new supplier. A supplier found by name is returned unchanged (its contact fields are not overwritten). A call with the name only (the live site until the push) keeps the old rule; a later migration, after the push, should make the contact arguments mandatory.
 - No table CHECK: the full supplier form and the Excel import keep their free-text contact fields. Tests: `tests/quickCreate0228.test.cjs`.
-- Rollout: apply 0228 BEFORE pushing the new form (the new form's arguments do not exist before it).
+- Rollout done 2026-12-07: 0228 applied on its own and this part alone pushed to production as `b32a109` (see the Quick Create driver section of `movements.md`).
 
 ## Banks
 

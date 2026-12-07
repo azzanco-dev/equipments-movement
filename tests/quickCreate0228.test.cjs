@@ -68,10 +68,12 @@ function definition(name) {
 
 // --- Migration --------------------------------------------------------------
 
-test('0228 is the only 0228 and comes after 0227', () => {
+test('0228 is the only 0228 and comes after the earlier migrations', () => {
   assert.equal(files.filter((name) => /_0228_/.test(name)).length, 1)
   assert.equal(FILE, '20261207140000_0228_quick_create_contact_and_id.sql')
-  assert.match(files[files.indexOf(FILE) - 1], /_0227_/)
+  // Production may carry it without 0226 / 0227 (pushed on its own).
+  const previous = files[files.indexOf(FILE) - 1]
+  assert.ok(Number(/_(\d{4})_/.exec(previous)[1]) < 228, previous)
 })
 
 test('0228 only re-creates the two quick-create functions', () => {
