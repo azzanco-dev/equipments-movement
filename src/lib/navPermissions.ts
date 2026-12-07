@@ -54,12 +54,13 @@ export type NavChildKey =
   | 'projects'
   | 'purchasing/orders'
   | 'purchasing/units'
-  | 'sales/contracts'
   | 'sales/timesheets'
   | 'sales/months'
   | 'sales/quotations'
-  // «العمليات والتشغيل» (2026-12-06): its two pages.
+  // «العمليات والتشغيل» (2026-12-06): its pages; «عقود التاجير» joined them
+  // on 2026-12-07.
   | 'operations/cards'
+  | 'operations/contracts'
   | 'operations/hours'
 
 /** One permission key, optionally limited to some of its scopes. */
@@ -168,9 +169,10 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     requires: [{ key: 'sales.view' }],
     children: [
       // 2026-12-06: «عقود التاجير» replaced «PO العملاء» and «اسعار المعدات».
-      { key: 'sales/contracts', requires: [{ key: 'sales.view' }] },
-      // «عروض الاسعار» (0199, owner 2026-11-16): listed LAST, so /sales and
-      // every earlier landing stay as they are.
+      // 2026-12-07 (owner «خل عقود التاجير تحت العمليات والتشغيل»): it left
+      // this tree for the `operations` entry below; «عروض الاسعار» (0199) is
+      // the one listed page here, so /sales and the landing of a role that
+      // holds sales.view alone open it.
       { key: 'sales/quotations', requires: [{ key: 'sales.view' }] },
       {
         key: 'sales/timesheets',
@@ -193,6 +195,9 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     requires: [{ key: 'sales.view' }],
     children: [
       { key: 'operations/cards', requires: [{ key: 'sales.view' }] },
+      // 2026-12-07: «عقود التاجير», between the cards and the hours (the
+      // order of the rental cycle).
+      { key: 'operations/contracts', requires: [{ key: 'sales.view' }] },
       { key: 'operations/hours', requires: [{ key: 'sales.view' }] },
     ],
   },
@@ -491,15 +496,13 @@ export function routePageOf(segments: readonly string[]): RoutePage {
     // /sales opens its first section, like /purchasing — since 0185 «PO
     // العملاء» again (0174 had the prices); /sales/cards/:id is an equipment
     // card, any other second segment a client PO id.
-    // 2026-12-06: «عقود التاجير» replaced «PO العملاء» and «اسعار المعدات»;
-    // /sales and both old URLs open it (the URL is not rewritten).
-    if (
-      !second ||
-      second === 'orders' ||
-      second === 'prices' ||
-      second === 'contracts'
-    )
-      return 'sales/contracts'
+    // 2026-12-06: «عقود التاجير» replaced «PO العملاء» and «اسعار المعدات».
+    // 2026-12-07: the page lives under «العمليات والتشغيل»; its three old
+    // URLs stay aliases of it (the URL is not rewritten), and /sales opens
+    // the section's listed page, «عروض الاسعار».
+    if (!second) return 'sales/quotations'
+    if (second === 'orders' || second === 'prices' || second === 'contracts')
+      return 'operations/contracts'
     // 2026-12-05: the cards list lives under «العمليات والتشغيل»; its old URL
     // /sales/cards stays an alias of that page (old links, with their query).
     if (second === 'cards') return third ? 'sales/cards/:id' : 'operations/cards'
@@ -512,8 +515,11 @@ export function routePageOf(segments: readonly string[]): RoutePage {
     return 'sales/:id'
   }
   // «العمليات والتشغيل» (2026-12-06): /operations opens its first page.
-  if (first === 'operations')
-    return second === 'hours' ? 'operations/hours' : 'operations/cards'
+  if (first === 'operations') {
+    if (second === 'hours') return 'operations/hours'
+    if (second === 'contracts') return 'operations/contracts'
+    return 'operations/cards'
+  }
   if (first === 'settings') {
     if (second === 'roles') return 'settings/roles'
     // AdminSettings matches these sub-pages on the exact pathname.
@@ -533,7 +539,8 @@ export function navKeyOfPage(page: RoutePage): NavItemKey {
   if (page === 'print/export' || page.startsWith('movements/'))
     return 'dashboard'
   // 2026-12-05: a card hangs under «العمليات والتشغيل», whatever its URL.
-  if (page === 'sales/cards/:id') return 'operations'
+  // 2026-12-07: so does a rental contract (/sales/:id).
+  if (page === 'sales/cards/:id' || page === 'sales/:id') return 'operations'
   // «الشركات» and «المشاريع» are the pages of «العملاء»; the users pages hang
   // under «الاعدادات» (their hub card).
   if (page === 'companies' || page === 'projects') return 'clients'
@@ -619,7 +626,6 @@ const ADMIN_SHELL_PAGES: readonly RoutePage[] = [
   'purchasing/units',
   'purchasing/:id',
   'sales',
-  'sales/contracts',
   'sales/timesheets',
   'sales/months',
   'sales/:id',
@@ -628,6 +634,7 @@ const ADMIN_SHELL_PAGES: readonly RoutePage[] = [
   'sales/quotations/:id',
   'operations',
   'operations/cards',
+  'operations/contracts',
   'operations/hours',
   'installments',
   'installments/new',

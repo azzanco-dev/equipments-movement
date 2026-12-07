@@ -25,7 +25,7 @@ export interface RentalContractsScreenProps {
 }
 
 /**
- * «عقود التاجير» (/sales/contracts, stage 2 of the rental cycle): the page
+ * «عقود التاجير» (/operations/contracts, stage 2 of the rental cycle): the page
  * that replaced «اسعار المعدات» and «PO العملاء». Two views — «حسب المعدات»
  * (default, no `view` key) and «حسب العقود» (`view=contracts`) — kept in the
  * URL like the purchasing page; only the active view is mounted. The view

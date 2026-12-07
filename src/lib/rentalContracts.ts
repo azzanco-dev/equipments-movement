@@ -4,7 +4,7 @@ import { cardPriceState, type CardPriceState } from '@/lib/operationsCards'
 import type { SaleRateUnit } from '@/lib/sales'
 
 /**
- * «عقود التاجير» (`/sales/contracts`, stage 2 of the rental cycle, lead's
+ * «عقود التاجير» (`/operations/contracts`, stage 2 of the rental cycle, lead's
  * plan 2026-12-06): the PURE rules of the page that replaces «اسعار المعدات»
  * and «PO العملاء» — its two views and their URL keys, the chips of «حسب
  * المعدات» and their server conditions, the price state and the approval
@@ -66,19 +66,22 @@ export const RENTAL_UNITS_CHIP_KEY = 'uchip'
 /** The URL key of the toggle «بدون عقد تاجير» (`1` = on). */
 export const RENTAL_UNITS_NO_CONTRACT_KEY = 'unocontract'
 
-/** The page's own path (sidebar child and page key `sales/contracts`). */
-export const RENTAL_CONTRACTS_PATH = '/sales/contracts'
+/** The page's own path (sidebar child and page key `operations/contracts`;
+ *  under «العمليات والتشغيل» since 2026-12-07). */
+export const RENTAL_CONTRACTS_PATH = '/operations/contracts'
 
 /** The parent and back fallback of a contract page: the contracts view. */
-export const RENTAL_CONTRACTS_LIST_HREF = '/sales/contracts?view=contracts'
+export const RENTAL_CONTRACTS_LIST_HREF =
+  '/operations/contracts?view=contracts'
 
-/** Every path that opens the page `sales/contracts` (the URL is never
- *  rewritten): the section root and the two pages it replaces. */
+/** Every path that opens the page `operations/contracts` (the URL is never
+ *  rewritten): its own, its path of 2026-12-06 and the two pages it
+ *  replaced. /sales is no longer one of them (it opens «عروض الاسعار»). */
 export const RENTAL_CONTRACTS_PATHS: readonly string[] = [
-  '/sales',
+  '/operations/contracts',
+  '/sales/contracts',
   '/sales/orders',
   '/sales/prices',
-  '/sales/contracts',
 ]
 
 const ORDERS_PATH = '/sales/orders'

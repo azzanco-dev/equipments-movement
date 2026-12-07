@@ -110,10 +110,9 @@ test('the two new children of «المبيعات» on sales.view, their routes a
   const entry = nav.NAV_ENTRIES.find((item) => item.key === 'sales')
   const keys = plain(entry.children.map((child) => child.key))
   // 2026-12-06: «عقود التاجير» replaced the client POs and the prices; the
-  // phase 2 pages hidden. The cards left the tree on 2026-12-05 (a tab of
-  // «العمليات والتشغيل»).
+  // phase 2 pages hidden. The cards left the tree on 2026-12-05 and the
+  // contracts on 2026-12-07 (pages of «العمليات والتشغيل»).
   assert.deepEqual(keys, [
-    'sales/contracts',
     // 0199: «عروض الاسعار», listed last.
     'sales/quotations',
     'sales/timesheets',
@@ -131,7 +130,7 @@ test('the two new children of «المبيعات» on sales.view, their routes a
   })
   assert.ok(plan.pages.has('sales/timesheets'))
   assert.ok(plan.pages.has('sales/months'))
-  assert.equal(plan.landing, 'sales/contracts')
+  assert.equal(plan.landing, 'sales/quotations')
   const none = nav.planShell({
     status: 'ready',
     permissions: new Map([['purchasing.view', 'all']]),

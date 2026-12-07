@@ -145,17 +145,24 @@ test('switching the view keeps both list states; units writes a key only when ne
 
 test('the paths of the page, the contract link and the list fallback', () => {
   for (const pathname of [
-    '/sales',
+    '/operations/contracts',
+    '/operations/contracts/',
     '/sales/orders',
     '/sales/prices',
     '/sales/contracts',
     '/sales/contracts/',
   ])
     assert.ok(lib.isRentalContractsPath(pathname), pathname)
+  // 2026-12-07: /sales opens «عروض الاسعار».
+  assert.ok(!lib.isRentalContractsPath('/sales'))
+  assert.ok(!lib.isRentalContractsPath('/operations'))
   assert.ok(!lib.isRentalContractsPath('/sales/abc'))
   assert.ok(!lib.isRentalContractsPath('/sales/quotations'))
-  assert.equal(lib.RENTAL_CONTRACTS_PATH, '/sales/contracts')
-  assert.equal(lib.RENTAL_CONTRACTS_LIST_HREF, '/sales/contracts?view=contracts')
+  assert.equal(lib.RENTAL_CONTRACTS_PATH, '/operations/contracts')
+  assert.equal(
+    lib.RENTAL_CONTRACTS_LIST_HREF,
+    '/operations/contracts?view=contracts',
+  )
   assert.equal(lib.rentalContractHref('c-1'), '/sales/c-1')
 })
 

@@ -39,7 +39,7 @@ const OPERATIONS: Parent = ['navOperations', '/operations']
 // keeps no runtime import.
 const RENTAL_CONTRACTS_LIST: Parent = [
   'clientPos',
-  '/sales/contracts?view=contracts',
+  '/operations/contracts?view=contracts',
 ]
 
 type TrailSpec = {
@@ -73,9 +73,9 @@ const SPECS: Partial<Record<RoutePage, TrailSpec>> = {
   'purchasing/:id': {
     parents: [PURCHASING, ['supplierPos', '/purchasing/orders']],
   },
-  // 2026-12-06: «المبيعات › عقود التاجير › <رقم العقد>»; the parent opens the
-  // contracts view.
-  'sales/:id': { parents: [SALES, RENTAL_CONTRACTS_LIST] },
+  // «العمليات والتشغيل › عقود التاجير › <رقم العقد>» (2026-12-07; under
+  // «المبيعات» on 2026-12-06); the parent opens the contracts view.
+  'sales/:id': { parents: [OPERATIONS, RENTAL_CONTRACTS_LIST] },
   // «العمليات والتشغيل › كروت المعدات › A291» (2026-12-06: the cards are a
   // page of that section; a tab of it on 2026-12-05, «المبيعات › اسعار
   // المعدات» since 0174).

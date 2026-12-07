@@ -34,10 +34,16 @@ const PAGE_TITLES: Readonly<
   sales: { kind: 'top', name: 'sales' },
   // 2026-12-05: «العمليات والتشغيل · حركة المعدات».
   operations: { kind: 'top', name: 'navOperations' },
-  // 2026-12-06: its two pages, «كروت المعدات · العمليات والتشغيل».
+  // 2026-12-06: its pages, «كروت المعدات · العمليات والتشغيل»; 2026-12-07:
+  // «عقود التاجير · العمليات والتشغيل» (it was «· المبيعات» for a day).
   'operations/cards': {
     kind: 'sub',
     name: 'operationsTabCards',
+    section: 'navOperations',
+  },
+  'operations/contracts': {
+    kind: 'sub',
+    name: 'clientPos',
     section: 'navOperations',
   },
   'operations/hours': {
@@ -59,9 +65,6 @@ const PAGE_TITLES: Readonly<
     section: 'purchasing',
   },
   'purchasing/units': { kind: 'sub', name: 'siteUnits', section: 'purchasing' },
-  // 2026-12-06: «عقود التاجير · المبيعات» (replaced «اسعار المعدات» and
-  // «PO العملاء»).
-  'sales/contracts': { kind: 'sub', name: 'clientPos', section: 'sales' },
   // Sales phase 2 (migration 0172): «كروت التشغيل» and «الشهور».
   'sales/timesheets': { kind: 'sub', name: 'cardTimesheets', section: 'sales' },
   'sales/months': { kind: 'sub', name: 'cardMonths', section: 'sales' },

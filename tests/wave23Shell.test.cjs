@@ -678,12 +678,12 @@ test('the landing is the first passing section in menu order', () => {
     'companies',
     'lessors',
     'purchasing/orders',
-    // Sales (0169; since 2026-12-06 «عقود التاجير» is the first listed page
-    // and the landing).
-    'sales/contracts',
+    // Sales (0169; since 2026-12-07 «عروض الاسعار» is its one listed page
+    // and the landing, «عقود التاجير» being under «العمليات والتشغيل»).
+    'sales/quotations',
     // «العمليات والتشغيل» (2026-12-05) is on sales.view too and sits after
-    // `sales`, so its key lands on the contracts: never a landing itself.
-    'sales/contracts',
+    // `sales`, so its key lands there as well: never a landing itself.
+    'sales/quotations',
     'drivers',
     // «المستخدمون» is a hidden entry since 2026-12-05 (skipped above): its
     // key lands on the Settings hub, checked below.

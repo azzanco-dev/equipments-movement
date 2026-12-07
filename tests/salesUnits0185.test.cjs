@@ -75,13 +75,13 @@ function dbCardMonthDue(price, unit, hours, standard, days) {
 // --- Navigation ----------------------------------------------------------------------
 
 // 2026-12-05: «كروت المعدات» left the tree for «العمليات والتشغيل».
-test('«المبيعات»: «عقود التاجير» listed; the phase 2 pages hidden; /sales lands on it (2026-12-06)', () => {
+test('«المبيعات»: «عروض الاسعار» listed; the phase 2 pages hidden; /sales lands on it (2026-12-07)', () => {
   const entry = nav.NAV_ENTRIES.find((item) => item.key === 'sales')
   assert.deepEqual(
     plain(entry.children.map((child) => [child.key, Boolean(child.hidden)])),
     [
-      ['sales/contracts', false],
-      // 0199: «عروض الاسعار», listed last.
+      // 2026-12-07: «عقود التاجير» is a page of «العمليات والتشغيل».
+      // 0199: «عروض الاسعار».
       ['sales/quotations', false],
       ['sales/timesheets', true],
       ['sales/months', true],
@@ -95,16 +95,16 @@ test('«المبيعات»: «عقود التاجير» listed; the phase 2 page
     plain(nav.visibleNavItems(state).find((item) => item.key === 'sales')),
     {
       key: 'sales',
-      children: ['sales/contracts', 'sales/quotations'],
+      children: ['sales/quotations'],
     },
   )
-  assert.equal(nav.routePageOf(['sales']), 'sales/contracts')
-  assert.equal(nav.routePageOf(['sales', 'orders']), 'sales/contracts')
-  assert.equal(nav.routePageOf(['sales', 'prices']), 'sales/contracts')
+  assert.equal(nav.routePageOf(['sales']), 'sales/quotations')
+  assert.equal(nav.routePageOf(['sales', 'orders']), 'operations/contracts')
+  assert.equal(nav.routePageOf(['sales', 'prices']), 'operations/contracts')
   assert.equal(nav.routePageOf(['sales', 'timesheets']), 'sales/timesheets')
   assert.equal(nav.routePageOf(['sales', 'months']), 'sales/months')
   const plan = nav.planShell(state)
-  assert.equal(plan.landing, 'sales/contracts')
+  assert.equal(plan.landing, 'sales/quotations')
   for (const page of ['sales/timesheets', 'sales/months'])
     assert.ok(plan.pages.has(page), page)
   // The months stay hidden on the card page too.

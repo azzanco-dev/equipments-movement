@@ -87,10 +87,10 @@ test('the sales section: a parent with its children on sales.view, like purchasi
     requires: [{ key: 'sales.view' }],
     children: [
       // 2026-12-06: «عقود التاجير» replaced the client POs (0185) and the
-      // prices (0174). 2026-12-05: the cards left the tree for the page
-      // «العمليات والتشغيل» (tests/operationsSection.test.cjs).
-      { key: 'sales/contracts', requires: [{ key: 'sales.view' }] },
-      // 0199: «عروض الاسعار», listed last.
+      // prices (0174). The cards (2026-12-05) and the contracts (2026-12-07)
+      // left the tree for «العمليات والتشغيل»
+      // (tests/operationsSection.test.cjs).
+      // 0199: «عروض الاسعار», the one listed page.
       { key: 'sales/quotations', requires: [{ key: 'sales.view' }] },
       // Phase 2 (0172): «كروت التشغيل» and «الشهور».
       {
@@ -109,11 +109,12 @@ test('the sales section: a parent with its children on sales.view, like purchasi
   assert.deepEqual(plain(nav.pageGate('sales/cards/:id')), [
     { key: 'sales.view' },
   ])
-  // /sales and the two old URLs open «عقود التاجير»; /sales/cards/:id is a card.
-  assert.equal(nav.routePageOf(['sales']), 'sales/contracts')
-  assert.equal(nav.routePageOf(['sales', 'orders']), 'sales/contracts')
-  assert.equal(nav.routePageOf(['sales', 'prices']), 'sales/contracts')
-  assert.equal(nav.routePageOf(['sales', 'contracts']), 'sales/contracts')
+  // /sales opens «عروض الاسعار»; the three old URLs open «عقود التاجير»
+  // under «العمليات والتشغيل»; /sales/cards/:id is a card.
+  assert.equal(nav.routePageOf(['sales']), 'sales/quotations')
+  assert.equal(nav.routePageOf(['sales', 'orders']), 'operations/contracts')
+  assert.equal(nav.routePageOf(['sales', 'prices']), 'operations/contracts')
+  assert.equal(nav.routePageOf(['sales', 'contracts']), 'operations/contracts')
   // /sales/cards is the old URL of the cards list: «العمليات والتشغيل ›
   // كروت المعدات» now.
   assert.equal(nav.routePageOf(['sales', 'cards']), 'operations/cards')
@@ -125,17 +126,18 @@ test('the sales section: a parent with its children on sales.view, like purchasi
     permissions: new Map([['sales.view', 'all']]),
   })
   assert.equal(plan.kind, 'admin')
-  assert.equal(plan.landing, 'sales/contracts')
+  assert.equal(plan.landing, 'sales/quotations')
   assert.deepEqual([...plan.pages].sort(), [
     // «العمليات والتشغيل» on the same key: the parent (2026-12-05) and its
-    // two pages, the cards and the hours (2026-12-06).
+    // pages, the cards and the hours (2026-12-06) and the contracts
+    // (2026-12-07).
     'operations',
     'operations/cards',
+    'operations/contracts',
     'operations/hours',
     'sales',
     'sales/:id',
     'sales/cards/:id',
-    'sales/contracts',
     'sales/months',
     'sales/quotations',
     'sales/quotations/:id',
@@ -146,7 +148,7 @@ test('the sales section: a parent with its children on sales.view, like purchasi
     status: 'ready',
     permissions: new Map([['purchasing.view', 'all']]),
   })
-  assert.ok(!none.pages.has('sales/contracts'))
+  assert.ok(!none.pages.has('operations/contracts'))
   assert.ok(!none.pages.has('sales/:id'))
 })
 
@@ -156,12 +158,15 @@ test('App.tsx routes the sales pages, the cards list inside «العمليات �
     app,
     /sales: \{ label: 'sales', icon: <Receipt size=\{18\} \/> \}/,
   )
-  assert.match(app, /'sales\/contracts': 'clientPos',/)
+  assert.match(app, /'operations\/contracts': 'clientPos',/)
   // The cards list is no child of «المبيعات» any more.
   assert.doesNotMatch(app, /'sales\/cards': 'equipmentCards',/)
   assert.match(app, /page === 'sales\/:id' \? \(\s+<ClientPoDetail/)
   assert.match(app, /page === 'sales\/cards\/:id' \? \(\s+<EquipmentCardDetail/)
-  assert.match(app, /page === 'sales\/contracts' && \(\s+<RentalContractsScreen/)
+  assert.match(
+    app,
+    /page === 'operations\/contracts' && \(\s+<RentalContractsScreen/,
+  )
   assert.match(app, /page === 'operations\/cards' && \(\s+<OperationsCardsScreen/)
   assert.match(
     read('src', 'screens', 'operations', 'OperationsScreen.tsx'),

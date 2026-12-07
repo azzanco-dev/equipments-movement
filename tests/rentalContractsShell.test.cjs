@@ -103,13 +103,17 @@ test('the two view labels: the units one is the purchasing key, «حسب الع�
 
 // --- Route, sidebar and the four URLs -------------------------------------------------
 
-test('App: the page key sales/contracts renders the wrapper, lazily; the two old pages are gone', () => {
+test('App: the page key operations/contracts renders the wrapper, lazily; the two old pages are gone', () => {
   assert.match(
     app,
     /const RentalContractsScreen = dynamic\(\s+\(\) =>\s+import\('@\/screens\/sales\/RentalContractsScreen'\)\.then\(\s+\(module\) => module\.RentalContractsScreen,/,
   )
-  assert.match(app, /'sales\/contracts': 'clientPos',/)
-  assert.match(app, /page === 'sales\/contracts' && \(\s+<RentalContractsScreen/)
+  assert.match(app, /'operations\/contracts': 'clientPos',/)
+  assert.match(
+    app,
+    /page === 'operations\/contracts' && \(\s+<RentalContractsScreen/,
+  )
+  assert.doesNotMatch(app, /'sales\/contracts'/)
   // The supplier PO page opens only when the shell opens it.
   assert.match(
     app,
@@ -123,12 +127,21 @@ test('App: the page key sales/contracts renders the wrapper, lazily; the two old
   assert.match(app, /page === 'sales\/quotations' && \(/)
 })
 
-test('the sidebar: «المبيعات» lists «عقود التاجير» then «عروض الاسعار»; the month pages stay hidden', () => {
+// 2026-12-07 (owner «خل عقود التاجير تحت العمليات والتشغيل»).
+test('the sidebar: «عقود التاجير» under «العمليات والتشغيل», between the cards and the hours; «المبيعات» lists «عروض الاسعار»', () => {
+  const operations = nav.NAV_ENTRIES.find((item) => item.key === 'operations')
+  assert.deepEqual(
+    plain(operations.children.map((child) => [child.key, Boolean(child.hidden)])),
+    [
+      ['operations/cards', false],
+      ['operations/contracts', false],
+      ['operations/hours', false],
+    ],
+  )
   const entry = nav.NAV_ENTRIES.find((item) => item.key === 'sales')
   assert.deepEqual(
     plain(entry.children.map((child) => [child.key, Boolean(child.hidden)])),
     [
-      ['sales/contracts', false],
       ['sales/quotations', false],
       ['sales/timesheets', true],
       ['sales/months', true],
@@ -136,46 +149,57 @@ test('the sidebar: «المبيعات» lists «عقود التاجير» then �
   )
   for (const child of entry.children)
     assert.deepEqual(plain(child.requires), [{ key: 'sales.view' }])
-  assert.deepEqual(plain(nav.pageGate('sales/contracts')), [{ key: 'sales.view' }])
+  assert.deepEqual(plain(nav.pageGate('operations/contracts')), [
+    { key: 'sales.view' },
+  ])
+  // The old key is no page: fail closed.
+  assert.deepEqual(plain(nav.pageGate('sales/contracts')), [{ key: '' }])
   // The label of the child is the existing key.
-  assert.match(app, /'sales\/contracts': 'clientPos',/)
+  assert.match(app, /'operations\/contracts': 'clientPos',/)
   // Fail closed: nothing without the key, and the old keys are no pages.
   const none = nav.planShell({
     status: 'ready',
     permissions: new Map([['purchasing.view', 'all']]),
   })
-  assert.ok(!none.pages.has('sales/contracts'))
+  assert.ok(!none.pages.has('operations/contracts'))
   assert.deepEqual(plain(nav.pageGate('sales/orders')), [{ key: '' }])
   assert.deepEqual(plain(nav.pageGate('sales/prices')), [{ key: '' }])
   const plan = nav.planShell({
     status: 'ready',
     permissions: new Map([['sales.view', 'all']]),
   })
-  assert.equal(plan.landing, 'sales/contracts')
-  assert.ok(plan.pages.has('sales/contracts'))
+  // The landing of a sales.view reader is the listed page of «المبيعات».
+  assert.equal(plan.landing, 'sales/quotations')
+  assert.ok(plan.pages.has('operations/contracts'))
+  assert.ok(!plan.pages.has('sales/contracts'))
   assert.ok(!plan.pages.has('sales/orders'))
   assert.ok(!plan.pages.has('sales/prices'))
 })
 
-test('/sales, /sales/orders, /sales/prices and /sales/contracts all open sales/contracts; the others as before', () => {
+test('/operations/contracts and its three old URLs open operations/contracts; /sales opens the quotations; the others as before', () => {
+  assert.equal(nav.routePageOf(['sales']), 'sales/quotations')
   for (const segments of [
-    ['sales'],
+    ['operations', 'contracts'],
     ['sales', 'orders'],
     ['sales', 'prices'],
     ['sales', 'contracts'],
   ])
-    assert.equal(nav.routePageOf(segments), 'sales/contracts', segments.join('/'))
+    assert.equal(
+      nav.routePageOf(segments),
+      'operations/contracts',
+      segments.join('/'),
+    )
   // The same four paths the foundation lists.
   assert.deepEqual(plain(rental.RENTAL_CONTRACTS_PATHS), [
-    '/sales',
+    '/operations/contracts',
+    '/sales/contracts',
     '/sales/orders',
     '/sales/prices',
-    '/sales/contracts',
   ])
   for (const href of rental.RENTAL_CONTRACTS_PATHS)
     assert.equal(
       nav.routePageOf(href.split('/').filter(Boolean)),
-      'sales/contracts',
+      'operations/contracts',
       href,
     )
   assert.equal(nav.routePageOf(['sales', 'cards']), 'operations/cards')
@@ -186,10 +210,14 @@ test('/sales, /sales/orders, /sales/prices and /sales/contracts all open sales/c
   assert.equal(nav.routePageOf(['sales', 'quotations', 'q1']), 'sales/quotations/:id')
   assert.equal(nav.routePageOf(['sales', 'p1']), 'sales/:id')
   // The sidebar marks the section on the page and on a contract.
-  assert.equal(nav.navKeyOfPage('sales/contracts'), 'sales')
-  assert.equal(nav.navKeyOfPage('sales/:id'), 'sales')
+  assert.equal(nav.navKeyOfPage('operations/contracts'), 'operations')
+  assert.equal(nav.navKeyOfPage('sales/:id'), 'operations')
   // The view rule of the URL (the old orders path opens the contracts view).
   const get = (query) => (name) => new URLSearchParams(query).get(name)
+  assert.equal(
+    rental.resolveRentalContractsView('/operations/contracts', get('')),
+    'units',
+  )
   assert.equal(rental.resolveRentalContractsView('/sales/contracts', get('')), 'units')
   assert.equal(rental.resolveRentalContractsView('/sales/prices', get('')), 'units')
   assert.equal(rental.resolveRentalContractsView('/sales/orders', get('')), 'contracts')
@@ -201,21 +229,30 @@ test('/sales, /sales/orders, /sales/prices and /sales/contracts all open sales/c
 
 // --- Trail, titles, back ---------------------------------------------------------------
 
-test('a contract page: trail «المبيعات › عقود التاجير › رقم»; titles; the back fallback is the contracts view', () => {
+test('a contract page: trail «العمليات والتشغيل › عقود التاجير › رقم»; titles; the back fallback is the contracts view', () => {
   const crumbs = trail.pageTrail('sales/:id', t, 'PO-77')
   assert.deepEqual(plain(crumbs.crumbs), [
-    { label: '<sales>', href: '/sales' },
+    { label: '<navOperations>', href: '/operations' },
     { label: '<clientPos>', href: rental.RENTAL_CONTRACTS_LIST_HREF },
     { label: 'PO-77' },
   ])
   assert.equal(crumbs.parentPath, rental.RENTAL_CONTRACTS_LIST_HREF)
   // pageTrail.ts writes the href out (no runtime import): it must equal the
   // foundation's constant.
-  assert.equal(rental.RENTAL_CONTRACTS_LIST_HREF, '/sales/contracts?view=contracts')
-  assert.match(read('src', 'lib', 'pageTrail.ts'), /'\/sales\/contracts\?view=contracts'/)
+  assert.equal(
+    rental.RENTAL_CONTRACTS_LIST_HREF,
+    '/operations/contracts?view=contracts',
+  )
+  assert.match(
+    read('src', 'lib', 'pageTrail.ts'),
+    /'\/operations\/contracts\?view=contracts'/,
+  )
   assert.doesNotMatch(read('src', 'lib', 'pageTrail.ts'), /\/sales\/orders/)
   // Tab titles: the page and a contract.
-  assert.equal(title.tabTitle('sales/contracts', t, null), '<clientPos> · <sales>')
+  assert.equal(
+    title.tabTitle('operations/contracts', t, null),
+    '<clientPos> · <navOperations>',
+  )
   assert.equal(title.tabTitle('sales/:id', t, 'PO-77'), 'PO-77 · <clientPos>')
   assert.equal(title.tabTitle('sales/:id', t, null), '<clientPos> · <tabAppName>')
   const titles = read('src', 'lib', 'pageTitle.ts')

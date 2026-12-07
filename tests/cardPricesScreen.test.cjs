@@ -63,12 +63,14 @@ const NEW_FILES = [
 
 // --- Navigation --------------------------------------------------------------------
 
-// 2026-12-06: «اسعار المعدات» and «PO العملاء» merged into «عقود التاجير», the
-// first child of «المبيعات».
-test('«عقود التاجير» is the first child of «المبيعات»; the two phase 2 pages are hidden, still gated and routable', () => {
+// 2026-12-06: «اسعار المعدات» and «PO العملاء» merged into «عقود التاجير».
+// 2026-12-07: it is a page of «العمليات والتشغيل», no child of «المبيعات».
+test('«عقود التاجير» is a page of «العمليات والتشغيل»; the two phase 2 pages are hidden, still gated and routable', () => {
   const entry = nav.NAV_ENTRIES.find((item) => item.key === 'sales')
-  assert.deepEqual(plain(entry.children[0]), {
-    key: 'sales/contracts',
+  assert.ok(!entry.children.some((child) => /contracts/.test(child.key)))
+  const operations = nav.NAV_ENTRIES.find((item) => item.key === 'operations')
+  assert.deepEqual(plain(operations.children[1]), {
+    key: 'operations/contracts',
     requires: [{ key: 'sales.view' }],
   })
   const hidden = entry.children.filter((child) => child.hidden)
@@ -88,7 +90,7 @@ test('«عقود التاجير» is the first child of «المبيعات»; th
   assert.equal(nav.routePageOf(['sales', 'p1']), 'sales/:id')
   const plan = nav.planShell(state)
   for (const page of [
-    'sales/contracts',
+    'operations/contracts',
     'operations',
     'sales/timesheets',
     'sales/months',
@@ -101,7 +103,7 @@ test('«عقود التاجير» is the first child of «المبيعات»; th
     status: 'ready',
     permissions: new Map([['purchasing.view', 'all']]),
   })
-  assert.ok(!none.pages.has('sales/contracts'))
+  assert.ok(!none.pages.has('operations/contracts'))
 })
 
 // --- The batch save and the approval actions ------------------------------------------------

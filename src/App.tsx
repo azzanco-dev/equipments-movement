@@ -409,11 +409,11 @@ const NAV_CHILD_LABELS: Record<NavChildKey, TranslationKey> = {
   projects: 'projects',
   'purchasing/orders': 'supplierPos',
   'purchasing/units': 'siteUnits',
-  'sales/contracts': 'clientPos',
   'sales/timesheets': 'cardTimesheets',
   'sales/months': 'cardMonths',
   'sales/quotations': 'quotations',
   'operations/cards': 'operationsTabCards',
+  'operations/contracts': 'clientPos',
   'operations/hours': 'operationsTabHours',
 }
 
@@ -859,7 +859,7 @@ function AppContent() {
                 }
               />
             )}
-            {page === 'sales/contracts' && (
+            {page === 'operations/contracts' && (
               <RentalContractsScreen
                 onOpenCard={(id) => router.push(`/sales/cards/${id}`)}
                 onOpenSupplierPo={

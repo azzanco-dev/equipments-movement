@@ -171,8 +171,9 @@ test('the nav child is the last listed child of «المبيعات», on sales.v
   assert.deepEqual(JSON.parse(JSON.stringify(last.requires)), [
     { key: 'sales.view' },
   ])
-  // /sales lands on «عقود التاجير» (2026-12-06).
-  assert.equal(nav.routePageOf(['sales']), 'sales/contracts')
+  // /sales lands on «عروض الاسعار» itself since «عقود التاجير» moved under
+  // «العمليات والتشغيل» (2026-12-07).
+  assert.equal(nav.routePageOf(['sales']), 'sales/quotations')
   assert.equal(nav.routePageOf(['sales', 'quotations']), 'sales/quotations')
   assert.equal(
     nav.routePageOf(['sales', 'quotations', 'q1']),

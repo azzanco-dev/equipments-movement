@@ -91,7 +91,7 @@ const ROLES = [
 
 // --- The sidebar ---------------------------------------------------------------------------
 
-test('the section «التشغيل» sits between «البيانات» and «المالية» with one parent and two pages', () => {
+test('the section «التشغيل» sits between «البيانات» and «المالية» with one parent and three pages', () => {
   assert.deepEqual(
     plain(groups.NAV_GROUPS.map((group) => group.key)),
     ['home', 'data', 'operations', 'finance', 'admin'],
@@ -103,13 +103,16 @@ test('the section «التشغيل» sits between «البيانات» and «ا�
     items: ['operations'],
   })
   // Since 2026-12-06 (owner «خليها صفحتين, الكروت والساعات, كلها تحت
-  // العمليات والتشغيل») a tree: two listed pages under the parent.
+  // العمليات والتشغيل») a tree of listed pages under the parent; 2026-12-07
+  // (owner «خل عقود التاجير تحت العمليات والتشغيل») «عقود التاجير» between
+  // the two.
   const entry = nav.NAV_ENTRIES.find((item) => item.key === 'operations')
   assert.deepEqual(plain(entry), {
     key: 'operations',
     requires: [{ key: 'sales.view' }],
     children: [
       { key: 'operations/cards', requires: [{ key: 'sales.view' }] },
+      { key: 'operations/contracts', requires: [{ key: 'sales.view' }] },
       { key: 'operations/hours', requires: [{ key: 'sales.view' }] },
     ],
   })
@@ -122,6 +125,7 @@ test('the section «التشغيل» sits between «البيانات» and «ا�
   assert.equal((app.match(/<Activity size=\{18\} \/>/g) ?? []).length, 1)
   // The two pages' labels in the sidebar tree.
   assert.match(app, /'operations\/cards': 'operationsTabCards',/)
+  assert.match(app, /'operations\/contracts': 'clientPos',/)
   assert.match(app, /'operations\/hours': 'operationsTabHours',/)
 })
 
@@ -130,9 +134,12 @@ test('the menu of a sales.view reader: «العمليات والتشغيل» lis
   assert.deepEqual(plain(nav.visibleNavItems(state)), [
     {
       key: 'sales',
-      children: ['sales/contracts', 'sales/quotations'],
+      children: ['sales/quotations'],
     },
-    { key: 'operations', children: ['operations/cards', 'operations/hours'] },
+    {
+      key: 'operations',
+      children: ['operations/cards', 'operations/contracts', 'operations/hours'],
+    },
   ])
   // Shown under its own heading, before «المالية».
   assert.deepEqual(
@@ -150,7 +157,6 @@ test('the menu of a sales.view reader: «العمليات والتشغيل» lis
   assert.deepEqual(
     plain(sales.children.map((child) => [child.key, Boolean(child.hidden)])),
     [
-      ['sales/contracts', false],
       ['sales/quotations', false],
       // The old hours screens stay hidden, URL only.
       ['sales/timesheets', true],
@@ -175,15 +181,24 @@ test('/operations/cards and /operations/hours; /operations and /sales/cards open
   assert.equal(nav.routePageOf(['operations']), 'operations/cards')
   assert.equal(nav.routePageOf(['operations', 'cards']), 'operations/cards')
   assert.equal(nav.routePageOf(['operations', 'hours']), 'operations/hours')
+  assert.equal(
+    nav.routePageOf(['operations', 'contracts']),
+    'operations/contracts',
+  )
   assert.equal(nav.routePageOf(['operations', 'other']), 'operations/cards')
   assert.equal(nav.routePageOf(['sales', 'cards']), 'operations/cards')
   assert.equal(nav.routePageOf(['sales', 'cards', 'c1']), 'sales/cards/:id')
-  assert.equal(nav.routePageOf(['sales']), 'sales/contracts')
+  // 2026-12-07: /sales opens the section's listed page, «عروض الاسعار».
+  assert.equal(nav.routePageOf(['sales']), 'sales/quotations')
   // The old hidden screens are untouched.
   assert.equal(nav.routePageOf(['sales', 'timesheets']), 'sales/timesheets')
   assert.equal(nav.routePageOf(['sales', 'months']), 'sales/months')
   assert.deepEqual(plain(nav.pageGate('operations')), [{ key: 'sales.view' }])
-  for (const page of ['operations/cards', 'operations/hours'])
+  for (const page of [
+    'operations/cards',
+    'operations/contracts',
+    'operations/hours',
+  ])
     assert.deepEqual(plain(nav.pageGate(page)), [{ key: 'sales.view' }], page)
   assert.deepEqual(plain(nav.pageGate('sales/cards/:id')), [
     { key: 'sales.view' },
@@ -193,6 +208,7 @@ test('/operations/cards and /operations/hours; /operations and /sales/cards open
   const plan = nav.planShell(ready([['sales.view', 'all']]))
   assert.ok(plan.pages.has('operations'))
   assert.ok(plan.pages.has('operations/cards'))
+  assert.ok(plan.pages.has('operations/contracts'))
   assert.ok(plan.pages.has('operations/hours'))
   assert.ok(plan.pages.has('sales/cards/:id'))
   assert.ok(!plan.pages.has('sales/cards'))
@@ -200,7 +216,9 @@ test('/operations/cards and /operations/hours; /operations and /sales/cards open
   assert.equal(nav.navKeyOfPage('operations/cards'), 'operations')
   assert.equal(nav.navKeyOfPage('operations/hours'), 'operations')
   assert.equal(nav.navKeyOfPage('sales/cards/:id'), 'operations')
-  assert.equal(nav.navKeyOfPage('sales/:id'), 'sales')
+  assert.equal(nav.navKeyOfPage('operations/contracts'), 'operations')
+  // 2026-12-07: a rental contract hangs under the section too.
+  assert.equal(nav.navKeyOfPage('sales/:id'), 'operations')
   // Nothing in the app builds the old list URL (a card URL has an id).
   const withoutId = /\/sales\/cards(?![/\w])/
   for (const file of [
@@ -284,7 +302,12 @@ test('the entry sits right after `sales`, and no landing page changes', () => {
 
   for (const [name, permissions] of sets) {
     const plan = nav.planShell(ready(permissions))
-    for (const page of ['operations', 'operations/cards', 'operations/hours'])
+    for (const page of [
+      'operations',
+      'operations/cards',
+      'operations/contracts',
+      'operations/hours',
+    ])
       assert.notEqual(plan.landing, page, name)
     // With a home the landing is the home; without one, the first open
     // section — the same one the menu had before the new entry.
@@ -297,10 +320,11 @@ test('the entry sits right after `sales`, and no landing page changes', () => {
   // The six roles land on their home, as always.
   for (const role of ROLES)
     assert.equal(nav.planShell(ready(LEGACY.get(role))).landing, 'dashboard', role)
-  // The sales reader lands on «عقود التاجير» (2026-12-06).
+  // The sales reader lands on «عروض الاسعار», the one listed page of
+  // «المبيعات» since «عقود التاجير» left it (2026-12-07).
   assert.equal(
     nav.planShell(ready([['sales.view', 'all']])).landing,
-    'sales/contracts',
+    'sales/quotations',
   )
 })
 
