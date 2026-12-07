@@ -249,10 +249,12 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
         )}
       </div>
 
-      {/* The footer: sticky at the bottom of a phone. */}
+      {/* The footer: sticky at the bottom of the window on every screen
+          (owner 2026-12-07, «ما اقدر اعدل واحفظ»: in a long project the
+          save sat under the last unit, out of sight). */}
       {rows.length > 0 && (
         <div
-          className="sticky bottom-0 z-10 -mx-4 -mb-4 flex flex-col gap-3 rounded-b-xl border-t bg-bg px-4 pt-3 md:static md:m-0 md:flex-row md:items-center md:justify-between md:rounded-none md:px-0 md:pb-0"
+          className="sticky bottom-0 z-10 -mx-4 -mb-4 flex flex-col gap-3 rounded-b-xl border-t bg-bg px-4 pt-3 md:flex-row md:items-center md:justify-between"
           style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
         >
           <div className="order-1 flex items-center justify-between gap-2 md:order-2 md:justify-start">

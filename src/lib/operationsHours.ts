@@ -40,13 +40,14 @@ export const HOURS_STAGE_LABEL: Readonly<Record<HoursStage, TranslationKey>> = {
 }
 
 /** The badge of a unit-month (the frame's tones: grey, blue, amber, red,
- *  green). A draft reads «بانتظار الساعات» like a pending one: it is not
- *  sent yet. */
+ *  green). A draft (hours saved, not sent for review yet) reads «محفوظة،
+ *  لم ترسل», so a saved row never looks like an empty one (owner
+ *  2026-12-07). */
 export const HOURS_STATUS_BADGE: Readonly<
   Record<HoursDisplayStatus, { tone: BadgeTone; label: TranslationKey }>
 > = {
   pending: { tone: 'neutral', label: 'opsHubStatusPending' },
-  draft: { tone: 'neutral', label: 'opsHubStatusPending' },
+  draft: { tone: 'neutral', label: 'opsHubStatusDraft' },
   under_review: { tone: 'info', label: 'opsHubStatusReview' },
   ready: { tone: 'warning', label: 'opsHubStatusReady' },
   held: { tone: 'danger', label: 'opsHubStatusHeld' },

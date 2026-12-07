@@ -108,9 +108,10 @@ test('statuses → badge and action', () => {
     tone: 'neutral',
     label: 'opsHubStatusPending',
   })
+  // Saved hours not sent yet read «محفوظة، لم ترسل», not like an empty row.
   assert.deepEqual(badge('draft'), {
     tone: 'neutral',
-    label: 'opsHubStatusPending',
+    label: 'opsHubStatusDraft',
   })
   assert.deepEqual(badge('under_review'), {
     tone: 'info',
