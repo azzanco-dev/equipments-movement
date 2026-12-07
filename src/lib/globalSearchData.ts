@@ -4,6 +4,7 @@ import { unwrapRows } from '@/lib/supabaseResult'
 import { supplierPoSupplierLabel } from '@/lib/purchasing'
 import type { TranslationKey } from '@/i18n/translations'
 import type { RoutePage } from '@/lib/navPermissions'
+import type { OwnershipStatus } from '@/lib/types'
 import {
   GLOBAL_SEARCH_GROUP_LIMIT,
   globalSearchItem,
@@ -26,7 +27,9 @@ type GroupDef = (typeof GLOBAL_SEARCH_GROUPS)[number]
  * The header search: one bounded read per allowed group (at most five rows,
  * server-side `or` over the group's own search columns, the reader's token,
  * so RLS decides the rows), all in parallel. A failed group is marked, never
- * shown as «no results»; an aborted search throws the abort.
+ * shown as «no results»; an aborted search throws the abort. A reader
+ * limited to one equipment owner (0226, `ownerLock`) reads the units of that
+ * owner only (the group's `ownerColumn`, server-side).
  */
 export async function fetchGlobalSearch(
   term: string,
@@ -35,6 +38,7 @@ export async function fetchGlobalSearch(
   t: (key: TranslationKey) => string,
   opens: (page: RoutePage) => boolean,
   signal: AbortSignal,
+  ownerLock: OwnershipStatus | null = null,
 ): Promise<GlobalSearchGroupResult[]> {
   const results = await Promise.all(
     groups.map(async (group): Promise<GlobalSearchGroupResult> => {
@@ -42,11 +46,11 @@ export async function fetchGlobalSearch(
       if (!filter)
         return { id: group.id, label: group.label, items: [], failed: false }
       try {
+        let query = supabase.from(group.table).select(group.select).or(filter)
+        if (ownerLock && group.ownerColumn)
+          query = query.eq(group.ownerColumn, ownerLock)
         const rows = unwrapRows(
-          await supabase
-            .from(group.table)
-            .select(group.select)
-            .or(filter)
+          await query
             .order(group.order, { ascending: true })
             .limit(GLOBAL_SEARCH_GROUP_LIMIT)
             .abortSignal(signal),

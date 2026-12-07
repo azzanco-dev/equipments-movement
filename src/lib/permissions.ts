@@ -15,6 +15,8 @@ import type { CurrentPermission, PermissionScope } from '@/lib/types'
 export const PERMISSION_SCOPES: readonly PermissionScope[] = [
   'own',
   'companies',
+  // 0226: `movements.read` only, the movements of Takween-owned equipment.
+  'takween',
   'site',
   'workshop',
   'all',

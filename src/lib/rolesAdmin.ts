@@ -46,6 +46,7 @@ export const SCOPE_LABEL_KEYS: Record<PermissionScope, TranslationKey> = {
   site: 'permissionScopeSite',
   workshop: 'permissionScopeWorkshop',
   companies: 'permissionScopeCompanies',
+  takween: 'permissionScopeTakween',
   own: 'permissionScopeOwn',
 }
 

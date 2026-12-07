@@ -3,7 +3,9 @@
 // requirements and flags of migration 0126 (without «خريطة المشاريع»); the
 // roles, users and change log are invented. Nothing here reaches Supabase.
 
-export type MockScope = 'all' | 'site' | 'workshop' | 'companies' | 'own'
+// `takween` (0226) only so the real scope type fits; no mock key offers it.
+export type MockScope =
+  'all' | 'site' | 'workshop' | 'companies' | 'takween' | 'own'
 
 export type MockPermission = {
   key: string
@@ -30,6 +32,7 @@ export const SCOPE_LABELS: Record<MockScope, string> = {
   site: 'المشاريع',
   workshop: 'الورشة',
   companies: 'شركاته',
+  takween: 'معدات تكوين',
   own: 'حركاته',
 }
 

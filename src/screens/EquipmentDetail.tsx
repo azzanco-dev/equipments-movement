@@ -5,6 +5,7 @@ import { useI18n } from '@/i18n/I18nContext'
 import { useTabTitle } from '@/components/TabTitle'
 import { usePermissions } from '@/auth/PermissionsContext'
 import { equipmentListActions } from '@/lib/actionPermissions'
+import { equipmentOwnerLock } from '@/lib/ownerScope'
 import type { Equipment, OwnershipStatus } from '@/lib/types'
 import {
   isOwnedEquipment,
@@ -124,6 +125,9 @@ function EquipmentDetailInner({
   const { can } = permissions
   // The edit button follows `equipment.edit`, as on the list.
   const canEdit = equipmentListActions(permissions).edit
+  // 0226: a `movements.read` scope of `takween` opens Takween units only; a
+  // unit of another owner reads as no row, so the page says «not found».
+  const ownerLock = equipmentOwnerLock(permissions.permissions)
   const [equipment, setEquipment] = useState<Equipment | null>(null)
   // The tab reads «A291 · المعدات» (owner 2026-10-25).
   useTabTitle(equipment?.code)
@@ -143,17 +147,18 @@ function EquipmentDetailInner({
     const signal = startRequest()
     // Owner 2026-11-29: the «الحركات» tab shows «سجل الزيارات» only, so the
     // page reads no movement log of its own.
+    let equipmentQuery = supabase
+      .from('equipment')
+      // wave 20: `equipment_state` / `equipment_is_new` are computed
+      // fields (migration 0125); `*` does not include them.
+      .select(
+        '*, equipment_state, equipment_is_new, project:projects(id,name_ar,name_en), lessor:lessors(id,name)',
+      )
+      .eq('id', equipmentId)
+    if (ownerLock)
+      equipmentQuery = equipmentQuery.eq('ownership_status', ownerLock)
     const [equipmentResult, codeChangesResult] = await Promise.all([
-      supabase
-        .from('equipment')
-        // wave 20: `equipment_state` / `equipment_is_new` are computed
-        // fields (migration 0125); `*` does not include them.
-        .select(
-          '*, equipment_state, equipment_is_new, project:projects(id,name_ar,name_en), lessor:lessors(id,name)',
-        )
-        .eq('id', equipmentId)
-        .abortSignal(signal)
-        .maybeSingle(),
+      equipmentQuery.abortSignal(signal).maybeSingle(),
       // Previous codes (EM-196, migration 0114) for the «ارقام سابقة» line.
       supabase
         .from('equipment_code_changes')
@@ -175,7 +180,7 @@ function EquipmentDetailInner({
     )
     setLoadedId(equipmentId)
     setLoading(false)
-  }, [equipmentId, startRequest, t])
+  }, [equipmentId, ownerLock, startRequest, t])
 
   useEffect(() => {
     fetchData()

@@ -1520,6 +1520,7 @@ export const translations = {
     permissionScopeSite: 'المشاريع',
     permissionScopeWorkshop: 'الورشة',
     permissionScopeCompanies: 'شركاته',
+    permissionScopeTakween: 'معدات تكوين',
     permissionScopeOwn: 'الخاص به',
     rolePermissionsTitle: 'صلاحيات «{name}»',
     rolePermissionsDesc: 'تطبق هذه الصلاحيات فقط بعد تفعيل نظام الادوار.',
@@ -5821,6 +5822,7 @@ export const translations = {
     // 0169: sales.view / sales.manage.
     permissionGroupSales: 'Sales',
     // 0203: installments.view / installments.manage.
+    permissionScopeTakween: 'Takween equipment',
     permissionGroupInstallments: 'Installments',
     permissionScopeAll: 'All',
     permissionScopeSite: 'Projects',

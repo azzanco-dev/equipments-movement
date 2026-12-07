@@ -112,6 +112,9 @@ export interface EquipmentListFiltersProps {
   /** How many units each state choice holds under the other filters
    *  (undefined while loading or after a failed count: no number shown). */
   stateCounts?: Partial<Record<StateChoice | typeof ALL_STATES, number>>
+  /** The list is limited to one owner (0226, `equipmentOwnerLock`): the
+   *  owner and supplier filters are not offered. */
+  ownerLocked?: boolean
   supplierOptions: AsyncSearchSelectOption[]
   onSupplierOptions: (options: AsyncSearchSelectOption[]) => void
   loadSuppliers: (query: string) => Promise<AsyncSearchSelectOption[]>
@@ -126,6 +129,7 @@ export function EquipmentListFilters({
   onClear,
   search,
   stateCounts,
+  ownerLocked = false,
   supplierOptions,
   onSupplierOptions,
   loadSuppliers,
@@ -158,34 +162,36 @@ export function EquipmentListFilters({
       <div className="w-full sm:w-72">{search}</div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <WithIcon icon={UserRound} className="w-full sm:w-48">
-          <MultiSelect
-            triggerClassName="ps-9"
-            aria-label={t('ownershipStatus')}
-            allLabel={t('ownershipStatus')}
-            heading={t('ownershipStatus')}
-            contentClassName="!w-[280px]"
-            rowToggle
-            summaryLabel={(n) =>
-              t('eqListOwnersCount').replace('{count}', String(n))
-            }
-            value={value.owners}
-            options={LIST_OWNERS.map((owner) => ({
-              value: owner,
-              label: t(ownershipBadge(owner).key),
-            }))}
-            onValueChange={(next) => {
-              const owners = next as OwnershipStatus[]
-              // the supplier filter lives only while «مالك اخر» is picked
-              set(
-                owners.includes(EXTERNAL_OWNER)
-                  ? { owners }
-                  : { owners, suppliers: [] },
-              )
-              if (!owners.includes(EXTERNAL_OWNER)) onSupplierOptions([])
-            }}
-          />
-        </WithIcon>
+        {!ownerLocked && (
+          <WithIcon icon={UserRound} className="w-full sm:w-48">
+            <MultiSelect
+              triggerClassName="ps-9"
+              aria-label={t('ownershipStatus')}
+              allLabel={t('ownershipStatus')}
+              heading={t('ownershipStatus')}
+              contentClassName="!w-[280px]"
+              rowToggle
+              summaryLabel={(n) =>
+                t('eqListOwnersCount').replace('{count}', String(n))
+              }
+              value={value.owners}
+              options={LIST_OWNERS.map((owner) => ({
+                value: owner,
+                label: t(ownershipBadge(owner).key),
+              }))}
+              onValueChange={(next) => {
+                const owners = next as OwnershipStatus[]
+                // the supplier filter lives only while «مالك اخر» is picked
+                set(
+                  owners.includes(EXTERNAL_OWNER)
+                    ? { owners }
+                    : { owners, suppliers: [] },
+                )
+                if (!owners.includes(EXTERNAL_OWNER)) onSupplierOptions([])
+              }}
+            />
+          </WithIcon>
+        )}
 
         <WithIcon icon={Gauge} className="w-[calc(50%-4px)] sm:w-44">
           <Select
@@ -225,7 +231,7 @@ export function EquipmentListFilters({
           />
         </WithIcon>
 
-        {value.owners.includes(EXTERNAL_OWNER) && (
+        {!ownerLocked && value.owners.includes(EXTERNAL_OWNER) && (
           <WithIcon icon={Building2} className="w-full sm:w-44">
             <AsyncMultiSelect
               className="[&_button]:ps-9"
