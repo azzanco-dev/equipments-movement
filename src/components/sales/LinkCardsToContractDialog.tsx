@@ -30,6 +30,7 @@ import {
 import {
   EMPTY_RENTAL_CONTRACT_FORM,
   RENTAL_CONTRACT_FIELD_ORDER,
+  contractQuantityUnitWord,
   linkSelectionBlocker,
   rentalLinkButtonLabel,
   rentalLinkedMessage,
@@ -493,7 +494,7 @@ function LinkUnitRow({
   disabled: boolean
   onChange: (patch: Partial<RentalLinkItemFormValues>) => void
 }) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const priceId = `link-price-input-${card.cardId}`
   const quantityId = `link-quantity-input-${card.cardId}`
   const priceHintId = `${priceId}-hint`
@@ -558,19 +559,24 @@ function LinkUnitRow({
           {t('clientPoQuantity')}
           <span className="sr-only"> {code}</span>
         </label>
-        <Input
-          id={quantityId}
-          dir="ltr"
-          inputMode="decimal"
-          autoComplete="off"
-          placeholder={t('rentalLinkQuantityPlaceholder')}
-          disabled={disabled}
-          value={item.quantity}
-          invalid={Boolean(errors.quantity)}
-          className="text-end"
-          aria-describedby={errors.quantity ? quantityErrorId : undefined}
-          onChange={(event) => onChange({ quantity: event.target.value })}
-        />
+        <div className="flex items-center gap-2">
+          <Input
+            id={quantityId}
+            dir="ltr"
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder={t('rentalLinkQuantityPlaceholder')}
+            disabled={disabled}
+            value={item.quantity}
+            invalid={Boolean(errors.quantity)}
+            className="min-w-0 flex-1 text-end"
+            aria-describedby={errors.quantity ? quantityErrorId : undefined}
+            onChange={(event) => onChange({ quantity: event.target.value })}
+          />
+          <span className="shrink-0 whitespace-nowrap text-xs text-muted">
+            {contractQuantityUnitWord(card.rateUnit, lang)}
+          </span>
+        </div>
         {errors.quantity && (
           <p id={quantityErrorId} className="mt-1 text-xs text-danger">
             {t(errors.quantity)}

@@ -71,8 +71,7 @@ export const RENTAL_UNITS_NO_CONTRACT_KEY = 'unocontract'
 export const RENTAL_CONTRACTS_PATH = '/operations/contracts'
 
 /** The parent and back fallback of a contract page: the contracts view. */
-export const RENTAL_CONTRACTS_LIST_HREF =
-  '/operations/contracts?view=contracts'
+export const RENTAL_CONTRACTS_LIST_HREF = '/operations/contracts?view=contracts'
 
 /** Every path that opens the page `operations/contracts` (the URL is never
  *  rewritten): its own, its path of 2026-12-06 and the two pages it
@@ -887,4 +886,90 @@ export function linkableCardOf(
         ? { price: stored, unit: storedUnit }
         : null,
   }
+}
+
+// --- «الكمية التعاقدية» with its unit -------------------------------------------------
+
+const QUANTITY_AR: Readonly<
+  Record<
+    SaleRateUnit,
+    { one: string; two: string; few: string; tens: string; plain: string }
+  >
+> = {
+  month: {
+    one: 'شهر واحد',
+    two: 'شهران',
+    few: 'اشهر',
+    tens: 'شهرا',
+    plain: 'شهر',
+  },
+  week: {
+    one: 'اسبوع واحد',
+    two: 'اسبوعان',
+    few: 'اسابيع',
+    tens: 'اسبوعا',
+    plain: 'اسبوع',
+  },
+  day: {
+    one: 'يوم واحد',
+    two: 'يومان',
+    few: 'ايام',
+    tens: 'يوما',
+    plain: 'يوم',
+  },
+  hour: {
+    one: 'ساعة واحدة',
+    two: 'ساعتان',
+    few: 'ساعات',
+    tens: 'ساعة',
+    plain: 'ساعة',
+  },
+}
+
+const QUANTITY_EN: Readonly<
+  Record<SaleRateUnit, { one: string; many: string }>
+> = {
+  month: { one: 'month', many: 'months' },
+  week: { one: 'week', many: 'weeks' },
+  day: { one: 'day', many: 'days' },
+  hour: { one: 'hour', many: 'hours' },
+}
+
+/** The plain unit word of a contract quantity («شهر» / «يوم» / «ساعة»),
+ *  shown after the quantity field. */
+export function contractQuantityUnitWord(
+  unit: SaleRateUnit,
+  lang: Language,
+): string {
+  return lang === 'en' ? QUANTITY_EN[unit].one : QUANTITY_AR[unit].plain
+}
+
+/**
+ * A stored contract quantity with its unit and the right number agreement:
+ * «شهر واحد», «شهران», «3 اشهر», «45 يوما», «500 ساعة», «2.5 شهر» (English
+ * «1 month», «3 months»). null for an empty or invalid quantity, so the
+ * caller keeps showing what it showed before.
+ */
+export function contractQuantityText(
+  quantity: number | string | null | undefined,
+  unit: SaleRateUnit,
+  lang: Language,
+): string | null {
+  const amount = typeof quantity === 'string' ? Number(quantity) : quantity
+  if (amount === null || amount === undefined || Number.isNaN(amount))
+    return null
+  const text = new Intl.NumberFormat('en-US', {
+    maximumFractionDigits: 2,
+  }).format(amount)
+  if (lang === 'en') {
+    const words = QUANTITY_EN[unit]
+    return `${text} ${amount === 1 ? words.one : words.many}`
+  }
+  const words = QUANTITY_AR[unit]
+  if (!Number.isInteger(amount) || amount < 0) return `${text} ${words.plain}`
+  if (amount === 1) return words.one
+  if (amount === 2) return words.two
+  if (amount <= 10) return `${text} ${words.few}`
+  if (amount <= 99) return `${text} ${words.tens}`
+  return `${text} ${words.plain}`
 }

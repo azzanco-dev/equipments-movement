@@ -25,6 +25,7 @@ import {
   type FieldErrors,
 } from '@/lib/formValidation'
 import {
+  contractQuantityUnitWord,
   linkableCardOf,
   rentalLinkedMessage,
   type LinkableCard,
@@ -106,8 +107,11 @@ export function AddContractCardsDialog({
     return () => window.clearTimeout(timer)
   }, [search])
 
-  const { id: contractId, company_id: companyId, project_id: projectId } =
-    contract
+  const {
+    id: contractId,
+    company_id: companyId,
+    project_id: projectId,
+  } = contract
 
   useEffect(() => {
     if (!open) return
@@ -286,7 +290,9 @@ export function AddContractCardsDialog({
         ) : rows.length === 0 ? (
           <EmptyState
             title={
-              filtered ? t('rentalAddCardsEmptySearch') : t('rentalAddCardsEmpty')
+              filtered
+                ? t('rentalAddCardsEmptySearch')
+                : t('rentalAddCardsEmpty')
             }
             className="p-6"
           />
@@ -298,10 +304,7 @@ export function AddContractCardsDialog({
               const unitKey = SALE_PER_UNIT_KEYS[row.card_rate_unit]
               const otherUnit = item?.card.otherUnitPrice ?? null
               return (
-                <li
-                  key={row.card_id}
-                  className="rounded-xl border bg-bg p-3"
-                >
+                <li key={row.card_id} className="rounded-xl border bg-bg p-3">
                   <div className="flex items-start gap-3">
                     <Checkbox
                       checked={Boolean(item)}
@@ -390,6 +393,12 @@ export function AddContractCardsDialog({
                                 })
                               }
                             />
+                            <span className="shrink-0 text-xs text-muted">
+                              {contractQuantityUnitWord(
+                                row.card_rate_unit,
+                                lang,
+                              )}
+                            </span>
                           </div>
                         )}
                       </Field>

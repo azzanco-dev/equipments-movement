@@ -1,14 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { PurchasingUnitCell } from '@/components/purchasing/PurchasingUnitCell'
 import { SalePrice, SalePricePreview } from '@/components/sales/SalePrice'
-import {
-  Button,
-  Dialog,
-  Field,
-  Input,
-  Notice,
-  Textarea,
-} from '@/components/ui'
+import { Button, Dialog, Field, Input, Notice, Textarea } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
 import {
@@ -20,7 +13,10 @@ import {
   validateWithSchema,
   type FieldErrors,
 } from '@/lib/formValidation'
-import type { RentalContractLineFormValues } from '@/lib/rentalContracts'
+import {
+  contractQuantityUnitWord,
+  type RentalContractLineFormValues,
+} from '@/lib/rentalContracts'
 import {
   RENTAL_CONTRACT_LINE_FIELD_RULES,
   SALE_PER_UNIT_KEYS,
@@ -51,7 +47,7 @@ export function EditClientPoLineDialog({
   onOpenChange: (open: boolean) => void
   onSaved: () => void
 }) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const [form, setForm] = useState<RentalContractLineFormValues>({
     price: '',
     quantity: '',
@@ -204,15 +200,20 @@ export function EditClientPoLineDialog({
           error={errors.quantity && t(errors.quantity)}
         >
           {(control) => (
-            <Input
-              {...control}
-              dir="ltr"
-              inputMode="decimal"
-              placeholder={t('rentalQuantityPlaceholder')}
-              disabled={saving}
-              value={form.quantity}
-              onChange={(event) => update({ quantity: event.target.value })}
-            />
+            <div className="flex items-center gap-2">
+              <Input
+                {...control}
+                dir="ltr"
+                inputMode="decimal"
+                placeholder={t('rentalQuantityPlaceholder')}
+                disabled={saving}
+                value={form.quantity}
+                onChange={(event) => update({ quantity: event.target.value })}
+              />
+              <span className="shrink-0 text-sm text-muted">
+                {contractQuantityUnitWord(rateUnit, lang)}
+              </span>
+            </div>
           )}
         </Field>
         <Field

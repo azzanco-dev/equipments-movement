@@ -1,5 +1,6 @@
 import { useI18n } from '@/i18n/I18nContext'
-import { quantityLabel } from '@/lib/sales'
+import { contractQuantityText } from '@/lib/rentalContracts'
+import { saleRateUnitOf } from '@/lib/sales'
 
 /**
  * The contract quantity of a client PO line («6 اشهر», «400 ساعة») with the
@@ -17,7 +18,7 @@ export function QuantityCell({
   compact?: boolean
 }) {
   const { t, lang } = useI18n()
-  const label = quantityLabel(quantity, unit, lang)
+  const label = contractQuantityText(quantity, saleRateUnitOf(unit), lang)
   if (!label)
     return <span className="text-xs text-muted">{t('clientPoNoQuantity')}</span>
   return (
