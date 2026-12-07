@@ -197,7 +197,7 @@ export const EQUIPMENT_CARDS_SELECT = `card_id,equipment_id,company_id,project_i
  * 2026-12-06): the unit, the company and project, the visit (the entry and,
  * since 0189, the exit that closes it), the supplier PO, the rental contract
  * (the client PO) and — read only (owner «الاول», 2026-12-06) — the money the
- * view already serves: the card's client price («قيمة الايجار») with its
+ * view already serves: the card's client price («ايجار العميل») with its
  * unit, the supplier line's price with its unit, the margin and the pricing
  * status. Nothing is written from this page.
  */

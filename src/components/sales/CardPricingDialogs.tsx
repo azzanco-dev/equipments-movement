@@ -128,8 +128,9 @@ function PricingFacts({ card }: { card: CardPricingTarget }) {
 
 /**
  * «اعتماد» of a card's pricing (migration 0174, owner 2026-11-04): the
- * dialog asks the question the owner worded («هل انت متاكد من اعتماد السعر؟
- * فبالتالي اعتماد امر شراء المورد»), shows the prices and the margin it
+ * dialog first asked the question the owner worded («هل انت متاكد من اعتماد
+ * السعر؟ فبالتالي اعتماد امر شراء المورد»); on 2026-12-07 he approved
+ * dropping «هل انت متاكد» («جميل»), so it states the result. It shows the prices and the margin it
  * decides on, and says what follows: the client price is locked, and when
  * every unit of the supplier PO is approved the supplier PO becomes approved
  * too. Saves through `approve_equipment_card_pricing`, which re-checks

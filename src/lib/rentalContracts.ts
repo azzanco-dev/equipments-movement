@@ -159,7 +159,7 @@ export const RENTAL_UNITS_CHIPS: readonly RentalUnitsChip[] = [
 
 export const DEFAULT_RENTAL_UNITS_CHIP: RentalUnitsChip = 'all'
 
-/** «الكل / ناقص سعر العميل / ناقص سعر المورد / بانتظار اعتماد الاسعار /
+/** «الكل / ناقص ايجار العميل / ناقص سعر المورد / بانتظار اعتماد الاسعار /
  *  الاسعار معتمدة» — the same words as the price-state badge. */
 export const RENTAL_UNITS_CHIP_LABEL_KEYS: Readonly<
   Record<RentalUnitsChip, TranslationKey>
@@ -241,7 +241,7 @@ export const RENTAL_UNITS_BASE_CONDITIONS: readonly RentalUnitsCondition[] = [
  * The conditions of «حسب المعدات» for one chip and the toggle, the base one
  * first:
  *
- * - «ناقص سعر العميل»: draft, the supplier price set, no effective client
+ * - «ناقص ايجار العميل»: draft, the supplier price set, no effective client
  *   price;
  * - «ناقص سعر المورد»: draft, no supplier price;
  * - «بانتظار اعتماد الاسعار»: draft, both prices set;

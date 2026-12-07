@@ -65,9 +65,10 @@ export const HOURS_ACTION_LABEL: Readonly<Record<HoursAction, TranslationKey>> =
   }
 
 /** The action under a status badge (the frame): pending / draft → «ارسال
- *  للمراجعة» (`sales.manage`), under review → «اعتماد», ready → «ايقاف عن
- *  الفوترة» (`sales.approve`); a held or invoiced month has none (the hold
- *  is released from the row menu). */
+ *  للمراجعة» (`sales.manage`), under review → «اعتماد» (`sales.approve`); a
+ *  ready, held or invoiced month has none — a ready month shows its badge
+ *  alone and its hold sits in the row menu (owner 2026-12-07), a hold is
+ *  released from the row menu. */
 export function hoursPrimaryAction(
   status: HoursDisplayStatus,
   can: { manage: boolean; approve: boolean },
@@ -78,24 +79,22 @@ export function hoursPrimaryAction(
       return can.manage ? 'submit' : null
     case 'under_review':
       return can.approve ? 'approve' : null
-    case 'ready':
-      return can.approve ? 'hold' : null
     default:
       return null
   }
 }
 
-/** The row menu's actions beside the primary one (`sales.approve`). */
+/** The row menu's actions beside the primary one (`sales.approve`): the
+ *  hold for every month that is not held or invoiced, «رجوع للمراجعة» for a
+ *  ready one, «الغاء الايقاف» for a held one. */
 export function hoursMenuActions(
   status: HoursDisplayStatus,
   can: { manage: boolean; approve: boolean },
 ): HoursAction[] {
   if (!can.approve || status === 'invoiced') return []
   if (status === 'held') return ['release']
-  const actions: HoursAction[] = []
-  if (status !== 'ready') actions.push('hold')
-  if (status === 'ready') actions.push('return')
-  return actions
+  if (status === 'ready') return ['hold', 'return']
+  return ['hold']
 }
 
 // --- The rows of the readers -------------------------------------------------------------
@@ -124,6 +123,29 @@ export interface HoursHubRow {
   month_standard_hours: number | null
   proposed_standard_hours: number | null
   stage: HoursStage
+}
+
+/** One unit of the search by equipment (`searchHoursUnits`). */
+export interface HoursUnitMatch {
+  card_id: string
+  equipment_code: string | null
+  company_id: string
+  project_id: string
+}
+
+/** The matching codes of the search by equipment, by project (hub key),
+ *  each code once, in the order the server gave them. */
+export function unitMatchesByProject(
+  matches: readonly HoursUnitMatch[],
+): Map<string, HoursUnitMatch[]> {
+  const byProject = new Map<string, HoursUnitMatch[]>()
+  for (const match of matches) {
+    const key = hubRowKey(match)
+    const list = byProject.get(key) ?? []
+    if (!list.some((item) => item.card_id === match.card_id)) list.push(match)
+    byProject.set(key, list)
+  }
+  return byProject
 }
 
 export interface HoursHeldReason {

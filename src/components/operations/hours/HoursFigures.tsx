@@ -14,8 +14,9 @@ interface Figure {
 /**
  * The four figures of the month (sums over the hub): «ما انكتبت ساعاتها»,
  * «ما تفوترت» (units), «قيمة ما تفوتر», «قيمة اللي تفوتر» (riyals; the
- * invoiced value reads 0 until the invoices stage). One strip with
- * dividers on wide screens, a 2 × 2 grid of cards on a phone.
+ * invoiced value reads 0 until the invoices stage). One compact strip with
+ * dividers on wide screens, the label and its value on one line in each
+ * cell (owner 2026-12-07, «فضي مساحة فوق»); a compact 2 × 2 grid on a phone (one row of four cells from `md`).
  */
 export function HoursFigures({
   figures,
@@ -47,33 +48,20 @@ export function HoursFigures({
       money: true,
     },
   ]
-  const value = (item: Figure, phone: boolean) =>
+  const value = (item: Figure) =>
     figures === null ? (
-      <Skeleton className="h-5 w-20" />
+      <Skeleton variant="text" className="h-4 w-20" />
     ) : item.money ? (
       <SalePrice
         value={item.value}
-        className={
-          phone
-            ? 'text-lg font-bold text-fg'
-            : 'text-base font-semibold text-fg'
-        }
+        className="whitespace-nowrap text-[15px] font-semibold text-fg"
       />
-    ) : phone ? (
-      <span className="flex flex-col">
+    ) : (
+      <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
         <bdi
           dir="ltr"
-          className="self-start text-lg font-bold tabular-nums text-fg"
+          className="text-[15px] font-semibold tabular-nums text-fg"
         >
-          {item.value}
-        </bdi>
-        <span className="text-xs text-muted">
-          {unitsNoun(item.value, lang)}
-        </span>
-      </span>
-    ) : (
-      <span className="inline-flex items-baseline gap-1">
-        <bdi dir="ltr" className="text-base font-semibold tabular-nums text-fg">
           {item.value}
         </bdi>
         <span className="text-xs text-muted">
@@ -84,27 +72,32 @@ export function HoursFigures({
 
   return (
     <>
-      <div className="hidden items-stretch gap-4 rounded-xl border bg-bg px-4 py-3 md:flex">
+      <div className="hidden h-12 items-center gap-4 rounded-xl border bg-bg px-4 xl:flex">
         {items.map((item, index) => (
           <Fragment key={item.label}>
             {index > 0 && (
-              <span className="w-px shrink-0 bg-border" aria-hidden="true" />
+              <span
+                className="h-6 w-px shrink-0 bg-border"
+                aria-hidden="true"
+              />
             )}
-            <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
-              <span className="text-xs text-muted">{t(item.label)}</span>
-              {value(item, false)}
+            <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
+              <span className="whitespace-nowrap text-xs text-muted">
+                {t(item.label)}
+              </span>
+              {value(item)}
             </div>
           </Fragment>
         ))}
       </div>
-      <div className="grid grid-cols-2 gap-2 md:hidden">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:hidden">
         {items.map((item) => (
           <div
             key={item.label}
-            className="flex min-w-0 flex-col items-start gap-1 rounded-xl border bg-bg p-3"
+            className="flex min-w-0 flex-col items-start gap-0.5 rounded-lg border bg-bg px-3 py-2"
           >
             <span className="text-xs text-muted">{t(item.label)}</span>
-            {value(item, true)}
+            {value(item)}
           </div>
         ))}
       </div>

@@ -133,12 +133,12 @@ export const translations = {
     opsCardsChipsLabel: 'تصفية كروت المعدات',
     opsCardsPageDesc: 'زيارة كل معدة للمشروع مع PO المورد وعقد التاجير واسعارها.',
     opsHoursPageDesc: 'ساعات تشغيل كل معدة في كل شهر.',
-    opsCardsRentValue: 'قيمة الايجار',
-    opsCardsRentShort: 'الايجار',
+    opsCardsRentValue: 'ايجار العميل',
+    opsCardsRentShort: 'ايجار العميل',
     opsCardsPriceApproved: 'الاسعار معتمدة',
     opsCardsPricePending: 'بانتظار اعتماد الاسعار',
     opsCardsNoSupplierPrice: 'ناقص سعر المورد',
-    opsCardsNoClientPrice: 'ناقص سعر العميل',
+    opsCardsNoClientPrice: 'ناقص ايجار العميل',
     // rental-contracts-a (2026-12-06)
     rentalRefTypeContract: 'عقد',
     rentalRefTypePo: 'امر شراء',
@@ -162,9 +162,9 @@ export const translations = {
     rentalErrorStartAfterExpiry:
       'تاريخ البداية بعد تاريخ نهاية العقد المسجل. اختر تاريخا قبله.',
     rentalUnitClosedContractHint:
-      'عقد التاجير مغلق، فقيمة الايجار للقراءة فقط. اربط المعدة بعقد تاجير جديد.',
+      'عقد التاجير مغلق، فايجار العميل للقراءة فقط. اربط المعدة بعقد تاجير جديد.',
     rentalUnitRetypePrice:
-      'السعر المسجل بوحدة غير وحدة المعدة. اكتب قيمة الايجار من جديد.',
+      'السعر المسجل بوحدة غير وحدة المعدة. اكتب ايجار العميل من جديد.',
     rentalLinkMixedCompanies:
       'المعدات المختارة من شركات مختلفة. اختر معدات شركة واحدة.',
     rentalLinkMixedProjects:
@@ -182,15 +182,15 @@ export const translations = {
     rentalUnitsLinkOne: 'ربط بعقد تاجير',
     rentalUnitsApprove: 'اعتماد',
     rentalUnitsMore: 'خيارات المعدة {unit}',
-    rentalUnitsRentInput: 'قيمة الايجار للمعدة {unit}',
+    rentalUnitsRentInput: 'ايجار العميل للمعدة {unit}',
     rentalUnitsOldPrice: 'السعر السابق:',
-    rentalUnitsHintWaitSupplier: 'ينتظر سعر المشتريات',
+    rentalUnitsHintWaitSupplier: 'ينتظر سعر المورد',
     rentalUnitsHintTypeAndSave: 'اكتب القيمة ثم احفظ',
     rentalUnitsHintClosed: 'اربطها بعقد تاجير جديد',
     rentalUnitsHintRetype: 'اكتب القيمة من جديد',
     rentalUnitsSave: 'حفظ {prices}',
     rentalUnitsUnsaved: 'غير محفوظ: {prices}',
-    rentalUnitsSavedToast: 'حُفظت قيم الايجار: {units}',
+    rentalUnitsSavedToast: 'حُفظ ايجار العميل: {units}',
     rentalUnitsLoadError: 'تعذر تحميل المعدات، حاول مرة اخرى.',
     rentalUnitsEmpty: 'لا توجد معدات على اوامر شراء الموردين بعد.',
     rentalUnitsNoPurchasingView:
@@ -203,14 +203,14 @@ export const translations = {
     rentalLinkContractHint: 'عقود التاجير المفتوحة لهذه الشركة وهذا المشروع.',
     rentalLinkContractRequired: 'اختر عقد التاجير.',
     rentalLinkContractPctBefore: 'نسبة ايجار الدوام الاضافي',
-    rentalLinkContractPctAfter: 'من عقد التاجير، ولا تتعدل من هنا.',
+    rentalLinkContractPctAfter: 'من عقد التاجير، ولا تتغير من هنا.',
     rentalLinkContractNoPct:
       'عقد التاجير بلا نسبة لايجار الدوام الاضافي. تضاف من صفحة العقد.',
     rentalLinkSelectedUnits: 'المعدات المحددة',
     rentalLinkColUnit: 'المعدة',
     rentalLinkQuantityPlaceholder: 'حسب العمل',
     rentalLinkInfo:
-      'قيمة الايجار تُحفظ في عقد التاجير، ووحدتها من امر شراء المورد. نسبة ايجار الدوام الاضافي للعقد كله وتسري على كل معداته. المعدة المعتمدة اسعارها ترجع الى «بانتظار اعتماد الاسعار» اذا تغيرت قيمتها بالربط.',
+      'ايجار العميل يُحفظ في عقد التاجير، ووحدته من امر شراء المورد. نسبة ايجار الدوام الاضافي للعقد كله وتسري على كل معداته. المعدة المعتمدة اسعارها ترجع الى «بانتظار اعتماد الاسعار» اذا تغيرت قيمتها بالربط.',
     rentalLinkSubmit: 'ربط',
     // end rental-contracts-link
     // rental-contracts-contracts (2026-12-06)
@@ -221,7 +221,7 @@ export const translations = {
     rentalContractCreated: 'العقد جاهز',
     rentalLinkUnits: 'ربط معدات',
     rentalAddCardsDesc:
-      'معدات شركة العقد ومشروعه التي ليست على عقد تاجير مفتوح. اختر المعدات واكتب قيمة ايجار كل معدة، او اتركها بلا سعر مؤقتا.',
+      'معدات شركة العقد ومشروعه التي ليست على عقد تاجير مفتوح. اختر المعدات واكتب ايجار العميل لكل معدة، او اتركها بلا سعر مؤقتا.',
     rentalAddCardsEmpty: 'لا معدات متاحة للربط في هذا المشروع.',
     rentalAddCardsEmptySearch: 'لا معدات تطابق البحث.',
     rentalAddCardsLoadError: 'تعذر تحميل المعدات، حاول مرة اخرى.',
@@ -234,11 +234,11 @@ export const translations = {
     rentalRemoveLineFailed: 'تعذرت ازالة المعدة، حاول مرة اخرى.',
     rentalLineRemoved: 'المعدة خارج العقد الان',
     rentalLinesDesc:
-      'كل معدة بقيمة ايجارها بدون ضريبة ووحدة السعر وكميتها التعاقدية.',
+      'كل معدة مع ايجار العميل بدون ضريبة ووحدة السعر والكمية التعاقدية.',
     rentalEditDesc:
       'نوع المستند المرجعي والرقم وتاريخ البداية ونسبة الدوام الاضافي والملاحظات. الشركة والمشروع لا يتغيران بعد الانشاء.',
     rentalEditLineDesc:
-      'قيمة الايجار والكمية التعاقدية والملاحظة. وحدة السعر يحددها امر شراء المورد ولا تتغير من هنا.',
+      'ايجار العميل والكمية التعاقدية والملاحظة. وحدة السعر يحددها امر شراء المورد ولا تتغير من هنا.',
     // end rental-contracts-contracts
     // rental-contracts-nav (2026-12-06)
     rentalViewContracts: 'حسب العقود',
@@ -257,11 +257,11 @@ export const translations = {
     // operations-hours-hub (2026-12-06)
     opsHubPageDesc: 'مركز ادخال ساعات الشهر ومتابعة فوترتها.',
     opsHubSummary: '{month} · {units} في {projects}',
-    opsHubFigPending: 'ما انكتبت ساعاتها',
-    opsHubFigNotInvoiced: 'ما تفوترت',
-    opsHubFigDueNotInvoiced: 'قيمة ما تفوتر',
-    opsHubFigDueInvoiced: 'قيمة اللي تفوتر',
-    opsHubSearch: 'ابحث بالمشروع او الشركة',
+    opsHubFigPending: 'بلا ساعات',
+    opsHubFigNotInvoiced: 'غير مفوترة',
+    opsHubFigDueNotInvoiced: 'قيمة غير المفوتر',
+    opsHubFigDueInvoiced: 'قيمة المفوتر',
+    opsHubSearch: 'ابحث بالمشروع او الشركة او المعدة',
     opsHubStageEntry: 'تحتاج ادخال',
     opsHubStageReview: 'تحتاج مراجعة',
     opsHubStageBilling: 'جاهزة للفوترة',
@@ -270,7 +270,8 @@ export const translations = {
     opsHubLineApproved: 'معتمد {count} من {units}',
     opsHubLineInvoiced: 'مفوتر {count} من {units}',
     opsHubShowLess: 'عرض اقل',
-    opsHubNoMatch: 'لا يوجد مشروع بهذا الاسم',
+    opsHubNoMatch: 'لا يوجد مشروع او معدة بهذا الاسم',
+    opsHubUnitSearchError: 'تعذر البحث بالمعدة، حاول مرة اخرى',
     opsHubNoProjects: 'لا توجد معدات في {month}',
     opsHubNoProjectsDesc: 'تظهر هنا المشاريع التي فيها معدات لها كروت في هذا الشهر.',
     opsHubPickProject: 'اختر مشروعا من القائمة',
@@ -351,7 +352,7 @@ export const translations = {
     opsHubReturnTitle: 'رجوع {code} للمراجعة؟',
     opsHubReturnDesc: 'يعود الشهر الى «تحت المراجعة» ويحتاج اعتمادا جديدا.',
     opsHubLeaveTitle: 'ساعات غير محفوظة',
-    opsHubLeaveDesc: 'كتبت ساعات {units} ولم تحفظها. تنتقل وتتركها؟',
+    opsHubLeaveDesc: 'كتبت ساعات {units} ولم تحفظها، ستضيع اذا انتقلت.',
     opsHubLeaveConfirm: 'انتقل بدون حفظ',
     // end operations-hours-hub
     // sidebar-clients-users (2026-12-05)
@@ -2772,7 +2773,7 @@ export const translations = {
       'الكمية رقم اكبر من صفر بخانتين عشريتين على الاكثر.',
     clientPoNoQuantity: 'بدون سقف',
     clientPoRemainingLater: 'المتبقي يتابع لاحقا',
-    salePrice: 'سعر البيع',
+    salePrice: 'ايجار العميل',
     purchasePrice: 'سعر الشراء',
     saleRateUnitHour: 'بالساعة',
     salePerHour: '/ ساعة',
@@ -2809,18 +2810,18 @@ export const translations = {
     clientPoEdit: 'تعديل عقد التاجير',
     clientPoEditDesc:
       'تاريخ الاصدار وتاريخ الانتهاء والملاحظات فقط. الشركة والمشروع والرقم لا تتغير بعد الانشاء.',
-    clientPoClose: 'اقفال عقد التاجير',
+    clientPoClose: 'اغلاق عقد التاجير',
     clientPoActions: 'خيارات عقد التاجير',
-    clientPoCloseConfirmTitle: 'اقفال عقد التاجير؟',
+    clientPoCloseConfirmTitle: 'اغلاق عقد التاجير؟',
     clientPoCloseConfirmDesc:
-      'بعد الاقفال لا تضاف معدات ولا تعدل الاسعار، وتبقى السطور للقراءة فقط.',
+      'بعد الاغلاق لا تضاف معدات ولا تعدل الاسعار، وتبقى السطور للقراءة فقط.',
     clientPoCloseTypeNumber: 'الرقم المرجعي للتاكيد',
     clientPoClosedNotice: 'العقد مغلق: للقراءة فقط، لا اضافة ولا تعديل.',
-    clientPoEventsDesc: 'الانشاء واضافة المعدات وتعديل الاسعار والاقفال.',
+    clientPoEventsDesc: 'الانشاء واضافة المعدات وتعديل الاسعار والاغلاق.',
     clientPoEventCreated: 'انشاء عقد التاجير',
     clientPoEventUpdated: 'تعديل بيانات عقد التاجير',
     clientPoEventLineUpdated: 'تعديل بيانات معدة',
-    clientPoEventClosed: 'اقفال عقد التاجير',
+    clientPoEventClosed: 'اغلاق عقد التاجير',
     clientPoLoadError: 'تعذر تحميل عقد التاجير، حاول مرة اخرى.',
     clientPoNotFound: 'عقد التاجير غير موجود.',
     clientPoErrorAlreadyOnOpenPo:
@@ -2959,11 +2960,11 @@ export const translations = {
       'سعر العميل ووحدته لكل معدة على PO مورد، مع سعر المورد والهامش، واعتماد التسعير.',
     cardPricesEmpty: 'لا معدات تطابق البحث او الفلاتر.',
     cardPricesLoadError: 'تعذر تحميل اسعار المعدات.',
-    cardPriceClient: 'قيمة الايجار',
+    cardPriceClient: 'ايجار العميل',
     cardPriceClientMonthly: 'سعر العميل (شهري)',
     cardPriceSupplier: 'سعر المورد',
     cardPriceMarginPct: 'نسبة الهامش',
-    cardPriceOwnedHint: 'معدة مملوكة: الهامش سعر العميل كاملا',
+    cardPriceOwnedHint: 'معدة مملوكة: الهامش ايجار العميل كاملا',
     cardPricingStatus: 'حالة التسعير',
     cardPricingDraft: 'بانتظار اعتماد الاسعار',
     cardPricingApproved: 'الاسعار معتمدة',
@@ -2971,23 +2972,23 @@ export const translations = {
     cardPricingReturn: 'رجوع للتعديل',
     cardPricingApproveConfirmTitle: 'اعتماد الاسعار والهامش للمعدة {unit}',
     cardPricingApproveConfirmDesc:
-      'هل انت متاكد من اعتماد السعر؟ اذا اعتمدت اسعار كل معدات الـ PO وكانت كلها مسعرة، يعتمد PO المورد تلقائيا ويصدر له رقم.',
+      'اذا اعتمدت اسعار كل معدات الـ PO وكانت كلها مسعرة، يعتمد PO المورد تلقائيا ويصدر له رقم.',
     cardPricingApproveConfirmButton: 'نعم، اعتمد',
     cardPricingApproveConsequence:
-      'بعد الاعتماد يُقفل سعر العميل. يُعتمد PO المورد تلقائيا عندما تكون كل معداته معتمدة؛ وللتعديل بعدها استخدم «رجوع للتعديل».',
+      'بعد الاعتماد يُقفل ايجار العميل. يُعتمد PO المورد تلقائيا عندما تكون كل معداته معتمدة؛ وللتعديل بعدها استخدم «رجوع للتعديل».',
     cardPricingReturnConfirmTitle: 'رجوع سعر المعدة {unit} للتعديل',
     cardPricingReturnConfirmDesc:
-      'هل انت متاكد من ارجاع السعر للتعديل؟ يرجع PO المورد {po} المعتمد الى مسودة ايضا.',
+      'مع ارجاع السعر للتعديل يرجع PO المورد {po} المعتمد الى مسودة ايضا.',
     cardPricingReturnConfirmButton: 'نعم، ارجعه للتعديل',
     cardPricingReturnConsequence:
-      'يعود سعر العميل مسودة قابلة للتعديل، ويعود PO المورد ومعداته قابلة للتعديل حتى يُعتمد من جديد.',
+      'يعود ايجار العميل مسودة قابلة للتعديل، ويعود PO المورد ومعداته قابلة للتعديل حتى يُعتمد من جديد.',
     cardPricingReturnNote: 'ملاحظة (اختياري)',
     cardPricingApprovedToast: 'اسعار {unit} معتمدة',
     cardPricingReturnedToast: 'اسعار {unit} رجعت للتعديل',
-    cardPricingBlockedNoClientPrice: 'ادخل سعر العميل اولا.',
+    cardPricingBlockedNoClientPrice: 'ادخل ايجار العميل اولا.',
     cardPricingBlockedNoSupplierPrice: 'سطر المورد بلا سعر بعد.',
     cardPricingBlockedNoSupplierLine: 'المعدة ليست على PO مورد.',
-    cardPricingBlockedUnitMismatch: 'وحدة سعر العميل تختلف عن وحدة سعر المورد',
+    cardPricingBlockedUnitMismatch: 'وحدة ايجار العميل تختلف عن وحدة سعر المورد',
     cardPricingBlockedUnsaved: 'احفظ السعر اولا.',
     cardPriceInvalid:
       'السعر رقم من 0 الى 9999999999.99 بخانتين عشريتين على الاكثر.',
@@ -3001,10 +3002,10 @@ export const translations = {
     cardPricingErrorApprovedLocked: 'السعر معتمد: ارجعه للتعديل اولا.',
     cardPricingErrorNotDraft: 'الاسعار معتمدة من قبل.',
     cardPricingErrorNotApproved: 'الاسعار ليست معتمدة.',
-    cardPricingErrorNoClientPrice: 'لا يعتمد كرت بلا سعر عميل.',
+    cardPricingErrorNoClientPrice: 'لا يعتمد كرت بلا ايجار للعميل.',
     cardPricingErrorNoSupplierPrice: 'لا يعتمد الكرت قبل تسعير سطر المورد.',
     cardPricingErrorApproveRequired: 'ليس لديك صلاحية اعتماد الاسعار والهامش.',
-    cardPricingEventPriceChanged: 'تغيير سعر العميل',
+    cardPricingEventPriceChanged: 'تغيير ايجار العميل',
     cardPricingEventApproved: 'اعتماد الاسعار والهامش',
     cardPricingEventReturned: 'رجوع الاسعار للتعديل',
     cardPricingPoApprovedDetail: 'واعتمد PO المورد {po}',
@@ -4417,12 +4418,12 @@ export const translations = {
     opsCardsPageDesc:
       "Each unit's visit to the project, with its supplier PO, rental contract and prices.",
     opsHoursPageDesc: "Each unit's operating hours for every month.",
-    opsCardsRentValue: 'Rent value',
-    opsCardsRentShort: 'Rent',
+    opsCardsRentValue: 'Client rent',
+    opsCardsRentShort: 'Client rent',
     opsCardsPriceApproved: 'Prices approved',
     opsCardsPricePending: 'Awaiting price approval',
     opsCardsNoSupplierPrice: 'Supplier price missing',
-    opsCardsNoClientPrice: 'Client price missing',
+    opsCardsNoClientPrice: 'Client rent missing',
     // rental-contracts-a (2026-12-06)
     rentalRefTypeContract: 'Contract',
     rentalRefTypePo: 'Purchase order',
@@ -4446,9 +4447,9 @@ export const translations = {
     rentalErrorStartAfterExpiry:
       "The start date is after the contract's stored end date. Pick an earlier date.",
     rentalUnitClosedContractHint:
-      'The rental contract is closed, so the rent value is read-only. Link the unit to a new rental contract.',
+      'The rental contract is closed, so the client rent is read-only. Link the unit to a new rental contract.',
     rentalUnitRetypePrice:
-      "The stored price is in another unit than the card's. Enter the rent value again.",
+      "The stored price is in another unit than the card's. Enter the client rent again.",
     rentalLinkMixedCompanies:
       'The selected units belong to different companies. Pick units of one company.',
     rentalLinkMixedProjects:
@@ -4466,15 +4467,15 @@ export const translations = {
     rentalUnitsLinkOne: 'Link to a rental contract',
     rentalUnitsApprove: 'Approve',
     rentalUnitsMore: 'Options for unit {unit}',
-    rentalUnitsRentInput: 'Rent value of unit {unit}',
+    rentalUnitsRentInput: 'Client rent of unit {unit}',
     rentalUnitsOldPrice: 'Previous price:',
-    rentalUnitsHintWaitSupplier: 'Awaiting the purchasing price',
+    rentalUnitsHintWaitSupplier: 'Awaiting the supplier price',
     rentalUnitsHintTypeAndSave: 'Type the value, then save',
     rentalUnitsHintClosed: 'Link it to a new rental contract',
     rentalUnitsHintRetype: 'Type the value again',
     rentalUnitsSave: 'Save {prices}',
     rentalUnitsUnsaved: 'Unsaved: {prices}',
-    rentalUnitsSavedToast: 'Rent values saved: {units}',
+    rentalUnitsSavedToast: 'Client rent saved: {units}',
     rentalUnitsLoadError: 'Could not load the units. Try again.',
     rentalUnitsEmpty: 'No units on supplier purchase orders yet.',
     rentalUnitsNoPurchasingView:
@@ -4495,7 +4496,7 @@ export const translations = {
     rentalLinkColUnit: 'Unit',
     rentalLinkQuantityPlaceholder: 'As worked',
     rentalLinkInfo:
-      'The rent value is saved in the rental contract; its unit comes from the supplier PO. The additional shift rent % belongs to the contract and applies to all its units. A unit with approved prices goes back to «Awaiting price approval» if the link changes its value.',
+      'The client rent is saved in the rental contract; its unit comes from the supplier PO. The additional shift rent % belongs to the contract and applies to all its units. A unit with approved prices goes back to «Awaiting price approval» if the link changes its value.',
     rentalLinkSubmit: 'Link',
     // end rental-contracts-link
     // rental-contracts-contracts (2026-12-06)
@@ -4506,7 +4507,7 @@ export const translations = {
     rentalContractCreated: 'Contract is ready',
     rentalLinkUnits: 'Link equipment',
     rentalAddCardsDesc:
-      "Equipment of the contract's company and project that is not on an open rental contract. Tick the units and type each unit's rent value, or leave it without a price for now.",
+      "Equipment of the contract's company and project that is not on an open rental contract. Tick the units and type each unit's client rent, or leave it without a price for now.",
     rentalAddCardsEmpty: 'No equipment available to link in this project.',
     rentalAddCardsEmptySearch: 'No equipment matches the search.',
     rentalAddCardsLoadError: 'Could not load the equipment, try again.',
@@ -4519,11 +4520,11 @@ export const translations = {
     rentalRemoveLineFailed: 'Could not remove the unit, try again.',
     rentalLineRemoved: 'The unit is off the contract now',
     rentalLinesDesc:
-      'Each unit with its rent value before VAT, the price unit and its contract quantity.',
+      'Each unit with its client rent before VAT, the price unit and its contract quantity.',
     rentalEditDesc:
       'Reference document type, number, start date, additional shift percentage and notes. The company and the project cannot change after creation.',
     rentalEditLineDesc:
-      'The rent value, the contract quantity and the note. The supplier PO sets the price unit; it cannot change from here.',
+      'The client rent, the contract quantity and the note. The supplier PO sets the price unit; it cannot change from here.',
     // end rental-contracts-contracts
     // rental-contracts-nav (2026-12-06)
     rentalViewContracts: 'By contract',
@@ -4546,7 +4547,7 @@ export const translations = {
     opsHubFigNotInvoiced: 'Not invoiced',
     opsHubFigDueNotInvoiced: 'Value not invoiced',
     opsHubFigDueInvoiced: 'Value invoiced',
-    opsHubSearch: 'Search by project or company',
+    opsHubSearch: 'Search by project, company or unit',
     opsHubStageEntry: 'Need entry',
     opsHubStageReview: 'Need review',
     opsHubStageBilling: 'Ready to invoice',
@@ -4555,7 +4556,8 @@ export const translations = {
     opsHubLineApproved: '{count} of {units} approved',
     opsHubLineInvoiced: '{count} of {units} invoiced',
     opsHubShowLess: 'Show less',
-    opsHubNoMatch: 'No project by this name',
+    opsHubNoMatch: 'No project or unit by this name',
+    opsHubUnitSearchError: 'Could not search by unit, try again',
     opsHubNoProjects: 'No units in {month}',
     opsHubNoProjectsDesc: 'Projects with units that have cards in this month appear here.',
     opsHubPickProject: 'Pick a project from the list',
@@ -4636,7 +4638,7 @@ export const translations = {
     opsHubReturnTitle: 'Send {code} back to review?',
     opsHubReturnDesc: 'The month goes back to «Under review» and needs a new approval.',
     opsHubLeaveTitle: 'Unsaved hours',
-    opsHubLeaveDesc: 'You entered hours of {units} without saving. Leave them?',
+    opsHubLeaveDesc: 'You entered hours of {units} without saving; they will be lost if you leave.',
     opsHubLeaveConfirm: 'Leave without saving',
     // end operations-hours-hub
     // sidebar-clients-users (2026-12-05)
@@ -5822,12 +5824,12 @@ export const translations = {
     // 0169: sales.view / sales.manage.
     permissionGroupSales: 'Sales',
     // 0203: installments.view / installments.manage.
-    permissionScopeTakween: 'Takween equipment',
     permissionGroupInstallments: 'Installments',
     permissionScopeAll: 'All',
     permissionScopeSite: 'Projects',
     permissionScopeWorkshop: 'Workshop',
     permissionScopeCompanies: 'His companies',
+    permissionScopeTakween: 'Takween equipment',
     permissionScopeOwn: 'His own',
     rolePermissionsTitle: 'Permissions of “{name}”',
     rolePermissionsDesc:
@@ -7111,7 +7113,7 @@ export const translations = {
       'The quantity is a number above zero with at most two decimals.',
     clientPoNoQuantity: 'No ceiling',
     clientPoRemainingLater: 'Remaining tracked later',
-    salePrice: 'Sale price',
+    salePrice: 'Client rent',
     purchasePrice: 'Purchase price',
     saleRateUnitHour: 'Hourly',
     salePerHour: '/ hour',
@@ -7302,11 +7304,11 @@ export const translations = {
       "The client's price and its unit for every unit on a supplier PO, with the supplier price and the margin, and the pricing approval.",
     cardPricesEmpty: 'No units match the search or filters.',
     cardPricesLoadError: 'Could not load the equipment prices.',
-    cardPriceClient: 'Rent value',
+    cardPriceClient: 'Client rent',
     cardPriceClientMonthly: 'Client price (monthly)',
     cardPriceSupplier: 'Supplier price',
     cardPriceMarginPct: 'Margin %',
-    cardPriceOwnedHint: "Owned unit: the margin is the full client price",
+    cardPriceOwnedHint: 'Owned unit: the margin is the full client rent',
     cardPricingStatus: 'Pricing status',
     cardPricingDraft: 'Awaiting price approval',
     cardPricingApproved: 'Prices approved',
@@ -7314,23 +7316,23 @@ export const translations = {
     cardPricingReturn: 'Return for editing',
     cardPricingApproveConfirmTitle: 'Approve the prices and margin of {unit}',
     cardPricingApproveConfirmDesc:
-      'Are you sure you want to approve the price? Once every unit of the PO has an approved price and all of them are priced, the supplier PO is approved automatically and issued a number.',
+      'Once every unit of the PO has an approved price and all of them are priced, the supplier PO is approved automatically and issued a number.',
     cardPricingApproveConfirmButton: 'Yes, approve',
     cardPricingApproveConsequence:
-      'After approval the client price is locked. The supplier PO becomes approved automatically once every one of its units is approved; to change it afterwards use “Return for editing”.',
+      'After approval the client rent is locked. The supplier PO becomes approved automatically once every one of its units is approved; to change it afterwards use “Return for editing”.',
     cardPricingReturnConfirmTitle: 'Return the price of {unit} for editing',
     cardPricingReturnConfirmDesc:
-      'Are you sure you want to return the price for editing? The approved supplier PO {po} goes back to draft too.',
+      'Returning the price for editing sends the approved supplier PO {po} back to draft too.',
     cardPricingReturnConfirmButton: 'Yes, return it',
     cardPricingReturnConsequence:
-      'The client price becomes an editable draft again, and the supplier PO and its units are editable until approved again.',
+      'The client rent becomes an editable draft again, and the supplier PO and its units are editable until approved again.',
     cardPricingReturnNote: 'Note (optional)',
     cardPricingApprovedToast: 'Prices of {unit} approved',
     cardPricingReturnedToast: 'Prices of {unit} returned for editing',
-    cardPricingBlockedNoClientPrice: 'Enter the client price first.',
+    cardPricingBlockedNoClientPrice: 'Enter the client rent first.',
     cardPricingBlockedNoSupplierPrice: 'The supplier line has no price yet.',
     cardPricingBlockedNoSupplierLine: 'The unit is not on a supplier PO.',
-    cardPricingBlockedUnitMismatch: "The client price's unit differs from the supplier price's unit",
+    cardPricingBlockedUnitMismatch: "The client rent's unit differs from the supplier price's unit",
     cardPricingBlockedUnsaved: 'Save the price first.',
     cardPriceInvalid:
       'The price is a number from 0 to 9999999999.99 with at most two decimals.',
@@ -7346,12 +7348,12 @@ export const translations = {
     cardPricingErrorNotDraft: 'The prices are already approved.',
     cardPricingErrorNotApproved: 'The prices are not approved.',
     cardPricingErrorNoClientPrice:
-      'A card without a client price cannot be approved.',
+      'A card without a client rent cannot be approved.',
     cardPricingErrorNoSupplierPrice:
       'The card cannot be approved before its supplier line is priced.',
     cardPricingErrorApproveRequired:
       'You do not have permission to approve prices and margin.',
-    cardPricingEventPriceChanged: 'Client price changed',
+    cardPricingEventPriceChanged: 'Client rent changed',
     cardPricingEventApproved: 'Prices and margin approved',
     cardPricingEventReturned: 'Prices returned for editing',
     cardPricingPoApprovedDetail: 'and supplier PO {po} was approved',

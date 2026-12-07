@@ -11,6 +11,11 @@ import {
   HoursProjectPicker,
   HoursProjectsList,
 } from '@/components/operations/hours/HoursProjectsList'
+import {
+  HoursAttentionSkeleton,
+  HoursProjectPanelSkeleton,
+} from '@/components/operations/hours/HoursSkeletons'
+import { useHoursUnitSearch } from '@/components/operations/hours/useHoursUnitSearch'
 import { presetMonthKeys } from '@/components/sales/CardMonthPicker'
 import { useListRequest } from '@/components/data-list/useListRequest'
 import {
@@ -37,6 +42,7 @@ import {
   slotDraftInvalid,
   slotSaveItem,
   toNumber,
+  unitMatchesByProject,
   type HoldReasonRow,
   type HoursAction,
   type HoursAttentionRow,
@@ -72,6 +78,8 @@ const PARAM_MONTH = 'month'
 const PARAM_COMPANY = 'company'
 const PARAM_PROJECT = 'project'
 const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/
+/** How long a unit found by the search stays marked. */
+const HIGHLIGHT_MS = 2500
 
 /**
  * «ساعات التشغيل», stage 3 (owner 2026-12-06, the approved Figma frames
@@ -175,6 +183,22 @@ function HoursHub() {
     ? hubRowKey({ company_id: companyId, project_id: projectId })
     : null
 
+  // --- The search: projects and companies in memory over the hub rows,
+  // equipment on the server (owner 2026-12-07).
+  const [query, setQuery] = useState('')
+  const unitSearch = useHoursUnitSearch(month, query)
+  const unitMatches = useMemo(
+    () => unitMatchesByProject(unitSearch.matches),
+    [unitSearch.matches],
+  )
+  const [highlight, setHighlight] = useState<string | null>(null)
+  const searchProps = {
+    query,
+    onQuery: setQuery,
+    unitMatches,
+    unitSearchState: unitSearch.state,
+  }
+
   // --- The chosen project's units.
   const [rows, setRows] = useState<HoursSlotRow[]>([])
   const [rowsState, setRowsState] = useState<
@@ -217,6 +241,12 @@ function HoursHub() {
     setSaveError(null)
     loadRows()
   }, [loadRows])
+  // The mark of a unit found by the search fades once its row is shown.
+  useEffect(() => {
+    if (!highlight || rowsState !== 'ready') return
+    const timer = window.setTimeout(() => setHighlight(null), HIGHLIGHT_MS)
+    return () => window.clearTimeout(timer)
+  }, [highlight, rowsState])
 
   const refresh = () => {
     loadRows(true)
@@ -292,9 +322,15 @@ function HoursHub() {
       confirmLabel: t('opsHubLeaveConfirm'),
       tone: 'danger',
     }))
-  const selectProject = async (row: HoursHubRow) => {
-    if (hubRowKey(row) === selectedKey) return
+  /** `cardId`: the unit the search by equipment found there, brought into
+   *  view and marked for a moment once the project's units are shown. */
+  const selectProject = async (row: HoursHubRow, cardId?: string) => {
+    if (hubRowKey(row) === selectedKey) {
+      if (cardId) setHighlight(cardId)
+      return
+    }
     if (!(await leaveOk())) return
+    setHighlight(cardId ?? null)
     setParams({
       [PARAM_COMPANY]: row.company_id,
       [PARAM_PROJECT]: row.project_id,
@@ -487,12 +523,16 @@ function HoursHub() {
     : localizedName(lang, rows[0]?.project_name_ar, rows[0]?.project_name_en)
 
   const panel = !selected ? (
-    <EmptyState
-      icon={<CalendarDays size={24} aria-hidden="true" />}
-      title={t('opsHubPickProject')}
-      description={t('opsHubPickProjectDesc')}
-      className="rounded-xl border p-8"
-    />
+    hubState === 'loading' ? (
+      <HoursProjectPanelSkeleton />
+    ) : (
+      <EmptyState
+        icon={<CalendarDays size={24} aria-hidden="true" />}
+        title={t('opsHubPickProject')}
+        description={t('opsHubPickProjectDesc')}
+        className="rounded-xl border p-8"
+      />
+    )
   ) : rowsState === 'error' ? (
     <ErrorState
       description={t('opsHubRowsLoadError')}
@@ -529,6 +569,7 @@ function HoursHub() {
       onSave={() => save()}
       onSaveNext={ordered.length > 1 ? saveNext : null}
       writtenDue={writtenDue}
+      highlightCardId={highlight}
       notices={
         <>
           {saveError && (
@@ -550,20 +591,26 @@ function HoursHub() {
   )
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
+      {/* No description line, the month tabs and line on the title's row
+          and one compact strip of figures: the two sections start high
+          (owner 2026-12-07, «فضي مساحة فوق»). */}
       <PageHeader
         title={t('operationsTabHours')}
-        description={t('opsHubPageDesc')}
+        actions={
+          canView ? (
+            <HoursMonthBar
+              month={month}
+              onMonth={selectMonth}
+              earliestMonth={earliestMonth}
+              units={figures?.units ?? null}
+              projects={figures?.projects ?? null}
+            />
+          ) : undefined
+        }
       />
       {!canView ? null : (
         <>
-          <HoursMonthBar
-            month={month}
-            onMonth={selectMonth}
-            earliestMonth={earliestMonth}
-            units={figures?.units ?? null}
-            projects={figures?.projects ?? null}
-          />
           {hubState === 'error' ? (
             <ErrorState
               description={t('opsHubLoadError')}
@@ -587,25 +634,34 @@ function HoursHub() {
                   <div className="min-[1380px]:hidden">
                     <HoursProjectPicker
                       rows={ordered}
+                      loading={hubState !== 'ready'}
                       selectedKey={selectedKey}
                       onSelect={selectProject}
-                      disabled={hubState !== 'ready'}
+                      {...searchProps}
                     />
                   </div>
                   <div className="flex flex-col gap-4 min-[1380px]:flex-row min-[1380px]:items-start">
-                    <div className="hidden w-[340px] shrink-0 min-[1380px]:block">
+                    {/* Sticky under the app header (h-16) while the page
+                        scrolls, never taller than the visible area; its
+                        groups scroll inside it (CSS only). */}
+                    <div className="hidden w-[340px] shrink-0 min-[1380px]:sticky min-[1380px]:top-20 min-[1380px]:flex min-[1380px]:max-h-[calc(100dvh-6rem)] min-[1380px]:flex-col">
                       <HoursProjectsList
                         rows={ordered}
                         loading={hubState === 'loading'}
                         selectedKey={selectedKey}
                         onSelect={selectProject}
+                        {...searchProps}
                       />
                     </div>
                     <div className="min-w-0 flex-1">{panel}</div>
                   </div>
                 </>
               )}
-              <HoursAttention data={attention} />
+              {hubState === 'loading' ? (
+                <HoursAttentionSkeleton />
+              ) : (
+                <HoursAttention data={attention} />
+              )}
             </>
           )}
         </>

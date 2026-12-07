@@ -145,7 +145,7 @@ export function cardContractState(row: {
  *   line whose price is not set yet. A card with no supplier line at all
  *   already reads «بدون PO» (or is owned), and a reader without the
  *   purchasing side gets no line either: no guess either way;
- * - `no_client_price`: «ناقص سعر العميل» — no «قيمة الايجار» on the card;
+ * - `no_client_price`: «ناقص ايجار العميل» — no «ايجار العميل» on the card;
  * - `pending`: both prices set, «بانتظار اعتماد الاسعار».
  */
 export type CardPriceState =

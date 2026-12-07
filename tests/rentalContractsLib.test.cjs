@@ -184,7 +184,7 @@ test('the chips: five in order, their words and the URL key', () => {
     approved: 'opsCardsPriceApproved',
   })
   assert.match(TRANSLATIONS, /^ {4}all: 'الكل',$/m)
-  assert.match(TRANSLATIONS, /opsCardsNoClientPrice: 'ناقص سعر العميل'/)
+  assert.match(TRANSLATIONS, /opsCardsNoClientPrice: 'ناقص ايجار العميل'/)
   assert.match(TRANSLATIONS, /opsCardsNoSupplierPrice: 'ناقص سعر المورد'/)
   assert.match(TRANSLATIONS, /opsCardsPricePending: 'بانتظار اعتماد الاسعار'/)
   assert.match(TRANSLATIONS, /opsCardsPriceApproved: 'الاسعار معتمدة'/)

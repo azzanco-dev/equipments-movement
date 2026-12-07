@@ -1,12 +1,5 @@
 import { useState } from 'react'
-import {
-  Badge,
-  Button,
-  SearchInput,
-  Select,
-  Skeleton,
-  cn,
-} from '@/components/ui'
+import { Badge, Button, SearchInput, Select, cn } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import { localizedName } from '@/lib/localizedName'
 import {
@@ -17,18 +10,65 @@ import {
   hubStageLine,
   otherProjectsWords,
   type HoursHubRow,
+  type HoursUnitMatch,
 } from '@/lib/operationsHours'
 import { HoursProgressBar } from './HoursProgressBar'
+import {
+  HoursProjectPickerSkeleton,
+  HoursProjectsListSkeleton,
+} from './HoursSkeletons'
 import { withLtr } from './HoursUnitRow'
+import type { HoursUnitSearchState } from './useHoursUnitSearch'
 
 /** At most this many projects per group before «عرض الكل». */
 export const HUB_GROUP_PREVIEW = 4
 
-export interface HoursProjectsListProps {
+/** The search of the hub (project, company or equipment), shared by the
+ *  side list and the phone's results. */
+export interface HoursSearchProps {
+  query: string
+  onQuery: (query: string) => void
+  /** The units of the month that match the text, by project (hub key). */
+  unitMatches: ReadonlyMap<string, readonly HoursUnitMatch[]>
+  unitSearchState: HoursUnitSearchState
+}
+
+export interface HoursProjectsListProps extends HoursSearchProps {
   rows: readonly HoursHubRow[]
   loading?: boolean
   selectedKey: string | null
-  onSelect: (row: HoursHubRow) => void
+  /** `cardId`: the unit the search by equipment found in that project. */
+  onSelect: (row: HoursHubRow, cardId?: string) => void
+}
+
+/** The projects a text finds: by name (in memory over the hub rows) or by
+ *  one of their units (the server's matches). */
+export function searchedRows(
+  rows: readonly HoursHubRow[],
+  query: string,
+  unitMatches: ReadonlyMap<string, readonly HoursUnitMatch[]>,
+): HoursHubRow[] {
+  return rows.filter(
+    (row) => hubRowMatches(row, query) || unitMatches.has(hubRowKey(row)),
+  )
+}
+
+/** The search field of the hub, with its «searching» state. */
+function HubSearchInput({
+  query,
+  onQuery,
+  unitSearchState,
+}: Pick<HoursSearchProps, 'query' | 'onQuery' | 'unitSearchState'>) {
+  const { t } = useI18n()
+  return (
+    <SearchInput
+      value={query}
+      onValueChange={onQuery}
+      placeholder={t('opsHubSearch')}
+      aria-label={t('opsHubSearch')}
+      aria-busy={unitSearchState === 'loading'}
+    />
+  )
 }
 
 /**
@@ -43,11 +83,14 @@ export function HoursProjectsList({
   loading = false,
   selectedKey,
   onSelect,
+  query,
+  onQuery,
+  unitMatches,
+  unitSearchState,
 }: HoursProjectsListProps) {
   const { t, lang } = useI18n()
-  const [query, setQuery] = useState('')
   const [all, setAll] = useState(false)
-  const matching = rows.filter((row) => hubRowMatches(row, query))
+  const matching = searchedRows(rows, query, unitMatches)
   const searching = query.trim() !== ''
   const expanded = all || searching
   const groups = HOURS_STAGES.filter(
@@ -64,49 +107,51 @@ export function HoursProjectsList({
   const hidden = matching.length - shownCount
 
   return (
-    <div className="flex flex-col gap-3 rounded-xl border bg-bg p-4">
-      <SearchInput
-        value={query}
-        onValueChange={setQuery}
-        placeholder={t('opsHubSearch')}
-        aria-label={t('opsHubSearch')}
+    <div className="flex max-h-full min-h-0 flex-col gap-3 rounded-xl border bg-bg p-4">
+      <HubSearchInput
+        query={query}
+        onQuery={onQuery}
+        unitSearchState={unitSearchState}
       />
-      {loading ? (
-        Array.from({ length: 5 }, (_, index) => (
-          <Skeleton key={index} className="h-14 w-full" />
-        ))
-      ) : matching.length === 0 ? (
-        <p className="py-4 text-center text-sm text-muted">
-          {t('opsHubNoMatch')}
-        </p>
-      ) : (
-        groups
-          .filter((group) => group.count > 0)
-          .map((group, index) => (
-            <section
-              key={group.stage}
-              className={cn(
-                'flex flex-col gap-1',
-                index > 0 && 'border-t pt-3',
-              )}
-            >
-              <h3 className="flex items-center gap-1.5 text-xs font-medium text-muted">
-                {t(HOURS_STAGE_LABEL[group.stage])}
-                <Badge size="sm">
-                  <bdi dir="ltr">{group.count}</bdi>
-                </Badge>
-              </h3>
-              {group.shown.map((row) => (
-                <ProjectItem
-                  key={hubRowKey(row)}
-                  row={row}
-                  selected={hubRowKey(row) === selectedKey}
-                  onSelect={onSelect}
-                />
-              ))}
-            </section>
-          ))
-      )}
+      {/* The groups scroll inside the card when it is taller than the
+          visible area (the card is sticky from 1380 px). */}
+      <div className="-mx-1 flex min-h-0 flex-col gap-3 overflow-y-auto px-1">
+        {loading ? (
+          <HoursProjectsListSkeleton />
+        ) : matching.length === 0 ? (
+          <SearchEmpty searching={searching} state={unitSearchState} />
+        ) : (
+          groups
+            .filter((group) => group.count > 0)
+            .map((group, index) => (
+              <section
+                key={group.stage}
+                className={cn(
+                  'flex flex-col gap-1',
+                  index > 0 && 'border-t pt-3',
+                )}
+              >
+                <h3 className="flex items-center gap-1.5 text-xs font-medium text-muted">
+                  {t(HOURS_STAGE_LABEL[group.stage])}
+                  <Badge size="sm">
+                    <bdi dir="ltr">{group.count}</bdi>
+                  </Badge>
+                </h3>
+                {group.shown.map((row) => (
+                  <ProjectItem
+                    key={hubRowKey(row)}
+                    row={row}
+                    selected={hubRowKey(row) === selectedKey}
+                    onSelect={onSelect}
+                    units={
+                      searching ? unitMatches.get(hubRowKey(row)) : undefined
+                    }
+                  />
+                ))}
+              </section>
+            ))
+        )}
+      </div>
       {!loading && !searching && (hidden > 0 || all) && (
         <div className="flex items-center justify-between gap-2 border-t pt-3">
           {hidden > 0 ? (
@@ -125,14 +170,57 @@ export function HoursProjectsList({
   )
 }
 
+/** What the list shows when the text finds nothing: while the search by
+ *  equipment still asks, a skeleton row, never «no match» too early. */
+function SearchEmpty({
+  searching,
+  state,
+}: {
+  searching: boolean
+  state: HoursUnitSearchState
+}) {
+  const { t } = useI18n()
+  if (searching && state === 'loading')
+    return <HoursProjectsListSkeleton rows={1} />
+  return (
+    <p className="py-4 text-center text-sm text-muted">
+      {t(
+        searching && state === 'error'
+          ? 'opsHubUnitSearchError'
+          : 'opsHubNoMatch',
+      )}
+    </p>
+  )
+}
+
+/** The codes the search by equipment found in a project, small; the line
+ *  reads left to right (A101 A103) at the start of the RTL row. */
+function MatchedCodes({ units }: { units: readonly HoursUnitMatch[] }) {
+  return (
+    <span
+      dir="ltr"
+      className="inline-flex flex-wrap gap-x-2 gap-y-0.5 self-start text-xs text-info"
+    >
+      {units.map((unit) => (
+        <span key={unit.card_id} className="font-medium">
+          {unit.equipment_code ?? '—'}
+        </span>
+      ))}
+    </span>
+  )
+}
+
 function ProjectItem({
   row,
   selected,
   onSelect: select,
+  units,
 }: {
   row: HoursHubRow
   selected: boolean
-  onSelect: (row: HoursHubRow) => void
+  onSelect: (row: HoursHubRow, cardId?: string) => void
+  /** The units of this project the search by equipment found. */
+  units?: readonly HoursUnitMatch[]
 }) {
   const { t, lang } = useI18n()
   const line = hubStageLine(row)
@@ -140,7 +228,7 @@ function ProjectItem({
     <button
       type="button"
       aria-pressed={selected}
-      onClick={() => select(row)}
+      onClick={() => select(row, units?.[0]?.card_id)}
       className={cn(
         'flex w-full flex-col gap-2 rounded-lg p-2.5 text-start transition-colors hover:bg-surface-hover',
         selected && 'bg-surface-hover',
@@ -148,12 +236,13 @@ function ProjectItem({
     >
       <span className="flex w-full items-start justify-between gap-2">
         <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="truncate text-[13px] font-bold text-fg">
+          <span className="text-[13px] font-bold text-fg">
             {localizedName(lang, row.project_name_ar, row.project_name_en)}
           </span>
-          <span className="truncate text-xs text-muted">
+          <span className="text-xs text-muted">
             {localizedName(lang, row.company_name_ar, row.company_name_en)}
           </span>
+          {units && units.length > 0 && <MatchedCodes units={units} />}
         </span>
         <span
           className={cn(
@@ -186,21 +275,24 @@ function withLtrText(template: string, token: string, value: string) {
 }
 
 /**
- * The phone's project picker (the frame «الجوال»): a select «المشروع» of
- * «project · company» and, under it, the counts of the groups.
+ * The phone's project picker (the frame «الجوال»): the hub's search (by
+ * project, company or equipment) and, while it holds text, the projects it
+ * finds as a short list; otherwise a select «المشروع» of «project · company»
+ * and, under it, the counts of the groups.
  */
 export function HoursProjectPicker({
   rows,
+  loading = false,
   selectedKey,
   onSelect,
-  disabled,
-}: {
-  rows: readonly HoursHubRow[]
-  selectedKey: string | null
-  onSelect: (row: HoursHubRow) => void
-  disabled?: boolean
-}) {
+  query,
+  onQuery,
+  unitMatches,
+  unitSearchState,
+}: HoursProjectsListProps) {
   const { t, lang } = useI18n()
+  const searching = query.trim() !== ''
+  const found = searching ? searchedRows(rows, query, unitMatches) : []
   const counts = HOURS_STAGES.filter((stage) => stage !== 'done')
     .map((stage) => ({
       stage,
@@ -208,34 +300,78 @@ export function HoursProjectPicker({
     }))
     .filter((item) => item.count > 0)
   return (
-    <div className="flex flex-col gap-1.5">
-      <label className="text-sm font-semibold text-fg" htmlFor="hours-project">
-        {t('project')}
-      </label>
-      <Select
-        id="hours-project"
-        value={selectedKey ?? ''}
-        disabled={disabled}
-        placeholder={t('opsHubPickProject')}
-        onValueChange={(key) => {
-          const row = rows.find((item) => hubRowKey(item) === key)
-          if (row) onSelect(row)
-        }}
-        options={rows.map((row) => ({
-          value: hubRowKey(row),
-          label: `${localizedName(lang, row.project_name_ar, row.project_name_en)} · ${localizedName(lang, row.company_name_ar, row.company_name_en)}`,
-        }))}
+    <div className="flex flex-col gap-3">
+      <HubSearchInput
+        query={query}
+        onQuery={onQuery}
+        unitSearchState={unitSearchState}
       />
-      {counts.length > 0 && (
-        <p className="text-xs text-muted">
-          {counts.map((item, index) => (
-            <span key={item.stage}>
-              {index > 0 && ' · '}
-              <bdi dir="ltr">{item.count}</bdi>{' '}
-              {t(HOURS_STAGE_LABEL[item.stage])}
-            </span>
-          ))}
-        </p>
+      {loading ? (
+        <HoursProjectPickerSkeleton />
+      ) : searching ? (
+        <div className="flex flex-col gap-1 rounded-xl border bg-bg p-2">
+          {found.length === 0 ? (
+            <SearchEmpty searching state={unitSearchState} />
+          ) : (
+            found.map((row) => (
+              <ProjectItem
+                key={hubRowKey(row)}
+                row={row}
+                selected={hubRowKey(row) === selectedKey}
+                onSelect={(item, cardId) => {
+                  onQuery('')
+                  onSelect(item, cardId)
+                }}
+                units={unitMatches.get(hubRowKey(row))}
+              />
+            ))
+          )}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-1.5">
+          <label
+            className="text-sm font-semibold text-fg"
+            htmlFor="hours-project"
+          >
+            {t('project')}
+          </label>
+          <Select
+            id="hours-project"
+            value={selectedKey ?? ''}
+            placeholder={t('opsHubPickProject')}
+            onValueChange={(key) => {
+              const row = rows.find((item) => hubRowKey(item) === key)
+              if (row) onSelect(row)
+            }}
+            options={rows.map((row) => ({
+              value: hubRowKey(row),
+              // The project alone in the field (one line on a phone); the
+              // company is the option's second line, and the panel's head
+              // names it under the field.
+              label: localizedName(
+                lang,
+                row.project_name_ar,
+                row.project_name_en,
+              ),
+              description: localizedName(
+                lang,
+                row.company_name_ar,
+                row.company_name_en,
+              ),
+            }))}
+          />
+          {counts.length > 0 && (
+            <p className="text-xs text-muted">
+              {counts.map((item, index) => (
+                <span key={item.stage}>
+                  {index > 0 && ' · '}
+                  <bdi dir="ltr">{item.count}</bdi>{' '}
+                  {t(HOURS_STAGE_LABEL[item.stage])}
+                </span>
+              ))}
+            </p>
+          )}
+        </div>
       )}
     </div>
   )

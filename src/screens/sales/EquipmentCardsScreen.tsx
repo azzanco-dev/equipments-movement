@@ -55,7 +55,7 @@ const NO_COUNTS: CardsChipCounts = {
  * (owner, the Figma frame «كروت المعدات / القائمة») every «كرت المعدة» of
  * `sales_equipment_cards` is a WIDE CARD — the unit, its place and visit,
  * the supplier with its PO, the rental contract (the client PO) — with its
- * money READ ONLY at the end (owner «الاول», 2026-12-06): «قيمة الايجار»,
+ * money READ ONLY at the end (owner «الاول», 2026-12-06): «ايجار العميل»,
  * «سعر المورد», «الهامش» and the pricing status. Writing a price, approving
  * it and linking a rental contract belong to the rental contracts page,
  * which reuses the same card.

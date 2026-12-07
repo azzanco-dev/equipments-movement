@@ -9,7 +9,7 @@ import {
   Truck,
   Unlock,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import { SalePrice } from '@/components/sales/SalePrice'
 import { PlateOrChassis } from '@/components/sales/UnitIdentityCell'
 import {
@@ -82,6 +82,49 @@ export function withLtr(
   )
 }
 
+/**
+ * The keyboard of the figure fields (owner 2026-12-07, «التنقل بين الساعات
+ * بسهم تحت»): ArrowDown / Enter and ArrowUp move to the SAME column
+ * («الاساسي» or «الاضافي») of the next / previous unit that has an enabled,
+ * shown field, and select its text. One handler on the list of rows; the
+ * fields carry `data-hours-figure` (the column) and `data-hours-layout` (the
+ * wide row or the phone card, both rendered, one hidden). Nothing happens at
+ * the last / first row; the fields are text, so the arrows change no number.
+ */
+export function moveFigureFocus(event: KeyboardEvent<HTMLElement>) {
+  const target = event.target
+  if (!(target instanceof HTMLInputElement)) return
+  const kind = target.dataset.hoursFigure
+  const layout = target.dataset.hoursLayout
+  if (!kind || !layout) return
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  if (event.nativeEvent.isComposing) return
+  const step =
+    event.key === 'ArrowDown' || event.key === 'Enter'
+      ? 1
+      : event.key === 'ArrowUp'
+        ? -1
+        : 0
+  if (!step) return
+  event.preventDefault()
+  const fields = Array.from(
+    event.currentTarget.querySelectorAll<HTMLInputElement>(
+      `input[data-hours-figure="${kind}"][data-hours-layout="${layout}"]`,
+    ),
+  )
+  for (
+    let index = fields.indexOf(target) + step;
+    index >= 0 && index < fields.length;
+    index += step
+  ) {
+    const next = fields[index]
+    if (next.disabled || next.getClientRects().length === 0) continue
+    next.focus()
+    next.select()
+    return
+  }
+}
+
 /** The header row over the unit rows (from `xl`). */
 export function HoursUnitsHead() {
   const { t } = useI18n()
@@ -121,6 +164,8 @@ export interface HoursUnitRowProps {
   invalid: boolean
   busy?: boolean
   onAction: (action: HoursAction, row: HoursSlotRow) => void
+  /** Marked for a moment after a search by equipment opened it. */
+  highlighted?: boolean
 }
 
 /**
@@ -143,6 +188,7 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
     invalid,
     busy = false,
     onAction,
+    highlighted = false,
   } = props
   const { t, lang } = useI18n()
   const code = row.equipment_code ?? '—'
@@ -208,7 +254,7 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
     return null
   })()
 
-  const figureInput = (kind: 'basic' | 'extra') => {
+  const figureInput = (kind: 'basic' | 'extra', layout: 'wide' | 'phone') => {
     const extra = kind === 'extra'
     const disabled = !canManage || locked || busy || (extra && block !== null)
     const value = extra
@@ -226,6 +272,9 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
         inputMode="decimal"
         dir="ltr"
         aria-label={label}
+        data-hours-figure={kind}
+        data-hours-layout={layout}
+        enterKeyHint="next"
         value={value}
         disabled={disabled}
         placeholder={extra && block === null ? '0' : extra ? '—' : '0'}
@@ -242,21 +291,21 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
     )
   }
 
-  const basicField = (
+  const basicField = (layout: 'wide' | 'phone') => (
     <div className={cn('flex min-w-0 flex-col gap-[3px]', HOURS_COLS.figure)}>
       <span className="text-xs text-muted xl:sr-only">
         {t('opsHubHeadBasic')}
       </span>
-      {figureInput('basic')}
+      {figureInput('basic', layout)}
       <span className="text-[11px] text-muted">{unitWord}</span>
     </div>
   )
-  const extraField = (
+  const extraField = (layout: 'wide' | 'phone') => (
     <div className={cn('flex min-w-0 flex-col gap-[3px]', HOURS_COLS.figure)}>
       <span className="text-xs text-muted xl:sr-only">
         {t('opsHubHeadExtra')}
       </span>
-      {figureInput('extra')}
+      {figureInput('extra', layout)}
       {block !== null ? (
         <span className="text-[11px] text-danger">{t('opsHubNoPct')}</span>
       ) : (
@@ -432,7 +481,13 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
     ) : null
 
   return (
-    <div className="rounded-xl border bg-bg px-[14px] py-3">
+    <div
+      data-hours-card={row.card_id}
+      className={cn(
+        'scroll-mt-24 rounded-xl border px-[14px] py-3 transition-[background-color,box-shadow] duration-1000 ease-out',
+        highlighted ? 'bg-info-soft ring-2 ring-info' : 'bg-bg',
+      )}
+    >
       {/* From xl: one row, the columns of the header. */}
       <div className="hidden items-start gap-3 xl:flex">
         <div className="flex min-w-[140px] flex-1 flex-col items-start gap-1.5">
@@ -442,8 +497,8 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
             <span className="text-[11px] text-muted">{visitLine}</span>
           )}
         </div>
-        {basicField}
-        {extraField}
+        {basicField('wide')}
+        {extraField('wide')}
         <span className="w-2 shrink-0" aria-hidden="true" />
         {due}
         <div
@@ -470,8 +525,8 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
           {contract}
         </div>
         <div className="grid grid-cols-2 gap-3">
-          {basicField}
-          {extraField}
+          {basicField('phone')}
+          {extraField('phone')}
         </div>
         <div className="flex items-start justify-between gap-3 border-t pt-3">
           {due}

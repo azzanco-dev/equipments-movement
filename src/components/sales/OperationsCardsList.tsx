@@ -132,7 +132,7 @@ export function OperationsCardsChips({
 
 /**
  * The cards' end block and its heading share these widths. From `lg` the
- * grey box of the three amounts («قيمة الايجار», «سعر المورد», «الهامش»),
+ * grey box of the three amounts («ايجار العميل», «سعر المورد», «الهامش»),
  * narrower until `xl`; the pricing status sits under it, and beside it from
  * 1360 px (the frame's 432 px + a 160 px status column, the frame's 190 less 30 for the details) where the row has room for both.
  */

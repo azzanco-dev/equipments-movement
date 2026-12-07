@@ -383,6 +383,6 @@ test('the translation block: both languages, the same keys, plain Arabic', () =>
   assert.match(blocks[0], /opsCardsContract: 'عقد التاجير'/)
   assert.match(blocks[0], /opsCardsNoContract: 'بدون عقد تاجير'/)
   assert.match(blocks[1], /opsCardsContract: 'Rental contract'/)
-  assert.match(blocks[0], /opsCardsRentValue: 'قيمة الايجار'/)
+  assert.match(blocks[0], /opsCardsRentValue: 'ايجار العميل'/)
   assert.match(blocks[0], /opsCardsPricePending: 'بانتظار اعتماد الاسعار'/)
 })

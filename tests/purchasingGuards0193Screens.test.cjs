@@ -215,7 +215,7 @@ test('cardPricingApprovalBlocker refuses different units, accepts the same', () 
   const [ar] = translationBlocks()
   assert.match(
     ar,
-    /cardPricingBlockedUnitMismatch: 'وحدة سعر العميل تختلف عن وحدة سعر المورد'/,
+    /cardPricingBlockedUnitMismatch: 'وحدة ايجار العميل تختلف عن وحدة سعر المورد'/,
   )
 })
 

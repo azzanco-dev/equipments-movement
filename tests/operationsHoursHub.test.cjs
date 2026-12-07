@@ -130,7 +130,9 @@ test('statuses → badge and action', () => {
   assert.equal(lib.hoursPrimaryAction('pending', all), 'submit')
   assert.equal(lib.hoursPrimaryAction('draft', all), 'submit')
   assert.equal(lib.hoursPrimaryAction('under_review', all), 'approve')
-  assert.equal(lib.hoursPrimaryAction('ready', all), 'hold')
+  // A ready month shows its badge alone: the hold lives in the row menu
+  // (owner 2026-12-07).
+  assert.equal(lib.hoursPrimaryAction('ready', all), null)
   assert.equal(lib.hoursPrimaryAction('held', all), null)
   assert.equal(lib.hoursPrimaryAction('invoiced', all), null)
   // The permissions: manage sends, approve approves and holds.
@@ -143,8 +145,13 @@ test('statuses → badge and action', () => {
     null,
   )
   assert.deepEqual(plain(lib.hoursMenuActions('held', all)), ['release'])
-  assert.deepEqual(plain(lib.hoursMenuActions('ready', all)), ['return'])
+  assert.deepEqual(plain(lib.hoursMenuActions('ready', all)), [
+    'hold',
+    'return',
+  ])
   assert.deepEqual(plain(lib.hoursMenuActions('under_review', all)), ['hold'])
+  assert.deepEqual(plain(lib.hoursMenuActions('pending', all)), ['hold'])
+  assert.deepEqual(plain(lib.hoursMenuActions('draft', all)), ['hold'])
   assert.deepEqual(plain(lib.hoursMenuActions('invoiced', all)), [])
   assert.deepEqual(
     plain(lib.hoursMenuActions('ready', { manage: true, approve: false })),
@@ -338,4 +345,85 @@ test('the two translation blocks exist and the Arabic one has no hamza letters',
   assert.doesNotMatch(blocks[0], HAMZA_ALIF)
   for (const banned of ['بنجاح', 'يرجى', 'حدث خطا', 'لم يتم', 'اضغط', 'انقر'])
     assert.ok(!blocks[0].includes(banned), banned)
+})
+
+// The owner's notes of 2026-12-07 (the hub tried on localhost).
+const HOURS_DIR = path.join('src', 'components', 'operations', 'hours')
+const component = (name) => read(HOURS_DIR, `${name}.tsx`)
+
+test('the search by equipment is server-side, narrow and limited', () => {
+  const start = DATA.indexOf('export async function searchHoursUnits')
+  assert.ok(start >= 0, 'searchHoursUnits exists')
+  const body = DATA.slice(start, DATA.indexOf('\n}\n', start))
+  assert.match(body, /\.from\('sales_card_month_slots'\)/)
+  assert.match(body, /\.eq\('month', monthStartOf\(month\)\)/)
+  assert.match(body, /buildSearchFilter\(HOURS_UNIT_SEARCH_FIELDS/)
+  assert.match(body, /\.limit\(HOURS_UNIT_SEARCH_LIMIT\)/)
+  assert.match(body, /unwrapRows/)
+  assert.match(
+    DATA,
+    /HOURS_UNIT_SEARCH_SELECT =\s*'card_id,equipment_code,company_id,project_id'/,
+  )
+  assert.match(DATA, /HOURS_UNIT_SEARCH_LIMIT = 20/)
+  const hook = read(HOURS_DIR, 'useHoursUnitSearch.ts')
+  assert.match(hook, /HOURS_UNIT_SEARCH_DEBOUNCE_MS = 300/)
+  assert.match(hook, /controller\.abort\(\)/)
+  // The matches by project, each unit once.
+  const byProject = lib.unitMatchesByProject([
+    { card_id: 'a', equipment_code: 'A1', company_id: 'c', project_id: 'p' },
+    { card_id: 'a', equipment_code: 'A1', company_id: 'c', project_id: 'p' },
+    { card_id: 'b', equipment_code: 'A12', company_id: 'c', project_id: 'p' },
+    { card_id: 'd', equipment_code: 'A13', company_id: 'c', project_id: 'q' },
+  ])
+  assert.deepEqual(
+    plain(
+      byProject
+        .get(lib.hubRowKey({ company_id: 'c', project_id: 'p' }))
+        .map((unit) => unit.card_id),
+    ),
+    ['a', 'b'],
+  )
+  assert.equal(byProject.size, 2)
+})
+
+test('the layout: no description, tabs on the title row, a sticky side list', () => {
+  assert.doesNotMatch(SCREEN, /description=\{t\('opsHubPageDesc'\)\}/)
+  assert.match(SCREEN, /actions=\{\s*canView \? \(\s*<HoursMonthBar/)
+  assert.match(SCREEN, /min-\[1380px\]:sticky min-\[1380px\]:top-20/)
+  assert.match(SCREEN, /max-h-\[calc\(100dvh-6rem\)\]/)
+  assert.match(component('HoursProjectsList'), /overflow-y-auto/)
+  assert.match(component('HoursFigures'), /h-12/)
+})
+
+test('the keyboard: one handler, data attributes on the figure fields', () => {
+  const row = component('HoursUnitRow')
+  assert.match(row, /export function moveFigureFocus/)
+  assert.match(row, /data-hours-figure=\{kind\}/)
+  assert.match(row, /data-hours-layout=\{layout\}/)
+  for (const key of ["'ArrowDown'", "'ArrowUp'", "'Enter'"])
+    assert.ok(row.includes(key), key)
+  assert.match(component('HoursProjectPanel'), /onKeyDown=\{moveFigureFocus\}/)
+})
+
+test('every loading state is a skeleton', () => {
+  assert.match(
+    component('HoursProjectPanel'),
+    /if \(loading\) return <HoursProjectPanelSkeleton \/>/,
+  )
+  assert.match(
+    SCREEN,
+    /hubState === 'loading' \? \(\s*<HoursProjectPanelSkeleton \/>/,
+  )
+  assert.match(SCREEN, /<HoursAttentionSkeleton \/>/)
+  assert.match(
+    component('HoursProjectsList'),
+    /<HoursProjectPickerSkeleton \/>/,
+  )
+  assert.match(component('HoursMonthBar'), /<PageBar/)
+  for (const name of [
+    'HoursProjectPanel',
+    'HoursProjectsList',
+    'HoursMonthBar',
+  ])
+    assert.doesNotMatch(component(name), /Spinner/, name)
 })

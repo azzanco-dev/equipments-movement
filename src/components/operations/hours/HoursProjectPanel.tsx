@@ -1,7 +1,7 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronDown, ChevronLeft } from 'lucide-react'
 import { SalePrice } from '@/components/sales/SalePrice'
-import { Button, Input, Skeleton, cn } from '@/components/ui'
+import { Button, Input, cn } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import {
   slotCounts,
@@ -13,7 +13,13 @@ import {
 import { rentalUnitsWords } from '@/lib/rentalContracts'
 import { monthLabel, monthNameOf, type MonthKey } from '@/lib/sales'
 import { HoursProgressBar } from './HoursProgressBar'
-import { HoursUnitRow, HoursUnitsHead, withLtr } from './HoursUnitRow'
+import { HoursProjectPanelSkeleton } from './HoursSkeletons'
+import {
+  HoursUnitRow,
+  HoursUnitsHead,
+  moveFigureFocus,
+  withLtr,
+} from './HoursUnitRow'
 
 /** The units a phone shows before «عرض N معدة اخرى». */
 export const PHONE_UNITS_PREVIEW = 10
@@ -49,6 +55,8 @@ export interface HoursProjectPanelProps {
   writtenDue: number
   /** The save error and the invalid rows, above the rows. */
   notices?: ReactNode
+  /** The unit a search by equipment opened, marked for a moment. */
+  highlightCardId?: string | null
 }
 
 /**
@@ -83,18 +91,47 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
     onSaveNext,
     writtenDue,
     notices,
+    highlightCardId = null,
   } = props
   const { t, lang } = useI18n()
   const [allOnPhone, setAllOnPhone] = useState(false)
   const counts = slotCounts(rows)
   const monthName = monthNameOf(month, lang)
   const hiddenOnPhone = Math.max(0, rows.length - PHONE_UNITS_PREVIEW)
+  // A unit found by the search: brought into view once (past the phone's
+  // first ten, the rest open first).
+  const highlightIndex = highlightCardId
+    ? rows.findIndex((row) => row.card_id === highlightCardId)
+    : -1
+  const scrolledTo = useRef<string | null>(null)
+  useEffect(() => {
+    if (!highlightCardId) {
+      scrolledTo.current = null
+      return
+    }
+    if (loading || highlightIndex < 0 || scrolledTo.current === highlightCardId)
+      return
+    if (highlightIndex >= PHONE_UNITS_PREVIEW && !allOnPhone) {
+      setAllOnPhone(true)
+      return
+    }
+    const element = document.querySelector(
+      `[data-hours-card="${CSS.escape(highlightCardId)}"]`,
+    )
+    if (!element) return
+    scrolledTo.current = highlightCardId
+    element.scrollIntoView({ block: 'center' })
+  }, [highlightCardId, highlightIndex, loading, allOnPhone])
 
   const legend = [
     { key: 'opsHubLegendWritten', value: counts.written, dot: 'bg-info' },
     { key: 'opsHubLegendApproved', value: counts.approved, dot: 'bg-warning' },
     { key: 'opsHubLegendInvoiced', value: counts.invoiced, dot: 'bg-success' },
   ] as const
+
+  // The whole panel as a skeleton while its units load, also on a change of
+  // project or month (owner 2026-12-07, «skeleton loading»).
+  if (loading) return <HoursProjectPanelSkeleton />
 
   return (
     <div className="flex flex-col gap-4 rounded-xl border bg-bg p-4">
@@ -171,37 +208,32 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
       {notices}
 
       {/* The units. */}
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2" onKeyDown={moveFigureFocus}>
         <HoursUnitsHead />
-        {loading
-          ? Array.from({ length: 5 }, (_, index) => (
-              <Skeleton key={index} className="h-24 w-full rounded-xl" />
-            ))
-          : rows.map((row, index) => (
-              <div
-                key={row.slot_id}
-                className={cn(
-                  !allOnPhone &&
-                    index >= PHONE_UNITS_PREVIEW &&
-                    'hidden md:block',
-                )}
-              >
-                <HoursUnitRow
-                  row={row}
-                  draft={draftOf(row)}
-                  onDraft={onDraft}
-                  month={month}
-                  standardHours={standardValue}
-                  canManage={canManage}
-                  canApprove={canApprove}
-                  dirty={isDirty(row)}
-                  invalid={isInvalid(row)}
-                  busy={saving || busyCardId === row.card_id}
-                  onAction={onAction}
-                />
-              </div>
-            ))}
-        {!loading && hiddenOnPhone > 0 && !allOnPhone && (
+        {rows.map((row, index) => (
+          <div
+            key={row.slot_id}
+            className={cn(
+              !allOnPhone && index >= PHONE_UNITS_PREVIEW && 'hidden md:block',
+            )}
+          >
+            <HoursUnitRow
+              row={row}
+              draft={draftOf(row)}
+              onDraft={onDraft}
+              month={month}
+              standardHours={standardValue}
+              canManage={canManage}
+              canApprove={canApprove}
+              dirty={isDirty(row)}
+              invalid={isInvalid(row)}
+              busy={saving || busyCardId === row.card_id}
+              onAction={onAction}
+              highlighted={highlightCardId === row.card_id}
+            />
+          </div>
+        ))}
+        {hiddenOnPhone > 0 && !allOnPhone && (
           <Button
             variant="ghost"
             size="sm"
@@ -218,7 +250,7 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
       </div>
 
       {/* The footer: sticky at the bottom of a phone. */}
-      {!loading && rows.length > 0 && (
+      {rows.length > 0 && (
         <div
           className="sticky bottom-0 z-10 -mx-4 -mb-4 flex flex-col gap-3 rounded-b-xl border-t bg-bg px-4 pt-3 md:static md:m-0 md:flex-row md:items-center md:justify-between md:rounded-none md:px-0 md:pb-0"
           style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}

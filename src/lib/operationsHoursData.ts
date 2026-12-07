@@ -10,8 +10,10 @@ import type {
   HoursHubRow,
   HoursSaveItem,
   HoursSlotRow,
+  HoursUnitMatch,
   HoursUnitRow,
 } from '@/lib/operationsHours'
+import { buildSearchFilter } from '@/lib/search'
 import { supabase } from '@/lib/supabase'
 import { unwrapRows } from '@/lib/supabaseResult'
 
@@ -107,6 +109,39 @@ export async function fetchHoursSlots(
     .limit(CARD_MONTH_BATCH_LIMIT)
   if (signal) request = request.abortSignal(signal)
   return unwrapRows<HoursSlotRow>(await request)
+}
+
+/** The columns a search by equipment reads: no more than the list needs. */
+export const HOURS_UNIT_SEARCH_SELECT =
+  'card_id,equipment_code,company_id,project_id'
+/** The fields a search by equipment matches (the view's code and plate). */
+export const HOURS_UNIT_SEARCH_FIELDS = [
+  'equipment_code',
+  'equipment_plate_number',
+] as const
+/** The first / best matches of a search by equipment. */
+export const HOURS_UNIT_SEARCH_LIMIT = 20
+
+/** The hub's search by equipment (owner 2026-12-07): the units of the month
+ *  whose code or plate matches, SERVER-side over `sales_card_month_slots`
+ *  (filtered by the month, at most 20). Throws on a failed query. */
+export async function searchHoursUnits(
+  month: MonthKey,
+  query: string,
+  signal?: AbortSignal,
+): Promise<HoursUnitMatch[]> {
+  const filter = buildSearchFilter(HOURS_UNIT_SEARCH_FIELDS, query)
+  if (!filter) return []
+  let request = supabase
+    .from('sales_card_month_slots')
+    .select(HOURS_UNIT_SEARCH_SELECT)
+    .eq('month', monthStartOf(month))
+    .or(filter)
+    .order('equipment_code', { ascending: true })
+    .order('card_id', { ascending: true })
+    .limit(HOURS_UNIT_SEARCH_LIMIT)
+  if (signal) request = request.abortSignal(signal)
+  return unwrapRows<HoursUnitMatch>(await request)
 }
 
 /** The active hold reasons, by `sort`. */
