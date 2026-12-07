@@ -90,19 +90,32 @@ test('every broken rule is reported at once, one message per field', () => {
   )
 })
 
-test('quick create asks for the full name and a valid mobile number', () => {
+test('quick create asks for the full name, a 05 mobile and the ID number (0228)', () => {
   assertErrors(
-    driverForm.validateQuickDriverForm({ fullName: '', mobile: '' }),
-    { fullName: 'fullNameRequired', mobile: 'mobileNumberRequired' },
+    driverForm.validateQuickDriverForm({
+      fullName: '',
+      mobile: '',
+      idNumber: '',
+    }),
+    {
+      fullName: 'fullNameRequired',
+      mobile: 'mobileNumberRequired',
+      idNumber: 'quickDriverIdRequired',
+    },
   )
   assertErrors(
-    driverForm.validateQuickDriverForm({ fullName: 'احمد', mobile: '123' }),
-    { mobile: 'mobileNumberFormatInvalid' },
+    driverForm.validateQuickDriverForm({
+      fullName: 'احمد',
+      mobile: '123',
+      idNumber: '1234567890',
+    }),
+    { mobile: 'quickDriverMobileInvalid' },
   )
   assertErrors(
     driverForm.validateQuickDriverForm({
       fullName: 'احمد',
       mobile: '0500000000',
+      idNumber: '1234567890',
     }),
     {},
   )

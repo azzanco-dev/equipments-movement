@@ -167,8 +167,14 @@ test('driver form schema: lenient, with the database lengths and formats', () =>
     },
   )
   assert.deepEqual(
-    plain(driver.validateQuickDriverForm({ fullName: '', mobile: '' })),
-    { fullName: 'fullNameRequired', mobile: 'mobileNumberRequired' },
+    plain(
+      driver.validateQuickDriverForm({ fullName: '', mobile: '', idNumber: '' }),
+    ),
+    {
+      fullName: 'fullNameRequired',
+      mobile: 'mobileNumberRequired',
+      idNumber: 'quickDriverIdRequired',
+    },
   )
 })
 
@@ -446,7 +452,9 @@ test('driver database map', () => {
         message: 'invalid_quick_driver',
       }),
     ),
-    { mobile: 'mobileNumberFormatInvalid' },
+    // 0228: with the ID number sent, the mobile has its own tokens, so
+    // `invalid_quick_driver` is the blank name.
+    { fullName: 'fullNameRequired' },
   )
 })
 

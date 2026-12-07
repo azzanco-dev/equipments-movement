@@ -3,6 +3,7 @@ import {
   driverFormSchema,
   mapDatabaseErrorToField,
   MOBILE_NUMBER_PATTERN,
+  normalizeQuickNumber,
   PERSON_NAME_MAX,
   PERSON_NAME_MIN,
   quickDriverFormSchema,
@@ -98,13 +99,28 @@ export function validateDriverForm(
 export interface QuickDriverFormValues {
   fullName: string
   mobile: string
+  /** «رقم الهوية», required since migration 0228 (owner 2026-12-07). */
+  idNumber: string
 }
 
-export const QUICK_DRIVER_FIELD_ORDER = ['fullName', 'mobile'] as const
+export const QUICK_DRIVER_FIELD_ORDER = ['fullName', 'mobile', 'idNumber'] as const
+
+/** The quick driver's mobile as typed: Latin digits only (a phone keyboard
+ *  may send Arabic-Indic ones). The length is left to the validation, so a
+ *  pasted number is never cut short. */
+export function sanitizeQuickDriverMobile(value: string): string {
+  return normalizeQuickNumber(value).replace(/\D/g, '')
+}
+
+/** The quick driver's ID number as typed: Latin digits only. */
+export function sanitizeQuickDriverIdNumber(value: string): string {
+  return normalizeQuickNumber(value).replace(/\D/g, '')
+}
 
 /**
- * Quick Create intentionally requires the full name and a valid mobile
- * number (AGENTS.md); `quick_create_driver` rejects anything else.
+ * Quick Create requires the full name, a mobile of 10 digits starting with
+ * 05 and the ID number (owner 2026-12-07); `quick_create_driver` (0228)
+ * rejects anything else.
  */
 export function validateQuickDriverForm(
   form: QuickDriverFormValues,
@@ -113,17 +129,50 @@ export function validateQuickDriverForm(
 }
 
 /**
- * `quick_create_driver` (migration 0119) raises `invalid_quick_driver` for a
- * blank name or a malformed mobile; the form already refuses a blank name, so
- * it is the mobile. The table checks still apply to the row it inserts.
+ * The rejections of `quick_create_driver` (migration 0228), by field. With
+ * the ID number sent, `invalid_quick_driver` is left for a blank name (the
+ * mobile has its own tokens); the duplicates are a mobile that belongs to a
+ * driver with another ID number and an ID number that belongs to a driver
+ * with another mobile. A concurrent insert still meets the unique indexes,
+ * and the table checks still apply to the row it inserts.
  */
 export const QUICK_DRIVER_DATABASE_RULES: readonly DatabaseFieldRule<QuickDriverFormValues>[] =
   [
     {
       on: 'raised',
-      match: 'invalid_quick_driver',
+      match: 'quick_driver_mobile_other_id',
       field: 'mobile',
-      key: 'mobileNumberFormatInvalid',
+      key: 'quickDriverMobileOtherId',
+    },
+    {
+      on: 'raised',
+      match: 'quick_driver_mobile_invalid',
+      field: 'mobile',
+      key: 'quickDriverMobileInvalid',
+    },
+    {
+      on: 'raised',
+      match: 'quick_driver_id_required',
+      field: 'idNumber',
+      key: 'quickDriverIdRequired',
+    },
+    {
+      on: 'raised',
+      match: 'quick_driver_id_invalid',
+      field: 'idNumber',
+      key: 'idNumberFormatInvalid',
+    },
+    {
+      on: 'raised',
+      match: 'quick_driver_id_taken',
+      field: 'idNumber',
+      key: 'quickDriverIdTaken',
+    },
+    {
+      on: 'raised',
+      match: 'invalid_quick_driver',
+      field: 'fullName',
+      key: 'fullNameRequired',
     },
     {
       on: 'check',
@@ -138,10 +187,22 @@ export const QUICK_DRIVER_DATABASE_RULES: readonly DatabaseFieldRule<QuickDriver
       key: 'mobileNumberFormatInvalid',
     },
     {
+      on: 'check',
+      match: 'drivers_id_number',
+      field: 'idNumber',
+      key: 'idNumberFormatInvalid',
+    },
+    {
       on: 'unique',
       match: 'mobile_number',
       field: 'mobile',
       key: 'mobileExists',
+    },
+    {
+      on: 'unique',
+      match: 'id_number',
+      field: 'idNumber',
+      key: 'quickDriverIdTaken',
     },
   ]
 

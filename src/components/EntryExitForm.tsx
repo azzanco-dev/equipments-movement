@@ -69,6 +69,13 @@ import {
   type QuickDriverFormValues,
 } from '@/lib/driverForm'
 import {
+  QUICK_LESSOR_FIELD_ORDER,
+  buildQuickLessorArgs,
+  quickLessorSaveFieldErrors,
+  validateQuickLessorForm,
+  type QuickLessorFormValues,
+} from '@/lib/lessorForm'
+import {
   QUICK_EQUIPMENT_FIELD_ORDER,
   quickEquipmentSaveFieldErrors,
   validateQuickEquipmentForm,
@@ -79,8 +86,7 @@ import {
   fieldErrors,
   focusFirstError,
   hasErrors,
-  quickLessorFormSchema,
-  validateWithSchema,
+  normalizeQuickNumber,
   type FieldErrors,
 } from '@/lib/formValidation'
 import {
@@ -207,6 +213,9 @@ export function EntryExitForm({
   const [quickDriverErrors, setQuickDriverErrors] = useState<
     FieldErrors<QuickDriverFormValues>
   >({})
+  const [quickLessorErrors, setQuickLessorErrors] = useState<
+    FieldErrors<QuickLessorFormValues>
+  >({})
   const [quickEquipmentErrors, setQuickEquipmentErrors] = useState<
     FieldErrors<QuickEquipmentFormValues>
   >({})
@@ -215,6 +224,7 @@ export function EntryExitForm({
   const presenceReadRef = useRef(0)
   const detailsRef = useRef<HTMLDivElement>(null)
   const quickDriverRef = useRef<HTMLDivElement>(null)
+  const quickLessorRef = useRef<HTMLDivElement>(null)
   const equipmentListRef = useRef<HTMLDivElement>(null)
   const quickEquipmentRef = useRef<HTMLDivElement>(null)
   const successRef = useRef<HTMLDivElement>(null)
@@ -311,6 +321,7 @@ export function EntryExitForm({
     setQuickEquipment(EMPTY_QUICK_EQUIPMENT)
     setSelectedQuickLessor(null)
     setQuickLessor(EMPTY_QUICK_LESSOR)
+    setQuickLessorErrors({})
     setMovementErrors({})
     setQuickDriverErrors({})
     setQuickEquipmentErrors({})
@@ -465,33 +476,33 @@ export function EntryExitForm({
     [isEntry, t, workshopMode],
   )
 
+  // Quick supplier (0228, owner 2026-12-07): the name, the contact person
+  // and his mobile are all required; a rejection the database ties to a
+  // field goes under that field, anything else stays the safe message under
+  // the name.
   const createQuickLessor = async () => {
-    const trimmedName = quickLessor.name.trim()
-    const invalid = validateWithSchema(quickLessorFormSchema, {
-      name: quickLessor.name,
-    })
-    if (invalid.name) {
-      const key = invalid.name
-      setQuickLessor((current) => ({ ...current, error: t(key) }))
+    const invalid = validateQuickLessorForm(quickLessor)
+    if (hasErrors(invalid)) {
+      setQuickLessorErrors(invalid)
+      focusFirstError(invalid, QUICK_LESSOR_FIELD_ORDER, {
+        root: quickLessorRef.current,
+      })
       return
     }
     setQuickSaving(true)
-    setQuickLessor((current) => ({ ...current, error: '' }))
-    const { data, error } = await supabase.rpc('quick_create_lessor_by_name', {
-      p_name: trimmedName,
-    })
+    setQuickLessorErrors({})
+    const { data, error } = await supabase.rpc(
+      'quick_create_lessor_by_name',
+      buildQuickLessorArgs(quickLessor),
+    )
     setQuickSaving(false)
     if (error || !data) {
-      // `invalid_quick_lessor` is a blank or over-long name (0109); the blank
-      // case was refused above, so it is the length.
-      setQuickLessor((current) => ({
-        ...current,
-        error: t(
-          error?.message?.includes('invalid_quick_lessor')
-            ? 'lessorNameTooLong'
-            : 'saveFailed',
-        ),
-      }))
+      const attributed: FieldErrors<QuickLessorFormValues> =
+        quickLessorSaveFieldErrors(error) ?? { name: 'saveFailed' }
+      setQuickLessorErrors(attributed)
+      focusFirstError(attributed, QUICK_LESSOR_FIELD_ORDER, {
+        root: quickLessorRef.current,
+      })
       return
     }
     const lessor = data as { id: string; name: string }
@@ -499,6 +510,7 @@ export function EntryExitForm({
     setQuickEquipment((current) => ({ ...current, lessorId: lessor.id }))
     setSelectedQuickLessor(option)
     setQuickLessor(EMPTY_QUICK_LESSOR)
+    setQuickLessorErrors({})
   }
 
   const handleSelectEquipment = (eq: Equipment) => {
@@ -537,11 +549,14 @@ export function EntryExitForm({
     setSaveError(null)
     const { data, error } = await supabase.rpc('quick_create_driver', {
       p_full_name: quickDriver.fullName.trim(),
-      p_mobile_number: quickDriver.mobile.trim(),
+      p_mobile_number: normalizeQuickNumber(quickDriver.mobile),
       // wave-13-drivers (migration 0119): the database reads this unit's
       // owner and gives a NEW driver the «مورد خارجي» employment type when
       // it is the external supplier. An existing driver is returned as is.
       p_equipment_id: selected?.id ?? null,
+      // 0228 (owner 2026-12-07): the ID number is required; with it the
+      // database also holds the 05 / 10-digit mobile rule.
+      p_id_number: normalizeQuickNumber(quickDriver.idNumber),
     })
     setQuickSaving(false)
     if (error || !data) {
@@ -855,7 +870,11 @@ export function EntryExitForm({
                   onCreateLessor={
                     formActions.quickCreateLessor
                       ? (query) =>
-                          setQuickLessor({ open: true, name: query, error: '' })
+                          setQuickLessor({
+                            ...EMPTY_QUICK_LESSOR,
+                            open: true,
+                            name: query,
+                          })
                       : undefined
                   }
                   onCancel={() => {
@@ -1049,9 +1068,9 @@ export function EntryExitForm({
                         formActions.quickCreateDriver
                           ? (query) =>
                               setQuickDriver({
+                                ...EMPTY_QUICK_DRIVER,
                                 open: true,
                                 fullName: query,
-                                mobile: '',
                               })
                           : undefined
                       }
@@ -1213,9 +1232,24 @@ export function EntryExitForm({
 
       <QuickLessorDialog
         value={quickLessor}
-        onChange={setQuickLessor}
+        onChange={(next) => {
+          setQuickLessorErrors((current) =>
+            clearFieldErrors(
+              current,
+              QUICK_LESSOR_FIELD_ORDER.filter(
+                (field) => next[field] !== quickLessor[field],
+              ),
+            ),
+          )
+          setQuickLessor(next)
+        }}
+        errors={quickLessorErrors}
+        fieldsRef={quickLessorRef}
         saving={quickSaving}
-        onClose={() => setQuickLessor(EMPTY_QUICK_LESSOR)}
+        onClose={() => {
+          setQuickLessor(EMPTY_QUICK_LESSOR)
+          setQuickLessorErrors({})
+        }}
         onSave={createQuickLessor}
       />
     </>

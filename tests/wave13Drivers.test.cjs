@@ -224,7 +224,7 @@ test('the movement form sends the selected equipment to Quick Create', () => {
   const form = read('src', 'components', 'EntryExitForm.tsx')
   assert.match(
     form,
-    /rpc\('quick_create_driver', \{\s+p_full_name: quickDriver\.fullName\.trim\(\),\s+p_mobile_number: quickDriver\.mobile\.trim\(\),[\s\S]*?p_equipment_id: selected\?\.id \?\? null,\s+\}\)/,
+    /rpc\('quick_create_driver', \{\s+p_full_name: quickDriver\.fullName\.trim\(\),\s+p_mobile_number: normalizeQuickNumber\(quickDriver\.mobile\),[\s\S]*?p_equipment_id: selected\?\.id \?\? null,[\s\S]*?p_id_number: normalizeQuickNumber\(quickDriver\.idNumber\),\s+\}\)/,
   )
   // The client never sends the employment type itself.
   assert.ok(!/p_employment_type/.test(form))

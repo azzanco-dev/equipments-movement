@@ -2,6 +2,8 @@ import type { Lessor } from '@/lib/types'
 import {
   lessorFormSchema,
   mapDatabaseErrorToField,
+  normalizeQuickNumber,
+  quickLessorFormSchema,
   validateWithSchema,
   type DatabaseFieldRule,
   type FieldErrors,
@@ -133,4 +135,88 @@ export function buildLessorPayload(form: LessorFormValues) {
     bank_name: optionalTextOrNull(form.bank_name),
     iban: normalizeIban(form.iban) || null,
   }
+}
+
+// --- Quick Create supplier (the movement form) --------------------------------
+
+/** Values of the quick-create supplier dialog. Since migration 0228 (owner
+ *  2026-12-07) the contact person and his mobile are required. */
+export interface QuickLessorFormValues {
+  name: string
+  contactPerson: string
+  contactNumber: string
+}
+
+export const QUICK_LESSOR_FIELD_ORDER = [
+  'name',
+  'contactPerson',
+  'contactNumber',
+] as const
+
+export function validateQuickLessorForm(
+  form: QuickLessorFormValues,
+): FieldErrors<QuickLessorFormValues> {
+  return validateWithSchema(quickLessorFormSchema, form)
+}
+
+/** The contact mobile as typed: Latin digits (a phone keyboard may send
+ *  Arabic-Indic ones) and a single leading `+`. */
+export function sanitizeQuickLessorNumber(value: string): string {
+  return normalizeQuickNumber(value)
+    .replace(/[^\d+]/g, '')
+    .replace(/(?!^)\+/g, '')
+}
+
+/** The arguments of `quick_create_lessor_by_name` (0228). */
+export function buildQuickLessorArgs(form: QuickLessorFormValues) {
+  return {
+    p_name: form.name.trim(),
+    p_contact_person: form.contactPerson.trim(),
+    p_contact_number: normalizeQuickNumber(form.contactNumber),
+  }
+}
+
+/**
+ * The rejections of `quick_create_lessor_by_name`, by field:
+ * `invalid_quick_lessor` is a blank or over-long name (0109; the form refuses
+ * a blank one first, so it is the length), and 0228 names each contact field.
+ */
+export const QUICK_LESSOR_DATABASE_RULES: readonly DatabaseFieldRule<QuickLessorFormValues>[] =
+  [
+    {
+      on: 'raised',
+      match: 'quick_lessor_contact_person_required',
+      field: 'contactPerson',
+      key: 'quickLessorContactPersonRequired',
+    },
+    {
+      on: 'raised',
+      match: 'quick_lessor_contact_person_too_long',
+      field: 'contactPerson',
+      key: 'contactPersonTooLong',
+    },
+    {
+      on: 'raised',
+      match: 'quick_lessor_contact_number_required',
+      field: 'contactNumber',
+      key: 'quickLessorContactMobileRequired',
+    },
+    {
+      on: 'raised',
+      match: 'quick_lessor_contact_number_invalid',
+      field: 'contactNumber',
+      key: 'mobileNumberFormatInvalid',
+    },
+    {
+      on: 'raised',
+      match: 'invalid_quick_lessor',
+      field: 'name',
+      key: 'lessorNameTooLong',
+    },
+  ]
+
+export function quickLessorSaveFieldErrors(
+  error: PostgresLikeError | null | undefined,
+): FieldErrors<QuickLessorFormValues> | null {
+  return mapDatabaseErrorToField(error, QUICK_LESSOR_DATABASE_RULES)
 }
