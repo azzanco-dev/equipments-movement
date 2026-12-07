@@ -304,7 +304,7 @@ test('the error tokens map to keys, never the raw text', () => {
       assert.ok(MIGRATION.includes(`'${token}'`), `${token} is raised by 0225`)
 })
 
-test('the screen: permissions, URL state, not mounted yet', () => {
+test('the screen: permissions, URL state, mounted on the hours route', () => {
   assert.match(SCREEN, /can\('sales\.view'\)/)
   assert.match(SCREEN, /can\('sales\.manage'\)/)
   assert.match(SCREEN, /can\('sales\.approve'\)/)
@@ -312,7 +312,17 @@ test('the screen: permissions, URL state, not mounted yet', () => {
   for (const key of ["'month'", "'company'", "'project'"])
     assert.ok(SCREEN.includes(key), key)
   assert.match(SCREEN, /<ToastProvider>/)
-  assert.doesNotMatch(APP, /OperationsHoursHubScreen/)
+  // Mounted since 0225 was applied (2026-12-07): the hours route loads the hub.
+  assert.match(
+    APP,
+    /import\('@\/screens\/operations\/OperationsHoursHubScreen'\)\.then\(\s*\(module\) => module\.OperationsHoursHubScreen/,
+  )
+  assert.match(
+    APP,
+    /\{page === 'operations\/hours' && <OperationsHoursScreen \/>\}/,
+  )
+  assert.match(SCREEN, /window\.history\.replaceState\(/)
+  assert.doesNotMatch(SCREEN, /pushState/)
 })
 
 test('the two translation blocks exist and the Arabic one has no hamza letters', () => {

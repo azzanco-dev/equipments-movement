@@ -255,10 +255,11 @@ const OperationsCardsScreen = dynamic(
     ),
   { loading: listLoading },
 )
+// «ساعات التشغيل»: the month's hub (migration 0225, applied 2026-12-07).
 const OperationsHoursScreen = dynamic(
   () =>
-    import('@/screens/operations/OperationsHoursScreen').then(
-      (module) => module.OperationsHoursScreen,
+    import('@/screens/operations/OperationsHoursHubScreen').then(
+      (module) => module.OperationsHoursHubScreen,
     ),
   { loading: listLoading },
 )

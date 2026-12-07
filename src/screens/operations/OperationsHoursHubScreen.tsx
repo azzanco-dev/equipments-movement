@@ -82,8 +82,8 @@ const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/
  * «يحتاج انتباهك». State lives in the URL (`month`, `company`, `project`).
  * Reads with `sales.view` (fail closed), types / saves / sends for review
  * with `sales.manage`, approves / returns / holds / releases with
- * `sales.approve`; the database checks each again. NOT mounted until 0225
- * is applied (`App.tsx` keeps `OperationsHoursScreen`).
+ * `sales.approve`; the database checks each again. Mounted on
+ * `/operations/hours` since 0225 was applied (2026-12-07).
  */
 export function OperationsHoursHubScreen() {
   return (

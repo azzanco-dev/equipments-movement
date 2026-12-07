@@ -13,11 +13,14 @@ const screen = read('src', 'screens', 'operations', 'OperationsHoursScreen.tsx')
 const list = read('src', 'components', 'operations', 'HoursUnitsList.tsx')
 const strip = (code) => code.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
 
-test('the hours route mounts OperationsHoursScreen from its own file', () => {
+test('the first hours screen is kept in its own file, no longer mounted', () => {
+  // Since 0225 was applied (2026-12-07) the hours route loads the hub
+  // (`OperationsHoursHubScreen`, tests/operationsHoursHub.test.cjs); this
+  // first version stays in the code until the owner has tried the hub.
   const app = read('src', 'App.tsx')
-  assert.match(
+  assert.doesNotMatch(
     app,
-    /import\('@\/screens\/operations\/OperationsHoursScreen'\)\.then\(\s*\(module\) => module\.OperationsHoursScreen/,
+    /import\('@\/screens\/operations\/OperationsHoursScreen'\)/,
   )
   assert.match(app, /\{page === 'operations\/hours' && <OperationsHoursScreen \/>\}/)
   assert.doesNotMatch(
