@@ -523,6 +523,8 @@ test('no later migration re-creates the 0195 objects', () => {
   // verbatim plus its past-visit marker; tests/pastVisit0197.test.cjs proves
   // the verbatim part. That one function of that one file is exempt here.
   const M0197 = '20261115100000_0197_add_past_site_visit.sql'
+  // 0227: the client number shown is the reference, else the internal number.
+  const M0227 = '20261207120000_0227_contract_number_company_code.sql'
   const later = FILES.filter((f) => f > FILE)
   for (const f of later) {
     const text = strip(read(f))
@@ -544,8 +546,7 @@ test('no later migration re-creates the 0195 objects', () => {
       /FUNCTION public\.get_admin_fleet_equipment\(/i,
       /VIEW public\.admin_equipment_state\b/,
       /VIEW public\.driver_equipment_summary\b/,
-      /VIEW public\.purchasing_site_visits\b/,
-      /VIEW public\.purchasing_site_units\b/,
+      ...(f === M0227 ? [] : [/VIEW public\.purchasing_site_visits\b/, /VIEW public\.purchasing_site_units\b/]),
     ]) {
       assert.ok(!re.test(text), `${f}: ${re}`)
     }

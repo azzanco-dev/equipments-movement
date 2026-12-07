@@ -193,6 +193,11 @@ test('no later migration re-creates the 0194 objects', () => {
       String.raw`FUNCTION public\.create_supplier_po\(`,
       String.raw`FUNCTION public\.update_supplier_po\(`,
     ],
+    // 0227: the client number shown is the reference, else the internal number.
+    '20261207120000_0227_contract_number_company_code.sql': [
+      String.raw`VIEW public\.purchasing_site_visits\b`,
+      String.raw`VIEW public\.purchasing_site_units\b`,
+    ],
   }
   for (const f of later) {
     const text = read(f)
