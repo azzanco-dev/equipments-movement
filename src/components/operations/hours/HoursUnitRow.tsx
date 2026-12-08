@@ -284,7 +284,8 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
 
   // The visit dates under the unit: the entry inside the shown month, and
   // the exit whenever the unit has left — amber inside the shown month
-  // (a partial month), muted with its year when it left in another one.
+  // (a partial month), muted when it left in another one. Both dates in
+  // the site's one look, DD/MM/YYYY; no separator dot, the line may wrap.
   const visitMarks = slotVisitMarks(
     row.entry_at ? saudiDateKey(row.entry_at) : null,
     row.exit_at ? saudiDateKey(row.exit_at) : null,
@@ -292,14 +293,11 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
   )
   const visitLine =
     visitMarks.entered || visitMarks.exited ? (
-      <span className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted">
+      <span className="flex flex-wrap items-center gap-x-2 text-[11px] text-muted">
         {visitMarks.entered && (
           <span>
             {withLtr(t('opsHubEntered'), '{date}', visitMarks.entered)}
           </span>
-        )}
-        {visitMarks.entered && visitMarks.exited && (
-          <span aria-hidden="true">·</span>
         )}
         {visitMarks.exited && (
           <span

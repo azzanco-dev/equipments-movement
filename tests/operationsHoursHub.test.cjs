@@ -655,12 +655,13 @@ test('the visit dates of a row: the entry in the month, the exit whenever it lef
   assert.deepEqual(
     plain(lib.slotVisitMarks('2026-11-05', '2026-11-15', month)),
     {
-      entered: '05/11',
-      exited: { date: '15/11', inMonth: true },
+      entered: '05/11/2026',
+      exited: { date: '15/11/2026', inMonth: true },
     },
   )
   // Left in a later month (owner 2026-12-08: the exit date shows whenever
-  // the unit has left): the date with its year, not a partial month.
+  // the unit has left): the same date look («وحّد عرض التاريخ»), not a
+  // partial month.
   assert.deepEqual(
     plain(lib.slotVisitMarks('2026-09-03', '2026-12-03', month)),
     {

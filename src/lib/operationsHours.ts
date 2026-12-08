@@ -420,11 +420,10 @@ export function storedFigures(row: HoursSlotRow): {
 // --- The visit dates of a row -------------------------------------------------------------
 
 /** The dates a unit row shows from its visit (Saudi day keys `YYYY-MM-DD`):
- *  the entry when it falls in the shown month («دخلت 05/11»), and the exit
- *  whenever the unit has left (owner 2026-12-08, «اذا خرجت, اظهر تاريخ
- *  الخروج في الساعات») — «15/11» inside the shown month, where the month is
- *  a partial one, and with its year («03/12/2026») when the unit left in
- *  another month. */
+ *  the entry when it falls in the shown month («دخلت 05/11/2026»), and the
+ *  exit whenever the unit has left (owner 2026-12-08, «اذا خرجت, اظهر تاريخ
+ *  الخروج في الساعات»); `inMonth` says the exit is inside the shown month,
+ *  where the month is a partial one. */
 export function slotVisitMarks(
   entryDay: string | null,
   exitDay: string | null,
@@ -433,14 +432,15 @@ export function slotVisitMarks(
   entered: string | null
   exited: { date: string; inMonth: boolean } | null
 } {
-  const short = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`
+  // One date look, the site's own (`formatDate`: DD/MM/YYYY), for the entry
+  // and for the exit in any month (owner 2026-12-08, «وحّد عرض التاريخ»).
+  const full = (day: string) =>
+    `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}`
   const inMonth = (day: string) => day.slice(0, 7) === month
   return {
-    entered: entryDay && inMonth(entryDay) ? short(entryDay) : null,
+    entered: entryDay && inMonth(entryDay) ? full(entryDay) : null,
     exited: exitDay
-      ? inMonth(exitDay)
-        ? { date: short(exitDay), inMonth: true }
-        : { date: `${short(exitDay)}/${exitDay.slice(0, 4)}`, inMonth: false }
+      ? { date: full(exitDay), inMonth: inMonth(exitDay) }
       : null,
   }
 }
