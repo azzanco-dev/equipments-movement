@@ -7,6 +7,7 @@ import {
   saudiDayStart,
 } from '@/lib/saudiTime'
 import { buildSearchFilter } from '@/lib/search'
+import { displayCompanyNumber } from '@/lib/companyNumber'
 import type { Language, TranslationKey } from '@/i18n/translations'
 import type {
   DataListConfig,
@@ -863,7 +864,7 @@ export function visitExportColumns(
       group: equipment,
       header: t('contractorEquipmentCode'),
       width: 16,
-      value: (row) => row.contractor_equipment_code ?? '',
+      value: (row) => displayCompanyNumber(row.contractor_equipment_code) ?? '',
     },
     {
       key: 'context',

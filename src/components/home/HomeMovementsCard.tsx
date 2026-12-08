@@ -24,6 +24,7 @@ import { ErrorState } from '@/components/ui/ErrorState'
 import { formatDate } from '@/lib/dateFormat'
 import { isDateKey, saudiDayEnd, saudiDayStart } from '@/lib/saudiTime'
 import { RelativeTime } from '@/components/RelativeTime'
+import { displayCompanyNumber } from '@/lib/companyNumber'
 import type { EntryExitLog } from '@/lib/types'
 import {
   MOVEMENT_LOG_SEARCH_VIEW,
@@ -310,7 +311,7 @@ function MovementLogTab({
         width: '7rem',
         cell: (log) => (
           <span className="font-semibold">
-            {log.contractor_equipment_code ?? '—'}
+            {displayCompanyNumber(log.contractor_equipment_code) ?? '—'}
           </span>
         ),
       },

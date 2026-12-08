@@ -54,6 +54,7 @@ import {
   loadProfileNames,
 } from '@/lib/exportFields'
 import { monthLabel } from '@/lib/sales'
+import { displayCompanyNumber } from '@/lib/companyNumber'
 import {
   buildVisitDayExport,
   filterDayRange,
@@ -521,7 +522,7 @@ export function VisitsTable({
               <span className="text-xs text-muted">
                 {t('visitContractorCodeLine').replace(
                   '{code}',
-                  visit.contractor_equipment_code,
+                  displayCompanyNumber(visit.contractor_equipment_code) ?? '',
                 )}
               </span>
             )}

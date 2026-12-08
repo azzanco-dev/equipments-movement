@@ -52,6 +52,7 @@ import {
 } from '@/lib/purchasingData'
 import { saudiDateKey } from '@/lib/saudiTime'
 import { buildSearchFilter } from '@/lib/search'
+import { displayCompanyNumber } from '@/lib/companyNumber'
 import {
   siteUnitsColumnFilterKeys,
   siteUnitsRecentOrFilter,
@@ -508,9 +509,9 @@ export function SiteUnitsScreen({
                           {' · '}
                         </>
                       )}
-                      {row.contractor_equipment_code ? (
+                      {displayCompanyNumber(row.contractor_equipment_code) ? (
                         <bdi dir="ltr" className="font-medium text-fg">
-                          {row.contractor_equipment_code}
+                          {displayCompanyNumber(row.contractor_equipment_code)}
                         </bdi>
                       ) : (
                         '—'

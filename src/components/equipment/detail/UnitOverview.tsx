@@ -18,6 +18,7 @@ import { localizedName } from '@/lib/localizedName'
 import { formatDate } from '@/lib/dateFormat'
 import { saudiDateKey } from '@/lib/saudiTime'
 import { saudiDay, type InquiryStateKey } from '@/lib/inquiryYear'
+import { displayCompanyNumber } from '@/lib/companyNumber'
 import { equipmentStateText, workshopPurposeLabelKey } from '@/lib/equipmentState'
 import type { DocumentRequirementRow } from '@/lib/equipmentDocuments'
 import {
@@ -122,7 +123,10 @@ function Hero({
       ...(presence.siteOpen
         ? ([
             [t('eqUnitForeman'), presence.siteSupervisorName],
-            [t('eqUnitCompanyCode'), presence.siteContractorEquipmentCode],
+            [
+              t('eqUnitCompanyCode'),
+              displayCompanyNumber(presence.siteContractorEquipmentCode),
+            ],
           ] as [string, string | null][])
         : []),
     ]
@@ -139,7 +143,10 @@ function Hero({
         t('eqUnitDriver'),
         presence.siteDriverName ?? openSite?.entry?.driver_name,
       ],
-      [t('eqUnitCompanyCode'), presence.siteContractorEquipmentCode],
+      [
+        t('eqUnitCompanyCode'),
+        displayCompanyNumber(presence.siteContractorEquipmentCode),
+      ],
     ]
   } else {
     key = 'unrecorded'
@@ -622,7 +629,10 @@ function RecentMoves({
               : [
                   [t('eqUnitForeman'), move.supervisor_name],
                   [t('eqUnitDriver'), move.driver_name],
-                  [t('eqUnitCompanyCode'), move.contractor_equipment_code],
+                  [
+                    t('eqUnitCompanyCode'),
+                    displayCompanyNumber(move.contractor_equipment_code),
+                  ],
                 ]
             const shown = facts.filter(([, value]) => value)
             return (

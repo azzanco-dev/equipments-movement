@@ -6,6 +6,7 @@ import { equipmentStateText, parseEquipmentState } from '@/lib/equipmentState'
 import type { EquipmentSuggestion } from './EquipmentSuggestSearch'
 import { InquiryPlate } from './InquiryPlate'
 import { InquiryStateDot } from './inquiryStyle'
+import { displayCompanyNumber } from '@/lib/companyNumber'
 
 export interface InquirySearchProps {
   query: string
@@ -208,7 +209,9 @@ export function InquirySearch({
                     {suggestion.matched_company_number && (
                       <Badge tone="neutral" size="sm">
                         {t('companyNumber')}:{' '}
-                        <bdi dir="ltr">{suggestion.matched_company_number}</bdi>
+                        <bdi dir="ltr">
+                          {displayCompanyNumber(suggestion.matched_company_number)}
+                        </bdi>
                       </Badge>
                     )}
                     <span className="min-w-0 flex-1 truncate-safe text-muted">

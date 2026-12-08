@@ -13,6 +13,7 @@ import { useI18n } from '@/i18n/I18nContext'
 import { AppLink, cn } from '@/components/ui'
 import { ExitPurposeBadge } from '@/components/movement/ExitPurposeBadge'
 import { formatDate } from '@/lib/dateFormat'
+import { displayCompanyNumber } from '@/lib/companyNumber'
 import { formatElapsedDuration } from '@/lib/duration'
 import {
   buildTimelineItems,
@@ -190,6 +191,9 @@ function StayTile({
     ? (entry ?? exit)?.project_name || t('inquiryStateSite')
     : t('workshopLocation')
   const company = site ? (entry ?? exit)?.company_name : null
+  const companyNumber = site
+    ? displayCompanyNumber((entry ?? exit)?.contractor_equipment_code)
+    : null
   const entryDriver = entry?.driver_name || null
   const exitDriver = exit?.driver_name || null
   const stopDays = site && stops.length > 0 ? nestedWorkshopDays(visit, stops, now) : 0
@@ -282,11 +286,7 @@ function StayTile({
             «ترقيم الشركة مايكون في بيانات المعدة، يكون في الحركات فقط»). */}
         {site && (
           <StayFact icon={<Hash size={11} />} label={t('companyNumber')}>
-            {(entry ?? exit)?.contractor_equipment_code ? (
-              <bdi dir="ltr">{(entry ?? exit)!.contractor_equipment_code}</bdi>
-            ) : (
-              '—'
-            )}
+            {companyNumber ? <bdi dir="ltr">{companyNumber}</bdi> : '—'}
           </StayFact>
         )}
         {site && (

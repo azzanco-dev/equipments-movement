@@ -3,6 +3,7 @@ import { readWorkbookSafely } from '@/lib/safeWorkbook'
 import type { TranslationKey } from '@/i18n/translations'
 import type { ExcelColumn } from '@/lib/excel'
 import { saudiDateKey } from '@/lib/saudiTime'
+import { displayCompanyNumber } from '@/lib/companyNumber'
 import { exitPurposeExportLabel } from '@/lib/exitPurpose'
 import {
   distinctIds,
@@ -384,7 +385,7 @@ export function movementExportColumns(
       group: equipment,
       header: t('contractorEquipmentCode'),
       width: 16,
-      value: (row) => row.contractor_equipment_code ?? '',
+      value: (row) => displayCompanyNumber(row.contractor_equipment_code) ?? '',
     },
     {
       key: 'context',

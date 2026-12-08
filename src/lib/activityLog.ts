@@ -7,6 +7,7 @@ import {
 } from '@/lib/activityFields'
 import { EMPTY_FILTER_VALUE } from '@/lib/applyListFilters'
 import { formatDate, formatDateTime } from '@/lib/dateFormat'
+import { displayCompanyNumber } from '@/lib/companyNumber'
 
 export {
   ACTIVITY_FIELD_FILTER_KEY,
@@ -180,7 +181,8 @@ function valueLabelKey(
  * A stored value as the reader sees it: an empty value as a dash, a boolean
  * as نعم / لا, an enum (status, owner, registration type, movement type and
  * context, purposes) as its label, an instant in the Saudi date-time format,
- * a date as a date, anything else as it is. The 0070 / 0168 snapshots already
+ * a date as a date, «ترقيم الشركة» in capitals (`displayCompanyNumber`),
+ * anything else as it is. The 0070 / 0168 snapshots already
  * store names for the foreign keys (company, project, driver, supplier), so
  * those come through unchanged; an id the trigger could not resolve stays the
  * id, shortened.
@@ -195,6 +197,8 @@ export function formatActivityValue(
   if (typeof value === 'boolean') return t(value ? 'yes' : 'no')
   if (typeof value === 'number') return String(value)
   if (typeof value !== 'string') return JSON.stringify(value)
+  if (kind === 'movement' && field === 'contractor_equipment_code')
+    return displayCompanyNumber(value) ?? '—'
   const labelKey = valueLabelKey(kind, field, value)
   if (labelKey) return t(labelKey)
   if (ISO_INSTANT.test(value)) return formatDateTime(value)

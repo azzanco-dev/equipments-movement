@@ -8,6 +8,7 @@ import type {
   RegistrationType,
 } from '@/lib/types'
 import { normalizePlateNumber } from '@/lib/plate'
+import { displayCompanyNumber } from '@/lib/companyNumber'
 import { exportRowsToExcel } from '@/lib/excelExport'
 import type { ExcelColumn } from '@/lib/excelSheet'
 import {
@@ -327,7 +328,7 @@ export function exportLogsToExcel(
     {
       header: t('contractorEquipmentCode'),
       width: 16,
-      value: (log) => log.contractor_equipment_code ?? '',
+      value: (log) => displayCompanyNumber(log.contractor_equipment_code) ?? '',
     },
     {
       header: t('equipmentNameLabel'),
@@ -385,7 +386,7 @@ export function exportVisitsToExcel(
     {
       header: t('contractorEquipmentCode'),
       width: 16,
-      value: (v) => v.contractor_equipment_code ?? '',
+      value: (v) => displayCompanyNumber(v.contractor_equipment_code) ?? '',
     },
     {
       header: t('equipmentNameLabel'),

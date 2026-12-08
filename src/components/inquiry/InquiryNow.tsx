@@ -6,6 +6,7 @@ import { formatElapsedDuration } from '@/lib/duration'
 import type { EquipmentState } from '@/lib/equipmentState'
 import type { EquipmentPresence } from '@/lib/equipmentPresence'
 import { localizedName } from '@/lib/localizedName'
+import { displayCompanyNumber } from '@/lib/companyNumber'
 import { groupWorkshopStops, visitDurationMs, type EquipmentVisit } from '@/lib/visitTimeline'
 import { visitStateKey, type InquirySold, type InquiryStateKey } from '@/lib/inquiryYear'
 import {
@@ -123,11 +124,14 @@ export function InquiryNow({
         value: open.entry.driver_name,
       })
     // «ترقيم الشركة» in this project (owner 2026-10-27).
-    if (open.entry?.contractor_equipment_code)
+    const openCompanyNumber = displayCompanyNumber(
+      open.entry?.contractor_equipment_code,
+    )
+    if (openCompanyNumber)
       people.push({
         icon: <Hash size={13} />,
         label: t('companyNumber'),
-        value: open.entry.contractor_equipment_code,
+        value: openCompanyNumber,
       })
   } else if (open) {
     key = visitStateKey(open)
@@ -159,11 +163,14 @@ export function InquiryNow({
           label: t('inquiryDriver'),
           value: entry.driver_name,
         })
-      if (entry?.contractor_equipment_code)
+      const siteCompanyNumber = displayCompanyNumber(
+        entry?.contractor_equipment_code,
+      )
+      if (siteCompanyNumber)
         sitePeople.push({
           icon: <Hash size={13} />,
           label: t('companyNumber'),
-          value: entry.contractor_equipment_code,
+          value: siteCompanyNumber,
         })
       nestedSite = {
         project: entry?.project_name || t('inquiryStateSite'),

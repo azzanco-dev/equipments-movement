@@ -4,6 +4,7 @@ import { useI18n } from '@/i18n/I18nContext'
 import { cn } from '@/components/ui'
 import { Skeleton } from '@/components/Spinner'
 import { formatDate } from '@/lib/dateFormat'
+import { displayCompanyNumber } from '@/lib/companyNumber'
 
 export interface LastEntrySummaryProps {
   recordedAt?: string | Date | null
@@ -126,7 +127,7 @@ export function LastEntrySummary({
           icon={<Hash size={16} />}
           label={t('contractorEquipmentCode')}
         >
-          {contractorCode?.trim() || '—'}
+          {displayCompanyNumber(contractorCode) ?? '—'}
         </DefinitionItem>
         <DefinitionItem
           icon={<Building2 size={16} />}

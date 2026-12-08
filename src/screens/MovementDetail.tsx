@@ -62,6 +62,7 @@ import {
 } from '@/lib/movementPhotoGallery'
 import { useListRequest } from '@/components/data-list/useListRequest'
 import { loadDriverNames } from '@/lib/exportFields'
+import { displayCompanyNumber } from '@/lib/companyNumber'
 import {
   changeNewDriverName,
   changePreviousDriverName,
@@ -799,6 +800,9 @@ export function MovementDetail({
 
   const isEntry = log.movement_type === 'entry'
   const isWorkshopMovement = log.movement_context === 'workshop'
+  // «ترقيم الشركة» as it is READ (capitals); the edit dialog keeps the stored
+  // value as it was typed.
+  const companyNumber = displayCompanyNumber(log.contractor_equipment_code)
   // Who may act on this movement (wave 24: by the permissions, see
   // src/lib/actionPermissions.ts). The rules only decide what is shown; they
   // are enforced in PostgreSQL (migrations 0093, 0108, 0109, 0127):
@@ -947,8 +951,8 @@ export function MovementDetail({
             label: t('contractorEquipmentCode'),
             value: canEditContractorCode ? (
               <span className="flex items-center gap-1">
-                {log.contractor_equipment_code ? (
-                  <LtrValue>{log.contractor_equipment_code}</LtrValue>
+                {companyNumber ? (
+                  <LtrValue>{companyNumber}</LtrValue>
                 ) : (
                   <span className="font-normal text-muted">—</span>
                 )}
@@ -959,8 +963,8 @@ export function MovementDetail({
                   onClick={openContractorCodeEdit}
                 />
               </span>
-            ) : log.contractor_equipment_code ? (
-              <LtrValue>{log.contractor_equipment_code}</LtrValue>
+            ) : companyNumber ? (
+              <LtrValue>{companyNumber}</LtrValue>
             ) : null,
           },
           ...(log.equipment?.ownership_status === 'external_supplier' &&
@@ -1501,7 +1505,9 @@ export function MovementDetail({
                           key: 'contractorCode',
                           icon: <FileText size={16} />,
                           label: t('contractorEquipmentCode'),
-                          value: linkedLog.contractor_equipment_code,
+                          value: displayCompanyNumber(
+                            linkedLog.contractor_equipment_code,
+                          ),
                           dir: 'ltr' as const,
                         },
                       ]

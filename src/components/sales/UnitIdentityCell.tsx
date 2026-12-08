@@ -1,10 +1,12 @@
 import { useI18n } from '@/i18n/I18nContext'
+import { displayCompanyNumber } from '@/lib/companyNumber'
 import { splitPlateForDisplay } from '@/lib/plate'
 
 /**
  * «ترقيم الشركة» of the unit's entry (`contractor_equipment_code`, 0227;
  * owner 2026-12-07, «اظهار ترقيم الشركات في جميع صفحات التشغيل»): a small
- * muted chip right after the equipment code, LTR, named for screen readers
+ * muted chip right after the equipment code, in capitals through
+ * `displayCompanyNumber`, LTR, named for screen readers
  * and in its tooltip. Nothing when there is none. It never grows past its
  * cap: a long number is cut (the full one in the tooltip), so the identity
  * column keeps its width.
@@ -17,7 +19,7 @@ export function CompanyNumberChip({
   className?: string
 }) {
   const { t } = useI18n()
-  const text = value?.trim()
+  const text = displayCompanyNumber(value)
   if (!text) return null
   const label = t('contractorEquipmentCode')
   return (
