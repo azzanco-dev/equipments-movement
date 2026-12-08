@@ -50,7 +50,6 @@ import {
   isValidFigure,
   noteTooLong,
   slotExtraBlock,
-  slotNoteWritable,
   slotSelectable,
   slotTakesDays,
   slotVisitMarks,
@@ -443,11 +442,10 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
       : null
 
   // The note of the month (owner 2026-12-08): part of the row's draft,
-  // saved by «حفظ N» with the figures. A note needs a record and a record
-  // needs hours, so it is written once «الاساسي» holds a valid figure.
+  // saved by «حفظ N» with the figures. It needs no figure: a note alone
+  // can say why there are no hours (owner 2026-12-08).
   const noteText = draft.note.trim()
   const noteReadOnly = !canManage || locked || busy
-  const noteWritable = slotNoteWritable(row, draft)
   const noteInvalid = noteTooLong(draft.note)
   const noteLabel = t('opsHubNoteButton').replace('{code}', code)
   const noteControl = (layout: 'wide' | 'phone') => {
@@ -515,7 +513,6 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
             maxLength={HOURS_NOTE_MAX}
             value={draft.note}
             readOnly={noteReadOnly}
-            disabled={!noteReadOnly && !noteWritable}
             invalid={noteInvalid}
             placeholder={t('cardMonthNotePlaceholder')}
             onChange={(event) => onDraft(row, { note: event.target.value })}
@@ -525,11 +522,7 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
             <span className="text-xs text-danger">
               {t('cardMonthNoteTooLong')}
             </span>
-          ) : noteReadOnly || noteWritable ? null : (
-            <span className="text-xs text-muted">
-              {t('opsHubNoteNeedsHours')}
-            </span>
-          )}
+          ) : null}
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] text-muted">
               <bdi dir="ltr">
@@ -626,15 +619,33 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
     </span>
   )
 
+  const entryLabel = t('opsHubOpenEntry').replace('{code}', code)
   const identity = (
     <div className="flex w-full min-w-0 flex-col gap-0.5 text-start">
       <span className="flex min-w-0 max-w-full items-center gap-1.5 self-start">
-        <bdi
-          dir="ltr"
-          className="whitespace-nowrap text-base font-bold text-fg"
-        >
-          {code}
-        </bdi>
+        {row.entry_log_id ? (
+          // Owner 2026-12-08: the code opens the unit's entry movement.
+          <AppLink
+            href={`/movements/${row.entry_log_id}`}
+            title={entryLabel}
+            aria-label={entryLabel}
+            className="rounded-sm underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <bdi
+              dir="ltr"
+              className="whitespace-nowrap text-base font-bold text-fg"
+            >
+              {code}
+            </bdi>
+          </AppLink>
+        ) : (
+          <bdi
+            dir="ltr"
+            className="whitespace-nowrap text-base font-bold text-fg"
+          >
+            {code}
+          </bdi>
+        )}
         {/* 0227: «ترقيم الشركة» of the card's entry. */}
         <CompanyNumberChip value={row.contractor_equipment_code} />
       </span>

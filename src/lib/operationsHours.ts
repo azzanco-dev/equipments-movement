@@ -223,6 +223,10 @@ export interface HoursUnitRow {
 /** A slot of the project panel: the 0172 / 0185 slot columns plus the
  *  trailing columns of 0225 on `sales_card_month_slots`. */
 export interface HoursSlotRow extends CardMonthSlotRow {
+  /** The note of a month with NO hours record (null once recorded). */
+  pending_note: string | null
+  /** The card's entry movement (0232): the unit code links to it. */
+  entry_log_id: string | null
   status: HoursRecordStatus | null
   display_status: HoursDisplayStatus
   additional_hours: number | string | null
@@ -624,7 +628,8 @@ export function noteTooLong(note: string | null | undefined): boolean {
 /** One item of `record_equipment_card_months.p_items` (0225). */
 export interface HoursSaveItem {
   card_id: string
-  hours: number
+  /** null = a note-only save (no hours record is made). */
+  hours: number | null
   days: number | null
   additional_hours: number | null
   additional_days: number | null
@@ -639,7 +644,7 @@ export function initialDraft(row: HoursSlotRow): HoursHubDraft {
     basic: stored.basic === null ? '' : String(stored.basic),
     extra:
       stored.extra === null || stored.extra === 0 ? '' : String(stored.extra),
-    note: row.recorded ? (row.note ?? '') : '',
+    note: (row.recorded ? row.note : row.pending_note) ?? '',
   }
 }
 
@@ -649,9 +654,11 @@ export function initialDraft(row: HoursSlotRow): HoursHubDraft {
  * record or an invoiced month). The other figure keeps what is stored: an
  * hours unit keeps its days, a days unit keeps its hours (0 when never
  * recorded: hours are NOT NULL). An emptied extra is 0 when one was stored,
- * else null («unchanged»). The note is the DRAFT's (trimmed, blank = none):
- * a changed note alone makes an item too, but only with a basic figure —
- * a note needs a record and a record needs hours.
+ * else null («unchanged»). The note is the DRAFT's (trimmed, blank = none).
+ * With no basic figure a changed note alone makes a NOTE-ONLY item
+ * (`hours: null`, owner 2026-12-08) when the month has no record: it is kept
+ * as a pending note and the unit stays pending; a blank note removes it. A
+ * recorded row with a cleared basic, or a typed extra alone, is no save.
  */
 export function slotSaveItem(
   row: HoursSlotRow,
@@ -668,7 +675,20 @@ export function slotSaveItem(
   )
     return null
   const stored = storedFigures(row)
-  if (!basicText) return null
+  if (!basicText) {
+    if (extraText || row.recorded) return null
+    const pendingNote = normalisedNote(row.pending_note)
+    const note = normalisedNote(draft.note)
+    if (note === pendingNote) return null
+    return {
+      card_id: row.card_id,
+      hours: null,
+      days: null,
+      additional_hours: null,
+      additional_days: null,
+      note,
+    }
+  }
   const basic = Number(basicText)
   const extra = extraText ? Number(extraText) : null
   const storedNote = row.recorded ? normalisedNote(row.note) : null
@@ -710,16 +730,6 @@ export function slotDraftInvalid(
     !isValidFigure(draft.extra, takesDays) ||
     noteTooLong(draft.note)
   )
-}
-
-/** The note can be written once the row has a valid basic figure, typed or
- *  stored (a record needs hours). */
-export function slotNoteWritable(
-  row: HoursSlotRow,
-  draft: HoursHubDraft,
-): boolean {
-  const basic = draft.basic.trim()
-  return basic !== '' && isValidFigure(basic, slotTakesDays(row))
 }
 
 // --- The multi-select (owner 2026-12-08, «اختيار متعدد للمعدات في الساعات») -------------
@@ -805,6 +815,7 @@ export const HOURS_HUB_ERROR_MESSAGES: Readonly<
   sales_manage_required: 'clientPoErrorManageRequired',
   sales_approve_required: 'opsHubErrApproveRequired',
   card_month_invoiced_locked: 'opsHubErrInvoiced',
+  card_month_recorded: 'opsHubErrMonthRecorded',
   additional_shift_pct_missing: 'opsHubErrPctMissing',
   invalid_additional_hours: 'opsHubErrAdditionalHours',
   invalid_additional_days: 'opsHubErrAdditionalDays',

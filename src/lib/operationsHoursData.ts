@@ -50,7 +50,7 @@ function asResult<T>(result: {
 
 /** The 0225 columns the panel reads after the slot columns. */
 export const HOURS_SLOT_0225_SELECT =
-  'status,display_status,additional_hours,additional_days,record_standard_hours,month_standard_hours,proposed_standard_hours,effective_standard_hours,card_rate_unit,effective_client_price,effective_client_price_unit,client_price_source,client_additional_pct,client_due_basic,client_due_additional,client_due_total,additional_pct_missing,hold_id,hold_reason_id,hold_reason_code,hold_reason_name_ar,hold_reason_name_en,hold_note,held_at,usual_quantity,quantity_unusual'
+  'status,display_status,additional_hours,additional_days,record_standard_hours,month_standard_hours,proposed_standard_hours,effective_standard_hours,card_rate_unit,effective_client_price,effective_client_price_unit,client_price_source,client_additional_pct,client_due_basic,client_due_additional,client_due_total,additional_pct_missing,hold_id,hold_reason_id,hold_reason_code,hold_reason_name_ar,hold_reason_name_en,hold_note,held_at,usual_quantity,quantity_unusual,pending_note,entry_log_id'
 
 export const HOLD_REASONS_SELECT = 'id,code,name_ar,name_en,requires_note,sort'
 
@@ -181,7 +181,7 @@ export async function saveHoursMonth(input: {
         additional_hours: item.additional_hours,
         additional_days: item.additional_days,
         note: item.note,
-        submit: item.submit ?? false,
+        ...(item.hours === null ? {} : { submit: item.submit ?? false }),
       })),
       p_company_id: input.companyId,
       p_project_id: input.projectId,

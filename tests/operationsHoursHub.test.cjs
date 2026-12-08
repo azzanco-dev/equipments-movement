@@ -309,6 +309,8 @@ test('the error tokens map to keys, never the raw text', () => {
         'sales_manage_required',
         'sales_approve_required',
         'card_month_not_found',
+        // Raised by the note-only save of the later migration.
+        'card_month_recorded',
       ].includes(token)
     )
       assert.ok(MIGRATION.includes(`'${token}'`), `${token} is raised by 0225`)
@@ -491,31 +493,72 @@ test('the note of a unit: the draft note in the item, a note-only change, the 50
     plain(lib.slotSaveItem(base, { basic: '230', extra: '', note: 'x' })).note,
     'x',
   )
-  // A note needs hours: nothing to save without a basic figure.
+  // A note alone on a month with no record is a NOTE-ONLY item (owner
+  // 2026-12-08): no hours, the unit stays pending.
   const pending = {
     ...base,
     recorded: false,
     hours: null,
     note: null,
+    pending_note: null,
     status: null,
     display_status: 'pending',
   }
+  assert.deepEqual(
+    plain(lib.slotSaveItem(pending, { basic: '', extra: '', note: ' x ' })),
+    {
+      card_id: 'c',
+      hours: null,
+      days: null,
+      additional_hours: null,
+      additional_days: null,
+      note: 'x',
+    },
+  )
+  // The draft starts from the pending note of an unrecorded row, from the
+  // record's note of a recorded one.
+  const withPending = { ...pending, pending_note: 'why' }
+  assert.equal(lib.initialDraft(withPending).note, 'why')
+  assert.equal(lib.initialDraft({ ...base, pending_note: 'z' }).note, 'old')
+  // Unchanged pending note: no save. Cleared: note null.
   assert.equal(
-    lib.slotSaveItem(pending, { basic: '', extra: '', note: 'x' }),
+    lib.slotSaveItem(withPending, { basic: '', extra: '', note: ' why ' }),
     null,
   )
   assert.equal(
-    lib.slotNoteWritable(pending, { basic: '', extra: '', note: '' }),
+    plain(lib.slotSaveItem(withPending, { basic: '', extra: '', note: '  ' }))
+      .note,
+    null,
+  )
+  assert.equal(
+    plain(lib.slotSaveItem(withPending, { basic: '', extra: '', note: '  ' }))
+      .hours,
+    null,
+  )
+  // No note, an extra without a basic, or a recorded row with a cleared
+  // basic: no save.
+  assert.equal(
+    lib.slotSaveItem(pending, { basic: '', extra: '', note: '  ' }),
+    null,
+  )
+  assert.equal(
+    lib.slotSaveItem(pending, { basic: '', extra: '5', note: 'x' }),
+    null,
+  )
+  assert.equal(
+    lib.slotSaveItem(base, { basic: '', extra: '', note: 'x' }),
+    null,
+  )
+  // An empty basic with a note is not invalid.
+  assert.equal(
+    lib.slotDraftInvalid(pending, { basic: '', extra: '', note: 'x' }),
     false,
   )
   assert.equal(
-    lib.slotNoteWritable(pending, { basic: '12', extra: '', note: '' }),
-    true,
+    lib.HOURS_HUB_ERROR_MESSAGES.card_month_recorded,
+    'opsHubErrMonthRecorded',
   )
-  assert.equal(
-    lib.slotNoteWritable(pending, { basic: 'x', extra: '', note: '' }),
-    false,
-  )
+  assert.equal(lib.slotNoteWritable, undefined)
   // Longer than 500: invalid and not saved; exactly 500 is fine.
   const long = 'a'.repeat(501)
   assert.equal(
