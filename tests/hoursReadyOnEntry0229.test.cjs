@@ -124,5 +124,6 @@ test('the self-check compares exact text (strpos), not LIKE patterns', () => {
   const check = SQL.slice(SQL.lastIndexOf('DO $$'))
   assert.match(check, /strpos\(v_rec, 'under_review'\) > 0/)
   assert.match(check, /strpos\(v_std, 'under_review'\) > 0/)
-  assert.doesNotMatch(check, /\bLIKE\b/)
+  // No LIKE comparison is left in the code (its comment names the word).
+  assert.doesNotMatch(check, /LIKE '/)
 })
