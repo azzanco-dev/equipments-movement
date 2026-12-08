@@ -93,7 +93,7 @@ export interface HoursProjectPanelProps {
  * The project panel of the hours hub (the frame «ورقة الادخال»): the
  * project's head, the month's standard hours, the three-colour progress
  * with its legend, the header row and one row per unit, then the footer
- * «حفظ N» / «حفظ والانتقال للمشروع التالي» / «مستحق العميل للمكتوب».
+ * «حفظ N» / «حفظ والانتقال للمشروع التالي» / «مستحق العميل للساعات المسجلة».
  * From `lg` the card is at most as tall as the room the page gives it and
  * its units scroll inside it, the header row staying on top (owner
  * 2026-12-08: the page itself does not scroll).

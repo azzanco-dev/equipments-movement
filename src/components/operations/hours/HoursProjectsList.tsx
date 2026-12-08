@@ -90,7 +90,7 @@ function HubSearchInput({
  * The projects of the month (the frame's side list): a search over the
  * project and company names, the groups «تحتاج ادخال / تحتاج مراجعة /
  * جاهزة للفوترة» (and «مكتملة» once everything shows) with their counts,
- * each project with its line («مكتوب 12 من 30») and its progress bar, and
+ * each project with its line («مسجل 12 من 30») and its progress bar, and
  * «N مشروعا اخر · عرض الكل» under them.
  */
 export function HoursProjectsList({

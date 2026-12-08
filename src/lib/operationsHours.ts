@@ -301,7 +301,7 @@ export function hubFigures(rows: readonly HoursHubRow[]) {
 }
 
 /** The project's line under its name, by its stage (the frame):
- *  «مكتوب 12 من 30», «معتمد 30 من 38», «مفوتر 8 من 48». */
+ *  «مسجل 12 من 30», «معتمد 30 من 38», «مفوتر 8 من 48». */
 export function hubStageLine(row: HoursHubRow): {
   key: TranslationKey
   count: number
