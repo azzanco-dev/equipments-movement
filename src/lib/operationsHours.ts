@@ -65,17 +65,19 @@ export const HOURS_ACTION_LABEL: Readonly<Record<HoursAction, TranslationKey>> =
     return: 'opsHubActReturn',
   }
 
-/** The action under a status badge (the frame): pending / draft → «ارسال
- *  للمراجعة» (`sales.manage`), under review → «اعتماد» (`sales.approve`); a
- *  ready, held or invoiced month has none — a ready month shows its badge
- *  alone and its hold sits in the row menu (owner 2026-12-07), a hold is
- *  released from the row menu. */
+/** The action under a status badge. Since 0229 (owner 2026-12-08, «من
+ *  صلاحية المبيعات لما يحط الساعات, يكون جاهز للفوترة مباشرة») hours typed by
+ *  sales are ready at once, so a unit with no record has NO action: type
+ *  and «حفظ». «ارسال للمراجعة» (`sales.manage`) is left for a stored draft
+ *  and «اعتماد» (`sales.approve`) for a month under review — the review
+ *  path of the foremen's entry, built later; a ready, held or invoiced
+ *  month has none (its hold sits in the row menu, a hold is released
+ *  from the row menu). */
 export function hoursPrimaryAction(
   status: HoursDisplayStatus,
   can: { manage: boolean; approve: boolean },
 ): HoursAction | null {
   switch (status) {
-    case 'pending':
     case 'draft':
       return can.manage ? 'submit' : null
     case 'under_review':
@@ -705,34 +707,26 @@ export function slotSelectable(row: Pick<HoursSlotRow, 'display_status'>) {
   return row.display_status !== 'invoiced'
 }
 
-/**
- * «ارسال للمراجعة» on the selection (`sales.manage`), like the row action:
- * a selected pending / draft unit (not held) with unsaved typed changes is
- * saved with `submit: true` (`saveCardIds`); a selected draft with a record
- * and no typed change is sent by `submit_card_months` (`submitMonthIds`).
- */
-export function bulkSubmitTargets(
+/** «ارسال للمراجعة» on the selection (`sales.manage`), like the row action
+ *  since 0229: the selected stored drafts, not held, with no unsaved typed
+ *  change (a save makes the month ready) — their month ids. */
+export function bulkSubmitIds(
   rows: readonly BulkRow[],
   selected: ReadonlySet<string>,
   changedCardIds: ReadonlySet<string>,
   can: BulkCan,
-): { saveCardIds: string[]; submitMonthIds: string[]; count: number } {
-  const saveCardIds: string[] = []
-  const submitMonthIds: string[] = []
-  if (can.manage)
-    for (const row of rows) {
-      if (!selected.has(row.card_id)) continue
-      if (row.display_status !== 'pending' && row.display_status !== 'draft')
-        continue
-      if (changedCardIds.has(row.card_id)) saveCardIds.push(row.card_id)
-      else if (row.status === 'draft' && row.month_id)
-        submitMonthIds.push(row.month_id)
-    }
-  return {
-    saveCardIds,
-    submitMonthIds,
-    count: saveCardIds.length + submitMonthIds.length,
-  }
+): string[] {
+  if (!can.manage) return []
+  return rows
+    .filter(
+      (row) =>
+        selected.has(row.card_id) &&
+        row.display_status === 'draft' &&
+        row.status === 'draft' &&
+        !changedCardIds.has(row.card_id) &&
+        row.month_id,
+    )
+    .map((row) => row.month_id!)
 }
 
 /** «اعتماد» on the selection (`sales.approve`): the selected units under

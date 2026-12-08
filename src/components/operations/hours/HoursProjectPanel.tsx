@@ -45,8 +45,6 @@ export interface HoursSelection {
   submitCount: number | null
   approveCount: number | null
   returnCount: number | null
-  /** Unsaved rows that cannot be saved (an invalid figure or note). */
-  submitBlocked: boolean
   onSubmit: () => void
   onApprove: () => void
   onReturn: () => void
@@ -191,13 +189,12 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
     label: string,
     icon: ReactNode,
     onClick: () => void,
-    blocked = false,
   ) =>
     count === null ? null : (
       <Button
         variant="outline"
         icon={icon}
-        disabled={count === 0 || blocked || saving || bulkBusy}
+        disabled={count === 0 || saving || bulkBusy}
         onClick={onClick}
       >
         <span className="whitespace-nowrap">
@@ -373,7 +370,6 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
                   t(HOURS_ACTION_LABEL.submit),
                   <ArrowUp size={14} aria-hidden="true" />,
                   selection.onSubmit,
-                  selection.submitBlocked,
                 )}
                 {bulkButton(
                   selection.approveCount,

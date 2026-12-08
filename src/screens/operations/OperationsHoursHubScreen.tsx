@@ -30,7 +30,7 @@ import { localizedName } from '@/lib/localizedName'
 import {
   bulkApproveIds,
   bulkReturnIds,
-  bulkSubmitTargets,
+  bulkSubmitIds,
   hoursHubErrorMessage,
   hubFigures,
   hubRowKey,
@@ -366,13 +366,12 @@ function HoursHub() {
     setSaveError(hoursHubErrorMessage(error))
   }
 
-  /** «حفظ N»: the changed rows and the standard hours in ONE call. */
-  const save = async (submitCardId?: string): Promise<boolean> => {
+  /** «حفظ N»: the changed rows and the standard hours in ONE call. Since
+   *  0229 what sales saves is ready for invoicing at once. */
+  const save = async (): Promise<boolean> => {
     if (!canManage || !selected || standardInvalid || invalidRows.length)
       return false
-    const items = changed.map(({ item }) =>
-      item.card_id === submitCardId ? { ...item, submit: true } : item,
-    )
+    const items = changed.map(({ item }) => item)
     if (!items.length && !standardChanged) return true
     setSaving(true)
     setSaveError(null)
@@ -412,12 +411,7 @@ function HoursHub() {
 
   // --- The bulk actions of the selection.
   const bulkCan = { manage: canManage, approve: canApprove }
-  const submitTargets = bulkSubmitTargets(
-    rows,
-    selection,
-    changedCardIds,
-    bulkCan,
-  )
+  const submitIds = bulkSubmitIds(rows, selection, changedCardIds, bulkCan)
   const approveIds = bulkApproveIds(rows, selection, changedCardIds, bulkCan)
   const returnIds = bulkReturnIds(rows, selection, bulkCan)
   const toggleUnit = (row: HoursSlotRow, checked: boolean) =>
@@ -433,47 +427,22 @@ function HoursHub() {
         ? new Set(rows.filter(slotSelectable).map((row) => row.card_id))
         : new Set(),
     )
-  /** «ارسال للمراجعة» on the selection: ONE save of every typed change (the
-   *  selected changed rows with `submit: true`), then ONE send of the
-   *  selected drafts that have no typed change. */
+  /** «ارسال للمراجعة» on the selection: ONE send of the selected stored
+   *  drafts (the review path; what sales types is ready at once). */
   const bulkSubmit = async () => {
-    const targets = submitTargets
-    if (!canManage || !targets.count || standardInvalid || invalidRows.length)
-      return
+    if (!submitIds.length) return
     setBulkBusy(true)
     setSaveError(null)
-    if (changed.length || standardChanged) {
-      const submitIds = new Set(targets.saveCardIds)
-      const saved = await saveHoursMonth({
-        month,
-        items: changed.map(({ item }) =>
-          submitIds.has(item.card_id) ? { ...item, submit: true } : item,
-        ),
-        companyId,
-        projectId,
-        standardHours: standardChanged ? standardValue : null,
-      })
-      if (saved.error) {
-        setBulkBusy(false)
-        fail(saved.error)
-        return
-      }
-    }
-    if (targets.submitMonthIds.length) {
-      const sent = await submitCardMonths(targets.submitMonthIds)
-      if (sent.error) {
-        setBulkBusy(false)
-        fail(sent.error)
-        // The typed changes may be saved already: show what is stored.
-        refresh()
-        return
-      }
-    }
+    const result = await submitCardMonths(submitIds)
     setBulkBusy(false)
+    if (result.error) {
+      fail(result.error)
+      return
+    }
     toast({
       title: t('opsHubSubmitted').replace(
         '{units}',
-        rentalUnitsWords(targets.count, lang, 'nominative'),
+        rentalUnitsWords(submitIds.length, lang, 'nominative'),
       ),
       tone: 'success',
     })
@@ -542,10 +511,6 @@ function HoursHub() {
   const code = (row: HoursSlotRow) => row.equipment_code ?? '—'
   const onAction = async (action: HoursAction, row: HoursSlotRow) => {
     if (action === 'submit') {
-      if (itemOf(row)) {
-        await save(row.card_id)
-        return
-      }
       if (row.month_id && row.status === 'draft')
         await run(
           row,
@@ -699,10 +664,9 @@ function HoursHub() {
               onToggle: toggleUnit,
               onToggleAll: toggleAll,
               onClear: () => setSelection(new Set()),
-              submitCount: canManage ? submitTargets.count : null,
+              submitCount: canManage ? submitIds.length : null,
               approveCount: canApprove ? approveIds.length : null,
               returnCount: canApprove ? returnIds.length : null,
-              submitBlocked: standardInvalid || invalidRows.length > 0,
               onSubmit: bulkSubmit,
               onApprove: bulkApprove,
               onReturn: () => {

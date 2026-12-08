@@ -128,7 +128,9 @@ test('statuses → badge and action', () => {
   })
 
   const all = { manage: true, approve: true }
-  assert.equal(lib.hoursPrimaryAction('pending', all), 'submit')
+  // 0229: hours typed by sales are ready at once, so a unit with no record
+  // has no action; «ارسال للمراجعة» is left for a stored draft.
+  assert.equal(lib.hoursPrimaryAction('pending', all), null)
   assert.equal(lib.hoursPrimaryAction('draft', all), 'submit')
   assert.equal(lib.hoursPrimaryAction('under_review', all), 'approve')
   // A ready month shows its badge alone: the hold lives in the row menu
@@ -569,16 +571,19 @@ test('the bulk actions take only the units each one may act on', () => {
   const changed = new Set(['pendingTyped', 'draftTyped', 'reviewTyped'])
   const all = { manage: true, approve: true }
 
-  const submit = lib.bulkSubmitTargets(rows, selected, changed, all)
-  assert.deepEqual(plain(submit.saveCardIds), ['pendingTyped', 'draftTyped'])
-  assert.deepEqual(plain(submit.submitMonthIds), ['m-draft'])
-  assert.equal(submit.count, 3)
-  assert.equal(
-    lib.bulkSubmitTargets(rows, selected, changed, {
-      manage: false,
-      approve: true,
-    }).count,
-    0,
+  // 0229: the send takes the stored drafts only (a typed change is saved
+  // as ready, a unit with no record has nothing to send).
+  assert.deepEqual(plain(lib.bulkSubmitIds(rows, selected, changed, all)), [
+    'm-draft',
+  ])
+  assert.deepEqual(
+    plain(
+      lib.bulkSubmitIds(rows, selected, changed, {
+        manage: false,
+        approve: true,
+      }),
+    ),
+    [],
   )
 
   assert.deepEqual(plain(lib.bulkApproveIds(rows, selected, changed, all)), [
@@ -628,7 +633,9 @@ test('the row renders the checkbox and the note control; the panel the bulk line
   assert.match(panel, /selectAll=\{selectAllBox\(\)\}/)
   assert.match(panel, /opsHubClearSelection/)
   // One call per bulk action in the screen.
-  assert.match(SCREEN, /submitCardMonths\(targets\.submitMonthIds\)/)
+  assert.match(SCREEN, /submitCardMonths\(submitIds\)/)
+  // 0229: nothing is saved with `submit` any more.
+  assert.doesNotMatch(SCREEN, /submit: true/)
   assert.match(SCREEN, /approveCardMonths\(approveIds\)/)
   assert.match(SCREEN, /returnCardMonths\(ids\)/)
   assert.match(

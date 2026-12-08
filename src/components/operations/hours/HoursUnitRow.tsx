@@ -404,13 +404,9 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
       </span>
     </Badge>
   )
-  // An approval or a hold acts on the stored figures: closed while the row
-  // has typed changes (the send for review saves them first).
-  const actionDisabled =
-    busy ||
-    invalid ||
-    (primary !== 'submit' && dirty) ||
-    (primary === 'submit' && !dirty && status === 'pending')
+  // Every action acts on the stored figures: closed while the row has
+  // typed changes (a save makes the month ready, 0229).
+  const actionDisabled = busy || invalid || dirty
   const actionButton = primary ? (
     <Button
       variant="outline"
