@@ -1,10 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronDown, ChevronLeft } from 'lucide-react'
+import {
+  ArrowUp,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  RotateCcw,
+  X,
+} from 'lucide-react'
 import { SalePrice } from '@/components/sales/SalePrice'
-import { Button, Input, cn } from '@/components/ui'
+import { Button, Checkbox, Input, cn } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import {
+  HOURS_ACTION_LABEL,
   slotCounts,
+  slotSelectable,
   unitsNoun,
   type HoursAction,
   type HoursHubDraft,
@@ -23,6 +32,27 @@ import {
 
 /** The units a phone shows before «عرض N معدة اخرى». */
 export const PHONE_UNITS_PREVIEW = 10
+
+/** The multi-select of the units (owner 2026-12-08, «اختيار متعدد للمعدات
+ *  في الساعات»): the selected card ids, held by the screen, and the bulk
+ *  actions with the number of selected units each acts on. */
+export interface HoursSelection {
+  selected: ReadonlySet<string>
+  onToggle: (row: HoursSlotRow, checked: boolean) => void
+  onToggleAll: (checked: boolean) => void
+  onClear: () => void
+  /** null = the user may not do it (no button). */
+  submitCount: number | null
+  approveCount: number | null
+  returnCount: number | null
+  /** Unsaved rows that cannot be saved (an invalid figure or note). */
+  submitBlocked: boolean
+  onSubmit: () => void
+  onApprove: () => void
+  onReturn: () => void
+  /** A bulk action is running. */
+  busy: boolean
+}
 
 export interface HoursProjectPanelProps {
   companyName: string
@@ -57,6 +87,8 @@ export interface HoursProjectPanelProps {
   notices?: ReactNode
   /** The unit a search by equipment opened, marked for a moment. */
   highlightCardId?: string | null
+  /** The multi-select; null when the user can neither send nor approve. */
+  selection?: HoursSelection | null
 }
 
 /**
@@ -95,6 +127,7 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
     writtenDue,
     notices,
     highlightCardId = null,
+    selection = null,
   } = props
   const { t, lang } = useI18n()
   const [allOnPhone, setAllOnPhone] = useState(false)
@@ -131,6 +164,47 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
     { key: 'opsHubLegendApproved', value: counts.approved, dot: 'bg-warning' },
     { key: 'opsHubLegendInvoiced', value: counts.invoiced, dot: 'bg-success' },
   ] as const
+
+  // The select-all box: checked when every selectable unit is selected,
+  // mixed when some are (read as such by screen readers).
+  const selectableRows = rows.filter(slotSelectable)
+  const selectedCount = selection
+    ? selectableRows.filter((row) => selection.selected.has(row.card_id)).length
+    : 0
+  const allSelected =
+    selectableRows.length > 0 && selectedCount === selectableRows.length
+  const bulkBusy = selection?.busy ?? false
+  const selectAllBox = (label?: string) =>
+    selection ? (
+      <Checkbox
+        aria-label={label ? undefined : t('opsHubSelectAll')}
+        label={label}
+        checked={
+          allSelected ? true : selectedCount > 0 ? 'indeterminate' : false
+        }
+        disabled={saving || bulkBusy || selectableRows.length === 0}
+        onCheckedChange={(checked) => selection.onToggleAll(checked === true)}
+      />
+    ) : null
+  const bulkButton = (
+    count: number | null,
+    label: string,
+    icon: ReactNode,
+    onClick: () => void,
+    blocked = false,
+  ) =>
+    count === null ? null : (
+      <Button
+        variant="outline"
+        icon={icon}
+        disabled={count === 0 || blocked || saving || bulkBusy}
+        onClick={onClick}
+      >
+        <span className="whitespace-nowrap">
+          {label} <bdi dir="ltr">({count})</bdi>
+        </span>
+      </Button>
+    )
 
   // The whole panel as a skeleton while its units load, also on a change of
   // project or month (owner 2026-12-07, «skeleton loading»).
@@ -217,7 +291,15 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
         className="flex flex-col gap-2 lg:-mx-1 lg:min-h-0 lg:overflow-y-auto lg:px-1 xl:scroll-pt-8"
         onKeyDown={moveFigureFocus}
       >
-        <HoursUnitsHead className="sticky top-0 z-[1] -mb-2 bg-bg pb-2" />
+        <HoursUnitsHead
+          className="sticky top-0 z-[1] -mb-2 bg-bg pb-2"
+          selectAll={selectAllBox()}
+        />
+        {selection && rows.length > 0 && (
+          <div className="flex items-center xl:hidden">
+            {selectAllBox(t('opsHubSelectAll'))}
+          </div>
+        )}
         {rows.map((row, index) => (
           <div
             key={row.slot_id}
@@ -235,9 +317,17 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
               canApprove={canApprove}
               dirty={isDirty(row)}
               invalid={isInvalid(row)}
-              busy={saving || busyCardId === row.card_id}
+              busy={saving || bulkBusy || busyCardId === row.card_id}
               onAction={onAction}
               highlighted={highlightCardId === row.card_id}
+              selection={
+                selection
+                  ? {
+                      checked: selection.selected.has(row.card_id),
+                      onChange: selection.onToggle,
+                    }
+                  : null
+              }
             />
           </div>
         ))}
@@ -263,48 +353,94 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
           scroll above it; sticky at the bottom of the window below. */}
       {rows.length > 0 && (
         <div
-          className="sticky bottom-0 z-10 -mx-4 -mb-4 flex flex-col gap-3 rounded-b-xl border-t bg-bg px-4 pt-3 md:flex-row md:items-center md:justify-between"
+          className="sticky bottom-0 z-10 -mx-4 -mb-4 flex flex-col gap-3 rounded-b-xl border-t bg-bg px-4 pt-3"
           style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
         >
-          <div className="order-1 flex items-center justify-between gap-2 md:order-2 md:justify-start">
-            <span className="text-xs text-muted">{t('opsHubDueWritten')}</span>
-            <SalePrice
-              value={writtenDue}
-              className="text-sm font-semibold text-fg"
-            />
-          </div>
-          {canManage && (
-            <div className="order-2 grid grid-cols-2 gap-3 md:order-1 md:flex md:items-center">
-              <Button
-                variant="primary"
-                className="h-11 md:h-9"
-                icon={<Check size={16} aria-hidden="true" />}
-                disabled={!canSave || standardInvalid}
-                loading={saving}
-                onClick={onSave}
-              >
-                {withLtr(t('opsHubSave'), '{count}', String(changedCount))}
-              </Button>
-              {onSaveNext && (
+          {/* The selection line, above the save buttons, while units are
+              selected: the count, the bulk actions with how many units
+              each acts on, and «الغاء التحديد». */}
+          {selection && selectedCount > 0 && (
+            <div className="flex flex-col gap-2 rounded-lg bg-surface px-3 py-2 md:flex-row md:flex-wrap md:items-center">
+              <span className="text-sm font-medium text-fg">
+                {t('opsHubSelected').replace(
+                  '{units}',
+                  rentalUnitsWords(selectedCount, lang, 'nominative'),
+                )}
+              </span>
+              <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
+                {bulkButton(
+                  selection.submitCount,
+                  t(HOURS_ACTION_LABEL.submit),
+                  <ArrowUp size={14} aria-hidden="true" />,
+                  selection.onSubmit,
+                  selection.submitBlocked,
+                )}
+                {bulkButton(
+                  selection.approveCount,
+                  t(HOURS_ACTION_LABEL.approve),
+                  <Check size={14} aria-hidden="true" />,
+                  selection.onApprove,
+                )}
+                {bulkButton(
+                  selection.returnCount,
+                  t(HOURS_ACTION_LABEL.return),
+                  <RotateCcw size={14} aria-hidden="true" />,
+                  selection.onReturn,
+                )}
                 <Button
-                  variant="outline"
-                  className="h-11 md:h-9"
-                  disabled={saving || standardInvalid}
-                  onClick={onSaveNext}
+                  variant="ghost"
+                  icon={<X size={14} aria-hidden="true" />}
+                  disabled={bulkBusy}
+                  onClick={selection.onClear}
                 >
-                  <span className="md:hidden">{t('opsHubNext')}</span>
-                  <span className="hidden md:inline">
-                    {t('opsHubSaveNext')}
-                  </span>
-                  <ChevronLeft
-                    size={16}
-                    aria-hidden="true"
-                    className="ltr:-scale-x-100"
-                  />
+                  {t('opsHubClearSelection')}
                 </Button>
-              )}
+              </div>
             </div>
           )}
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div className="order-1 flex items-center justify-between gap-2 md:order-2 md:justify-start">
+              <span className="text-xs text-muted">
+                {t('opsHubDueWritten')}
+              </span>
+              <SalePrice
+                value={writtenDue}
+                className="text-sm font-semibold text-fg"
+              />
+            </div>
+            {canManage && (
+              <div className="order-2 grid grid-cols-2 gap-3 md:order-1 md:flex md:items-center">
+                <Button
+                  variant="primary"
+                  className="h-11 md:h-9"
+                  icon={<Check size={16} aria-hidden="true" />}
+                  disabled={!canSave || standardInvalid || bulkBusy}
+                  loading={saving}
+                  onClick={onSave}
+                >
+                  {withLtr(t('opsHubSave'), '{count}', String(changedCount))}
+                </Button>
+                {onSaveNext && (
+                  <Button
+                    variant="outline"
+                    className="h-11 md:h-9"
+                    disabled={saving || standardInvalid || bulkBusy}
+                    onClick={onSaveNext}
+                  >
+                    <span className="md:hidden">{t('opsHubNext')}</span>
+                    <span className="hidden md:inline">
+                      {t('opsHubSaveNext')}
+                    </span>
+                    <ChevronLeft
+                      size={16}
+                      aria-hidden="true"
+                      className="ltr:-scale-x-100"
+                    />
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>

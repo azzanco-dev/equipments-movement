@@ -570,10 +570,25 @@ export function isValidStandardHours(value: string): boolean {
 
 // --- The save ----------------------------------------------------------------------------
 
-/** What is typed for one slot: the basic and the extra figure. */
+/** What is typed for one slot: the basic and the extra figure, and the
+ *  note of the month (owner 2026-12-08, «اضف ملاحظة لكل ادخال ساعة»). */
 export interface HoursHubDraft {
   basic: string
   extra: string
+  note: string
+}
+
+/** The note's limit (0225 `record_equipment_card_month`: `invalid_note`). */
+export const HOURS_NOTE_MAX = 500
+
+/** The note as the database stores it: trimmed, blank = none. */
+export function normalisedNote(note: string | null | undefined): string | null {
+  return note?.trim() || null
+}
+
+/** True when the typed note is longer than the database accepts. */
+export function noteTooLong(note: string | null | undefined): boolean {
+  return (note ?? '').trim().length > HOURS_NOTE_MAX
 }
 
 /** One item of `record_equipment_card_months.p_items` (0225). */
@@ -594,6 +609,7 @@ export function initialDraft(row: HoursSlotRow): HoursHubDraft {
     basic: stored.basic === null ? '' : String(stored.basic),
     extra:
       stored.extra === null || stored.extra === 0 ? '' : String(stored.extra),
+    note: row.recorded ? (row.note ?? '') : '',
   }
 }
 
@@ -603,7 +619,9 @@ export function initialDraft(row: HoursSlotRow): HoursHubDraft {
  * record or an invoiced month). The other figure keeps what is stored: an
  * hours unit keeps its days, a days unit keeps its hours (0 when never
  * recorded: hours are NOT NULL). An emptied extra is 0 when one was stored,
- * else null («unchanged»). The note is sent back as stored.
+ * else null («unchanged»). The note is the DRAFT's (trimmed, blank = none):
+ * a changed note alone makes an item too, but only with a basic figure —
+ * a note needs a record and a record needs hours.
  */
 export function slotSaveItem(
   row: HoursSlotRow,
@@ -615,16 +633,21 @@ export function slotSaveItem(
   const extraText = draft.extra.trim()
   if (
     !isValidFigure(basicText, takesDays) ||
-    !isValidFigure(extraText, takesDays)
+    !isValidFigure(extraText, takesDays) ||
+    noteTooLong(draft.note)
   )
     return null
   const stored = storedFigures(row)
   if (!basicText) return null
   const basic = Number(basicText)
   const extra = extraText ? Number(extraText) : null
+  const storedNote = row.recorded ? normalisedNote(row.note) : null
+  const note =
+    draft.note === undefined ? storedNote : normalisedNote(draft.note)
   const basicChanged = stored.basic === null || stored.basic !== basic
   const extraChanged = (stored.extra ?? 0) !== (extra ?? 0)
-  if (!basicChanged && !extraChanged) return null
+  const noteChanged = note !== storedNote
+  if (!basicChanged && !extraChanged && !noteChanged) return null
   const extraValue = extra ?? (stored.extra ? 0 : null)
   const storedHours = row.recorded ? toNumber(row.hours) : 0
   const storedDays = row.recorded ? toNullableNumber(row.days) : null
@@ -642,11 +665,11 @@ export function slotSaveItem(
       : row.recorded
         ? toNullableNumber(row.additional_days)
         : null,
-    note: row.note?.trim() || null,
+    note,
   }
 }
 
-/** True when a typed figure of the slot is invalid. */
+/** True when a typed figure of the slot, or its note, is invalid. */
 export function slotDraftInvalid(
   row: HoursSlotRow,
   draft: HoursHubDraft,
@@ -654,8 +677,100 @@ export function slotDraftInvalid(
   const takesDays = slotTakesDays(row)
   return (
     !isValidFigure(draft.basic, takesDays) ||
-    !isValidFigure(draft.extra, takesDays)
+    !isValidFigure(draft.extra, takesDays) ||
+    noteTooLong(draft.note)
   )
+}
+
+/** The note can be written once the row has a valid basic figure, typed or
+ *  stored (a record needs hours). */
+export function slotNoteWritable(
+  row: HoursSlotRow,
+  draft: HoursHubDraft,
+): boolean {
+  const basic = draft.basic.trim()
+  return basic !== '' && isValidFigure(basic, slotTakesDays(row))
+}
+
+// --- The multi-select (owner 2026-12-08, «اختيار متعدد للمعدات في الساعات») -------------
+
+type BulkRow = Pick<
+  HoursSlotRow,
+  'card_id' | 'month_id' | 'status' | 'display_status'
+>
+type BulkCan = { manage: boolean; approve: boolean }
+
+/** An invoiced unit-month cannot be selected (nothing acts on it). */
+export function slotSelectable(row: Pick<HoursSlotRow, 'display_status'>) {
+  return row.display_status !== 'invoiced'
+}
+
+/**
+ * «ارسال للمراجعة» on the selection (`sales.manage`), like the row action:
+ * a selected pending / draft unit (not held) with unsaved typed changes is
+ * saved with `submit: true` (`saveCardIds`); a selected draft with a record
+ * and no typed change is sent by `submit_card_months` (`submitMonthIds`).
+ */
+export function bulkSubmitTargets(
+  rows: readonly BulkRow[],
+  selected: ReadonlySet<string>,
+  changedCardIds: ReadonlySet<string>,
+  can: BulkCan,
+): { saveCardIds: string[]; submitMonthIds: string[]; count: number } {
+  const saveCardIds: string[] = []
+  const submitMonthIds: string[] = []
+  if (can.manage)
+    for (const row of rows) {
+      if (!selected.has(row.card_id)) continue
+      if (row.display_status !== 'pending' && row.display_status !== 'draft')
+        continue
+      if (changedCardIds.has(row.card_id)) saveCardIds.push(row.card_id)
+      else if (row.status === 'draft' && row.month_id)
+        submitMonthIds.push(row.month_id)
+    }
+  return {
+    saveCardIds,
+    submitMonthIds,
+    count: saveCardIds.length + submitMonthIds.length,
+  }
+}
+
+/** «اعتماد» on the selection (`sales.approve`): the selected units under
+ *  review, not held, with no unsaved typed change — their month ids. */
+export function bulkApproveIds(
+  rows: readonly BulkRow[],
+  selected: ReadonlySet<string>,
+  changedCardIds: ReadonlySet<string>,
+  can: BulkCan,
+): string[] {
+  if (!can.approve) return []
+  return rows
+    .filter(
+      (row) =>
+        selected.has(row.card_id) &&
+        row.display_status === 'under_review' &&
+        !changedCardIds.has(row.card_id) &&
+        row.month_id,
+    )
+    .map((row) => row.month_id!)
+}
+
+/** «رجوع للمراجعة» on the selection (`sales.approve`): the selected ready
+ *  units, not held — their month ids. */
+export function bulkReturnIds(
+  rows: readonly BulkRow[],
+  selected: ReadonlySet<string>,
+  can: BulkCan,
+): string[] {
+  if (!can.approve) return []
+  return rows
+    .filter(
+      (row) =>
+        selected.has(row.card_id) &&
+        row.display_status === 'ready' &&
+        row.month_id,
+    )
+    .map((row) => row.month_id!)
 }
 
 // --- Errors ----------------------------------------------------------------------------

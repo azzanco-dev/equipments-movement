@@ -404,7 +404,7 @@ test('the layout: no description, tabs on the title row, no page scroll from lg'
   const panel = component('HoursProjectPanel')
   assert.match(panel, /lg:max-h-full lg:min-h-0/)
   assert.match(panel, /lg:min-h-0 lg:overflow-y-auto/)
-  assert.match(panel, /<HoursUnitsHead className="sticky top-0/)
+  assert.match(panel, /<HoursUnitsHead\s+className="sticky top-0/)
   // «يحتاج انتباهك» left the page the same day and is no longer read.
   assert.doesNotMatch(SCREEN, /HoursAttention\b|fetchHoursAttention/)
   assert.match(component('HoursFigures'), /h-12/)
@@ -440,4 +440,199 @@ test('every loading state is a skeleton', () => {
     'HoursMonthBar',
   ])
     assert.doesNotMatch(component(name), /Spinner/, name)
+})
+
+// The owner's notes of 2026-12-08: a note for each unit's hours, and the
+// multi-select of the units.
+test('the note of a unit: the draft note in the item, a note-only change, the 500 limit', () => {
+  const base = {
+    slot_id: 's',
+    card_id: 'c',
+    month_id: 'm',
+    recorded: true,
+    hours: 220,
+    days: null,
+    additional_hours: null,
+    additional_days: null,
+    note: 'old',
+    status: 'draft',
+    display_status: 'draft',
+    card_rate_unit: 'hour',
+  }
+  assert.equal(lib.HOURS_NOTE_MAX, 500)
+  assert.equal(lib.initialDraft(base).note, 'old')
+  assert.equal(lib.initialDraft({ ...base, note: null }).note, '')
+  // Unchanged (the stored note, or the same note with spaces).
+  assert.equal(
+    lib.slotSaveItem(base, { basic: '220', extra: '', note: ' old ' }),
+    null,
+  )
+  // A note-only change makes an item with the draft note.
+  assert.deepEqual(
+    plain(lib.slotSaveItem(base, { basic: '220', extra: '', note: ' new ' })),
+    {
+      card_id: 'c',
+      hours: 220,
+      days: null,
+      additional_hours: null,
+      additional_days: null,
+      note: 'new',
+    },
+  )
+  // A cleared note is sent as none.
+  assert.equal(
+    plain(lib.slotSaveItem(base, { basic: '220', extra: '', note: '  ' })).note,
+    null,
+  )
+  // A figure change sends the draft note, not the stored one.
+  assert.equal(
+    plain(lib.slotSaveItem(base, { basic: '230', extra: '', note: 'x' })).note,
+    'x',
+  )
+  // A note needs hours: nothing to save without a basic figure.
+  const pending = {
+    ...base,
+    recorded: false,
+    hours: null,
+    note: null,
+    status: null,
+    display_status: 'pending',
+  }
+  assert.equal(
+    lib.slotSaveItem(pending, { basic: '', extra: '', note: 'x' }),
+    null,
+  )
+  assert.equal(
+    lib.slotNoteWritable(pending, { basic: '', extra: '', note: '' }),
+    false,
+  )
+  assert.equal(
+    lib.slotNoteWritable(pending, { basic: '12', extra: '', note: '' }),
+    true,
+  )
+  assert.equal(
+    lib.slotNoteWritable(pending, { basic: 'x', extra: '', note: '' }),
+    false,
+  )
+  // Longer than 500: invalid and not saved; exactly 500 is fine.
+  const long = 'a'.repeat(501)
+  assert.equal(
+    lib.slotDraftInvalid(base, { basic: '220', extra: '', note: long }),
+    true,
+  )
+  assert.equal(
+    lib.slotSaveItem(base, { basic: '220', extra: '', note: long }),
+    null,
+  )
+  assert.equal(
+    lib.slotDraftInvalid(base, {
+      basic: '220',
+      extra: '',
+      note: 'a'.repeat(500),
+    }),
+    false,
+  )
+  // An invoiced month never saves.
+  assert.equal(
+    lib.slotSaveItem(
+      { ...base, status: 'invoiced', display_status: 'invoiced' },
+      { basic: '220', extra: '', note: 'new' },
+    ),
+    null,
+  )
+})
+
+test('the bulk actions take only the units each one may act on', () => {
+  const unit = (id, status, display, monthId = `m-${id}`) => ({
+    card_id: id,
+    month_id: status ? monthId : null,
+    status,
+    display_status: display,
+  })
+  const rows = [
+    unit('pending', null, 'pending'),
+    unit('pendingTyped', null, 'pending'),
+    unit('draft', 'draft', 'draft'),
+    unit('draftTyped', 'draft', 'draft'),
+    unit('draftHeld', 'draft', 'held'),
+    unit('review', 'under_review', 'under_review'),
+    unit('reviewTyped', 'under_review', 'under_review'),
+    unit('reviewHeld', 'under_review', 'held'),
+    unit('ready', 'ready', 'ready'),
+    unit('readyHeld', 'ready', 'held'),
+    unit('invoiced', 'invoiced', 'invoiced'),
+    unit('notSelected', 'draft', 'draft'),
+  ]
+  const selected = new Set(
+    rows.map((row) => row.card_id).filter((id) => id !== 'notSelected'),
+  )
+  const changed = new Set(['pendingTyped', 'draftTyped', 'reviewTyped'])
+  const all = { manage: true, approve: true }
+
+  const submit = lib.bulkSubmitTargets(rows, selected, changed, all)
+  assert.deepEqual(plain(submit.saveCardIds), ['pendingTyped', 'draftTyped'])
+  assert.deepEqual(plain(submit.submitMonthIds), ['m-draft'])
+  assert.equal(submit.count, 3)
+  assert.equal(
+    lib.bulkSubmitTargets(rows, selected, changed, {
+      manage: false,
+      approve: true,
+    }).count,
+    0,
+  )
+
+  assert.deepEqual(plain(lib.bulkApproveIds(rows, selected, changed, all)), [
+    'm-review',
+  ])
+  assert.deepEqual(
+    plain(
+      lib.bulkApproveIds(rows, selected, changed, {
+        manage: true,
+        approve: false,
+      }),
+    ),
+    [],
+  )
+
+  assert.deepEqual(plain(lib.bulkReturnIds(rows, selected, all)), ['m-ready'])
+  assert.deepEqual(
+    plain(lib.bulkReturnIds(rows, selected, { manage: true, approve: false })),
+    [],
+  )
+
+  assert.equal(lib.slotSelectable(unit('x', 'invoiced', 'invoiced')), false)
+  assert.equal(lib.slotSelectable(unit('x', 'ready', 'held')), true)
+})
+
+test('the row renders the checkbox and the note control; the panel the bulk line', () => {
+  const row = component('HoursUnitRow')
+  assert.match(row, /<Checkbox\b/)
+  assert.match(row, /disabled=\{busy \|\| !slotSelectable\(row\)\}/)
+  assert.match(row, /MessageSquareText/)
+  assert.match(row, /<Textarea\b[\s\S]*?maxLength=\{HOURS_NOTE_MAX\}/)
+  assert.match(row, /noteControl\('wide'\)/)
+  assert.match(row, /noteControl\('phone'\)/)
+  // No new fixed column: the checkbox sits inside the unit column and the
+  // note under the «…» menu, so the unit column keeps its room at 1440 px
+  // (a 20 px select column and a 60 px menu column pushed the row out).
+  assert.doesNotMatch(row, /HOURS_COLS\.select/)
+  assert.match(row, /menu: 'xl:w-7 xl:shrink-0'/)
+  assert.match(
+    row,
+    /flex flex-col items-center gap-1', HOURS_COLS\.menu[\s\S]*?rowMenu\(false\)\}\s*\{noteControl\('wide'\)/,
+  )
+  // The phone card reads the note on its own line; the «…» stays small.
+  assert.match(row, /noteText \|\| t\('opsHubNoteAdd'\)/)
+  assert.doesNotMatch(row, /phonePrimary \? 'md'/)
+  const panel = component('HoursProjectPanel')
+  assert.match(panel, /selectAll=\{selectAllBox\(\)\}/)
+  assert.match(panel, /opsHubClearSelection/)
+  // One call per bulk action in the screen.
+  assert.match(SCREEN, /submitCardMonths\(targets\.submitMonthIds\)/)
+  assert.match(SCREEN, /approveCardMonths\(approveIds\)/)
+  assert.match(SCREEN, /returnCardMonths\(ids\)/)
+  assert.match(
+    SCREEN,
+    /setSelection\(new Set\(\)\)\n\s*\}, \[companyId, projectId, month\]\)/,
+  )
 })

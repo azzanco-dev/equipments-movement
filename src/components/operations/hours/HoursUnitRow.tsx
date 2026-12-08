@@ -4,12 +4,13 @@ import {
   Ban,
   Check,
   Info,
+  MessageSquareText,
   MoreHorizontal,
   RotateCcw,
   Truck,
   Unlock,
 } from 'lucide-react'
-import type { KeyboardEvent, ReactNode } from 'react'
+import { useId, type KeyboardEvent, type ReactNode } from 'react'
 import { SalePrice } from '@/components/sales/SalePrice'
 import {
   CompanyNumberChip,
@@ -19,18 +20,26 @@ import {
   AppLink,
   Badge,
   Button,
+  Checkbox,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
   IconButton,
   Input,
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverTrigger,
+  Textarea,
+  Tooltip,
   cn,
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import { localizedName } from '@/lib/localizedName'
 import {
   HOURS_ACTION_LABEL,
+  HOURS_NOTE_MAX,
   HOURS_STATUS_BADGE,
   dueBreakdown,
   estimateAdditionalDue,
@@ -38,7 +47,11 @@ import {
   formatHoursAmount,
   hoursMenuActions,
   hoursPrimaryAction,
+  isValidFigure,
+  noteTooLong,
   slotExtraBlock,
+  slotNoteWritable,
+  slotSelectable,
   slotTakesDays,
   toNumber,
   type HoursAction,
@@ -56,6 +69,9 @@ export const HOURS_COLS = {
   figure: 'xl:w-[84px] xl:shrink-0',
   due: 'xl:w-[140px] xl:shrink-0',
   state: 'xl:w-[140px] xl:shrink-0',
+  /** The «…» menu with the note button under it (the row is at least
+   *  two lines tall): one 28 px column, so the unit column keeps its room
+   *  at 1440 px, where a wider one pushed the row out of its card. */
   menu: 'xl:w-7 xl:shrink-0',
 }
 
@@ -128,8 +144,15 @@ export function moveFigureFocus(event: KeyboardEvent<HTMLElement>) {
   }
 }
 
-/** The header row over the unit rows (from `xl`). */
-export function HoursUnitsHead({ className }: { className?: string }) {
+/** The header row over the unit rows (from `xl`); `selectAll` is the
+ *  «select all» checkbox over the rows' checkboxes. */
+export function HoursUnitsHead({
+  className,
+  selectAll,
+}: {
+  className?: string
+  selectAll?: ReactNode
+}) {
   const { t } = useI18n()
   return (
     <div
@@ -138,7 +161,10 @@ export function HoursUnitsHead({ className }: { className?: string }) {
         className,
       )}
     >
-      <span className="min-w-0 flex-1 text-start">{t('opsHubHeadUnit')}</span>
+      <span className="flex min-w-0 flex-1 items-center gap-2 text-start">
+        {selectAll}
+        {t('opsHubHeadUnit')}
+      </span>
       <span className={cn('text-start', HOURS_COLS.figure)}>
         {t('opsHubHeadBasic')}
       </span>
@@ -174,6 +200,11 @@ export interface HoursUnitRowProps {
   onAction: (action: HoursAction, row: HoursSlotRow) => void
   /** Marked for a moment after a search by equipment opened it. */
   highlighted?: boolean
+  /** The multi-select; null = no checkbox (nothing the user may act on). */
+  selection?: {
+    checked: boolean
+    onChange: (row: HoursSlotRow, checked: boolean) => void
+  } | null
 }
 
 /**
@@ -197,8 +228,10 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
     busy = false,
     onAction,
     highlighted = false,
+    selection = null,
   } = props
   const { t, lang } = useI18n()
+  const fieldId = useId()
   const code = row.equipment_code ?? '—'
   const takesDays = slotTakesDays(row)
   const unitWord = t(takesDays ? 'opsHubUnitDay' : 'opsHubUnitHour')
@@ -289,7 +322,7 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
         invalid={
           (extra && extraDanger) ||
           (invalid &&
-            (extra ? draft.extra.trim() !== '' : draft.basic.trim() !== ''))
+            !isValidFigure(extra ? draft.extra : draft.basic, takesDays))
         }
         onChange={(event) =>
           onDraft(row, { [kind]: event.target.value } as Partial<HoursHubDraft>)
@@ -396,6 +429,130 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
       ? row.hold_note?.trim() ||
         localizedName(lang, row.hold_reason_name_ar, row.hold_reason_name_en)
       : null
+
+  // The note of the month (owner 2026-12-08): part of the row's draft,
+  // saved by «حفظ N» with the figures. A note needs a record and a record
+  // needs hours, so it is written once «الاساسي» holds a valid figure.
+  const noteText = draft.note.trim()
+  const noteReadOnly = !canManage || locked || busy
+  const noteWritable = slotNoteWritable(row, draft)
+  const noteInvalid = noteTooLong(draft.note)
+  const noteLabel = t('opsHubNoteButton').replace('{code}', code)
+  const noteControl = (layout: 'wide' | 'phone') => {
+    const id = `${fieldId}-note-${layout}`
+    return (
+      <Popover>
+        {layout === 'phone' ? (
+          // The phone card: a full line that reads the note itself.
+          <PopoverTrigger asChild>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={noteLabel}
+              data-hours-note={row.card_id}
+              icon={<MessageSquareText size={16} aria-hidden="true" />}
+              className={cn(
+                'h-10 w-full justify-start gap-2 px-2 text-start',
+                noteInvalid ? 'text-danger' : !noteText && 'text-muted',
+              )}
+            >
+              <span className="min-w-0 truncate">
+                {noteText || t('opsHubNoteAdd')}
+              </span>
+            </Button>
+          </PopoverTrigger>
+        ) : (
+          <Tooltip content={noteText || null}>
+            <PopoverTrigger asChild>
+              <IconButton
+                variant="ghost"
+                size="sm"
+                label={noteLabel}
+                title={noteText ? undefined : noteLabel}
+                data-hours-note={row.card_id}
+                disabled={noteReadOnly && !noteText}
+                className={cn('relative', noteInvalid && 'text-danger')}
+                icon={
+                  <>
+                    <MessageSquareText size={16} aria-hidden="true" />
+                    {noteText && (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          'absolute end-1 top-1 h-1.5 w-1.5 rounded-full',
+                          noteInvalid ? 'bg-danger' : 'bg-info',
+                        )}
+                      />
+                    )}
+                  </>
+                }
+              />
+            </PopoverTrigger>
+          </Tooltip>
+        )}
+        <PopoverContent
+          align="end"
+          className="flex w-72 max-w-[calc(100vw-1rem)] flex-col gap-2 p-3"
+        >
+          <label htmlFor={id} className="text-xs font-medium text-fg">
+            {withLtr(t('opsHubNoteLabel'), '{code}', code)}
+          </label>
+          <Textarea
+            id={id}
+            rows={3}
+            maxLength={HOURS_NOTE_MAX}
+            value={draft.note}
+            readOnly={noteReadOnly}
+            disabled={!noteReadOnly && !noteWritable}
+            invalid={noteInvalid}
+            placeholder={t('cardMonthNotePlaceholder')}
+            onChange={(event) => onDraft(row, { note: event.target.value })}
+            className="text-base md:text-sm"
+          />
+          {noteInvalid ? (
+            <span className="text-xs text-danger">
+              {t('cardMonthNoteTooLong')}
+            </span>
+          ) : noteReadOnly ? null : (
+            <span className="text-xs text-muted">
+              {t(noteWritable ? 'opsHubNoteSavedWith' : 'opsHubNoteNeedsHours')}
+            </span>
+          )}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] text-muted">
+              <bdi dir="ltr">
+                {draft.note.length} / {HOURS_NOTE_MAX}
+              </bdi>
+            </span>
+            <PopoverClose asChild>
+              <Button variant="outline" size="sm" className="h-10 md:h-7">
+                {t('opsHubNoteDone')}
+              </Button>
+            </PopoverClose>
+          </div>
+        </PopoverContent>
+      </Popover>
+    )
+  }
+
+  // On a phone the note line shows only when there is a note to read or
+  // the user may write one.
+  const phoneNote =
+    noteText || !noteReadOnly ? (
+      <div className="-my-1.5">{noteControl('phone')}</div>
+    ) : null
+
+  // The multi-select checkbox (owner 2026-12-08): an invoiced month cannot
+  // be selected.
+  const selectLabel = t('opsHubSelectUnit').replace('{code}', code)
+  const selectBox = selection ? (
+    <Checkbox
+      aria-label={selectLabel}
+      checked={selection.checked}
+      disabled={busy || !slotSelectable(row)}
+      onCheckedChange={(checked) => selection.onChange(row, checked === true)}
+    />
+  ) : null
 
   const rowMenu = (phonePrimary: boolean) => (
     <DropdownMenu>
@@ -505,12 +662,17 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
     >
       {/* From xl: one row, the columns of the header. */}
       <div className="hidden items-start gap-3 xl:flex">
-        <div className="flex min-w-[140px] flex-1 flex-col items-start gap-1.5">
-          {identity}
-          {contract}
-          {visitLine && (
-            <span className="text-[11px] text-muted">{visitLine}</span>
+        <div className="flex min-w-[140px] flex-1 items-start gap-2">
+          {selectBox && (
+            <div className="flex h-6 shrink-0 items-center">{selectBox}</div>
           )}
+          <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+            {identity}
+            {contract}
+            {visitLine && (
+              <span className="text-[11px] text-muted">{visitLine}</span>
+            )}
+          </div>
         </div>
         {basicField('wide')}
         {extraField('wide')}
@@ -525,17 +687,31 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
           )}
           {actionButton}
         </div>
-        <div className={HOURS_COLS.menu}>{rowMenu(false)}</div>
+        <div
+          className={cn('flex flex-col items-center gap-1', HOURS_COLS.menu)}
+        >
+          {rowMenu(false)}
+          {noteControl('wide')}
+        </div>
       </div>
 
       {/* Below xl: the phone card of the frame. */}
       <div className="flex flex-col gap-3 xl:hidden">
         <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-1">
-            {identity}
-            {visitLine && (
-              <span className="text-[11px] text-muted">{visitLine}</span>
+          <div className="flex min-w-0 items-start gap-2">
+            {selectBox && (
+              // A 40 px target around the 20 px box; the label hands its
+              // press to the checkbox inside it.
+              <label className="-m-2.5 flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center">
+                {selectBox}
+              </label>
             )}
+            <div className="flex min-w-0 flex-col gap-1">
+              {identity}
+              {visitLine && (
+                <span className="text-[11px] text-muted">{visitLine}</span>
+              )}
+            </div>
           </div>
           {contract}
         </div>
@@ -555,6 +731,7 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
             )}
           </div>
         </div>
+        {phoneNote}
       </div>
 
       {unusual && <div className="mt-2.5">{unusual}</div>}

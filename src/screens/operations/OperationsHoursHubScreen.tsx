@@ -28,6 +28,9 @@ import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
 import { localizedName } from '@/lib/localizedName'
 import {
+  bulkApproveIds,
+  bulkReturnIds,
+  bulkSubmitTargets,
   hoursHubErrorMessage,
   hubFigures,
   hubRowKey,
@@ -37,6 +40,7 @@ import {
   orderHubRows,
   slotDraftInvalid,
   slotSaveItem,
+  slotSelectable,
   toNumber,
   unitMatchesByProject,
   type HoldReasonRow,
@@ -203,6 +207,16 @@ function HoursHub() {
   const [saving, setSaving] = useState(false)
   const [busyCardId, setBusyCardId] = useState<string | null>(null)
   const [saveError, setSaveError] = useState<TranslationKey | null>(null)
+  // The multi-select (owner 2026-12-08, «اختيار متعدد للمعدات في الساعات»):
+  // card ids, cleared on a change of project or month, and after a reload
+  // kept only for the units still there and selectable.
+  const [selection, setSelection] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  )
+  const [bulkBusy, setBulkBusy] = useState(false)
+  useEffect(() => {
+    setSelection(new Set())
+  }, [companyId, projectId, month])
   const startRowsRequest = useListRequest()
   const loadRows = useCallback(
     async (quiet = false) => {
@@ -220,6 +234,17 @@ function HoursHub() {
         )
         if (signal.aborted) return
         setRows(slots)
+        setSelection((current) => {
+          if (!current.size) return current
+          const kept = new Set(
+            slots
+              .filter(
+                (slot) => slotSelectable(slot) && current.has(slot.card_id),
+              )
+              .map((slot) => slot.card_id),
+          )
+          return kept.size === current.size ? current : kept
+        })
         setDrafts({})
         setStandardDraft(null)
         setRowsState('ready')
@@ -292,6 +317,7 @@ function HoursHub() {
   const invalidRows = rows.filter(
     (row) => drafts[row.slot_id] && slotDraftInvalid(row, drafts[row.slot_id]),
   )
+  const changedCardIds = new Set(changed.map(({ row }) => row.card_id))
   const dirty = changed.length > 0 || standardChanged
   const writtenDue = rows.reduce(
     (sum, row) => (row.recorded ? sum + toNumber(row.client_due_total) : sum),
@@ -384,11 +410,104 @@ function HoursHub() {
       })
   }
 
+  // --- The bulk actions of the selection.
+  const bulkCan = { manage: canManage, approve: canApprove }
+  const submitTargets = bulkSubmitTargets(
+    rows,
+    selection,
+    changedCardIds,
+    bulkCan,
+  )
+  const approveIds = bulkApproveIds(rows, selection, changedCardIds, bulkCan)
+  const returnIds = bulkReturnIds(rows, selection, bulkCan)
+  const toggleUnit = (row: HoursSlotRow, checked: boolean) =>
+    setSelection((current) => {
+      const next = new Set(current)
+      if (checked && slotSelectable(row)) next.add(row.card_id)
+      else next.delete(row.card_id)
+      return next
+    })
+  const toggleAll = (checked: boolean) =>
+    setSelection(
+      checked
+        ? new Set(rows.filter(slotSelectable).map((row) => row.card_id))
+        : new Set(),
+    )
+  /** «ارسال للمراجعة» on the selection: ONE save of every typed change (the
+   *  selected changed rows with `submit: true`), then ONE send of the
+   *  selected drafts that have no typed change. */
+  const bulkSubmit = async () => {
+    const targets = submitTargets
+    if (!canManage || !targets.count || standardInvalid || invalidRows.length)
+      return
+    setBulkBusy(true)
+    setSaveError(null)
+    if (changed.length || standardChanged) {
+      const submitIds = new Set(targets.saveCardIds)
+      const saved = await saveHoursMonth({
+        month,
+        items: changed.map(({ item }) =>
+          submitIds.has(item.card_id) ? { ...item, submit: true } : item,
+        ),
+        companyId,
+        projectId,
+        standardHours: standardChanged ? standardValue : null,
+      })
+      if (saved.error) {
+        setBulkBusy(false)
+        fail(saved.error)
+        return
+      }
+    }
+    if (targets.submitMonthIds.length) {
+      const sent = await submitCardMonths(targets.submitMonthIds)
+      if (sent.error) {
+        setBulkBusy(false)
+        fail(sent.error)
+        // The typed changes may be saved already: show what is stored.
+        refresh()
+        return
+      }
+    }
+    setBulkBusy(false)
+    toast({
+      title: t('opsHubSubmitted').replace(
+        '{units}',
+        rentalUnitsWords(targets.count, lang, 'nominative'),
+      ),
+      tone: 'success',
+    })
+    setSelection(new Set())
+    refresh()
+  }
+  const bulkApprove = async () => {
+    if (!approveIds.length) return
+    setBulkBusy(true)
+    setSaveError(null)
+    const result = await approveCardMonths(approveIds)
+    setBulkBusy(false)
+    if (result.error) {
+      fail(result.error)
+      return
+    }
+    toast({
+      title: t('opsHubApproved').replace(
+        '{units}',
+        rentalUnitsWords(approveIds.length, lang),
+      ),
+      tone: 'success',
+    })
+    setSelection(new Set())
+    refresh()
+  }
+
   // --- The row actions.
   const [holdRow, setHoldRow] = useState<HoursSlotRow | null>(null)
   const [holdError, setHoldError] = useState<TranslationKey | null>(null)
   const [holdSaving, setHoldSaving] = useState(false)
   const [returnRow, setReturnRow] = useState<HoursSlotRow | null>(null)
+  /** The month ids of a bulk «رجوع للمراجعة» waiting for its confirm. */
+  const [returnBulk, setReturnBulk] = useState<string[] | null>(null)
   const [returnSaving, setReturnSaving] = useState(false)
   const [reasons, setReasons] = useState<HoldReasonRow[]>([])
   const [reasonsState, setReasonsState] = useState<
@@ -484,19 +603,28 @@ function HoursHub() {
     refresh()
   }
   const confirmReturn = async () => {
-    if (!returnRow?.month_id) return
+    const bulk = returnBulk
+    const ids = bulk ?? (returnRow?.month_id ? [returnRow.month_id] : [])
+    if (!ids.length) return
     setReturnSaving(true)
-    const result = await returnCardMonths([returnRow.month_id])
+    if (bulk) setBulkBusy(true)
+    const result = await returnCardMonths(ids)
     setReturnSaving(false)
+    setBulkBusy(false)
     setReturnRow(null)
+    setReturnBulk(null)
     if (result.error) {
       fail(result.error)
       return
     }
     toast({
-      title: t('opsHubReturned').replace('{units}', rentalUnitsWords(1, lang)),
+      title: t('opsHubReturned').replace(
+        '{units}',
+        rentalUnitsWords(ids.length, lang, 'nominative'),
+      ),
       tone: 'success',
     })
+    if (bulk) setSelection(new Set())
     refresh()
   }
 
@@ -564,6 +692,26 @@ function HoursHub() {
       onSaveNext={ordered.length > 1 ? saveNext : null}
       writtenDue={writtenDue}
       highlightCardId={highlight}
+      selection={
+        canManage || canApprove
+          ? {
+              selected: selection,
+              onToggle: toggleUnit,
+              onToggleAll: toggleAll,
+              onClear: () => setSelection(new Set()),
+              submitCount: canManage ? submitTargets.count : null,
+              approveCount: canApprove ? approveIds.length : null,
+              returnCount: canApprove ? returnIds.length : null,
+              submitBlocked: standardInvalid || invalidRows.length > 0,
+              onSubmit: bulkSubmit,
+              onApprove: bulkApprove,
+              onReturn: () => {
+                if (returnIds.length) setReturnBulk(returnIds)
+              },
+              busy: bulkBusy,
+            }
+          : null
+      }
       notices={
         <>
           {saveError && (
@@ -677,14 +825,24 @@ function HoursHub() {
         onConfirm={confirmHold}
       />
       <ConfirmDialog
-        open={returnRow !== null}
+        open={returnRow !== null || returnBulk !== null}
         onOpenChange={(open) => {
-          if (!open) setReturnRow(null)
+          if (!open) {
+            setReturnRow(null)
+            setReturnBulk(null)
+          }
         }}
-        title={t('opsHubReturnTitle').replace(
-          '{code}',
-          returnRow ? code(returnRow) : '',
-        )}
+        title={
+          returnBulk
+            ? t('opsHubReturnManyTitle').replace(
+                '{units}',
+                rentalUnitsWords(returnBulk.length, lang),
+              )
+            : t('opsHubReturnTitle').replace(
+                '{code}',
+                returnRow ? code(returnRow) : '',
+              )
+        }
         description={t('opsHubReturnDesc')}
         confirmLabel={t('opsHubActReturn')}
         loading={returnSaving}
