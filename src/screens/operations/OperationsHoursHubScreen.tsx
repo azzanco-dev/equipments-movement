@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { CalendarDays, Truck } from 'lucide-react'
 import { usePermissions } from '@/auth/PermissionsContext'
-import { HoursAttention } from '@/components/operations/hours/HoursAttention'
 import { HoursFigures } from '@/components/operations/hours/HoursFigures'
 import { HoursHoldDialog } from '@/components/operations/hours/HoursHoldDialog'
 import { HoursMonthBar } from '@/components/operations/hours/HoursMonthBar'
@@ -11,10 +10,7 @@ import {
   HoursProjectPicker,
   HoursProjectsList,
 } from '@/components/operations/hours/HoursProjectsList'
-import {
-  HoursAttentionSkeleton,
-  HoursProjectPanelSkeleton,
-} from '@/components/operations/hours/HoursSkeletons'
+import { HoursProjectPanelSkeleton } from '@/components/operations/hours/HoursSkeletons'
 import { useHoursUnitSearch } from '@/components/operations/hours/useHoursUnitSearch'
 import { presetMonthKeys } from '@/components/sales/CardMonthPicker'
 import { useListRequest } from '@/components/data-list/useListRequest'
@@ -45,7 +41,6 @@ import {
   unitMatchesByProject,
   type HoldReasonRow,
   type HoursAction,
-  type HoursAttentionRow,
   type HoursHubDraft,
   type HoursHubRow,
   type HoursSaveItem,
@@ -54,7 +49,6 @@ import {
 import {
   approveCardMonths,
   fetchHoldReasons,
-  fetchHoursAttention,
   fetchHoursHub,
   fetchHoursSlots,
   holdCardMonth,
@@ -86,8 +80,9 @@ const HIGHLIGHT_MS = 2500
  * «ساعات التشغيل / الصفحة» and «/ الجوال»): the month's hub over migration
  * 0225 — the month tabs and line, the four figures, the projects grouped by
  * stage, the chosen project's units with «الاساسي» / «الاضافي» typed inline,
- * their due, their review status and its action, the hold dialog, and
- * «يحتاج انتباهك». State lives in the URL (`month`, `company`, `project`).
+ * their due, their review status and its action, and the hold dialog. From
+ * `lg` the page does not scroll: the projects and the units scroll inside
+ * their cards. State lives in the URL (`month`, `company`, `project`).
  * Reads with `sales.view` (fail closed), types / saves / sends for review
  * with `sales.manage`, approves / returns / holds / releases with
  * `sales.approve`; the database checks each again. Mounted on
@@ -139,9 +134,10 @@ function HoursHub() {
     [params, pathname],
   )
 
-  // --- The month: the hub, «يحتاج انتباهك» and the earliest card month.
+  // --- The month: the hub and the earliest card month. «يحتاج انتباهك»,
+  // the card under the two sections, left the page on the owner's word
+  // (2026-12-08, «والقسم الي تحت شيله») and is no longer read.
   const [hub, setHub] = useState<HoursHubRow[]>([])
-  const [attention, setAttention] = useState<HoursAttentionRow | null>(null)
   const [hubState, setHubState] = useState<'loading' | 'error' | 'ready'>(
     'loading',
   )
@@ -153,14 +149,12 @@ function HoursHub() {
       if (!canView) return
       if (!quiet) setHubState('loading')
       try {
-        const [rows, attentionRow, earliestDay] = await Promise.all([
+        const [rows, earliestDay] = await Promise.all([
           fetchHoursHub(month, signal),
-          fetchHoursAttention(month, signal),
           fetchEarliestCardDay(signal),
         ])
         if (signal.aborted) return
         setHub(rows)
-        setAttention(attentionRow)
         setEarliestMonth(earliestDay ? monthKeyOf(earliestDay) : null)
         setHubState('ready')
       } catch {
@@ -591,7 +585,14 @@ function HoursHub() {
   )
 
   return (
-    <div className="space-y-3">
+    // From `lg` the page itself never scrolls (owner 2026-12-08, «ما ابغى
+    // يكون لها scroll، فقط scroll لقائمة الشركات والمشاريع و scroll
+    // للمعدات»): the hub is as tall as the window under the app header
+    // (h-16) inside the shell's `lg:p-8`, so 100dvh − 4rem − 2 × 2rem, and
+    // only the projects list and the units scroll, each inside its card. A
+    // very short window falls back to the page scroll (the minimum height).
+    // Below `lg` (phones, tablets) the page scrolls as before.
+    <div className="flex flex-col gap-3 lg:h-[calc(100dvh-8rem)] lg:min-h-[30rem]">
       {/* No description line, the month tabs and line on the title's row
           and one compact strip of figures: the two sections start high
           (owner 2026-12-07, «فضي مساحة فوق»). */}
@@ -640,11 +641,11 @@ function HoursHub() {
                       {...searchProps}
                     />
                   </div>
-                  <div className="flex flex-col gap-4 min-[1380px]:flex-row min-[1380px]:items-start">
-                    {/* Sticky under the app header (h-16) while the page
-                        scrolls, never taller than the visible area; its
-                        groups scroll inside it (CSS only). */}
-                    <div className="hidden w-[340px] shrink-0 min-[1380px]:sticky min-[1380px]:top-20 min-[1380px]:flex min-[1380px]:max-h-[calc(100dvh-6rem)] min-[1380px]:flex-col">
+                  {/* The two cards take the height left under the figures;
+                      each is at most that tall and scrolls inside (the
+                      projects' groups, the panel's units). CSS only. */}
+                  <div className="flex min-h-0 flex-1 flex-col gap-4 min-[1380px]:flex-row">
+                    <div className="hidden w-[340px] shrink-0 min-[1380px]:flex min-[1380px]:min-h-0 min-[1380px]:flex-col">
                       <HoursProjectsList
                         rows={ordered}
                         loading={hubState === 'loading'}
@@ -653,14 +654,9 @@ function HoursHub() {
                         {...searchProps}
                       />
                     </div>
-                    <div className="min-w-0 flex-1">{panel}</div>
+                    <div className="min-h-0 min-w-0 flex-1">{panel}</div>
                   </div>
                 </>
-              )}
-              {hubState === 'loading' ? (
-                <HoursAttentionSkeleton />
-              ) : (
-                <HoursAttention data={attention} />
               )}
             </>
           )}

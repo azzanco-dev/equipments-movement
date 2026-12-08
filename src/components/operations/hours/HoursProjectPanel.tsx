@@ -64,6 +64,9 @@ export interface HoursProjectPanelProps {
  * project's head, the month's standard hours, the three-colour progress
  * with its legend, the header row and one row per unit, then the footer
  * «حفظ N» / «حفظ والانتقال للمشروع التالي» / «مستحق العميل للمكتوب».
+ * From `lg` the card is at most as tall as the room the page gives it and
+ * its units scroll inside it, the header row staying on top (owner
+ * 2026-12-08: the page itself does not scroll).
  */
 export function HoursProjectPanel(props: HoursProjectPanelProps) {
   const {
@@ -134,7 +137,7 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
   if (loading) return <HoursProjectPanelSkeleton />
 
   return (
-    <div className="flex flex-col gap-4 rounded-xl border bg-bg p-4">
+    <div className="flex flex-col gap-4 rounded-xl border bg-bg p-4 lg:max-h-full lg:min-h-0">
       {/* The head. */}
       <div className="flex flex-col items-start gap-0.5">
         <span className="text-xs text-muted">{companyName}</span>
@@ -207,9 +210,14 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
 
       {notices}
 
-      {/* The units. */}
-      <div className="flex flex-col gap-2" onKeyDown={moveFigureFocus}>
-        <HoursUnitsHead />
+      {/* The units: from `lg` they scroll here, inside the card (the
+          side padding keeps a row's focus ring from being clipped, the
+          scroll padding keeps a focused row clear of the header row). */}
+      <div
+        className="flex flex-col gap-2 lg:-mx-1 lg:min-h-0 lg:overflow-y-auto lg:px-1 xl:scroll-pt-8"
+        onKeyDown={moveFigureFocus}
+      >
+        <HoursUnitsHead className="sticky top-0 z-[1] -mb-2 bg-bg pb-2" />
         {rows.map((row, index) => (
           <div
             key={row.slot_id}
@@ -249,9 +257,10 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
         )}
       </div>
 
-      {/* The footer: sticky at the bottom of the window on every screen
-          (owner 2026-12-07, «ما اقدر اعدل واحفظ»: in a long project the
-          save sat under the last unit, out of sight). */}
+      {/* The footer: always in view (owner 2026-12-07, «ما اقدر اعدل
+          واحفظ»: in a long project the save sat under the last unit, out
+          of sight) — the foot of the card from `lg`, where the units
+          scroll above it; sticky at the bottom of the window below. */}
       {rows.length > 0 && (
         <div
           className="sticky bottom-0 z-10 -mx-4 -mb-4 flex flex-col gap-3 rounded-b-xl border-t bg-bg px-4 pt-3 md:flex-row md:items-center md:justify-between"

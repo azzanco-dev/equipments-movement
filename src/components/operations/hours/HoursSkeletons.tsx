@@ -135,7 +135,7 @@ export function HoursProjectPanelSkeleton() {
   return (
     <div
       aria-busy="true"
-      className="flex flex-col gap-4 rounded-xl border bg-bg p-4"
+      className="flex flex-col gap-4 rounded-xl border bg-bg p-4 lg:max-h-full lg:overflow-hidden"
     >
       <div aria-hidden="true" className="flex flex-col gap-1.5">
         <Skeleton variant="text" className="h-3 w-32" />

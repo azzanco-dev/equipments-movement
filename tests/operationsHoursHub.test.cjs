@@ -388,12 +388,25 @@ test('the search by equipment is server-side, narrow and limited', () => {
   assert.equal(byProject.size, 2)
 })
 
-test('the layout: no description, tabs on the title row, a sticky side list', () => {
+test('the layout: no description, tabs on the title row, no page scroll from lg', () => {
   assert.doesNotMatch(SCREEN, /description=\{t\('opsHubPageDesc'\)\}/)
   assert.match(SCREEN, /actions=\{\s*canView \? \(\s*<HoursMonthBar/)
-  assert.match(SCREEN, /min-\[1380px\]:sticky min-\[1380px\]:top-20/)
-  assert.match(SCREEN, /max-h-\[calc\(100dvh-6rem\)\]/)
+  // Owner 2026-12-08: the page is as tall as the window under the header
+  // and only the projects list and the units scroll, inside their cards.
+  assert.match(SCREEN, /lg:h-\[calc\(100dvh-8rem\)\] lg:min-h-\[30rem\]/)
+  assert.match(
+    SCREEN,
+    /flex min-h-0 flex-1 flex-col gap-4 min-\[1380px\]:flex-row/,
+  )
+  assert.doesNotMatch(SCREEN, /sticky/)
+  assert.match(component('HoursProjectsList'), /max-h-full min-h-0/)
   assert.match(component('HoursProjectsList'), /overflow-y-auto/)
+  const panel = component('HoursProjectPanel')
+  assert.match(panel, /lg:max-h-full lg:min-h-0/)
+  assert.match(panel, /lg:min-h-0 lg:overflow-y-auto/)
+  assert.match(panel, /<HoursUnitsHead className="sticky top-0/)
+  // «يحتاج انتباهك» left the page the same day and is no longer read.
+  assert.doesNotMatch(SCREEN, /HoursAttention\b|fetchHoursAttention/)
   assert.match(component('HoursFigures'), /h-12/)
 })
 
@@ -416,7 +429,6 @@ test('every loading state is a skeleton', () => {
     SCREEN,
     /hubState === 'loading' \? \(\s*<HoursProjectPanelSkeleton \/>/,
   )
-  assert.match(SCREEN, /<HoursAttentionSkeleton \/>/)
   assert.match(
     component('HoursProjectsList'),
     /<HoursProjectPickerSkeleton \/>/,

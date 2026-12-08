@@ -129,10 +129,15 @@ export function moveFigureFocus(event: KeyboardEvent<HTMLElement>) {
 }
 
 /** The header row over the unit rows (from `xl`). */
-export function HoursUnitsHead() {
+export function HoursUnitsHead({ className }: { className?: string }) {
   const { t } = useI18n()
   return (
-    <div className="hidden items-end gap-3 px-[15px] text-xs text-muted xl:flex">
+    <div
+      className={cn(
+        'hidden items-end gap-3 px-[15px] text-xs text-muted xl:flex',
+        className,
+      )}
+    >
       <span className="min-w-0 flex-1 text-start">{t('opsHubHeadUnit')}</span>
       <span className={cn('text-start', HOURS_COLS.figure)}>
         {t('opsHubHeadBasic')}
