@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Badge, Button, SearchInput, Select, cn } from '@/components/ui'
+import { Button, SearchInput, Select, cn } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import { localizedName } from '@/lib/localizedName'
 import {
@@ -11,6 +11,7 @@ import {
   matchedCompanyNumber,
   otherProjectsWords,
   type HoursHubRow,
+  type HoursStage,
   type HoursUnitMatch,
 } from '@/lib/operationsHours'
 import { CompanyNumberChip } from '@/components/sales/UnitIdentityCell'
@@ -21,6 +22,18 @@ import {
 } from './HoursSkeletons'
 import { withLtr } from './HoursUnitRow'
 import type { HoursUnitSearchState } from './useHoursUnitSearch'
+
+/** The section heads of the list (owner 2026-12-08, «ابغاك توضح الاقسام …
+ *  بحيث تكون بارزة, ممكن تكون في مستطيل بلون مميز»): each a rectangle in the
+ *  soft tone of its status badge, with the tone's own colour for the text —
+ *  grey «تحتاج ادخال» like «بانتظار الساعات», blue «تحتاج مراجعة», amber
+ *  «جاهزة للفوترة», green «مكتملة» (the colours of the progress bars too). */
+export const HOURS_STAGE_HEAD: Readonly<Record<HoursStage, string>> = {
+  entry: 'bg-surface-hover text-fg',
+  review: 'bg-info-soft text-info',
+  billing: 'bg-warning-soft text-warning',
+  done: 'bg-success-soft text-success',
+}
 
 /** At most this many projects per group before «عرض الكل». */
 export const HUB_GROUP_PREVIEW = 4
@@ -125,19 +138,18 @@ export function HoursProjectsList({
         ) : (
           groups
             .filter((group) => group.count > 0)
-            .map((group, index) => (
-              <section
-                key={group.stage}
-                className={cn(
-                  'flex flex-col gap-1',
-                  index > 0 && 'border-t pt-3',
-                )}
-              >
-                <h3 className="flex items-center gap-1.5 text-xs font-medium text-muted">
+            .map((group) => (
+              <section key={group.stage} className="flex flex-col gap-1">
+                <h3
+                  className={cn(
+                    'flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-[13px] font-bold',
+                    HOURS_STAGE_HEAD[group.stage],
+                  )}
+                >
                   {t(HOURS_STAGE_LABEL[group.stage])}
-                  <Badge size="sm">
-                    <bdi dir="ltr">{group.count}</bdi>
-                  </Badge>
+                  <bdi dir="ltr" className="tabular-nums">
+                    {group.count}
+                  </bdi>
                 </h3>
                 {group.shown.map((row) => (
                   <ProjectItem

@@ -643,3 +643,42 @@ test('the row renders the checkbox and the note control; the panel the bulk line
     /setSelection\(new Set\(\)\)\n\s*\}, \[companyId, projectId, month\]\)/,
   )
 })
+
+test('the visit dates of a row: the entry in the month, the exit whenever it left', () => {
+  const month = '2026-11'
+  // Inside the unit all month: nothing to show.
+  assert.deepEqual(plain(lib.slotVisitMarks('2026-09-03', null, month)), {
+    entered: null,
+    exited: null,
+  })
+  // Entered and left inside the month: both, the exit marked as partial.
+  assert.deepEqual(
+    plain(lib.slotVisitMarks('2026-11-05', '2026-11-15', month)),
+    {
+      entered: '05/11',
+      exited: { date: '15/11', inMonth: true },
+    },
+  )
+  // Left in a later month (owner 2026-12-08: the exit date shows whenever
+  // the unit has left): the date with its year, not a partial month.
+  assert.deepEqual(
+    plain(lib.slotVisitMarks('2026-09-03', '2026-12-03', month)),
+    {
+      entered: null,
+      exited: { date: '03/12/2026', inMonth: false },
+    },
+  )
+  const row = component('HoursUnitRow')
+  assert.match(row, /slotVisitMarks\(/)
+  assert.match(row, /visitMarks\.exited\.inMonth && 'font-medium text-warning'/)
+})
+
+test('the section heads of the projects list are tinted rectangles by status', () => {
+  const list = component('HoursProjectsList')
+  assert.match(list, /entry: 'bg-surface-hover text-fg'/)
+  assert.match(list, /review: 'bg-info-soft text-info'/)
+  assert.match(list, /billing: 'bg-warning-soft text-warning'/)
+  assert.match(list, /done: 'bg-success-soft text-success'/)
+  assert.match(list, /rounded-md px-2.5 py-1.5 text-.13px. font-bold/)
+  assert.match(list, /HOURS_STAGE_HEAD.group.stage./)
+})

@@ -53,13 +53,14 @@ import {
   slotNoteWritable,
   slotSelectable,
   slotTakesDays,
+  slotVisitMarks,
   toNumber,
   type HoursAction,
   type HoursHubDraft,
   type HoursSlotRow,
 } from '@/lib/operationsHours'
 import { rentalContractHref } from '@/lib/rentalContracts'
-import { monthKeyOf, type MonthKey } from '@/lib/sales'
+import type { MonthKey } from '@/lib/sales'
 import { saudiDateKey } from '@/lib/saudiTime'
 
 /** The fixed widths the header row and every unit row share (from `xl`),
@@ -281,19 +282,36 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
     additional: extraDue,
   })
 
-  const visitLine = (() => {
-    const inMonth = (value: string | null) =>
-      value !== null && monthKeyOf(saudiDateKey(value)) === month
-    const dayMonth = (value: string) => {
-      const key = saudiDateKey(value)
-      return `${key.slice(8, 10)}/${key.slice(5, 7)}`
-    }
-    if (inMonth(row.exit_at))
-      return withLtr(t('opsHubExited'), '{date}', dayMonth(row.exit_at!))
-    if (inMonth(row.entry_at))
-      return withLtr(t('opsHubEntered'), '{date}', dayMonth(row.entry_at!))
-    return null
-  })()
+  // The visit dates under the unit: the entry inside the shown month, and
+  // the exit whenever the unit has left — amber inside the shown month
+  // (a partial month), muted with its year when it left in another one.
+  const visitMarks = slotVisitMarks(
+    row.entry_at ? saudiDateKey(row.entry_at) : null,
+    row.exit_at ? saudiDateKey(row.exit_at) : null,
+    month,
+  )
+  const visitLine =
+    visitMarks.entered || visitMarks.exited ? (
+      <span className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-muted">
+        {visitMarks.entered && (
+          <span>
+            {withLtr(t('opsHubEntered'), '{date}', visitMarks.entered)}
+          </span>
+        )}
+        {visitMarks.entered && visitMarks.exited && (
+          <span aria-hidden="true">·</span>
+        )}
+        {visitMarks.exited && (
+          <span
+            className={cn(
+              visitMarks.exited.inMonth && 'font-medium text-warning',
+            )}
+          >
+            {withLtr(t('opsHubExited'), '{date}', visitMarks.exited.date)}
+          </span>
+        )}
+      </span>
+    ) : null
 
   const figureInput = (kind: 'basic' | 'extra', layout: 'wide' | 'phone') => {
     const extra = kind === 'extra'
@@ -665,9 +683,7 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
           <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
             {identity}
             {contract}
-            {visitLine && (
-              <span className="text-[11px] text-muted">{visitLine}</span>
-            )}
+            {visitLine}
           </div>
         </div>
         {basicField('wide')}
@@ -704,9 +720,7 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
             )}
             <div className="flex min-w-0 flex-col gap-1">
               {identity}
-              {visitLine && (
-                <span className="text-[11px] text-muted">{visitLine}</span>
-              )}
+              {visitLine}
             </div>
           </div>
           {contract}
