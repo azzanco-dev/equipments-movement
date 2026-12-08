@@ -410,15 +410,18 @@ BEGIN
   SELECT pg_get_functiondef('public.record_equipment_card_month(uuid, date, numeric, text, numeric, numeric, numeric, boolean)'::regprocedure) INTO v_rec;
   SELECT pg_get_functiondef('public.set_project_month_standard_hours(uuid, uuid, date, integer)'::regprocedure) INTO v_std;
 
-  IF v_rec NOT LIKE '%v_status := ''ready'';%'
-     OR v_rec LIKE '%under_review%'
-     OR v_rec NOT LIKE '%reviewed_at, reviewed_by%'
-     OR v_rec NOT LIKE '%card_month_invoiced_locked%'
-     OR v_rec NOT LIKE '%additional_shift_pct_missing%'
-     OR v_rec NOT LIKE '%assert_sales_manage%' THEN
+  -- strpos, not LIKE: in a LIKE pattern the underscore of under_review is a
+  -- wildcard and matched the words «under review» of a comment (found by the
+  -- rolled-back rehearsal of 2026-12-08).
+  IF strpos(v_rec, 'v_status := ''ready'';') = 0
+     OR strpos(v_rec, 'under_review') > 0
+     OR strpos(v_rec, 'reviewed_at, reviewed_by') = 0
+     OR strpos(v_rec, 'card_month_invoiced_locked') = 0
+     OR strpos(v_rec, 'additional_shift_pct_missing') = 0
+     OR strpos(v_rec, 'assert_sales_manage') = 0 THEN
     RAISE EXCEPTION '0229: record_equipment_card_month is not the ready-on-entry version';
   END IF;
-  IF v_std LIKE '%under_review%' OR v_std NOT LIKE '%assert_sales_manage%' THEN
+  IF strpos(v_std, 'under_review') > 0 OR strpos(v_std, 'assert_sales_manage') = 0 THEN
     RAISE EXCEPTION '0229: set_project_month_standard_hours still returns a record to review';
   END IF;
   IF (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace

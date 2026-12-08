@@ -116,3 +116,13 @@ test('the grants are restated and the review path of 0225 is untouched', () => {
     /0229: record_equipment_card_month is not the ready-on-entry version/,
   )
 })
+
+test('the self-check compares exact text (strpos), not LIKE patterns', () => {
+  // The rolled-back rehearsal of 2026-12-08 failed on a LIKE pattern: its
+  // underscore is a wildcard, so `under_review` matched «under review» in a
+  // comment of the function.
+  const check = SQL.slice(SQL.lastIndexOf('DO $$'))
+  assert.match(check, /strpos\(v_rec, 'under_review'\) > 0/)
+  assert.match(check, /strpos\(v_std, 'under_review'\) > 0/)
+  assert.doesNotMatch(check, /\bLIKE\b/)
+})
