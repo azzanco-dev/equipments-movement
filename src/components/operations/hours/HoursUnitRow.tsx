@@ -509,9 +509,9 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
             <span className="text-xs text-danger">
               {t('cardMonthNoteTooLong')}
             </span>
-          ) : noteReadOnly ? null : (
+          ) : noteReadOnly || noteWritable ? null : (
             <span className="text-xs text-muted">
-              {t(noteWritable ? 'opsHubNoteSavedWith' : 'opsHubNoteNeedsHours')}
+              {t('opsHubNoteNeedsHours')}
             </span>
           )}
           <div className="flex items-center justify-between gap-2">
