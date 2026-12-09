@@ -128,7 +128,8 @@ test('the two new children of «المبيعات» on sales.view, their routes a
   // phase 2 pages hidden. The cards left the tree on 2026-12-05 and the
   // contracts on 2026-12-07 (pages of «العمليات والتشغيل»).
   assert.deepEqual(keys, [
-    // 0199: «عروض الاسعار», listed last.
+    // 0236: «فواتير المبيعات», then 0199: «عروض الاسعار».
+    'sales/invoices',
     'sales/quotations',
     'sales/timesheets',
     'sales/months',
@@ -145,7 +146,7 @@ test('the two new children of «المبيعات» on sales.view, their routes a
   })
   assert.ok(plan.pages.has('sales/timesheets'))
   assert.ok(plan.pages.has('sales/months'))
-  assert.equal(plan.landing, 'sales/quotations')
+  assert.equal(plan.landing, 'sales/invoices')
   const none = nav.planShell({
     status: 'ready',
     permissions: new Map([['purchasing.view', 'all']]),

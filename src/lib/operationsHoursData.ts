@@ -267,3 +267,44 @@ export async function releaseCardMonthHold(input: {
     }),
   )
 }
+
+/** The invoice of an invoiced month (0236, owner 2026-12-09: «بدال كلمة
+ *  جاهزة للفوترة, يصير بدالها رقم الفاتورة وقابل انه يضغط عليها»). */
+export interface HoursMonthInvoice {
+  id: string
+  number: string
+}
+
+/** The sales invoice of each given month record (`sales_invoice_lines`
+ *  with its invoice), keyed by the month id. At most one line per month
+ *  (a unique key), so the panel's invoiced months need ONE read. Throws on
+ *  a failed query. */
+export async function fetchHoursMonthInvoices(
+  monthIds: readonly string[],
+  signal?: AbortSignal,
+): Promise<Map<string, HoursMonthInvoice>> {
+  const found = new Map<string, HoursMonthInvoice>()
+  if (!monthIds.length) return found
+  let request = supabase
+    .from('sales_invoice_lines')
+    .select('card_month_id,invoice:sales_invoices(id,invoice_number)')
+    .in('card_month_id', [...monthIds])
+    .limit(monthIds.length)
+  if (signal) request = request.abortSignal(signal)
+  const rows = unwrapRows<{
+    card_month_id: string
+    invoice:
+      | { id: string; invoice_number: string }
+      | { id: string; invoice_number: string }[]
+      | null
+  }>(await request)
+  for (const row of rows) {
+    const invoice = Array.isArray(row.invoice) ? row.invoice[0] : row.invoice
+    if (invoice)
+      found.set(row.card_month_id, {
+        id: invoice.id,
+        number: invoice.invoice_number,
+      })
+  }
+  return found
+}

@@ -1369,6 +1369,54 @@ export const quotationsListConfig: DataListConfig = {
 }
 
 /**
+ * «فواتير المبيعات» (0236): every sales invoice over the security_invoker
+ * view `sales_invoice_list`. Server-side search by number and client,
+ * filters by company (`in`), project and month (any of the ticked ones: the
+ * screen applies `project_ids` / `month_list` as array overlaps and injects
+ * the month choices), the invoice date newest first by default.
+ */
+export const salesInvoicesListConfig: DataListConfig = {
+  id: 'sales-invoices',
+  searchPlaceholder: 'salesInvoiceSearchPlaceholder',
+  searchFields: ['invoice_number', 'company_name_ar', 'company_name_en'],
+  defaultSort: 'invoice_date',
+  defaultDirection: 'desc',
+  filterFields: [
+    {
+      key: 'company_id',
+      label: 'company',
+      type: 'select',
+      operators: ['in'],
+      options: [],
+      multiple: true,
+    },
+    {
+      key: 'project_ids',
+      label: 'project',
+      type: 'select',
+      operators: ['in'],
+      options: [],
+      multiple: true,
+    },
+    {
+      key: 'month_list',
+      label: 'salesInvoiceMonth',
+      type: 'select',
+      operators: ['in'],
+      options: [],
+      multiple: true,
+    },
+  ],
+  sortableFields: [
+    { key: 'invoice_date', label: 'salesInvoiceDate' },
+    { key: 'invoice_number', label: 'salesInvoiceNumber' },
+    { key: 'total', label: 'salesInvoiceTotalWithVat' },
+    { key: 'subtotal', label: 'salesInvoiceBeforeVat' },
+    { key: 'updated_at', label: 'updatedAt' },
+  ],
+}
+
+/**
  * Settings › «اسناد الشركات والمشاريع» (`user_assignment_list`, migration
  * 0212, owner 2026-11-24, design approved in Figma): the FOREMEN only (owner
  * the same day, «ضمن الفورمينس فقط»: the screen always keeps

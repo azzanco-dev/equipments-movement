@@ -70,6 +70,13 @@ const PAGE_TITLES: Readonly<
   'sales/months': { kind: 'sub', name: 'cardMonths', section: 'sales' },
   // 0199: «عروض الاسعار · المبيعات».
   'sales/quotations': { kind: 'sub', name: 'quotations', section: 'sales' },
+  // 0236: «فواتير المبيعات · المبيعات», «فاتورة جديدة · فواتير المبيعات».
+  'sales/invoices': { kind: 'sub', name: 'salesInvoices', section: 'sales' },
+  'sales/invoices/new': {
+    kind: 'sub',
+    name: 'salesInvoiceNew',
+    section: 'salesInvoices',
+  },
   'settings/equipment-types': {
     kind: 'sub',
     name: 'equipmentTypes',
@@ -121,6 +128,8 @@ const PAGE_TITLES: Readonly<
   'sales/cards/:id': { kind: 'detail', section: 'navOperations' },
   // 0199: «QT-202611001 · عروض الاسعار».
   'sales/quotations/:id': { kind: 'detail', section: 'quotations' },
+  // 0236: «INV-1042 · فواتير المبيعات».
+  'sales/invoices/:id': { kind: 'detail', section: 'salesInvoices' },
   // 0203: «INS-0003 · الاقساط».
   'installments/:id': { kind: 'detail', section: 'installments' },
   // 0209: «عقد جديد · الاقساط», «INS-0003 · الاقساط» while editing.

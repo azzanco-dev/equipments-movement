@@ -856,3 +856,29 @@ export function hoursHubErrorMessage(
     if (text.includes(token)) return HOURS_HUB_ERROR_MESSAGES[token]
   return 'opsHubActionFailed'
 }
+
+// --- Invoicing from the hours (0236, owner 2026-12-09) ----------------------------------
+
+/** «اصدار فاتورة» of one row: a month ready for invoicing and not held,
+ *  for whoever holds `sales.manage`. */
+export function slotInvoiceable(
+  row: Pick<HoursSlotRow, 'month_id' | 'display_status'>,
+  canManage: boolean,
+): boolean {
+  return canManage && row.display_status === 'ready' && Boolean(row.month_id)
+}
+
+/** «اصدار فاتورة» on the selection: the selected months ready for
+ *  invoicing and not held — their month ids (the new invoice page counts
+ *  only these, the rest are left out). */
+export function bulkInvoiceIds(
+  rows: readonly BulkRow[],
+  selected: ReadonlySet<string>,
+  canManage: boolean,
+): string[] {
+  return rows
+    .filter(
+      (row) => selected.has(row.card_id) && slotInvoiceable(row, canManage),
+    )
+    .map((row) => row.month_id!)
+}

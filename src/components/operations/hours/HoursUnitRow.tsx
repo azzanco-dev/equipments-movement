@@ -6,6 +6,7 @@ import {
   Info,
   MessageSquareText,
   MoreHorizontal,
+  Receipt,
   RotateCcw,
   Truck,
   Unlock,
@@ -58,7 +59,9 @@ import {
   type HoursHubDraft,
   type HoursSlotRow,
 } from '@/lib/operationsHours'
+import type { HoursMonthInvoice } from '@/lib/operationsHoursData'
 import { rentalContractHref } from '@/lib/rentalContracts'
+import { salesInvoicePath } from '@/lib/salesInvoices'
 import type { MonthKey } from '@/lib/sales'
 import { saudiDateKey } from '@/lib/saudiTime'
 
@@ -198,6 +201,12 @@ export interface HoursUnitRowProps {
   invalid: boolean
   busy?: boolean
   onAction: (action: HoursAction, row: HoursSlotRow) => void
+  /** The sales invoice of an invoiced month (0236): its number replaces
+   *  the status word and opens the invoice. */
+  invoice?: HoursMonthInvoice | null
+  /** «اصدار فاتورة» in the row menu (a ready month, `sales.manage`):
+   *  «فاتورة جديدة» with this unit; null = no item. */
+  invoiceHref?: string | null
   /** Marked for a moment after a search by equipment opened it. */
   highlighted?: boolean
   /** The multi-select; null = no checkbox (nothing the user may act on). */
@@ -229,6 +238,8 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
     onAction,
     highlighted = false,
     selection = null,
+    invoice = null,
+    invoiceHref = null,
   } = props
   const { t, lang } = useI18n()
   const fieldId = useId()
@@ -412,13 +423,34 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
     </div>
   )
 
-  const badge = (
-    <Badge size="sm" tone={HOURS_STATUS_BADGE[status].tone}>
-      <span className="whitespace-nowrap">
-        {t(HOURS_STATUS_BADGE[status].label)}
-      </span>
-    </Badge>
-  )
+  // An invoiced month shows its invoice number, a link to the invoice, in
+  // place of the status word (owner 2026-12-09, «بدال كلمة جاهزة للفوترة,
+  // يصير بدالها رقم الفاتورة وقابل انه يضغط عليها ويروح الفاتورة»).
+  const badge =
+    status === 'invoiced' && invoice ? (
+      <AppLink
+        href={salesInvoicePath(invoice.id)}
+        aria-label={t('salesInvoiceOpenNumber').replace(
+          '{number}',
+          invoice.number,
+        )}
+        className="inline-flex rounded hover:underline"
+      >
+        <Badge
+          size="sm"
+          tone="success"
+          icon={<Receipt size={12} aria-hidden="true" />}
+        >
+          <bdi dir="ltr">{invoice.number}</bdi>
+        </Badge>
+      </AppLink>
+    ) : (
+      <Badge size="sm" tone={HOURS_STATUS_BADGE[status].tone}>
+        <span className="whitespace-nowrap">
+          {t(HOURS_STATUS_BADGE[status].label)}
+        </span>
+      </Badge>
+    )
   // Every action acts on the stored figures: closed while the row has
   // typed changes (a save makes the month ready, 0229).
   const actionDisabled = busy || invalid || dirty
@@ -585,6 +617,25 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
             {t('opsHubActOpenCard')}
           </AppLink>
         </DropdownMenuItem>
+        {invoiceHref &&
+          (dirty || busy ? (
+            <DropdownMenuItem
+              icon={<Receipt size={14} aria-hidden="true" />}
+              disabled
+            >
+              {t('salesInvoiceIssue')}
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem asChild>
+              <AppLink
+                href={invoiceHref}
+                aria-label={t('salesInvoiceIssueFor').replace('{code}', code)}
+              >
+                <Receipt size={14} aria-hidden="true" />
+                {t('salesInvoiceIssue')}
+              </AppLink>
+            </DropdownMenuItem>
+          ))}
         {menu.map((action) => (
           <DropdownMenuItem
             key={action}

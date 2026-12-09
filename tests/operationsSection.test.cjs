@@ -134,7 +134,8 @@ test('the menu of a sales.view reader: «العمليات والتشغيل» lis
   assert.deepEqual(plain(nav.visibleNavItems(state)), [
     {
       key: 'sales',
-      children: ['sales/quotations'],
+      // 0236: «فواتير المبيعات» before «عروض الاسعار».
+      children: ['sales/invoices', 'sales/quotations'],
     },
     {
       key: 'operations',
@@ -157,6 +158,8 @@ test('the menu of a sales.view reader: «العمليات والتشغيل» lis
   assert.deepEqual(
     plain(sales.children.map((child) => [child.key, Boolean(child.hidden)])),
     [
+      // 0236: «فواتير المبيعات» first.
+      ['sales/invoices', false],
       ['sales/quotations', false],
       // The old hours screens stay hidden, URL only.
       ['sales/timesheets', true],
@@ -320,11 +323,12 @@ test('the entry sits right after `sales`, and no landing page changes', () => {
   // The six roles land on their home, as always.
   for (const role of ROLES)
     assert.equal(nav.planShell(ready(LEGACY.get(role))).landing, 'dashboard', role)
-  // The sales reader lands on «عروض الاسعار», the one listed page of
-  // «المبيعات» since «عقود التاجير» left it (2026-12-07).
+  // The sales reader lands on the first listed page of «المبيعات»: «عروض
+  // الاسعار» since «عقود التاجير» left it (2026-12-07), «فواتير المبيعات»
+  // since 0236 put it first (2026-12-09).
   assert.equal(
     nav.planShell(ready([['sales.view', 'all']])).landing,
-    'sales/quotations',
+    'sales/invoices',
   )
 })
 

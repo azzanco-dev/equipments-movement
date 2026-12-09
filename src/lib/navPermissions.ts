@@ -56,6 +56,8 @@ export type NavChildKey =
   | 'purchasing/units'
   | 'sales/timesheets'
   | 'sales/months'
+  // 0236: «فواتير المبيعات».
+  | 'sales/invoices'
   | 'sales/quotations'
   // «العمليات والتشغيل» (2026-12-06): its pages; «عقود التاجير» joined them
   // on 2026-12-07.
@@ -173,6 +175,8 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
       // this tree for the `operations` entry below; «عروض الاسعار» (0199) is
       // the one listed page here, so /sales and the landing of a role that
       // holds sales.view alone open it.
+      // 0236 (owner 2026-12-09): «فواتير المبيعات», before «عروض الاسعار».
+      { key: 'sales/invoices', requires: [{ key: 'sales.view' }] },
       { key: 'sales/quotations', requires: [{ key: 'sales.view' }] },
       {
         key: 'sales/timesheets',
@@ -371,6 +375,8 @@ export type RoutePage =
   | 'sales/:id'
   | 'sales/cards/:id'
   | 'sales/quotations/:id'
+  | 'sales/invoices/new'
+  | 'sales/invoices/:id'
   | 'installments/new'
   | 'installments/:id'
   | 'installments/:id/edit'
@@ -415,6 +421,10 @@ const PAGE_GATES: Readonly<Record<ExtraPage, readonly NavGate[]>> = {
   'sales/cards/:id': [{ key: 'sales.view' }],
   // 0199: the quotation page.
   'sales/quotations/:id': [{ key: 'sales.view' }],
+  // 0236: the invoice page; «فاتورة جديدة» for readers who may also write
+  // (create_sales_invoice checks sales.manage again).
+  'sales/invoices/:id': [{ key: 'sales.view' }],
+  'sales/invoices/new': [{ key: 'sales.manage', with: [{ key: 'sales.view' }] }],
   // 0203: the installment contract page.
   'installments/:id': [{ key: 'installments.view' }],
   // 0209: the contract's form, its own page: readers who may also write.
@@ -509,6 +519,12 @@ export function routePageOf(segments: readonly string[]): RoutePage {
     // Phase 2 (0172): the batch entry and the months list.
     if (second === 'timesheets') return 'sales/timesheets'
     if (second === 'months') return 'sales/months'
+    // 0236: the sales invoices (/new is the form page), before the client
+    // PO id fallback.
+    if (second === 'invoices') {
+      if (!third) return 'sales/invoices'
+      return third === 'new' ? 'sales/invoices/new' : 'sales/invoices/:id'
+    }
     // 0199: the quotations, before the client PO id fallback.
     if (second === 'quotations')
       return third ? 'sales/quotations/:id' : 'sales/quotations'
@@ -632,6 +648,9 @@ const ADMIN_SHELL_PAGES: readonly RoutePage[] = [
   'sales/cards/:id',
   'sales/quotations',
   'sales/quotations/:id',
+  'sales/invoices',
+  'sales/invoices/new',
+  'sales/invoices/:id',
   'operations',
   'operations/cards',
   'operations/contracts',

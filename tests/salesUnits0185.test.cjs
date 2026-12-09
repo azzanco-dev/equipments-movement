@@ -81,7 +81,8 @@ test('«المبيعات»: «عروض الاسعار» listed; the phase 2 page
     plain(entry.children.map((child) => [child.key, Boolean(child.hidden)])),
     [
       // 2026-12-07: «عقود التاجير» is a page of «العمليات والتشغيل».
-      // 0199: «عروض الاسعار».
+      // 0236: «فواتير المبيعات», then 0199: «عروض الاسعار».
+      ['sales/invoices', false],
       ['sales/quotations', false],
       ['sales/timesheets', true],
       ['sales/months', true],
@@ -95,7 +96,7 @@ test('«المبيعات»: «عروض الاسعار» listed; the phase 2 page
     plain(nav.visibleNavItems(state).find((item) => item.key === 'sales')),
     {
       key: 'sales',
-      children: ['sales/quotations'],
+      children: ['sales/invoices', 'sales/quotations'],
     },
   )
   assert.equal(nav.routePageOf(['sales']), 'sales/quotations')
@@ -104,7 +105,9 @@ test('«المبيعات»: «عروض الاسعار» listed; the phase 2 page
   assert.equal(nav.routePageOf(['sales', 'timesheets']), 'sales/timesheets')
   assert.equal(nav.routePageOf(['sales', 'months']), 'sales/months')
   const plan = nav.planShell(state)
-  assert.equal(plan.landing, 'sales/quotations')
+  // 0236: the first listed page, «فواتير المبيعات» (/sales itself still
+  // opens «عروض الاسعار»).
+  assert.equal(plan.landing, 'sales/invoices')
   for (const page of ['sales/timesheets', 'sales/months'])
     assert.ok(plan.pages.has(page), page)
   // The months stay hidden on the card page too.

@@ -142,6 +142,8 @@ test('the sidebar: «عقود التاجير» under «العمليات والت
   assert.deepEqual(
     plain(entry.children.map((child) => [child.key, Boolean(child.hidden)])),
     [
+      // 0236: «فواتير المبيعات» first.
+      ['sales/invoices', false],
       ['sales/quotations', false],
       ['sales/timesheets', true],
       ['sales/months', true],
@@ -168,8 +170,9 @@ test('the sidebar: «عقود التاجير» under «العمليات والت
     status: 'ready',
     permissions: new Map([['sales.view', 'all']]),
   })
-  // The landing of a sales.view reader is the listed page of «المبيعات».
-  assert.equal(plan.landing, 'sales/quotations')
+  // The landing of a sales.view reader is the first listed page of
+  // «المبيعات» («فواتير المبيعات» since 0236).
+  assert.equal(plan.landing, 'sales/invoices')
   assert.ok(plan.pages.has('operations/contracts'))
   assert.ok(!plan.pages.has('sales/contracts'))
   assert.ok(!plan.pages.has('sales/orders'))

@@ -29,6 +29,7 @@ import type { TranslationKey } from '@/i18n/translations'
 import { localizedName } from '@/lib/localizedName'
 import {
   bulkApproveIds,
+  bulkInvoiceIds,
   bulkReturnIds,
   bulkSubmitIds,
   hoursHubErrorMessage,
@@ -40,6 +41,7 @@ import {
   orderHubRows,
   slotDraftInvalid,
   slotSaveItem,
+  slotInvoiceable,
   slotSelectable,
   toNumber,
   unitMatchesByProject,
@@ -54,7 +56,9 @@ import {
   approveCardMonths,
   fetchHoldReasons,
   fetchHoursHub,
+  fetchHoursMonthInvoices,
   fetchHoursSlots,
+  type HoursMonthInvoice,
   holdCardMonth,
   releaseCardMonthHold,
   returnCardMonths,
@@ -70,6 +74,7 @@ import {
   type MonthKey,
 } from '@/lib/sales'
 import { fetchEarliestCardDay } from '@/lib/salesData'
+import { newSalesInvoiceHref } from '@/lib/salesInvoices'
 
 /** The URL parameters of the selection (Back restores it). */
 const PARAM_MONTH = 'month'
@@ -260,6 +265,43 @@ function HoursHub() {
     setSaveError(null)
     loadRows()
   }, [loadRows])
+  // The invoice of every invoiced month shown (0236): its number replaces
+  // the status word. A failed read leaves the word «مفوتر».
+  const [invoices, setInvoices] = useState<Map<string, HoursMonthInvoice>>(
+    () => new Map(),
+  )
+  const invoicedIds = useMemo(
+    () =>
+      rows
+        .filter((row) => row.display_status === 'invoiced' && row.month_id)
+        .map((row) => row.month_id!)
+        .sort()
+        .join(','),
+    [rows],
+  )
+  useEffect(() => {
+    const ids = invoicedIds ? invoicedIds.split(',') : []
+    if (!ids.length) {
+      setInvoices(new Map())
+      return
+    }
+    const controller = new AbortController()
+    fetchHoursMonthInvoices(ids, controller.signal)
+      .then((found) => {
+        if (!controller.signal.aborted) setInvoices(found)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setInvoices(new Map())
+      })
+    return () => controller.abort()
+  }, [invoicedIds])
+  // «اصدار فاتورة» opens «فاتورة جديدة» with the client and the months,
+  // and returns here after the save (owner 2026-12-09).
+  const backHere = params.toString() ? `${pathname}?${params.toString()}` : pathname
+  const invoiceHrefFor = (monthIds: string[]) =>
+    monthIds.length
+      ? newSalesInvoiceHref({ companyId, monthIds, back: backHere })
+      : null
   // The mark of a unit found by the search fades once its row is shown.
   useEffect(() => {
     if (!highlight || rowsState !== 'ready') return
@@ -414,6 +456,7 @@ function HoursHub() {
   const submitIds = bulkSubmitIds(rows, selection, changedCardIds, bulkCan)
   const approveIds = bulkApproveIds(rows, selection, changedCardIds, bulkCan)
   const returnIds = bulkReturnIds(rows, selection, bulkCan)
+  const invoiceIds = bulkInvoiceIds(rows, selection, canManage)
   const toggleUnit = (row: HoursSlotRow, checked: boolean) =>
     setSelection((current) => {
       const next = new Set(current)
@@ -657,6 +700,12 @@ function HoursHub() {
       onSaveNext={ordered.length > 1 ? saveNext : null}
       writtenDue={writtenDue}
       highlightCardId={highlight}
+      invoiceOf={(row) =>
+        row.month_id ? (invoices.get(row.month_id) ?? null) : null
+      }
+      invoiceHrefOf={(row) =>
+        slotInvoiceable(row, canManage) ? invoiceHrefFor([row.month_id!]) : null
+      }
       selection={
         canManage || canApprove
           ? {
@@ -672,6 +721,8 @@ function HoursHub() {
               onReturn: () => {
                 if (returnIds.length) setReturnBulk(returnIds)
               },
+              invoiceCount: canManage ? invoiceIds.length : null,
+              invoiceHref: invoiceHrefFor(invoiceIds),
               busy: bulkBusy,
             }
           : null

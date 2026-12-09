@@ -1,0 +1,336 @@
+import { useEffect, useState } from 'react'
+import { Trash2 } from 'lucide-react'
+import { SalesInvoiceFileField } from '@/components/salesInvoices/SalesInvoiceFormParts'
+import {
+  Button,
+  DatePicker,
+  Dialog,
+  Field,
+  Input,
+  Notice,
+} from '@/components/ui'
+import { useI18n } from '@/i18n/I18nContext'
+import type { TranslationKey } from '@/i18n/translations'
+import {
+  focusFieldControl,
+  mapDatabaseErrorToField,
+  salesInvoiceEditSchema,
+  type PostgresLikeError,
+  validateWithSchema,
+  type FieldErrors,
+} from '@/lib/formValidation'
+import {
+  SALES_INVOICE_FIELD_RULES,
+  SALES_INVOICE_NUMBER_MAX,
+  salesInvoiceErrorMessage,
+  salesInvoiceFileError,
+  type SalesInvoiceFormValues,
+  type SalesInvoiceRow,
+} from '@/lib/salesInvoices'
+import {
+  clearSalesInvoiceFile,
+  deleteSalesInvoice,
+  SalesInvoiceFileError,
+  updateSalesInvoice,
+  uploadSalesInvoiceFile,
+} from '@/lib/salesInvoicesData'
+
+type EditValues = Pick<SalesInvoiceFormValues, 'invoice_number' | 'invoice_date'>
+
+/**
+ * «تعديل الفاتورة»: the number, the date and the file (`sales.manage`). The
+ * number and the date go through `update_sales_invoice`; a picked file is
+ * uploaded and replaces the stored one, a removed file is taken off. The
+ * months of an invoice are not edited here. A refusal stays inside the
+ * dialog: a field message when a rule matches, else one message.
+ */
+export function EditSalesInvoiceDialog({
+  invoice,
+  open,
+  onOpenChange,
+  onSaved,
+  onChanged,
+}: {
+  invoice: SalesInvoiceRow
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Everything saved: the page closes the dialog, refetches and says so. */
+  onSaved: () => void
+  /** Part of the edit was saved (the page refetches; the dialog stays). */
+  onChanged: () => void
+}) {
+  const { t } = useI18n()
+  const [number, setNumber] = useState(invoice.invoice_number)
+  const [date, setDate] = useState(invoice.invoice_date)
+  const [file, setFile] = useState<File | null>(null)
+  const [removeStored, setRemoveStored] = useState(false)
+  const [fileError, setFileError] = useState<TranslationKey | null>(null)
+  const [errors, setErrors] = useState<FieldErrors<EditValues>>({})
+  const [message, setMessage] = useState<TranslationKey | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (!open) return
+    setNumber(invoice.invoice_number)
+    setDate(invoice.invoice_date)
+    setFile(null)
+    setRemoveStored(false)
+    setFileError(null)
+    setErrors({})
+    setMessage(null)
+    setSaving(false)
+  }, [open, invoice.invoice_number, invoice.invoice_date])
+
+  const stored =
+    invoice.file_path && !removeStored && invoice.file_name
+      ? { name: invoice.file_name, size: invoice.file_size }
+      : null
+
+  const save = async () => {
+    if (saving) return
+    setMessage(null)
+    const values: EditValues = { invoice_number: number, invoice_date: date }
+    const found = validateWithSchema<EditValues>(salesInvoiceEditSchema, values)
+    const pickedError = file ? salesInvoiceFileError(file) : null
+    setErrors(found)
+    setFileError(pickedError)
+    const first = (['invoice_number', 'invoice_date'] as const).find(
+      (field) => found[field],
+    )
+    if (first) {
+      requestAnimationFrame(() => focusFieldControl(`edit-${first}`))
+      return
+    }
+    if (pickedError) return
+
+    setSaving(true)
+    const headChanged =
+      number.trim() !== invoice.invoice_number || date !== invoice.invoice_date
+    if (headChanged) {
+      const result = await updateSalesInvoice({
+        id: invoice.id,
+        invoiceNumber: number,
+        invoiceDate: date,
+      })
+      if (result.error) {
+        setSaving(false)
+        const mapped = mapDatabaseErrorToField<SalesInvoiceFormValues>(
+          result.error,
+          SALES_INVOICE_FIELD_RULES,
+        )
+        if (mapped?.invoice_number || mapped?.invoice_date) {
+          setErrors({
+            invoice_number: mapped.invoice_number,
+            invoice_date: mapped.invoice_date,
+          })
+          return
+        }
+        setMessage(salesInvoiceErrorMessage(result.error))
+        return
+      }
+    }
+    try {
+      if (file) await uploadSalesInvoiceFile(invoice.id, file)
+      else if (removeStored && invoice.file_path) {
+        const cleared = await clearSalesInvoiceFile(invoice.id)
+        if (cleared.error) throw cleared.error
+      }
+    } catch (error) {
+      setSaving(false)
+      setMessage(
+        error instanceof SalesInvoiceFileError
+          ? error.error
+            ? salesInvoiceErrorMessage(error.error, error.key)
+            : error.key
+          : salesInvoiceErrorMessage(error as PostgresLikeError),
+      )
+      if (headChanged) onChanged()
+      return
+    }
+    setSaving(false)
+    onSaved()
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && saving) return
+        onOpenChange(next)
+      }}
+      title={t('salesInvoiceEditTitle')}
+      size="md"
+      footer={
+        <>
+          <Button
+            variant="outline"
+            disabled={saving}
+            onClick={() => onOpenChange(false)}
+          >
+            {t('cancel')}
+          </Button>
+          <Button variant="primary" loading={saving} onClick={() => void save()}>
+            {t('save')}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        {message && (
+          <Notice tone="danger" size="compact">
+            {t(message)}
+          </Notice>
+        )}
+        <Field
+          label={t('salesInvoiceNumber')}
+          required
+          name="edit-invoice_number"
+          error={errors.invoice_number ? t(errors.invoice_number) : undefined}
+        >
+          {(control) => (
+            <Input
+              {...control}
+              dir="auto"
+              value={number}
+              maxLength={SALES_INVOICE_NUMBER_MAX + 10}
+              disabled={saving}
+              onChange={(event) => {
+                setNumber(event.target.value)
+                setErrors((current) => ({ ...current, invoice_number: undefined }))
+              }}
+            />
+          )}
+        </Field>
+        <Field
+          label={t('salesInvoiceDate')}
+          required
+          name="edit-invoice_date"
+          error={errors.invoice_date ? t(errors.invoice_date) : undefined}
+        >
+          {(control) => (
+            <DatePicker
+              id={control.id}
+              invalid={control.invalid}
+              value={date}
+              disabled={saving}
+              onChange={(value) => {
+                setDate(value)
+                setErrors((current) => ({ ...current, invoice_date: undefined }))
+              }}
+            />
+          )}
+        </Field>
+        <Field
+          label={t('salesInvoiceFileLabel')}
+          name="edit-file"
+          hint={t('salesInvoiceFileHint')}
+          error={fileError ? t(fileError) : undefined}
+        >
+          {(control) => (
+            <SalesInvoiceFileField
+              id={control.id}
+              file={file}
+              stored={stored}
+              invalid={control.invalid}
+              disabled={saving}
+              onPick={(picked) => {
+                setFile(picked)
+                setFileError(salesInvoiceFileError(picked))
+              }}
+              onRemove={() => {
+                if (file) setFile(null)
+                else setRemoveStored(true)
+                setFileError(null)
+              }}
+            />
+          )}
+        </Field>
+      </div>
+    </Dialog>
+  )
+}
+
+/**
+ * «حذف الفاتورة»: a destructive confirm. `delete_sales_invoice` returns
+ * every month of the invoice to «جاهز للفوترة»; the file's object is removed
+ * after. A refusal shows its mapped message.
+ */
+export function DeleteSalesInvoiceDialog({
+  invoice,
+  open,
+  onOpenChange,
+  onDeleted,
+  onRefused,
+}: {
+  invoice: Pick<SalesInvoiceRow, 'id' | 'invoice_number'>
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onDeleted: () => void
+  onRefused?: (message: TranslationKey) => void
+}) {
+  const { t } = useI18n()
+  const [message, setMessage] = useState<TranslationKey | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (!open) return
+    setMessage(null)
+    setSaving(false)
+  }, [open])
+
+  const remove = async () => {
+    if (saving) return
+    setSaving(true)
+    setMessage(null)
+    const result = await deleteSalesInvoice(invoice.id)
+    setSaving(false)
+    if (result.error) {
+      const key = salesInvoiceErrorMessage(result.error)
+      setMessage(key)
+      onRefused?.(key)
+      return
+    }
+    onDeleted()
+  }
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && saving) return
+        onOpenChange(next)
+      }}
+      title={
+        <span className="inline-flex items-center gap-2">
+          <Trash2 size={18} aria-hidden="true" className="text-danger" />
+          <span>
+            {t('salesInvoiceDelete')}{' '}
+            <bdi dir="ltr">{invoice.invoice_number}</bdi>
+          </span>
+        </span>
+      }
+      description={t('salesInvoiceDeleteDesc')}
+      size="sm"
+      footer={
+        <>
+          <Button
+            variant="outline"
+            disabled={saving}
+            onClick={() => onOpenChange(false)}
+          >
+            {t('cancel')}
+          </Button>
+          <Button variant="danger" loading={saving} onClick={() => void remove()}>
+            {t('salesInvoiceDelete')}
+          </Button>
+        </>
+      }
+    >
+      {message && (
+        <Notice tone="danger" size="compact">
+          {t(message)}
+        </Notice>
+      )}
+    </Dialog>
+  )
+}

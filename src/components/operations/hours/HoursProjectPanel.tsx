@@ -4,11 +4,12 @@ import {
   Check,
   ChevronDown,
   ChevronLeft,
+  Receipt,
   RotateCcw,
   X,
 } from 'lucide-react'
 import { SalePrice } from '@/components/sales/SalePrice'
-import { Button, Checkbox, Input, cn } from '@/components/ui'
+import { AppLink, Button, Checkbox, Input, cn } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import {
   HOURS_ACTION_LABEL,
@@ -19,6 +20,7 @@ import {
   type HoursHubDraft,
   type HoursSlotRow,
 } from '@/lib/operationsHours'
+import type { HoursMonthInvoice } from '@/lib/operationsHoursData'
 import { rentalUnitsWords } from '@/lib/rentalContracts'
 import { monthLabel, monthNameOf, type MonthKey } from '@/lib/sales'
 import { HoursProgressBar } from './HoursProgressBar'
@@ -48,6 +50,11 @@ export interface HoursSelection {
   onSubmit: () => void
   onApprove: () => void
   onReturn: () => void
+  /** «اصدار فاتورة» (0236, `sales.manage`): the selected months ready for
+   *  invoicing and the «فاتورة جديدة» link with them; null count = no
+   *  button. */
+  invoiceCount: number | null
+  invoiceHref: string | null
   /** A bulk action is running. */
   busy: boolean
 }
@@ -87,6 +94,10 @@ export interface HoursProjectPanelProps {
   highlightCardId?: string | null
   /** The multi-select; null when the user can neither send nor approve. */
   selection?: HoursSelection | null
+  /** The sales invoice of an invoiced month (0236). */
+  invoiceOf?: (row: HoursSlotRow) => HoursMonthInvoice | null
+  /** «اصدار فاتورة» of one row, or null. */
+  invoiceHrefOf?: (row: HoursSlotRow) => string | null
 }
 
 /**
@@ -126,6 +137,8 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
     notices,
     highlightCardId = null,
     selection = null,
+    invoiceOf,
+    invoiceHrefOf,
   } = props
   const { t, lang } = useI18n()
   const [allOnPhone, setAllOnPhone] = useState(false)
@@ -317,6 +330,8 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
               busy={saving || bulkBusy || busyCardId === row.card_id}
               onAction={onAction}
               highlighted={highlightCardId === row.card_id}
+              invoice={invoiceOf ? invoiceOf(row) : null}
+              invoiceHref={invoiceHrefOf ? invoiceHrefOf(row) : null}
               selection={
                 selection
                   ? {
@@ -382,6 +397,27 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
                   t(HOURS_ACTION_LABEL.return),
                   <RotateCcw size={14} aria-hidden="true" />,
                   selection.onReturn,
+                )}
+                {selection.invoiceCount === null ? null : selection.invoiceHref &&
+                  selection.invoiceCount > 0 &&
+                  !saving &&
+                  !bulkBusy ? (
+                  <Button variant="outline" asChild>
+                    <AppLink href={selection.invoiceHref}>
+                      <Receipt size={14} aria-hidden="true" />
+                      <span className="whitespace-nowrap">
+                        {t('salesInvoiceIssue')}{' '}
+                        <bdi dir="ltr">({selection.invoiceCount})</bdi>
+                      </span>
+                    </AppLink>
+                  </Button>
+                ) : (
+                  bulkButton(
+                    selection.invoiceCount,
+                    t('salesInvoiceIssue'),
+                    <Receipt size={14} aria-hidden="true" />,
+                    () => {},
+                  )
                 )}
                 <Button
                   variant="ghost"

@@ -78,6 +78,11 @@ import {
   isValidStandardHours,
 } from '@/lib/sales'
 import { RENTAL_REFERENCE_TYPES } from '@/lib/rentalContracts'
+import {
+  SALES_INVOICE_HOLD_NOTE_MAX,
+  SALES_INVOICE_NUMBER_MAX,
+  type SalesInvoiceFormValues,
+} from '@/lib/salesInvoices'
 
 /**
  * Per-field validation messages for one form: the field name maps to the
@@ -1831,3 +1836,95 @@ export function equipmentDocumentFormSchema(options: {
     })
 }
 // equipment-documents-tab — end
+
+// sales-invoices (0236) — start
+/**
+ * «فاتورة جديدة» and «تعديل الفاتورة» (0236): the client, the number (1 to
+ * 50 characters once trimmed), the date, at least one month on the invoice,
+ * and a reason (a note too when the reason asks for one, 500 at most) for
+ * every ready month left out. A row's issue carries its index in `rows`.
+ */
+export const salesInvoiceFormSchema = z
+  .object({
+    company_id: selected('salesInvoiceErrCompanyRequired'),
+    invoice_number: requiredText('salesInvoiceErrNumberRequired', {
+      max: SALES_INVOICE_NUMBER_MAX,
+      lengthKey: 'salesInvoiceErrNumber',
+    }),
+    invoice_date: selected('salesInvoiceErrDateRequired'),
+    rows: z.array(
+      z.object({
+        id: z.string(),
+        ticked: z.boolean(),
+        needs_reason: z.boolean(),
+        reason_id: z.string(),
+        requires_note: z.boolean(),
+        note: z.string(),
+      }),
+    ),
+  })
+  .superRefine((form, context) => {
+    if (!form.rows.some((row) => row.ticked))
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['rows'],
+        message: 'salesInvoiceErrNoUnits',
+      })
+    form.rows.forEach((row, index) => {
+      if (row.ticked || !row.needs_reason) return
+      const note = row.note.trim()
+      const key: TranslationKey | null = !row.reason_id
+        ? 'salesInvoiceErrReasonRequired'
+        : row.requires_note && !note
+          ? 'salesInvoiceErrNoteRequired'
+          : note.length > SALES_INVOICE_HOLD_NOTE_MAX
+            ? 'salesInvoiceErrNoteTooLong'
+            : null
+      if (key)
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['rows', index],
+          message: key,
+        })
+    })
+  })
+
+/** The messages of «فاتورة جديدة»: the fields, and one per month (by id). */
+export interface SalesInvoiceFormErrors {
+  fields: FieldErrors<SalesInvoiceFormValues>
+  rows: Record<string, TranslationKey>
+}
+
+/** `salesInvoiceFormSchema` as the field and month messages the page shows
+ *  (the first issue of each wins). */
+export function salesInvoiceFormErrors(
+  values: SalesInvoiceFormValues,
+): SalesInvoiceFormErrors {
+  const errors: SalesInvoiceFormErrors = { fields: {}, rows: {} }
+  const result = salesInvoiceFormSchema.safeParse(values)
+  if (result.success) return errors
+  for (const issue of result.error.issues) {
+    const [field, index] = issue.path
+    const key = (
+      issue.code === z.ZodIssueCode.invalid_type ? 'required' : issue.message
+    ) as TranslationKey
+    if (field === 'rows' && typeof index === 'number') {
+      const id = values.rows[index]?.id
+      if (id && !errors.rows[id]) errors.rows[id] = key
+      continue
+    }
+    const name = field as keyof SalesInvoiceFormValues | undefined
+    if (name !== undefined && !errors.fields[name]) errors.fields[name] = key
+  }
+  return errors
+}
+
+/** «تعديل الفاتورة»: the number and the date. */
+export const salesInvoiceEditSchema = z.object({
+  invoice_number: requiredText('salesInvoiceErrNumberRequired', {
+    max: SALES_INVOICE_NUMBER_MAX,
+    lengthKey: 'salesInvoiceErrNumber',
+  }),
+  invoice_date: selected('salesInvoiceErrDateRequired'),
+})
+// sales-invoices (0236) — end

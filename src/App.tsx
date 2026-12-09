@@ -302,6 +302,29 @@ const QuotationDetail = dynamic(
     ),
   { loading: screenLoading },
 )
+// «فواتير المبيعات» (migration 0236, owner 2026-12-09): the list, «فاتورة
+// جديدة» and the invoice page, behind the `sales.view` / `sales.manage` gates.
+const SalesInvoicesListScreen = dynamic(
+  () =>
+    import('@/screens/sales/SalesInvoicesListScreen').then(
+      (module) => module.SalesInvoicesListScreen,
+    ),
+  { loading: listLoading },
+)
+const SalesInvoiceNewScreen = dynamic(
+  () =>
+    import('@/screens/sales/SalesInvoiceNewScreen').then(
+      (module) => module.SalesInvoiceNewScreen,
+    ),
+  { loading: screenLoading },
+)
+const SalesInvoiceDetail = dynamic(
+  () =>
+    import('@/screens/sales/SalesInvoiceDetail').then(
+      (module) => module.SalesInvoiceDetail,
+    ),
+  { loading: screenLoading },
+)
 // «الاقساط» (migration 0203, owner 2026-11-18): the one page with its four
 // tabs and the contract page, behind the `installments.view` gates; a hidden
 // entry, opened by URL only.
@@ -412,6 +435,7 @@ const NAV_CHILD_LABELS: Record<NavChildKey, TranslationKey> = {
   'purchasing/units': 'siteUnits',
   'sales/timesheets': 'cardTimesheets',
   'sales/months': 'cardMonths',
+  'sales/invoices': 'salesInvoices',
   'sales/quotations': 'quotations',
   'operations/cards': 'operationsTabCards',
   'operations/contracts': 'clientPos',
@@ -761,6 +785,17 @@ function AppContent() {
             onDeleted={() => router.replace('/sales/quotations')}
             onOpenQuotation={(id) => router.push(`/sales/quotations/${id}`)}
           />
+        ) : page === 'sales/invoices/new' ? (
+          <SalesInvoiceNewScreen
+            onBack={goBackTo('/sales/invoices')}
+            onSaved={(target) => router.replace(target)}
+          />
+        ) : page === 'sales/invoices/:id' ? (
+          <SalesInvoiceDetail
+            invoiceId={segments[2] ?? ''}
+            onBack={goBackTo('/sales/invoices')}
+            onDeleted={() => router.replace('/sales/invoices')}
+          />
         ) : page === 'installments/new' ? (
           <InstallmentContractFormScreen
             contractId={null}
@@ -896,6 +931,14 @@ function AppContent() {
             {page === 'sales/months' && (
               <CardMonthsListScreen
                 onSelectCard={(id) => router.push(`/sales/cards/${id}`)}
+              />
+            )}
+            {page === 'sales/invoices' && (
+              <SalesInvoicesListScreen
+                onSelectInvoice={(id) =>
+                  router.push(`/sales/invoices/${encodeURIComponent(id)}`)
+                }
+                canCreate={shell.pages.has('sales/invoices/new')}
               />
             )}
             {page === 'sales/quotations' && (

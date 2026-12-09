@@ -86,6 +86,14 @@ const SPECS: Partial<Record<RoutePage, TrailSpec>> = {
   'sales/quotations/:id': {
     parents: [SALES, ['quotations', '/sales/quotations']],
   },
+  // 0236: «المبيعات › فواتير المبيعات › INV-1042», «… › فاتورة جديدة».
+  'sales/invoices/:id': {
+    parents: [SALES, ['salesInvoices', '/sales/invoices']],
+  },
+  'sales/invoices/new': {
+    parents: [SALES, ['salesInvoices', '/sales/invoices']],
+    name: 'salesInvoiceNew',
+  },
   // 0203: «الاقساط › INS-0003».
   'installments/:id': { parents: [INSTALLMENTS] },
   // 0209: «الاقساط › عقد جديد», «الاقساط › INS-0003 › تعديل العقد».

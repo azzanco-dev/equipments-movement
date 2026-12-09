@@ -106,7 +106,9 @@ test('the sales section: a parent with its children on sales.view, like purchasi
       // prices (0174). The cards (2026-12-05) and the contracts (2026-12-07)
       // left the tree for «العمليات والتشغيل»
       // (tests/operationsSection.test.cjs).
-      // 0199: «عروض الاسعار», the one listed page.
+      // 0236: «فواتير المبيعات», listed first.
+      { key: 'sales/invoices', requires: [{ key: 'sales.view' }] },
+      // 0199: «عروض الاسعار».
       { key: 'sales/quotations', requires: [{ key: 'sales.view' }] },
       // Phase 2 (0172): «كروت التشغيل» and «الشهور».
       {
@@ -142,7 +144,8 @@ test('the sales section: a parent with its children on sales.view, like purchasi
     permissions: new Map([['sales.view', 'all']]),
   })
   assert.equal(plan.kind, 'admin')
-  assert.equal(plan.landing, 'sales/quotations')
+  // 0236: the first listed page of the section, «فواتير المبيعات».
+  assert.equal(plan.landing, 'sales/invoices')
   assert.deepEqual([...plan.pages].sort(), [
     // «العمليات والتشغيل» on the same key: the parent (2026-12-05) and its
     // pages, the cards and the hours (2026-12-06) and the contracts
@@ -154,6 +157,9 @@ test('the sales section: a parent with its children on sales.view, like purchasi
     'sales',
     'sales/:id',
     'sales/cards/:id',
+    // 0236: the list and the invoice page (the form needs sales.manage).
+    'sales/invoices',
+    'sales/invoices/:id',
     'sales/months',
     'sales/quotations',
     'sales/quotations/:id',
