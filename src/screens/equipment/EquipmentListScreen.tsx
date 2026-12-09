@@ -33,7 +33,6 @@ import { equipmentListActions } from '@/lib/actionPermissions'
 import { applyListFilters } from '@/lib/applyListFilters'
 import { lessorFilterOptions } from '@/lib/equipmentSupplier'
 import { equipmentListConfig } from '@/lib/listConfigs'
-import { equipmentOwnerLock } from '@/lib/ownerScope'
 import { toLatinDigits } from '@/lib/plate'
 import { buildSearchFilter, sanitizeSearchTerm } from '@/lib/search'
 import {
@@ -82,10 +81,6 @@ export function EquipmentListScreen(_props: EquipmentListScreenProps = {}) {
   const actions = equipmentListActions(permissions)
   // The documents column (0216); `can` is false while the permissions load.
   const canViewDocs = permissions.can('equipment.documents.view')
-  // 0226: a `movements.read` scope of `takween` sees only Takween units; the
-  // condition joins every query of the list server-side (rows, total, the
-  // state counts) and the owner filter is not offered.
-  const ownerLock = equipmentOwnerLock(permissions.permissions)
   const editId = useSearchParams().get('edit')
   const list = useDataListState(equipmentListConfig)
   const [equipment, setEquipment] = useState<Equipment[]>([])
@@ -188,7 +183,6 @@ export function EquipmentListScreen(_props: EquipmentListScreenProps = {}) {
       )
     }
     query = applyListFilters(query, list.filters, ALLOWED_FILTERS)
-    if (ownerLock) query = query.eq('ownership_status', ownerLock)
     const { data, error, count } = await query.abortSignal(signal)
     if (signal.aborted) return
     if (error) setLoadError(t('equipmentLoadError'))
@@ -216,7 +210,6 @@ export function EquipmentListScreen(_props: EquipmentListScreenProps = {}) {
     list.pageSize,
     list.search,
     list.sort,
-    ownerLock,
   ])
 
   useEffect(() => {
@@ -233,14 +226,12 @@ export function EquipmentListScreen(_props: EquipmentListScreenProps = {}) {
   useEffect(() => {
     const controller = new AbortController()
     setStateCounts({})
-    const base = () => {
-      const query = applyListFilters(
+    const base = () =>
+      applyListFilters(
         supabase.from('equipment').select('id', { count: 'exact', head: true }),
         countFilters,
         ALLOWED_FILTERS,
       )
-      return ownerLock ? query.eq('ownership_status', ownerLock) : query
-    }
     for (const choice of ['all', ...STATE_CHOICES] as const) {
       const request =
         choice === 'all'
@@ -252,7 +243,7 @@ export function EquipmentListScreen(_props: EquipmentListScreenProps = {}) {
       })
     }
     return () => controller.abort()
-  }, [countFilters, ownerLock])
+  }, [countFilters])
 
   const docs = useEquipmentListDocs(
     canViewDocs,
@@ -327,7 +318,6 @@ export function EquipmentListScreen(_props: EquipmentListScreenProps = {}) {
           />
         }
         stateCounts={stateCounts}
-        ownerLocked={ownerLock !== null}
         supplierOptions={supplierOptions}
         onSupplierOptions={setSupplierOptions}
         loadSuppliers={supplierSource.loadOptions}

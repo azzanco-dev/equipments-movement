@@ -28,8 +28,6 @@ test('the tabs follow the movements.read scope', () => {
   assert.deepEqual([...tabs.logsTabsForScope('site')], ['site'])
   assert.deepEqual([...tabs.logsTabsForScope('companies')], ['site'])
   assert.deepEqual([...tabs.logsTabsForScope('workshop')], ['workshop'])
-  // 0226: the movements of Takween-owned units, of either context.
-  assert.deepEqual([...tabs.logsTabsForScope('takween')], all)
   // Own rows can be of either context; RLS returns only those.
   assert.deepEqual([...tabs.logsTabsForScope('own')], all)
   assert.deepEqual([...tabs.logsTabsForScope(null)], all)

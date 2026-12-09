@@ -109,12 +109,11 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   {
     key: 'logs',
     // 2026-10-28: the `companies` scope reads the rows of the user's
-    // companies (RLS), so it opens the log too. 0226: so does `takween`
-    // (the movements of Takween-owned equipment, RLS).
+    // companies (RLS), so it opens the log too.
     requires: [
       {
         key: 'movements.read',
-        scopes: ['all', 'site', 'workshop', 'companies', 'takween'],
+        scopes: ['all', 'site', 'workshop', 'companies'],
       },
     ],
   },

@@ -17,8 +17,6 @@ import {
   UserRound,
 } from 'lucide-react'
 import { useI18n } from '@/i18n/I18nContext'
-import { usePermissions } from '@/auth/PermissionsContext'
-import { equipmentOwnerLock } from '@/lib/ownerScope'
 import { AppLink, SearchInput, Spinner, cn } from '@/components/ui'
 import {
   GLOBAL_SEARCH_DEBOUNCE_MS,
@@ -64,8 +62,6 @@ export function GlobalSearch({
   onNavigated?: () => void
 }) {
   const { t, lang } = useI18n()
-  // 0226: a `movements.read` scope of `takween` finds Takween units only.
-  const ownerLock = equipmentOwnerLock(usePermissions().permissions)
   const pathname = usePathname()
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
@@ -136,7 +132,6 @@ export function GlobalSearch({
         t,
         (page) => opensRef.current(page),
         controller.signal,
-        ownerLock,
       ).then(
         (result) => setState({ kind: 'done', groups: result }),
         () => {
@@ -148,7 +143,7 @@ export function GlobalSearch({
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [term, groups, lang, t, ownerLock])
+  }, [term, groups, lang, t])
 
   if (groups.length === 0) return null
 

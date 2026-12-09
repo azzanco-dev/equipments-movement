@@ -291,10 +291,7 @@ export interface MovementDriverChange {
  * `profile_roles` -> active `roles` -> `role_permissions` only; 0156
  * dropped the legacy `profiles.role`.
  */
-/** `takween` (0226): `movements.read` only — the movements of equipment whose
- *  owner is «تكوين» (`ownership_status = 'takween'`). */
-export type PermissionScope =
-  'all' | 'site' | 'workshop' | 'companies' | 'takween' | 'own'
+export type PermissionScope = 'all' | 'site' | 'workshop' | 'companies' | 'own'
 
 /** Row of `public.permissions`: the fixed, code-owned catalogue. */
 export interface Permission {

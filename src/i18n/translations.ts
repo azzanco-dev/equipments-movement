@@ -1551,7 +1551,6 @@ export const translations = {
     permissionScopeSite: 'المشاريع',
     permissionScopeWorkshop: 'الورشة',
     permissionScopeCompanies: 'شركاته',
-    permissionScopeTakween: 'معدات تكوين',
     permissionScopeOwn: 'الخاص به',
     rolePermissionsTitle: 'صلاحيات «{name}»',
     rolePermissionsDesc: 'تطبق هذه الصلاحيات فقط بعد تفعيل نظام الادوار.',
@@ -5890,7 +5889,6 @@ export const translations = {
     permissionScopeSite: 'Projects',
     permissionScopeWorkshop: 'Workshop',
     permissionScopeCompanies: 'His companies',
-    permissionScopeTakween: 'Takween equipment',
     permissionScopeOwn: 'His own',
     rolePermissionsTitle: 'Permissions of “{name}”',
     rolePermissionsDesc:

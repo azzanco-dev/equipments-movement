@@ -36,13 +36,6 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 - Settings cards and cross-page links show only when the shell opens their page.
 - Screen decisions are presentation only; for display the scope `companies` is treated like `site` and the database decides.
 
-### The Takween account (0226)
-
-- 2026-12-07, «نبغى نسوي حساب لمستخدم تكوين, بحيث يشوف دخولياته». His answers the same day: the movements of the units whose owner is «تكوين», projects AND workshop; Takween only, not a general "by owner" scope; the account also opens the movement details and photos, the Excel export, the inquiry and the equipment list; the user is an employee, so everything but the movements is narrowed in the screens only.
-- The scope `takween` is accepted by `movements.read` ONLY. It reads the movements (both contexts) of the units whose `equipment.ownership_status` is `takween` NOW, plus the rows the user recorded. The owner as it is today decides: a unit that leaves Takween takes its old movements out of the scope, a unit that joins brings its history in.
-- The role «تكوين» (`takween`, a custom role): `movements.read` = `takween`, `movements.export`, `inquiry.view`, `equipment.read`. No home, so the admin shell without the dashboard, landing on the log; no recording, no edit. The owner creates the user and gives him the role from the users page.
-- Another owner (F, B) is NOT covered: it needs its own scope value and migration, on his word.
-
 ### Foreman assignments
 
 - 2026-10-22 (`AGENTS.md`, 0143 to 0145): the links filter ONLY the company and project selectors of the movement entry form and restrict no read or write. Never reintroduce RLS scoping by `profile_companies` or `profile_projects` without his explicit request.
@@ -75,14 +68,10 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 | `get_last_movement` | Visit details only when `can_access_movement`; project and foreman names also for a create-key holder. | 0158 |
 | `classify_workshop_entry` | The key plus `can_access_movement` on the entry. | 0158 |
 | `roles.is_system` | True for `admin` only. | 0151 |
-| `select_entry_exit_logs` | Own rows, or the `movements.read` scope: `all`, `site`, `workshop`, `companies` (project rows of his `profile_companies`), `takween` (units owned by Takween, both contexts). | 0226 |
-| `can_access_movement` | The same rule per movement: own row, `movement_scope_allows`, or the scope `takween` with a Takween-owned unit. Behind the photos, their Storage objects, the driver changes, the audit rows and the masked reads. | 0226 |
 
 - `permissions`, `roles`, `role_permissions`, `profile_roles`, `role_changes` and `app_settings` have SELECT grants and SELECT policies only (0126; no later migration adds a write grant or policy). Every write goes through the SECURITY DEFINER functions above. Never add a client write policy or grant to them. `profile_roles` is read as own row or `users.manage`; `role_changes` only with `settings.roles`.
 - `profile_companies` keeps the 0127 policies: INSERT / UPDATE / DELETE for `users.manage` with no other condition (see «Not built, deferred, open»); SELECT own rows or `users.manage`.
 - `movement_scope_allows` (latest 0145): the scope `companies` is the caller's own rows plus PROJECT movements of a company in his `profile_companies`. Keys that accept that scope: `movements.read`, `movements.photos.manage`, `movements.site.driver_change` and `home.foreman`. `movements.site.create` accepts only `own` / `all`, so a company link never grants recording.
-- The scope `takween` (0226) is NOT in `movement_scope_allows`: only the policy `select_entry_exit_logs` and `can_access_movement` know it, and only `movements.read` accepts it (`permissions_scopes_shape` and `role_permissions_scope_check` list the six scope values). A function that tests `permission_scope('movements.read') = 'all'` (`get_all_equipment_last_movement`, the audit rows of deleted movements) refuses it. A new place that reads movements must go through one of the two definitions, never through `has_permission('movements.read')` alone.
-- The equipment table stays readable by every signed-in user (`select_equipment`, 0004): for the scope `takween` the equipment list, the unit page, the inquiry and the general search are narrowed by the screens only (owner 2026-12-07).
 - `profiles.role` does not exist (0156). `Profile.role` in `src/lib/types.ts` is a deprecated optional field kept only so the extracting screen compiles; always undefined.
 - `profile_projects` (0176): no client write policy; SELECT = own rows or `users.manage`. Triggers: `enforce_profile_project_company` (BEFORE INSERT, `project_company_not_assigned`) and `prune_profile_projects_on_company_unlink` (AFTER DELETE on `profile_companies`).
 - `profile_assignments` (0176) is `security_invoker = true`. `user_assignment_list` (0212) is a deliberate, reviewed `security_invoker = false` exception like `profile_names`: its WHERE returns rows (users who are not admins) only to `users.manage` or `users.assignments` holders, so no table policy is widened. Anon reads neither and cannot execute the writer.
@@ -100,7 +89,7 @@ Keys whose name says what they gate and that carry no trap are left out (equipme
 | Key | What it gates, and the trap | Catalogue | Client |
 | --- | --- | --- | --- |
 | `home.admin` / `home.foreman` / `home.workshop` | Which home renders (precedence above); «الرئيسية» passes on any of them. `home.workshop` `all` = the managers' home with the embedded log. | 0126 | nav `dashboard`, `planShell` |
-| `movements.read` | Scopes `own` / `site` / `workshop` / `companies` / `takween` / `all`; `/logs` opens on every scope but `own`; decides the foreman home's list. `takween`: the three log tabs, and the equipment screens show Takween units only. | 0126, 0226 | nav `logs`, `movements/:id` |
+| `movements.read` | Scopes `own` / `site` / `workshop` / `companies` / `all`; `/logs` opens on every scope but `own`; decides the foreman home's list. | 0126 | nav `logs`, `movements/:id` |
 | `movements.site.create` | Project movements; scope `all` also lists every open visit at exit; defines who counts as a foreman in pickers and the user page. | 0126 | nav `movements/new`; action form; `/api/movements` |
 | `movements.workshop.create` | Workshop movements; WITHOUT the site key it gives the workshop form; the workshop home forces that form (`forceWorkshopForm`). | 0126 | as above |
 | `movements.photos.manage` / `.delete_any` | Own photos by scope / anyone's photos (see 0158 rule). | 0126 | action detail; photo API routes |
@@ -128,14 +117,11 @@ Keys whose name says what they gate and that carry no trap are left out (equipme
 - `pageGate` gives an unknown page a gate nothing passes; `src/App.tsx` replaces a URL the shell does not open with `shell.landing`.
 - Master-data writes read back their rows (`.select('id')`, `refusedByPolicy`): a refused UPDATE / DELETE matches no row without an error, so never treat "no error" as saved.
 - Pickers find people by key, not role name (`src/lib/rolePermissionHolders.ts`).
-- The scope `takween` in the screens: `equipmentOwnerLock(permissions)` in `src/lib/ownerScope.ts` answers `'takween'` when `movements.read` is `takween`, else `null`. With a lock every equipment read carries `ownership_status = <lock>` server-side: the equipment list (rows, total, state counts; the owner and supplier filters are not offered), the unit page and the inquiry (another owner's unit reads as not found; the recent units are filtered too) and the general search (`ownerColumn` of the equipment group). A new screen that lists or opens equipment must apply it. Tests: `tests/takweenScope.test.cjs`, `tests/takweenScope0226.test.cjs`.
 - The roles page warns (never blocks) on combinations that do not work (`selectionWarnings` in `src/lib/rolesAdmin.ts`). Its group `reports` holds only `inquiry.view`, labelled «الاستعلام».
 - `user_assignment_list`'s company filter (`company_ids` overlaps) is applied by the screen, not `applyListFilters` (`USER_ASSIGNMENT_COLUMN_FILTERS`).
 
 ## Not built, deferred, open
 
-- Migration 0226 (the scope `takween` and the role «تكوين») was rehearsed (rolled back: the admin and the monitor read the same 1798 movements before and after, a user given the role reads exactly the 307 movements of Takween-owned units and `can_access_movement` follows) and APPLIED on 2026-12-07 on the owner's «طبق الجميع وارفع», and its screens were pushed the same day. The role is assigned to nobody yet: the owner creates the user and gives him the role. Never checked with a signed-in Takween account.
-- Left as it is for the scope `takween`, the owner's «screens only» choice: `get_equipment_presence` / `get_last_movement` called directly still answer any unit's state, open flags and times (the visit details stay masked by `can_access_movement`); `equipment`, `equipment_code_changes` and the master lists stay readable through the API; the log's filter lists still name every owner, foreman, company and project (another owner just returns no rows).
 - The assignments page and the user page's «تعديل الاسناد» were never checked in a signed-in browser.
 - The assignments page lists by role key, not by permission: a new foreman role will not show there until `ASSIGNMENT_ROLE_KEYS` changes. Waits for the owner if it matters.
 - FOR THE OWNER, open since 0211: the own / admin locks of 0212 hold for a `users.assignments`-only holder, but not for a `users.manage` holder who is not the admin. The code shows two ways around them:
@@ -150,6 +136,7 @@ Keys whose name says what they gate and that carry no trap are left out (equipme
 
 ## Replaced
 
+- The Takween account (owner 2026-12-07, «نبغى نسوي حساب لمستخدم تكوين, بحيث يشوف دخولياته»): migration 0226 added a `movements.read` scope `takween` (the movements of Takween-owned units, projects and workshop), a role «تكوين» and an owner lock on the equipment screens (`src/lib/ownerScope.ts`); it was applied and pushed that day and never assigned to a user. CANCELLED in full on his word on 2026-12-09 («ابغاك تلغي الي سويته بالكامل»): the screens are back to before `58c5dd3`, and migration 0233 deletes the role and restores the 0145 policy `select_entry_exit_logs`, the 0127 `can_access_movement`, the 0126 catalogue row of `movements.read` and the two scope checks (it refuses to run while a user holds the role or another role carries the scope). The file of 0226 stays in the migration history. Do not rebuild it without his word. Test: `tests/takweenUndo0233.test.cjs`.
 - The inactive start behind `roles_system` with the frozen `legacy_role_permissions` mapping and the admin parity rule: gone with stages 0150 to 0156. `wave23Nav`, `wave23Shell` and `wave24Actions` tests still name the "system off" equivalence.
 - Dropped: `profiles.role`, `current_user_role()`, `legacy_role_permissions()`, `admin_set_user_role`, the sync trigger, `admin_roles_system_offenders()` / `_preview()` (0154, 0156). Accounts created between 0154 and 0156 got the placeholder `monitor`.
 - Companies and projects in the user page form (owner 2026-11-05): moved to the dialog by 0212; the `assignedProjects*` translation keys remain from it. A page «اسنادات الفورمينات» was built and removed on 2026-11-05.

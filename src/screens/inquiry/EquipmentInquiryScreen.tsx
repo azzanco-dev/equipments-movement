@@ -16,7 +16,6 @@ import { useI18n } from '@/i18n/I18nContext'
 import { localizedName } from '@/lib/localizedName'
 import { useListRequest } from '@/components/data-list/useListRequest'
 import { usePermissions } from '@/auth/PermissionsContext'
-import { equipmentOwnerLock } from '@/lib/ownerScope'
 import { planShell } from '@/lib/navPermissions'
 import {
   AppLink,
@@ -257,10 +256,6 @@ export function EquipmentInquiryScreen({
   const searchParams = useSearchParams()
   const permissions = usePermissions()
   const permissionsReady = permissions.status === 'ready'
-  // 0226: a `movements.read` scope of `takween` asks about Takween units
-  // only: every equipment read of the page carries the owner server-side, so
-  // a unit of another owner is never suggested and opens as «not found».
-  const ownerLock = equipmentOwnerLock(permissions.permissions)
   // The equipment page and the PO page are linked only where this user's
   // shell opens them (2026-10-28): a field home opens neither, so its
   // inquiry shows no «صفحة المعدة» and no PO card even with the keys.
@@ -346,32 +341,16 @@ export function EquipmentInquiryScreen({
   // The recent units' current states, for their dots: one bounded read
   // whenever the start shows (a failed read only drops the dots).
   const [recentStates, setRecentStates] = useState<Map<string, string>>(new Map())
-  // With an owner lock, the recent units of that owner only (this browser's
-  // list may hold units another account looked up); none until read.
-  const [recentAllowed, setRecentAllowed] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  )
   const recentIds = recent.map((item) => item.id).join(',')
   useEffect(() => {
     if (equipmentId || !recentIds) return
     let active = true
-    let request = supabase
+    void supabase
       .from('equipment')
       .select('id,equipment_state')
       .in('id', recentIds.split(','))
-    if (ownerLock) request = request.eq('ownership_status', ownerLock)
-    void request
       .then(({ data, error }) => {
-        if (!active) return
-        if (error) {
-          setRecentAllowed(new Set())
-          return
-        }
-        setRecentAllowed(
-          new Set(
-            ((data as { id: string }[] | null) ?? []).map((row) => row.id),
-          ),
-        )
+        if (!active || error) return
         setRecentStates(
           new Map(
             ((data as { id: string; equipment_state: string | null }[] | null) ?? [])
@@ -383,10 +362,7 @@ export function EquipmentInquiryScreen({
     return () => {
       active = false
     }
-  }, [equipmentId, ownerLock, recentIds])
-  const shownRecent = ownerLock
-    ? recent.filter((item) => recentAllowed.has(item.id))
-    : recent
+  }, [equipmentId, recentIds])
 
   const selectMovement = useCallback(
     (id: string) => {
@@ -429,12 +405,10 @@ export function EquipmentInquiryScreen({
       // `equipment_state` (computed field, SECURITY INVOKER) colours the
       // dot beside each code (owner 2026-10-27, «اضفها»): from the
       // movements this reader may see, as on the equipment list.
-      let directQuery = supabase
+      const direct = supabase
         .from('equipment')
         .select(SUGGEST_SELECT)
         .or(filter)
-      if (ownerLock) directQuery = directQuery.eq('ownership_status', ownerLock)
-      const direct = directQuery
         .order('code')
         .limit(SUGGEST_LIMIT)
         .abortSignal(signal)
@@ -482,12 +456,12 @@ export function EquipmentInquiryScreen({
         .slice(0, Math.max(SUGGEST_LIMIT - directRows.length, 0))
       let extraRows: InquiryEquipmentRow[] = []
       if (extraIds.length > 0) {
-        let extraQuery = supabase
+        const extra = await supabase
           .from('equipment')
           .select(SUGGEST_SELECT)
           .in('id', extraIds)
-        if (ownerLock) extraQuery = extraQuery.eq('ownership_status', ownerLock)
-        const extra = await extraQuery.order('code').abortSignal(signal)
+          .order('code')
+          .abortSignal(signal)
         if (!active || signal.aborted) return
         extraRows = extra.error ? [] : ((extra.data as InquiryEquipmentRow[] | null) ?? [])
       }
@@ -506,7 +480,7 @@ export function EquipmentInquiryScreen({
       active = false
       window.clearTimeout(timer)
     }
-  }, [ownerLock, query, startSuggestRequest])
+  }, [query, startSuggestRequest])
 
   // --- Selected equipment -----------------------------------------------
 
@@ -519,17 +493,16 @@ export function EquipmentInquiryScreen({
       // Identity, `created_at` for the «جديدة» mark (migration 0129) and the
       // owner with its supplier for the facts; the state comes from
       // `get_equipment_presence`, the rest from the movements.
-      let equipmentQuery = supabase
-        .from('equipment')
-        .select(
-          'id,code,type,plate_number,chassis_number,created_at,ownership_status,status,lessor:lessors(id,name)',
-        )
-        .eq('id', id)
-      if (ownerLock)
-        equipmentQuery = equipmentQuery.eq('ownership_status', ownerLock)
       const [equipmentResult, codeChangesResult, presenceResult] =
         await Promise.all([
-          equipmentQuery.abortSignal(signal).maybeSingle(),
+          supabase
+            .from('equipment')
+            .select(
+              'id,code,type,plate_number,chassis_number,created_at,ownership_status,status,lessor:lessors(id,name)',
+            )
+            .eq('id', id)
+            .abortSignal(signal)
+            .maybeSingle(),
           // Previous codes (EM-196) for the facts.
           supabase
             .from('equipment_code_changes')
@@ -597,7 +570,7 @@ export function EquipmentInquiryScreen({
       writeRecent(next)
       setRecent(next)
     },
-    [ownerLock, startDetailRequest],
+    [startDetailRequest],
   )
 
   // --- Movement history (paged, oldest fetch never dropped) ------------
@@ -827,9 +800,8 @@ export function EquipmentInquiryScreen({
     void fetchMovements(equipmentId, 0, false)
     void fetchYear(equipmentId, at, thisYear, true)
     // fetchDetail/fetchMovements/fetchYear are stable (their own deps never
-    // change across the component's life; `ownerLock` is fixed once the
-    // permissions are ready, before the shell renders the page), so
-    // equipmentId alone drives this reload.
+    // change across the component's life), so equipmentId alone drives this
+    // reload.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [equipmentId])
 
@@ -1089,14 +1061,14 @@ export function EquipmentInquiryScreen({
         />
       </div>
 
-      {hero && shownRecent.length > 0 && (
+      {hero && recent.length > 0 && (
         <div
           className="inq-rise mx-auto mt-5 max-w-2xl space-y-2 text-center"
           style={inquiryRise(2)}
         >
           <p className="text-xs text-muted">{t('inquiryRecent')}</p>
           <div className="flex flex-wrap justify-center gap-2">
-            {shownRecent.map((item) => (
+            {recent.map((item) => (
               <button
                 key={item.id}
                 type="button"

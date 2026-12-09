@@ -42,12 +42,6 @@ type GroupDef = {
   /** Real columns of `table`, fed to `buildSearchFilter`. */
   searchFields: readonly string[]
   order: string
-  /**
-   * The owner column of `table`, for a reader limited to one equipment owner
-   * (0226, `equipmentOwnerLock`): the read then carries
-   * `<ownerColumn> = <owner>` server-side.
-   */
-  ownerColumn?: string
 }
 
 export const GLOBAL_SEARCH_GROUPS: readonly GroupDef[] = [
@@ -59,7 +53,6 @@ export const GLOBAL_SEARCH_GROUPS: readonly GroupDef[] = [
     select: 'id,code,type,plate_number,chassis_number',
     searchFields: EQUIPMENT_SEARCH_FIELDS,
     order: 'code',
-    ownerColumn: 'ownership_status',
   },
   {
     id: 'drivers',

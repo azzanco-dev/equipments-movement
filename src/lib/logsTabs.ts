@@ -9,8 +9,6 @@
  * - `all`: the three tabs, as before.
  * - `site`, `companies` (project rows of his companies): «المشاريع» only.
  * - `workshop`: «الورشة» only.
- * - `takween` (0226, the movements of Takween-owned equipment): the three
- *   tabs — its rows are of either context.
  * - `own`, or no scope: the three tabs — his own rows can be of either
  *   context, and RLS returns only those.
  */

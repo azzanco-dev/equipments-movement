@@ -261,8 +261,8 @@ test('movements: every workshop role reads both contexts (0098, keys since 0127)
     assert.doesNotMatch(policy, /movement_context/)
   } else {
     // 0145 restores the 0127 policy verbatim (after 0143's company rule);
-    // 0226 adds the scope `takween` and keeps every other branch.
-    assert.match(file, /_0127_|_0145_|_0226_/)
+    // 0226 added the scope `takween`; 0233 restored the 0145 policy verbatim.
+    assert.match(file, /_0127_|_0145_|_0233_/)
     assert.match(
       policy,
       /CASE \(SELECT public\.permission_scope\('movements\.read'\)\)\s+WHEN 'all' THEN true/,
@@ -285,8 +285,8 @@ test('movement detail and photos follow can_access_movement (0098, keys since 01
     for (const role of MANAGERS) assert.match(fn, new RegExp(`'${role}'`))
     assert.doesNotMatch(fn, /movement_context/)
   } else {
-    // 0226 keeps the 0127 call and adds the scope `takween`.
-    assert.match(file, /_0127_|_0226_/)
+    // 0226 added the scope `takween`; 0233 restored the 0127 function verbatim.
+    assert.match(file, /_0127_|_0233_/)
     assert.match(
       fn,
       /public\.movement_scope_allows\(\s+public\.permission_scope\('movements\.read'\)/,
