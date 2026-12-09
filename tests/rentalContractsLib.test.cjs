@@ -436,6 +436,9 @@ test('create_client_po: no expiry, no standard hours, no p_equipment; p_cards on
     p_notes: null,
     p_additional_shift_pct: 25,
     p_reference_type: 'po',
+    // 0235: the way is always sent (checked against 0235 in
+    // tests/additionalShiftContractScreens.test.cjs).
+    p_additional_shift_mode: 'pct',
   })
   const withCards = plain(
     lib.rentalContractCreateParams({
@@ -448,7 +451,9 @@ test('create_client_po: no expiry, no standard hours, no p_equipment; p_cards on
   assert.deepEqual(withCards.p_cards, [
     { card_id: 'k1', price: 1200, quantity: null, note: 'x' },
   ])
-  for (const key of Object.keys(withCards)) assert.ok(params.includes(key), key)
+  for (const key of Object.keys(withCards))
+    if (key !== 'p_additional_shift_mode')
+      assert.ok(params.includes(key), key)
   assert.ok(!('p_standard_hours' in withCards))
   assert.ok(!('p_equipment' in withCards))
   assert.match(
@@ -554,7 +559,9 @@ test('update_client_po: the stored expiry goes back, the clear flag only when a 
       reference_type: '',
       reference_number: 'CPO-0001',
       start_date: '2026-11-01',
+      additional_shift_mode: 'pct',
       additional_shift_pct: '12.5',
+      additional_shift_amount: '',
       notes: '',
     },
   )
@@ -592,7 +599,7 @@ test('the live selects are unchanged; the new ones read the 0223 columns', () =>
   )
   assert.match(
     SALES_DATA,
-    /export const RENTAL_CONTRACT_SELECT = `\$\{CLIENT_PO_SELECT\},reference_type,additional_shift_pct`/,
+    /export const RENTAL_CONTRACT_SELECT = `\$\{CLIENT_PO_SELECT\},reference_type,additional_shift_pct,additional_shift_mode,additional_shift_amount`/,
   )
   const select = /export const RENTAL_UNITS_SELECT =\s+'([^']+)'/
     .exec(SALES_DATA)[1]

@@ -4,7 +4,7 @@ import {
   type AsyncSearchSelectOption,
 } from '@/components/AsyncSearchSelect'
 import { useMovementFormOptions } from '@/components/movement/useMovementFormOptions'
-import { PricePreview, PricesByUnit } from '@/components/purchasing/Price'
+import { Price, PricePreview, PricesByUnit } from '@/components/purchasing/Price'
 import {
   Button,
   Checkbox,
@@ -42,6 +42,7 @@ import {
   SUPPLIER_PO_DEFAULT_RATE_UNIT,
   SUPPLIER_PO_RATE_UNIT_LABEL_KEYS,
   SUPPLIER_PO_RATE_UNITS,
+  sharedSupplierPoRateUnit,
   supplierPoRateUnitOf,
   supplierPoTotalsByUnit,
   type SupplierPoRateUnit,
@@ -85,6 +86,7 @@ const EMPTY_FORM: SupplierPoFormValues = {
   company_id: '',
   project_id: '',
   start_date: '',
+  additional_shift_amount: '',
   notes: '',
 }
 
@@ -228,6 +230,12 @@ export function CreateSupplierPoDialog({
     [unitsAtProject, picked],
   )
   const sendCount = sendLines.length
+  // 0235: «/ شهر» follows the additional-shift amount only when every
+  // selected unit has the same price unit.
+  const additionalUnit = useMemo(
+    () => sharedSupplierPoRateUnit(Object.values(picked).map((line) => line.rate_unit)),
+    [picked],
+  )
   const rateUnitOptions = useMemo(
     () =>
       SUPPLIER_PO_RATE_UNITS.map((unit) => ({
@@ -871,24 +879,63 @@ export function CreateSupplierPoDialog({
           )}
         </div>
 
-        <Field
-          label={t('supplierPoStartDate')}
-          name="start_date"
-          required
-          hint={t('supplierPoStartDateHint')}
-          error={errors.start_date && t(errors.start_date)}
-        >
-          {(control) => (
-            <DatePicker
-              {...control}
-              value={form.start_date}
-              onChange={(value) => {
-                startTouched.current = true
-                update({ start_date: value })
-              }}
-            />
-          )}
-        </Field>
+        {/* 0235 (owner 2026-12-09, approved in Figma): the start date and
+            «ايجار الدوام الاضافي» side by side from `sm`, stacked on a phone. */}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field
+            label={t('supplierPoStartDate')}
+            name="start_date"
+            required
+            hint={t('supplierPoStartDateHint')}
+            error={errors.start_date && t(errors.start_date)}
+          >
+            {(control) => (
+              <DatePicker
+                {...control}
+                value={form.start_date}
+                onChange={(value) => {
+                  startTouched.current = true
+                  update({ start_date: value })
+                }}
+              />
+            )}
+          </Field>
+          <Field
+            label={t('supplierPoAdditionalAmount')}
+            name="additional_shift_amount"
+            hint={t('supplierPoAdditionalAmountHint')}
+            error={
+              errors.additional_shift_amount && t(errors.additional_shift_amount)
+            }
+          >
+            {(control) => (
+              <>
+                <Input
+                  {...control}
+                  dir="ltr"
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  className="text-end"
+                  value={form.additional_shift_amount}
+                  onChange={(event) =>
+                    update({ additional_shift_amount: event.target.value })
+                  }
+                />
+                {/* The amount as it will read, in the units' one price unit
+                    when they share it (like the unit cards' preview). */}
+                {isValidSupplierPoPrice(form.additional_shift_amount) && (
+                  <p dir="ltr" className="mt-1 text-start text-xs text-muted">
+                    <Price
+                      value={Number(form.additional_shift_amount.trim())}
+                      unit={additionalUnit ?? undefined}
+                      className="font-semibold text-fg"
+                    />
+                  </p>
+                )}
+              </>
+            )}
+          </Field>
+        </div>
         {/* Owner 2026-11-14 («اخفي ملاحظة الPO من انشاء الPO ومن صفحة تفاصيل
             الPO»): no PO-level note here — each unit carries its own note
             above. `form.notes` stays empty and is sent as NULL. */}

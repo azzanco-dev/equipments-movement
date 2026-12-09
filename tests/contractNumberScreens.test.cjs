@@ -94,7 +94,11 @@ test('the contract selects read the internal number; the option label falls back
   assert.match(SALES_DATA, /CLIENT_PO_LIST_SELECT = `\$\{CLIENT_PO_SELECT\}/)
   const start = SALES_DATA.indexOf('export function openRentalContractsOptionLoader')
   const body = SALES_DATA.slice(start, SALES_DATA.indexOf('\n}\n', start))
-  assert.match(body, /\.select\('id,po_number,contract_number,issue_date,additional_shift_pct'\)/)
+  // 0235: the way and the fixed amount ride with the percentage.
+  assert.match(
+    body,
+    /\.select\(\s*'id,po_number,contract_number,issue_date,additional_shift_pct,additional_shift_mode,additional_shift_amount',?\s*\)/,
+  )
   assert.match(
     body,
     /buildSearchFilter\(\s*\['po_number', 'contract_number'\],\s*query,?\s*\)/,
@@ -191,7 +195,9 @@ test('update: an emptied number or type sends blank to clear; an untouched one i
       reference_type: '',
       reference_number: '',
       start_date: '2026-12-01',
+      additional_shift_mode: 'pct',
       additional_shift_pct: '',
+      additional_shift_amount: '',
       notes: '',
     },
   )

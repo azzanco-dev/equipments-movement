@@ -105,9 +105,11 @@ export function LinkCardsToContractDialog({
   const [contractError, setContractError] = useState<TranslationKey | null>(
     null,
   )
-  // The chosen contract's extra-shift percentage (read-only here).
-  const contractPct = (contract as RentalContractOption | null)
-    ?.additionalShiftPct
+  // The chosen contract's extra-shift way and figure (read-only here).
+  const chosen = contract as RentalContractOption | null
+  const contractPct = chosen?.additionalShiftPct
+  const contractMode = chosen?.additionalShiftMode ?? 'pct'
+  const contractAmount = chosen?.additionalShiftAmount ?? null
   const [items, setItems] = useState<Record<string, RentalLinkItemFormValues>>(
     {},
   )
@@ -422,7 +424,20 @@ export function LinkCardsToContractDialog({
             </Field>
             {contract && (
               <p className="rounded-lg bg-surface px-3 py-2 text-xs text-muted">
-                {contractPct === null || contractPct === undefined ? (
+                {contractMode === 'amount' ? (
+                  // 0235: a contract on «مبلغ ثابت» (nothing asked here).
+                  <>
+                    {t('rentalShift')}: {t('rentalFactShiftAmount')}{' '}
+                    {contractAmount === null ? (
+                      '—'
+                    ) : (
+                      <SalePrice
+                        value={contractAmount}
+                        className="font-semibold text-fg"
+                      />
+                    )}
+                  </>
+                ) : contractPct === null || contractPct === undefined ? (
                   t('rentalLinkContractNoPct')
                 ) : (
                   <>
@@ -470,7 +485,10 @@ export function LinkCardsToContractDialog({
         </section>
 
         <Notice tone="info" size="compact">
-          {t('rentalLinkInfo')}
+          {(mode === 'new' ? form.additional_shift_mode : contractMode) ===
+          'amount'
+            ? t('rentalLinkInfoAmount')
+            : t('rentalLinkInfo')}
         </Notice>
       </div>
     </Dialog>

@@ -587,9 +587,33 @@ export interface RentalContractFormValues {
   reference_number: string
   /** `client_pos.issue_date` («تاريخ البداية»), `YYYY-MM-DD`. */
   start_date: string
-  /** «نسبة ايجار الدوام الاضافي %», 0 to 100, optional. */
+  /** 0235: the way of «ايجار الدوام الاضافي»: «نسبة» (`pct`, the default)
+   *  or «مبلغ ثابت» (`amount`, ONE amount for every unit of the contract,
+   *  read in each unit's own rent unit). */
+  additional_shift_mode: RentalShiftMode
+  /** «النسبة %», 0 to 100, optional; read only in the way `pct`. */
   additional_shift_pct: string
+  /** «المبلغ», 0 to 9999999999.99, optional; read only in the way `amount`. */
+  additional_shift_amount: string
   notes: string
+}
+
+/** `client_pos.additional_shift_mode` (0235). */
+export type RentalShiftMode = 'pct' | 'amount'
+
+export const RENTAL_SHIFT_MODES: readonly RentalShiftMode[] = ['pct', 'amount']
+
+export function isRentalShiftMode(
+  value: string | null | undefined,
+): value is RentalShiftMode {
+  return value === 'pct' || value === 'amount'
+}
+
+/** A stored way; anything else (a row read before 0235) is `pct`. */
+export function rentalShiftModeOf(
+  value: string | null | undefined,
+): RentalShiftMode {
+  return isRentalShiftMode(value) ? value : 'pct'
 }
 
 export const RENTAL_CONTRACT_FIELD_ORDER: readonly (keyof RentalContractFormValues)[] =
@@ -597,7 +621,9 @@ export const RENTAL_CONTRACT_FIELD_ORDER: readonly (keyof RentalContractFormValu
     'reference_type',
     'reference_number',
     'start_date',
+    'additional_shift_mode',
     'additional_shift_pct',
+    'additional_shift_amount',
     'notes',
   ]
 
@@ -605,7 +631,9 @@ export const EMPTY_RENTAL_CONTRACT_FORM: RentalContractFormValues = {
   reference_type: '',
   reference_number: '',
   start_date: '',
+  additional_shift_mode: 'pct',
   additional_shift_pct: '',
+  additional_shift_amount: '',
   notes: '',
 }
 
@@ -631,16 +659,25 @@ export function rentalContractFormValuesOf(stored: {
   po_number: string | null
   issue_date: string
   additional_shift_pct: number | string | null
+  /** 0235; missing or unknown = `pct`. */
+  additional_shift_mode?: string | null
+  additional_shift_amount?: number | string | null
   notes: string | null
 }): RentalContractFormValues {
+  const mode = rentalShiftModeOf(stored.additional_shift_mode)
   const pct = toNumber(stored.additional_shift_pct)
+  const amount = toNumber(stored.additional_shift_amount)
   return {
     reference_type: isRentalReferenceType(stored.reference_type)
       ? stored.reference_type
       : '',
     reference_number: stored.po_number ?? '',
     start_date: stored.issue_date,
-    additional_shift_pct: pct === null ? '' : String(pct),
+    additional_shift_mode: mode,
+    // Only the figure of the way in force (the other one is NULL anyway).
+    additional_shift_pct: mode === 'pct' && pct !== null ? String(pct) : '',
+    additional_shift_amount:
+      mode === 'amount' && amount !== null ? String(amount) : '',
     notes: stored.notes ?? '',
   }
 }
@@ -651,6 +688,16 @@ export function parseAdditionalShiftPct(value: string): number | null {
   if (!trimmed) return null
   const pct = Number(trimmed)
   return Number.isNaN(pct) ? null : pct
+}
+
+/** The fixed amount as typed, a number or null when empty. */
+export function parseAdditionalShiftAmount(value: string): number | null {
+  return parseAdditionalShiftPct(value)
+}
+
+/** The way a form holds (a value missing from an older caller = `pct`). */
+function formShiftMode(values: RentalContractFormValues): RentalShiftMode {
+  return rentalShiftModeOf(values.additional_shift_mode)
 }
 
 // --- Payloads of the write functions (named parameters of 0223) ------------------------------
@@ -716,11 +763,20 @@ export function rentalContractCreateParams(input: {
     p_issue_date: input.values.start_date,
     p_expiry_date: null,
     p_notes: input.values.notes.trim() || null,
-    p_additional_shift_pct: parseAdditionalShiftPct(
-      input.values.additional_shift_pct,
-    ),
     p_reference_type: reference ? input.values.reference_type || null : null,
   }
+  // 0235: the way, and the figure of that way only (the database refuses
+  // the figure of the other way).
+  const mode = formShiftMode(input.values)
+  params.p_additional_shift_mode = mode
+  if (mode === 'amount')
+    params.p_additional_shift_amount = parseAdditionalShiftAmount(
+      input.values.additional_shift_amount,
+    )
+  else
+    params.p_additional_shift_pct = parseAdditionalShiftPct(
+      input.values.additional_shift_pct,
+    )
   if (input.cards && input.cards.length > 0)
     params.p_cards = rentalLinkItemsPayload(input.cards)
   return params
@@ -733,34 +789,55 @@ export interface StoredRentalContract {
   /** Kept as stored: `update_client_po` writes whatever it receives. */
   expiry_date: string | null
   additional_shift_pct: number | string | null
+  /** 0235; missing or unknown = `pct`. */
+  additional_shift_mode?: string | null
+  additional_shift_amount?: number | string | null
 }
 
 /**
  * `update_client_po` from the edit form. The trap: the function STORES the
  * expiry it receives (NULL erases it), so the stored `expiry_date` goes back
- * unchanged; the start date is the form's (the stored one when untouched);
- * the percentage is sent when typed, and `p_clear_additional_shift` only when
- * a stored percentage is emptied (never both). The reference number and
- * type are always sent as the form holds them (an untouched value is the
- * stored one): since 0227 a blank string CLEARS them (NULL would mean
+ * unchanged; the start date is the form's (the stored one when untouched).
+ * «ايجار الدوام الاضافي» (0235): `p_additional_shift_mode` only when the way
+ * changed (the database then empties the other figure itself); the figure
+ * of the way in force is sent when typed — `p_additional_shift_pct` in the
+ * way `pct`, `p_additional_shift_amount` in the way `amount`, never the
+ * other one — and `p_clear_additional_shift` only when the stored figure of
+ * the SAME way is emptied (never together with a figure). The reference
+ * number and type are always sent as the form holds them (an untouched value
+ * is the stored one): since 0227 a blank string CLEARS them (NULL would mean
  * «unchanged»), so an emptied field sends `''`, never null.
  */
 export function rentalContractUpdateParams(
   stored: StoredRentalContract,
   values: RentalContractFormValues,
 ): Record<string, unknown> {
-  const pct = parseAdditionalShiftPct(values.additional_shift_pct)
-  const clear = pct === null && toNumber(stored.additional_shift_pct) !== null
-  return {
+  const storedMode = rentalShiftModeOf(stored.additional_shift_mode)
+  const mode = formShiftMode(values)
+  const switched = mode !== storedMode
+  const figure =
+    mode === 'amount'
+      ? parseAdditionalShiftAmount(values.additional_shift_amount ?? '')
+      : parseAdditionalShiftPct(values.additional_shift_pct)
+  const storedFigure = toNumber(
+    mode === 'amount'
+      ? stored.additional_shift_amount
+      : stored.additional_shift_pct,
+  )
+  const clear = !switched && figure === null && storedFigure !== null
+  const params: Record<string, unknown> = {
     p_client_po_id: stored.id,
     p_issue_date: values.start_date.trim() || stored.issue_date,
     p_expiry_date: stored.expiry_date,
     p_notes: values.notes.trim() || null,
-    p_additional_shift_pct: pct,
-    p_clear_additional_shift: clear,
-    p_po_number: values.reference_number.trim(),
-    p_reference_type: values.reference_type,
   }
+  if (mode === 'amount') params.p_additional_shift_amount = figure
+  else params.p_additional_shift_pct = figure
+  params.p_clear_additional_shift = clear
+  params.p_po_number = values.reference_number.trim()
+  params.p_reference_type = values.reference_type
+  if (switched) params.p_additional_shift_mode = mode
+  return params
 }
 
 /**

@@ -186,6 +186,7 @@ test('supplierPoFormSchema: a party (lessor or owner class), company, project an
       company_id: '',
       project_id: '',
       start_date: '',
+      additional_shift_amount: '',
       notes: '',
     }),
     {
@@ -203,6 +204,7 @@ test('supplierPoFormSchema: a party (lessor or owner class), company, project an
       company_id: 'c1',
       project_id: 'p1',
       start_date: '2026-10-19',
+      additional_shift_amount: '',
       notes: 'x'.repeat(v.SUPPLIER_PO_NOTES_MAX),
     }),
     {},
@@ -214,6 +216,7 @@ test('supplierPoFormSchema: a party (lessor or owner class), company, project an
       company_id: 'c1',
       project_id: 'p1',
       start_date: '2026-10-19',
+      additional_shift_amount: '',
       notes: 'x'.repeat(v.SUPPLIER_PO_NOTES_MAX + 1),
     }),
     { notes: 'supplierPoNotesTooLong' },
@@ -351,6 +354,12 @@ test('every stable token of migrations 0136 to 0189 is known and mapped', () => 
   }
   // 0193: delete_supplier_po refuses a PO that carries an official number.
   raised.add('po_number_issued')
+  // 0235: «ايجار الدوام الاضافي» of create / update_supplier_po.
+  assert.match(
+    read('supabase', 'migrations', '20261209120000_0235_additional_shift_amount.sql'),
+    /RAISE EXCEPTION 'invalid_additional_shift_amount'/,
+  )
+  raised.add('invalid_additional_shift_amount')
   assert.deepEqual(
     [...raised].sort(),
     [...purchasing.SUPPLIER_PO_ERROR_TOKENS].sort(),

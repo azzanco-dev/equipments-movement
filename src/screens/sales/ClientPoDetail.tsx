@@ -254,6 +254,13 @@ function ClientPoDetailInner({
     : '—'
   // One total per price unit (a month, a day and an hour are never added).
   const { parts: totalsByUnit, unpriced } = clientPoTotalsByUnit(lines)
+  // The rent unit every line shares, or null (none, or several).
+  const lineUnits = new Set(lines.map((line) => saleRateUnitOf(line.rate_unit)))
+  const sharedRateUnit =
+    lineUnits.size === 1 ? ([...lineUnits][0] ?? null) : null
+  // «نسبة {pct}%»: the digits and the sign after them as one LTR run.
+  const [shiftPctBefore, shiftPctAfter = ''] =
+    t('rentalFactShiftPct').split('{pct}')
   const codeOf = (equipmentId: string) =>
     lines.find((line) => line.card?.equipment?.id === equipmentId)?.card
       ?.equipment?.code ?? null
@@ -314,14 +321,32 @@ function ClientPoDetailInner({
     {
       key: 'shiftPct',
       icon: <Percent size={16} />,
-      label: t('rentalShiftPct'),
+      label: t('rentalShift'),
+      // 0235: «نسبة 20%», or «مبلغ ثابت» with the amount (and « / <unit> »
+      // when every unit of the contract shares one rent unit).
       value:
-        po.additional_shift_pct === null ? (
+        po.additional_shift_mode === 'amount' ? (
+          <span className="inline-flex flex-wrap items-baseline gap-x-1.5">
+            <span>{t('rentalFactShiftAmount')}</span>
+            {po.additional_shift_amount === null ? (
+              '—'
+            ) : (
+              <SalePrice
+                value={po.additional_shift_amount}
+                unit={sharedRateUnit}
+              />
+            )}
+          </span>
+        ) : po.additional_shift_pct === null ? (
           '—'
         ) : (
-          <bdi dir="ltr" className="tabular-nums">
-            {po.additional_shift_pct}%
-          </bdi>
+          <span>
+            {shiftPctBefore}
+            <bdi dir="ltr" className="tabular-nums">
+              {po.additional_shift_pct}
+              {shiftPctAfter}
+            </bdi>
+          </span>
         ),
     },
     {

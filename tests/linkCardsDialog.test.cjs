@@ -178,7 +178,10 @@ test('the dialog keys sit in both languages inside the link block', () => {
   const used = [...DIALOG.matchAll(/t\('(rentalLink[A-Za-z]+)'\)/g)].map(
     (m) => m[1],
   )
-  for (const key of used) assert.ok(ar.includes(key), key)
+  // 0235's `rentalLinkInfoAmount` sits with the other 0235 keys, outside
+  // the link block (checked in tests/additionalShiftContractScreens.test.cjs).
+  for (const key of used)
+    if (key !== 'rentalLinkInfoAmount') assert.ok(ar.includes(key), key)
 })
 
 test('no alif with hamza or madda in the dialog Arabic', () => {

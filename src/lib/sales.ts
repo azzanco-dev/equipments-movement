@@ -534,6 +534,11 @@ export const CLIENT_PO_FORM_MESSAGES: Readonly<Record<string, TranslationKey>> =
     card_not_at_po_project: 'rentalErrorCardNotAtProject',
     invalid_reference_type: 'rentalErrorReferenceType',
     invalid_additional_shift_pct: 'rentalErrorShiftPct',
+    // 0235: the contract's way and fixed amount.
+    invalid_additional_shift_amount: 'rentalErrorShiftAmount',
+    invalid_additional_shift_mode: 'rentalErrorShiftMode',
+    additional_shift_amount_not_allowed: 'rentalErrorAmountNotAllowed',
+    additional_shift_pct_not_allowed: 'rentalErrorPctNotAllowed',
     card_pricing_approved_locked: 'cardPricingErrorApprovedLocked',
     card_price_unit_from_supplier: 'rentalErrorUnitFromSupplier',
     invalid_company: 'supplierPoErrorInvalidCompany',
@@ -666,6 +671,31 @@ export const RENTAL_CONTRACT_FIELD_RULES: readonly DatabaseFieldRule<RentalContr
       field: 'additional_shift_pct',
       key: 'rentalErrorShiftPct',
     },
+    // 0235: «ايجار الدوام الاضافي» as a percentage or ONE fixed amount.
+    {
+      on: 'raised',
+      match: 'invalid_additional_shift_amount',
+      field: 'additional_shift_amount',
+      key: 'rentalErrorShiftAmount',
+    },
+    {
+      on: 'raised',
+      match: 'invalid_additional_shift_mode',
+      field: 'additional_shift_mode',
+      key: 'rentalErrorShiftMode',
+    },
+    {
+      on: 'raised',
+      match: 'additional_shift_amount_not_allowed',
+      field: 'additional_shift_mode',
+      key: 'rentalErrorAmountNotAllowed',
+    },
+    {
+      on: 'raised',
+      match: 'additional_shift_pct_not_allowed',
+      field: 'additional_shift_mode',
+      key: 'rentalErrorPctNotAllowed',
+    },
     {
       on: 'raised',
       match: 'invalid_notes',
@@ -768,6 +798,11 @@ export const RENTAL_CONTRACT_ERROR_TOKENS: readonly string[] = [
   'invalid_rate_unit',
   'card_price_unit_from_supplier',
   'card_pricing_approved_locked',
+  // 0235 (create_client_po / update_client_po).
+  'invalid_additional_shift_amount',
+  'invalid_additional_shift_mode',
+  'additional_shift_amount_not_allowed',
+  'additional_shift_pct_not_allowed',
 ]
 
 // --- Event details -------------------------------------------------------------------

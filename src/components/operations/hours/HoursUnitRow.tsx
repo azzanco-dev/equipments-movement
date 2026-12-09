@@ -43,6 +43,7 @@ import {
   HOURS_NOTE_MAX,
   HOURS_STATUS_BADGE,
   dueBreakdown,
+  estimateAdditionalAmountDue,
   estimateAdditionalDue,
   estimateDue,
   formatHoursAmount,
@@ -50,6 +51,7 @@ import {
   hoursPrimaryAction,
   isValidFigure,
   noteTooLong,
+  slotAdditionalByAmount,
   slotExtraBlock,
   slotSelectable,
   slotTakesDays,
@@ -267,19 +269,30 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
     row.client_additional_pct === null
       ? null
       : Number(row.client_additional_pct)
+  // 0235: the contract's way — a percentage of the rent or one fixed amount.
+  const byAmount = slotAdditionalByAmount(row)
+  const extraAmount =
+    row.client_additional_amount === null ||
+    row.client_additional_amount === undefined ||
+    row.client_additional_amount === ''
+      ? null
+      : Number(row.client_additional_amount)
   let basicDue = row.client_due_basic
   let extraDue = row.client_due_additional
   let shown = row.recorded
   if (dirty && draft.basic.trim() !== '' && !invalid) {
     const std = standardHours ?? row.effective_standard_hours
     basicDue = estimateDue(price, priceUnit, Number(draft.basic), std)
-    extraDue = estimateAdditionalDue(
-      price,
-      priceUnit,
-      draft.extra.trim() ? Number(draft.extra) : 0,
-      std,
-      pct,
-    )
+    const typedExtra = draft.extra.trim() ? Number(draft.extra) : 0
+    extraDue = byAmount
+      ? estimateAdditionalAmountDue(
+          extraAmount,
+          priceUnit,
+          takesDays ? null : typedExtra,
+          std,
+          takesDays ? typedExtra : null,
+        )
+      : estimateAdditionalDue(price, priceUnit, typedExtra, std, pct)
     shown = true
   }
   const total =
@@ -378,7 +391,11 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
       ) : (
         <span className="whitespace-nowrap text-[11px] text-muted">
           {t('opsHubNight')} ·{' '}
-          <bdi dir="ltr">{formatHoursAmount(row.client_additional_pct)}%</bdi>
+          {byAmount ? (
+            <SalePrice value={extraAmount} />
+          ) : (
+            <bdi dir="ltr">{formatHoursAmount(row.client_additional_pct)}%</bdi>
+          )}
         </span>
       )}
     </div>

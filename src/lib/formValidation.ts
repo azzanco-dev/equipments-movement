@@ -801,6 +801,15 @@ export const supplierPoFormSchema = z
     company_id: selected('supplierPoCompanyRequired'),
     project_id: selected('supplierPoProjectRequired'),
     start_date: selected('supplierPoStartDateRequired'),
+    // 0235 «ايجار الدوام الاضافي»: optional, written like the prices
+    // (0 to 9999999999.99, at most two decimals).
+    additional_shift_amount: z
+      .string()
+      .trim()
+      .refine(
+        (value) => !value || isValidSupplierPoPrice(value),
+        message('supplierPoAdditionalAmountInvalid'),
+      ),
     notes: optionalText({
       max: SUPPLIER_PO_NOTES_MAX,
       lengthKey: 'supplierPoNotesTooLong',
@@ -863,9 +872,11 @@ export const supplierPoReturnSchema = supplierPoLineFormSchema.pick({
   note: true,
 })
 
-/** «تعديل الامر» (update_supplier_po, 0142): the start date and the notes. */
+/** «تعديل الامر» (update_supplier_po, 0142): the start date and the notes;
+ *  0235: the additional-shift amount. */
 export const supplierPoEditFormSchema = supplierPoFormSchema.innerType().pick({
   start_date: true,
+  additional_shift_amount: true,
   notes: true,
 })
 
@@ -988,35 +999,65 @@ const rentalLineNote = optionalText({
  * «نوع المستند والرقم خليهم اختياري»: every contract gets its internal
  * `contract_number`; a typed number keeps its 60-character limit, and the
  * database drops a type given without a number), the start date is
- * required, the percentage optional between 0 and 100, the notes at most
- * 1000 characters. No end date and no standard hours.
+ * required, the notes at most 1000 characters. No end date and no standard
+ * hours. «ايجار الدوام الاضافي» (0235): the way is «نسبة» (`pct`, also when
+ * missing) or «مبلغ ثابت» (`amount`); ONLY the figure of the chosen way is
+ * checked — the percentage optional between 0 and 100, the amount optional
+ * between 0 and 9999999999.99 (`client_pos.additional_shift_amount
+ * numeric(12, 2)`).
  */
-export const rentalContractFormSchema = z.object({
-  reference_type: z
-    .string()
-    .trim()
-    .refine(
-      (value) =>
-        !value || (RENTAL_REFERENCE_TYPES as readonly string[]).includes(value),
-      message('rentalErrorReferenceType'),
-    ),
-  reference_number: optionalText({
-    max: CLIENT_PO_NUMBER_MAX,
-    lengthKey: 'clientPoNumberInvalid',
-  }),
-  start_date: selected('rentalStartDateRequired'),
-  additional_shift_pct: z
-    .string()
-    .trim()
-    .refine(
-      (value) => !value || isValidAdditionalShiftPct(value),
-      message('rentalErrorShiftPct'),
-    ),
-  notes: optionalText({
-    max: SUPPLIER_PO_NOTES_MAX,
-    lengthKey: 'supplierPoNotesTooLong',
-  }),
-})
+export const rentalContractFormSchema = z
+  .object({
+    reference_type: z
+      .string()
+      .trim()
+      .refine(
+        (value) =>
+          !value ||
+          (RENTAL_REFERENCE_TYPES as readonly string[]).includes(value),
+        message('rentalErrorReferenceType'),
+      ),
+    reference_number: optionalText({
+      max: CLIENT_PO_NUMBER_MAX,
+      lengthKey: 'clientPoNumberInvalid',
+    }),
+    start_date: selected('rentalStartDateRequired'),
+    additional_shift_mode: z.string().trim().optional(),
+    additional_shift_pct: z.string().trim().optional(),
+    additional_shift_amount: z.string().trim().optional(),
+    notes: optionalText({
+      max: SUPPLIER_PO_NOTES_MAX,
+      lengthKey: 'supplierPoNotesTooLong',
+    }),
+  })
+  .superRefine((form, context) => {
+    const mode = form.additional_shift_mode || 'pct'
+    if (mode !== 'pct' && mode !== 'amount') {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['additional_shift_mode'],
+        message: 'rentalErrorShiftMode',
+      })
+      return
+    }
+    if (mode === 'pct') {
+      const pct = form.additional_shift_pct ?? ''
+      if (pct && !isValidAdditionalShiftPct(pct))
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['additional_shift_pct'],
+          message: 'rentalErrorShiftPct',
+        })
+      return
+    }
+    const amount = form.additional_shift_amount ?? ''
+    if (amount && !isValidSupplierPoPrice(amount))
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['additional_shift_amount'],
+        message: 'rentalErrorShiftAmount',
+      })
+  })
 
 /** The edit form: the same fields and rules (the company, the project and
  *  the units never change from it). */

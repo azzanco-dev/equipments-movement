@@ -17,14 +17,16 @@ import {
   RENTAL_CONTRACT_FIELD_ORDER,
   rentalContractDisplayNumber,
   rentalContractFormValuesOf,
+  rentalShiftModeOf,
   type RentalContractFormValues,
 } from '@/lib/rentalContracts'
 import { RENTAL_CONTRACT_FIELD_RULES, clientPoErrorOutcome } from '@/lib/sales'
 import { updateRentalContract, type RentalContractRow } from '@/lib/salesData'
 
 /**
- * «تعديل عقد التاجير»: the reference type and number, the start date, the
- * additional-shift percentage and the notes of an open contract; the company
+ * «تعديل عقد التاجير»: the reference type and number, the start date,
+ * «ايجار الدوام الاضافي» (its way and figure, 0235) and the notes of an
+ * open contract; the company
  * and the project never change. Saved through `updateRentalContract`, which
  * sends the stored end date back unchanged. The reference type and number
  * are optional (0227); the internal number (`contract_number`) shows read
@@ -46,6 +48,8 @@ export function EditClientPoDialog({
     | 'notes'
     | 'reference_type'
     | 'additional_shift_pct'
+    | 'additional_shift_mode'
+    | 'additional_shift_amount'
   >
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -78,6 +82,8 @@ export function EditClientPoDialog({
     po.notes,
     po.reference_type,
     po.additional_shift_pct,
+    po.additional_shift_mode,
+    po.additional_shift_amount,
   ])
 
   const update = (patch: Partial<RentalContractFormValues>) => {
@@ -108,6 +114,8 @@ export function EditClientPoDialog({
         issue_date: po.issue_date,
         expiry_date: po.expiry_date,
         additional_shift_pct: po.additional_shift_pct,
+        additional_shift_mode: po.additional_shift_mode,
+        additional_shift_amount: po.additional_shift_amount,
       },
       values: form,
     })
@@ -176,6 +184,11 @@ export function EditClientPoDialog({
           errors={errors}
           onChange={update}
           disabled={saving}
+          saved={{
+            mode: rentalShiftModeOf(po.additional_shift_mode),
+            pct: po.additional_shift_pct,
+            amount: po.additional_shift_amount,
+          }}
         />
       </div>
     </Dialog>

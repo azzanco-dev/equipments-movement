@@ -35,7 +35,9 @@ import {
   type RentalUnitsChip,
   type RentalUnitsChipCounts,
   type StoredRentalContract,
+  type RentalShiftMode,
   rentalContractDisplayNumber,
+  rentalShiftModeOf,
 } from '@/lib/rentalContracts'
 import { saudiDateKey, saudiDayStart } from '@/lib/saudiTime'
 import { buildSearchFilter } from '@/lib/search'
@@ -905,9 +907,12 @@ export async function fetchLinkableCards(input: {
  * the reference, else the internal number (the type shows only in the
  * form). Throws on a failed read (`unwrapRows`).
  */
-/** An open contract's option, with its extra-shift percentage (0222). */
+/** An open contract's option, with its extra-shift percentage (0222) and,
+ *  since 0235, its way and fixed amount. */
 export interface RentalContractOption extends AsyncSearchSelectOption {
   additionalShiftPct: number | null
+  additionalShiftMode: RentalShiftMode
+  additionalShiftAmount: number | null
 }
 
 export function openRentalContractsOptionLoader(
@@ -917,7 +922,9 @@ export function openRentalContractsOptionLoader(
   return async (query) => {
     let request = supabase
       .from('client_pos')
-      .select('id,po_number,contract_number,issue_date,additional_shift_pct')
+      .select(
+        'id,po_number,contract_number,issue_date,additional_shift_pct,additional_shift_mode,additional_shift_amount',
+      )
       .eq('company_id', companyId)
       .eq('project_id', projectId)
       .eq('status', 'open')
@@ -935,6 +942,8 @@ export function openRentalContractsOptionLoader(
       contract_number: string
       issue_date: string
       additional_shift_pct: number | string | null
+      additional_shift_mode: string | null
+      additional_shift_amount: number | string | null
     }>(await request).map((row) => ({
       value: row.id,
       label: rentalContractDisplayNumber(row),
@@ -943,6 +952,11 @@ export function openRentalContractsOptionLoader(
         row.additional_shift_pct === null
           ? null
           : Number(row.additional_shift_pct),
+      additionalShiftMode: rentalShiftModeOf(row.additional_shift_mode),
+      additionalShiftAmount:
+        row.additional_shift_amount === null
+          ? null
+          : Number(row.additional_shift_amount),
     }))
   }
 }
@@ -951,14 +965,20 @@ export function openRentalContractsOptionLoader(
 export interface RentalContractRow extends ClientPoRow {
   /** 0222; NULL on the contracts recorded before (decision 5). */
   reference_type: RentalReferenceType | null
-  /** 0222: «نسبة ايجار الدوام الاضافي %», 0–100, or NULL. */
+  /** 0222: «نسبة ايجار الدوام الاضافي %», 0–100, or NULL (always NULL in
+   *  the way `amount`). */
   additional_shift_pct: number | null
+  /** 0235: the way of «ايجار الدوام الاضافي». */
+  additional_shift_mode: RentalShiftMode
+  /** 0235: ONE fixed amount for every unit, in each unit's rent unit, or
+   *  NULL (always NULL in the way `pct`). */
+  additional_shift_amount: number | null
 }
 
 /** A NEW constant: `CLIENT_PO_SELECT` stays as it is for the live pages
  *  (its list select is unchanged too). `expiry_date` stays read: the edit
  *  wrapper sends it back unchanged. */
-export const RENTAL_CONTRACT_SELECT = `${CLIENT_PO_SELECT},reference_type,additional_shift_pct`
+export const RENTAL_CONTRACT_SELECT = `${CLIENT_PO_SELECT},reference_type,additional_shift_pct,additional_shift_mode,additional_shift_amount`
 
 /** The contract page's row; null when it does not exist (or is not
  *  readable); throws on a failed read. */

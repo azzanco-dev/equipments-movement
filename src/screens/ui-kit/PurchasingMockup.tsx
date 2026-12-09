@@ -589,6 +589,7 @@ const EMPTY_PO_FORM: SupplierPoFormValues = {
   company_id: '',
   project_id: '',
   start_date: '',
+  additional_shift_amount: '',
   notes: '',
 }
 

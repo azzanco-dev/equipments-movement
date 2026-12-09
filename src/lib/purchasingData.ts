@@ -17,6 +17,8 @@ import {
   SUPPLIER_PO_OWNER_CLASS_LABEL_KEYS,
   isSupplierPoOwnerClass,
   isSupplierPoRateUnit,
+  supplierPoAdditionalAmountPatch,
+  supplierPoAdditionalAmountValue,
   supplierPoEquipmentPayload,
   supplierPoSupplierLabel,
 } from '@/lib/purchasing'
@@ -75,6 +77,9 @@ export interface SupplierPoRow {
   project_id: string
   /** The PO's one date (0189: no open / closed state, no closing). */
   start_date: string
+  /** 0235 «ايجار الدوام الاضافي»: ONE fixed amount for every unit of the PO,
+   *  read in each unit's own price unit; null = none. */
+  additional_shift_amount: number | null
   /** 0160: draft until approved; an approved PO is locked. */
   approval_status: SupplierPoApprovalStatus
   approved_at: string | null
@@ -253,7 +258,7 @@ export interface EquipmentPurchasingRow extends SupplierPoLineRow {
 
 const NAMED = 'id,name_ar,name_en'
 
-export const SUPPLIER_PO_SELECT = `id,po_number,lessor_id,owner_class,is_internal,company_id,project_id,start_date,approval_status,approved_at,approved_by,notes,created_by,created_at,unpriced_count,lessor:lessors(id,name,tax_number,commercial_register),company:companies(${NAMED}),project:projects(${NAMED})`
+export const SUPPLIER_PO_SELECT = `id,po_number,lessor_id,owner_class,is_internal,company_id,project_id,start_date,approval_status,approved_at,approved_by,notes,created_by,created_at,unpriced_count,additional_shift_amount,lessor:lessors(id,name,tax_number,commercial_register),company:companies(${NAMED}),project:projects(${NAMED})`
 
 /** The list adds the line count (one embedded count per row). */
 export const SUPPLIER_PO_LIST_SELECT = `${SUPPLIER_PO_SELECT},updated_at,supplier_po_equipment(count)`
@@ -721,6 +726,10 @@ export async function createSupplierPo(
       p_start_date: values.start_date,
       p_notes: values.notes.trim() || null,
       p_equipment: supplierPoEquipmentPayload(lines),
+      // 0235: «ايجار الدوام الاضافي», null when the field is blank.
+      p_additional_shift_amount: supplierPoAdditionalAmountValue(
+        values.additional_shift_amount,
+      ),
     }),
   )
 }
@@ -802,17 +811,27 @@ export async function removeSupplierPoEquipment(input: {
   )
 }
 
-/** `update_supplier_po` (0142): the start date and the notes of a PO. */
+/** `update_supplier_po` (0142): the start date and the notes of a PO; 0235:
+ *  the additional-shift amount, sent only when it changed (a new value, or
+ *  the clear flag when the field was emptied). */
 export async function updateSupplierPo(input: {
   poId: string
   startDate: string
   notes: string
+  /** The field as typed (blank = none). */
+  additionalShiftAmount: string
+  /** The PO's amount before the edit. */
+  currentAdditionalShiftAmount: number | string | null
 }): Promise<RpcResult<null>> {
   return asResult<null>(
     await supabase.rpc('update_supplier_po', {
       p_po_id: input.poId,
       p_start_date: input.startDate,
       p_notes: input.notes.trim() || null,
+      ...supplierPoAdditionalAmountPatch(
+        input.additionalShiftAmount,
+        input.currentAdditionalShiftAmount,
+      ),
     }),
   )
 }

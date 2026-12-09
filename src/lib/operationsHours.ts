@@ -218,7 +218,16 @@ export interface HoursUnitRow {
   quantity_unusual: boolean
   /** 0227: «ترقيم الشركة» of the card's entry movement; NULL when none. */
   contractor_equipment_code: string | null
+  /** 0235: the rental contract's way of pricing the additional shift
+   *  («نسبة» / «مبلغ ثابت»); NULL for a unit with no contract. */
+  client_additional_mode: AdditionalShiftMode | null
+  /** 0235: the contract's fixed amount; NULL when not typed or the way is
+   *  the percentage. */
+  client_additional_amount: number | string | null
 }
+
+/** 0235: how the rental contract prices the additional shift. */
+export type AdditionalShiftMode = 'pct' | 'amount'
 
 /** A slot of the project panel: the 0172 / 0185 slot columns plus the
  *  trailing columns of 0225 on `sales_card_month_slots`. */
@@ -240,6 +249,10 @@ export interface HoursSlotRow extends CardMonthSlotRow {
   effective_client_price_unit: SaleRateUnit | null
   client_price_source: 'contract' | 'card' | null
   client_additional_pct: number | string | null
+  /** 0235 (the trailing columns of `sales_card_month_slots`): the
+   *  contract's way and its fixed amount. */
+  client_additional_mode: AdditionalShiftMode | null
+  client_additional_amount: number | string | null
   client_due_basic: number | string | null
   client_due_additional: number | string | null
   client_due_total: number | string | null
@@ -392,15 +405,28 @@ export function slotTakesDays(row: {
   return row.card_rate_unit === 'day' || row.card_rate_unit === 'week'
 }
 
+/** 0235: the contract prices the additional shift by its fixed amount. */
+export function slotAdditionalByAmount(row: {
+  client_additional_mode?: AdditionalShiftMode | null
+}): boolean {
+  return row.client_additional_mode === 'amount'
+}
+
 /** Why the extra input is closed: no rental-contract line («بدون عقد
- *  تاجير») or a contract without a percentage («لا توجد نسبة»). */
+ *  تاجير»), or a contract without the figure of its way — no percentage
+ *  for «نسبة», no amount for «مبلغ ثابت» («بلا نسبة او مبلغ»). */
 export function slotExtraBlock(row: {
   client_line_id: string | null
   client_additional_pct: number | string | null
-}): 'no_contract' | 'no_pct' | null {
+  client_additional_mode?: AdditionalShiftMode | null
+  client_additional_amount?: number | string | null
+}): 'no_contract' | 'no_rate' | null {
   if (!row.client_line_id) return 'no_contract'
-  if (row.client_additional_pct === null || row.client_additional_pct === '')
-    return 'no_pct'
+  const figure = slotAdditionalByAmount(row)
+    ? row.client_additional_amount
+    : row.client_additional_pct
+  if (figure === null || figure === undefined || figure === '')
+    return 'no_rate'
   return null
 }
 
@@ -495,6 +521,25 @@ export function estimateAdditionalDue(
   if (pct === null) return null
   const due = estimateDue(price, unit, extra, standardHours)
   return due === null ? null : Math.round(due * pct) / 100
+}
+
+/** The additional part when the contract's way is a fixed amount
+ *  (`card_month_additional_amount_due`, 0235): 0 without an additional
+ *  figure (the DAYS for a day / week unit, the HOURS otherwise), null with
+ *  one and no amount, else the basic formula (`card_month_due`) with the
+ *  amount in place of the price, rounded to 2. */
+export function estimateAdditionalAmountDue(
+  amount: number | null,
+  unit: SaleRateUnit | null,
+  additionalHours: number | null,
+  standardHours: number | null,
+  additionalDays: number | null,
+): number | null {
+  const inDays = unit === 'day' || unit === 'week'
+  const extra = inDays ? additionalDays : additionalHours
+  if (!extra) return 0
+  if (amount === null) return null
+  return estimateDue(amount, unit, extra, standardHours)
 }
 
 /** The due breakdown under an amount (the frame): a monthly price reads

@@ -18,6 +18,7 @@ import {
   Trash2,
   Truck,
   User,
+  Wallet,
 } from 'lucide-react'
 import { useAuth } from '@/auth/AuthContext'
 import { usePermissions } from '@/auth/PermissionsContext'
@@ -65,6 +66,7 @@ import { localizedName } from '@/lib/localizedName'
 import {
   isSupplierPoDraftRef,
   sharedEntryDay,
+  sharedSupplierPoRateUnit,
   SUPPLIER_PO_EVENTS_LIMIT,
   supplierPoApprovalBlocker,
   supplierPoRateUnitOf,
@@ -312,6 +314,8 @@ function SupplierPoDetailInner({
     : '—'
   // 0157: one total per price unit (a month and a day are never added).
   const { parts: totalsByUnit, unpriced } = supplierPoTotalsByUnit(lines)
+  // 0235: the one price unit every line shares (null when they differ).
+  const sharedUnit = sharedSupplierPoRateUnit(lines.map((line) => line.rate_unit))
   const createdByName = (po.created_by && actorNames.get(po.created_by)) || '—'
   const codeOf = (equipmentId: string) =>
     lines.find((line) => line.card?.equipment?.id === equipmentId)?.card
@@ -358,6 +362,21 @@ function SupplierPoDetailInner({
       label: t('supplierPoStartDate'),
       value: formatDate(po.start_date),
       dir: 'ltr',
+    },
+    // 0235 (owner 2026-12-09): «ايجار الدوام الاضافي», one amount for every
+    // unit; «/ شهر» only when all the units share one price unit.
+    {
+      key: 'additionalAmount',
+      icon: <Wallet size={16} />,
+      label: t('supplierPoAdditionalAmount'),
+      value:
+        po.additional_shift_amount === null ||
+        po.additional_shift_amount === undefined ? null : (
+          <Price
+            value={po.additional_shift_amount}
+            unit={sharedUnit ?? undefined}
+          />
+        ),
     },
     {
       key: 'createdBy',
@@ -788,6 +807,7 @@ function SupplierPoDetailInner({
       <EditSupplierPoDialog
         po={po}
         approved={approved}
+        rateUnit={sharedUnit}
         open={editOpen}
         onOpenChange={setEditOpen}
         onSaved={() => {
