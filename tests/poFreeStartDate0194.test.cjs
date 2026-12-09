@@ -198,11 +198,12 @@ test('no later migration re-creates the 0194 objects', () => {
       String.raw`VIEW public\.purchasing_site_visits\b`,
       String.raw`VIEW public\.purchasing_site_units\b`,
     ],
-    // 0235: the unit's additional-shift amount; tests/additionalShiftAmount0235.test.cjs
-    // checks they are the 0194 / 0224 bodies plus that.
+    // 0235: the PO's additional-shift amount as a trailing parameter of the
+    // two writers; tests/additionalShiftAmount0235.test.cjs checks they are
+    // the 0224 bodies plus that.
     '20261209120000_0235_additional_shift_amount.sql': [
-      String.raw`FUNCTION public\.add_supplier_po_equipment\(`,
       String.raw`FUNCTION public\.create_supplier_po\(`,
+      String.raw`FUNCTION public\.update_supplier_po\(`,
     ],
   }
   for (const f of later) {

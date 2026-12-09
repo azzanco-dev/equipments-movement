@@ -3,10 +3,11 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 
-// Migration 0235 (owner 2026-12-09): «ايجار الدوام الاضافي» is a FIXED AMOUNT
-// per unit on the supplier side, and a percentage OR a fixed amount per unit
-// on the rental contract; the amount may change after the approval. Static
-// checks on the migration text, no database.
+// Migration 0235 (owner 2026-12-09, «خليه على امر الشراء», and for the client
+// «على العقد»): «ايجار الدوام الاضافي» is ONE FIXED AMOUNT on the supplier PO,
+// and a percentage OR ONE fixed amount on the rental contract, applied to
+// every unit and read in each unit's own price unit. Static checks on the
+// migration text, no database.
 
 const DIR = path.join(__dirname, '..', 'supabase', 'migrations')
 const read = (file) => fs.readFileSync(path.join(DIR, file), 'utf8')
@@ -83,23 +84,17 @@ const SOURCES = [
     'CASE WHEN m.id IS NULL THEN NULL ELSE public.card_month_additional_due(',
     ') END AS client_due_additional',
   ]],
-  ['FUNCTION', 'add_supplier_po_equipment', '20261114100000_0194_po_free_start_date.sql', [
-    'CREATE OR REPLACE FUNCTION public.add_supplier_po_equipment(',
-    'p_entry_log_id uuid DEFAULT NULL',
-    'supplier_po_id, equipment_card_id, price, note, rate_unit',
-    "v_po.id, v_card_id, p_price, NULLIF(btrim(p_note), ''), v_rate_unit",
-    "'entry_log_id', v_entry.id",
-  ]],
   ['FUNCTION', 'create_supplier_po', '20261205120000_0224_supplier_po_additional_shift.sql', [
-    'CREATE FUNCTION public.create_supplier_po(',
-    "NULLIF(v_item->>'entry_log_id', '')::uuid",
+    'p_additional_shift_pct numeric DEFAULT NULL',
+    'start_date, notes, created_by',
+    "NULLIF(btrim(p_notes), ''), auth.uid()",
+    "'additional_shift_pct', v_pct",
   ]],
-  ['FUNCTION', 'update_supplier_po_equipment', '20261111100000_0189_po_start_date_only.sql', [
-    'CREATE OR REPLACE FUNCTION public.update_supplier_po_equipment(',
-    'p_rate_unit text DEFAULT NULL',
-    'AND v_rate_unit = v_line.rate_unit THEN',
-    'rate_unit = v_rate_unit',
-    "'new_rate_unit', v_rate_unit",
+  ['FUNCTION', 'update_supplier_po', '20261205120000_0224_supplier_po_additional_shift.sql', [
+    'p_additional_shift_pct numeric DEFAULT NULL',
+    'AND v_pct = v_po.additional_shift_pct THEN',
+    'additional_shift_pct = v_pct',
+    "'new_additional_shift_pct', v_pct",
   ]],
   ['FUNCTION', 'create_client_po', '20261207120000_0227_contract_number_company_code.sql', [
     'CREATE OR REPLACE FUNCTION public.create_client_po(',
@@ -115,31 +110,12 @@ const SOURCES = [
     'reference_type = v_reference_type',
     "'new_reference_type', v_reference_type",
   ]],
-  ['FUNCTION', 'link_cards_to_client_po', '20261205110000_0223_client_po_card_link.sql', [
-    'client_po_id, equipment_card_id, price, rate_unit, standard_hours, quantity, note, created_by',
-    'v_quantity, v_note, auth.uid()',
-    "'entry_log_id', v_card.entry_log_id",
-  ]],
-  ['FUNCTION', 'update_client_po_equipment', '20261205110000_0223_client_po_card_link.sql', [
-    'CREATE OR REPLACE FUNCTION public.update_client_po_equipment(',
-    'p_note text DEFAULT NULL',
-    'SELECT p.status INTO v_status',
-    'AND v_note IS NOT DISTINCT FROM v_line.note THEN',
-    'note = v_note',
-    "'new_note', v_note",
-  ]],
-  ['FUNCTION', 'follow_card_rate_unit_from_supplier_line', '20261205110000_0223_client_po_card_link.sql', [
-    'SELECT l.id, l.client_po_id, l.rate_unit, l.price',
-    'price = NULL',
-    "'removed_supplier_po_id', v_removed_po_id",
-  ]],
 ]
 const L = (s) => s.split('\n').map((x) => x.trim()).filter(Boolean)
 
 test('0235 is one migration, after every earlier one, LF only, ends with the schema reload', () => {
   const files = fs.readdirSync(DIR).sort()
   assert.equal(files.filter((f) => /_0235_/.test(f)).length, 1)
-  assert.equal(files[files.length - 1] >= FILE, true)
   for (const n of ['0229', '0232', '0233', '0234']) {
     assert.ok(files.indexOf(FILE) > files.findIndex((f) => f.includes(`_${n}_`)), n)
   }
@@ -151,7 +127,10 @@ test('0235 is one migration, after every earlier one, LF only, ends with the sch
 test('the header carries the decision, the rollout, the consequence and read-only checks', () => {
   for (const text of [
     'Owner decision 2026-12-09',
+    'خليه على امر',
     'RETIRED',
+    'ONE fixed amount on the supplier PO',
+    "read in each unit's OWN price unit",
     'Rollout: apply 0235 FIRST',
     'supplier_due_additional of the existing month records reads NULL',
     'The client figures do not',
@@ -162,8 +141,8 @@ test('the header carries the decision, the rollout, the consequence and read-onl
   }
 })
 
-test('A: the two line amounts and the contract way, with their checks, no backfill', () => {
-  for (const table of ['supplier_po_equipment', 'client_po_equipment']) {
+test('A: the amount on the two headers, the contract way, one check of the way, no line amount, no backfill', () => {
+  for (const table of ['supplier_pos', 'client_pos']) {
     assert.match(
       squash(CODE),
       new RegExp(
@@ -179,31 +158,22 @@ test('A: the two line amounts and the contract way, with their checks, no backfi
   )
   assert.match(
     squash(CODE),
-    /ADD CONSTRAINT client_pos_additional_shift_mode_pct_check CHECK \(additional_shift_mode = 'pct' OR additional_shift_pct IS NULL\);/,
+    /ADD CONSTRAINT client_pos_additional_shift_way_check CHECK \(\(additional_shift_mode = 'pct' AND additional_shift_amount IS NULL\) OR \(additional_shift_mode = 'amount' AND additional_shift_pct IS NULL\)\);/,
   )
+  assert.equal((CODE.match(/ADD CONSTRAINT/g) ?? []).length, 1)
   assert.match(SQL, /COMMENT ON COLUMN public\.client_pos\.additional_shift_mode IS/)
   assert.match(SQL, /COMMENT ON COLUMN public\.supplier_pos\.additional_shift_pct IS\s+'0222: [^']*RETIRED since 0235/)
+  // No amount on the line tables, no guard of a line amount.
+  assert.doesNotMatch(CODE, /ALTER TABLE public\.(supplier_po_equipment|client_po_equipment)/)
+  assert.doesNotMatch(CODE, /(supplier_po_equipment|client_po_equipment)\.additional_shift_amount/)
+  assert.doesNotMatch(CODE, /\bl\.additional_shift_amount\b|\bsl\.additional_shift_amount\b/)
+  assert.doesNotMatch(CODE, /CREATE TRIGGER|guard_client_line_additional_amount\(\)\s*RETURNS/)
   // Nothing is backfilled and no trigger is switched off.
   assert.doesNotMatch(CODE, /DISABLE TRIGGER|session_replication_role/i)
   const outside = CODE.replace(/AS \$\$[\s\S]*?\$\$;/g, '').replace(/DO \$\$[\s\S]*?\$\$;/g, '')
   assert.doesNotMatch(outside, /\bUPDATE public\.|\bINSERT INTO public\.|\bDELETE FROM public\./)
   // No event type is added.
   assert.doesNotMatch(CODE, /events_type_check|events_event_type_check/)
-})
-
-test('A4: a line amount only on a contract in mode amount, race-safe', () => {
-  const g = fn('guard_client_line_additional_amount')
-  assert.match(squash(g), /RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp/)
-  assert.match(g, /IF NEW\.additional_shift_amount IS NULL THEN\s+RETURN NEW;/)
-  assert.match(squash(g), /FROM public\.client_pos p WHERE p\.id = NEW\.client_po_id FOR SHARE;/)
-  assert.match(g, /IF v_mode IS DISTINCT FROM 'amount' THEN\s+RAISE EXCEPTION 'additional_shift_amount_not_allowed'\s+USING ERRCODE = '55000'/)
-  // The comment says why it is safe.
-  assert.match(SQL, /FOR SHARE on the contract row: a concurrent change of its way/)
-  internal('guard_client_line_additional_amount()')
-  assert.match(
-    squash(CODE),
-    /CREATE TRIGGER client_po_equipment_additional_amount BEFORE INSERT OR UPDATE OF additional_shift_amount, client_po_id ON public\.client_po_equipment FOR EACH ROW EXECUTE FUNCTION public\.guard_client_line_additional_amount\(\);/,
-  )
 })
 
 test('B1: card_month_additional_amount_due mirrors card_month_additional_due without the percentage', () => {
@@ -226,7 +196,7 @@ test('B1: card_month_additional_amount_due mirrors card_month_additional_due wit
   granted('card_month_additional_amount_due(numeric, text, numeric, integer, numeric)')
 })
 
-test('B2: card_month_effective_additional is the card_month_effective_pct line rule, internal', () => {
+test('B2: card_month_effective_additional is the card_month_effective_pct line rule, the contract amount, internal', () => {
   const b = squash(fn('card_month_effective_additional'))
   assert.match(
     b,
@@ -235,7 +205,7 @@ test('B2: card_month_effective_additional is the card_month_effective_pct line r
   assert.ok(b.includes("ORDER BY (p.status = 'open') DESC, p.created_at DESC, p.id DESC LIMIT 1"))
   const old = squash(obj(strip(read('20261206100000_0225_card_month_review.sql')), 'FUNCTION', 'card_month_effective_pct'))
   assert.ok(old.includes("ORDER BY (p.status = 'open') DESC, p.created_at DESC, p.id DESC LIMIT 1"))
-  assert.match(b, /p\.additional_shift_mode AS mode, p\.additional_shift_pct AS pct, l\.additional_shift_amount AS amount/)
+  assert.match(b, /p\.additional_shift_mode AS mode, p\.additional_shift_pct AS pct, p\.additional_shift_amount AS amount/)
   internal('card_month_effective_additional(uuid)')
   // The two 0225 helpers are kept as they are.
   assert.doesNotMatch(CODE, /FUNCTION public\.card_month_additional_due\(|FUNCTION public\.card_month_effective_pct\(/)
@@ -282,11 +252,11 @@ test('C: record_equipment_card_month refuses additional work without the figure 
   granted('record_equipment_card_month(uuid, date, numeric, text, numeric, numeric, numeric, boolean)')
 })
 
-test('D1: sales_equipment_cards ends with the three new columns from the same lines', () => {
+test('D1: sales_equipment_cards ends with the three columns, the amounts from the two headers', () => {
   const v = squash(view('sales_equipment_cards'))
   assert.match(v, /el\.contractor_equipment_code, cl\.client_po_additional_shift_mode, cl\.client_additional_shift_amount, sp\.supplier_additional_shift_amount FROM public\.equipment_cards c/)
-  assert.match(v, /p\.additional_shift_mode AS client_po_additional_shift_mode, l\.additional_shift_amount AS client_additional_shift_amount FROM public\.client_po_equipment l/)
-  assert.match(v, /sl\.additional_shift_amount AS supplier_additional_shift_amount FROM public\.supplier_po_equipment sl/)
+  assert.match(v, /p\.additional_shift_mode AS client_po_additional_shift_mode, p\.additional_shift_amount AS client_additional_shift_amount FROM public\.client_po_equipment l/)
+  assert.match(v, /sp2\.additional_shift_pct AS supplier_additional_shift_pct, sp2\.additional_shift_amount AS supplier_additional_shift_amount FROM public\.supplier_po_equipment sl/)
   assert.match(v, /WITH \(security_invoker = true\)/)
   assert.match(SQL, /COMMENT ON VIEW public\.sales_equipment_cards IS\s+'[^']*0227 \/ 0235: one row/)
 })
@@ -300,7 +270,7 @@ const MISSING_BY_MODE =
 const TRAILING =
   "sc.client_po_additional_shift_mode AS client_additional_mode, sc.client_additional_shift_amount AS client_additional_amount, sc.supplier_additional_shift_amount AS supplier_additional_amount, (sc.equipment_ownership_status IS DISTINCT FROM 'alazani' AND sc.supplier_line_id IS NOT NULL AND sc.supplier_additional_shift_amount IS NULL AND COALESCE( CASE WHEN sc.supplier_rate_unit IN ('day', 'week') THEN m.additional_days ELSE m.additional_hours END, 0 ) > 0) AS supplier_additional_missing"
 
-test('D2 / D3: the month views — dues by the way, the supplier amount only, the new trailing columns', () => {
+test('D2 / D3: the month views — dues by the way, the supplier amount only, the same trailing columns', () => {
   const months = squash(view('sales_card_months'))
   const slots = squash(view('sales_card_month_slots'))
   assert.ok(months.includes(`CASE ${CLIENT_BY_MODE}`))
@@ -321,6 +291,22 @@ test('D2 / D3: the month views — dues by the way, the supplier amount only, th
   assert.ok(slots.includes(`sc.entry_log_id, ${TRAILING} FROM public.sales_equipment_cards sc`))
 })
 
+test('D: the reader columns that 0236 and the screens read keep their names', () => {
+  const months = squash(view('sales_card_months'))
+  for (const column of [
+    'client_additional_mode',
+    'client_additional_pct',
+    'client_additional_amount',
+    'client_due_basic',
+    'client_due_additional',
+    'additional_pct_missing',
+    'supplier_additional_amount',
+    'supplier_additional_missing',
+  ]) {
+    assert.match(months, new RegExp(`AS ${column}\\b`), column)
+  }
+})
+
 test('D4: sales_hours_rows is dropped and created with two trailing columns, the due by the way', () => {
   assert.match(CODE, /DROP FUNCTION public\.sales_hours_rows\(date\);\s+CREATE FUNCTION public\.sales_hours_rows\(p_month date\)/)
   const b = squash(fn('sales_hours_rows'))
@@ -333,147 +319,129 @@ test('D4: sales_hours_rows is dropped and created with two trailing columns, the
   assert.doesNotMatch(CODE, /FUNCTION public\.sales_hours_hub\(|FUNCTION public\.sales_hours_attention\(/)
 })
 
-test('E1: add_supplier_po_equipment — the six-argument function dropped, the amount stored and in the event', () => {
-  assert.match(CODE, /DROP FUNCTION public\.add_supplier_po_equipment\(uuid, uuid, numeric, text, text, uuid\);\s+CREATE FUNCTION public\.add_supplier_po_equipment\(/)
-  const b = fn('add_supplier_po_equipment')
-  assert.match(squash(b), /p_entry_log_id uuid DEFAULT NULL, p_additional_shift_amount numeric DEFAULT NULL \) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp/)
-  assert.match(squash(b), /p_additional_shift_amount < 0 OR p_additional_shift_amount > 9999999999\.99\) THEN RAISE EXCEPTION 'invalid_additional_shift_amount' USING ERRCODE = '22023'/)
-  assert.match(squash(b), /price, note, rate_unit, additional_shift_amount \) VALUES \( v_po\.id, v_card_id, p_price, NULLIF\(btrim\(p_note\), ''\), v_rate_unit, round\(p_additional_shift_amount, 2\) \)/)
-  assert.match(b, /'additional_shift_amount', round\(p_additional_shift_amount, 2\)/)
-  for (const token of ['po_approved_locked', 'entry_date_mismatch', 'equipment_not_at_po_project', 'equipment_already_on_po']) {
-    assert.ok(b.includes(token), token)
-  }
-  granted('add_supplier_po_equipment(uuid, uuid, numeric, text, text, uuid, numeric)')
-})
-
-test('E2: create_supplier_po keeps its signature, checks each amount before the reference, passes it on', () => {
-  assert.doesNotMatch(CODE, /DROP FUNCTION public\.create_supplier_po/)
+test('E1: create_supplier_po — the eight-argument function dropped, the amount a header argument', () => {
+  assert.match(CODE, /DROP FUNCTION public\.create_supplier_po\(uuid, text, uuid, uuid, date, text, jsonb, numeric\);\s+CREATE FUNCTION public\.create_supplier_po\(/)
   const b = fn('create_supplier_po')
-  assert.match(b, /CREATE OR REPLACE FUNCTION public\.create_supplier_po\(/)
+  assert.match(squash(b), /p_additional_shift_pct numeric DEFAULT NULL, p_additional_shift_amount numeric DEFAULT NULL \) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp/)
   assert.ok(b.includes('po_has_no_lines'))
   const check = b.indexOf("'invalid_additional_shift_amount'")
   assert.ok(check > 0 && check < b.indexOf('next_supplier_po_draft_ref()'))
-  assert.ok(b.indexOf('po_has_no_lines') < check)
-  assert.match(b, /NULLIF\(v_item->>'entry_log_id', ''\)::uuid,\s+NULLIF\(v_item->>'additional_shift_amount', ''\)::numeric\s+\);/)
+  assert.match(squash(b), /start_date, notes, created_by, additional_shift_amount \) VALUES \( .* auth\.uid\(\), round\(p_additional_shift_amount, 2\) \)/)
+  assert.match(b, /'additional_shift_pct', v_pct,\s+'additional_shift_amount', round\(p_additional_shift_amount, 2\)/)
+  // The items carry no amount: the live item call to add_supplier_po_equipment.
+  assert.match(b, /NULLIF\(v_item->>'entry_log_id', ''\)::uuid\s+\);/)
+  assert.ok(!b.includes("v_item->>'additional_shift_amount'"))
+  assert.ok(!b.includes("v_item -> 'additional_shift_amount'"))
   // The dead percentage is still validated and stored as before.
   assert.ok(b.includes("'invalid_additional_shift_pct' USING ERRCODE = '22023'"))
-  assert.match(b, /'additional_shift_pct', v_pct/)
   assert.match(SQL, /p_additional_shift_pct is a DEAD parameter since 0235/)
-  granted('create_supplier_po(uuid, text, uuid, uuid, date, text, jsonb, numeric)')
+  granted('create_supplier_po(uuid, text, uuid, uuid, date, text, jsonb, numeric, numeric)')
 })
 
-test('E3: update_supplier_po_equipment — draft only, the amount, cleared on a unit change', () => {
-  assert.match(CODE, /DROP FUNCTION public\.update_supplier_po_equipment\(uuid, numeric, text, text\);\s+CREATE FUNCTION public\.update_supplier_po_equipment\(/)
-  const b = fn('update_supplier_po_equipment')
-  assert.match(squash(b), /p_rate_unit text DEFAULT NULL, p_additional_shift_amount numeric DEFAULT NULL, p_clear_additional_shift_amount boolean DEFAULT false \) RETURNS void/)
-  assert.match(b, /IF v_approval = 'approved' THEN\s+RAISE EXCEPTION 'po_approved_locked'/)
-  assert.match(
-    squash(b),
-    /v_amount := CASE WHEN COALESCE\(p_clear_additional_shift_amount, false\) THEN NULL WHEN p_additional_shift_amount IS NOT NULL THEN round\(p_additional_shift_amount, 2\) WHEN v_rate_unit <> v_line\.rate_unit THEN NULL ELSE v_line\.additional_shift_amount END;/,
-  )
-  assert.match(b, /AND v_amount IS NOT DISTINCT FROM v_line\.additional_shift_amount THEN\s+RETURN;/)
-  assert.match(b, /additional_shift_amount = v_amount\s+WHERE id = v_line\.id;/)
-  assert.match(b, /CASE WHEN v_price_changed THEN 'price_changed' ELSE 'line_updated' END/)
-  assert.match(b, /'old_additional_shift_amount', v_line\.additional_shift_amount,\s+'new_additional_shift_amount', v_amount/)
-  granted('update_supplier_po_equipment(uuid, numeric, text, text, numeric, boolean)')
-})
-
-test('E4: set_supplier_po_line_additional_amount — the amount alone, on a draft or an approved PO', () => {
-  const b = fn('set_supplier_po_line_additional_amount')
-  assert.match(squash(b), /set_supplier_po_line_additional_amount\( p_line_id uuid, p_amount numeric \) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp/)
+test('E2: update_supplier_po — the amount changes like the notes, after the approval too', () => {
+  assert.match(CODE, /DROP FUNCTION public\.update_supplier_po\(uuid, date, text, numeric\);\s+CREATE FUNCTION public\.update_supplier_po\(/)
+  const b = fn('update_supplier_po')
+  assert.match(squash(b), /p_additional_shift_pct numeric DEFAULT NULL, p_additional_shift_amount numeric DEFAULT NULL, p_clear_additional_shift_amount boolean DEFAULT false \) RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp/)
   assert.ok(b.includes('PERFORM public.assert_purchasing_manage();'))
-  // The update_supplier_po_equipment lock order: the line, then the PO.
-  assert.ok(b.indexOf('FROM public.supplier_po_equipment l') < b.indexOf('FROM public.supplier_pos p'))
-  assert.equal((b.match(/FOR UPDATE;/g) ?? []).length, 2)
-  // No approval lock here, and it writes the amount only.
-  assert.ok(!b.includes('po_approved_locked'))
-  assert.equal((b.match(/UPDATE public\./g) ?? []).length, 1)
-  assert.match(squash(b), /UPDATE public\.supplier_po_equipment SET additional_shift_amount = v_amount WHERE id = v_line\.id;/)
-  assert.match(b, /IF v_amount IS NOT DISTINCT FROM v_line\.additional_shift_amount THEN\s+RETURN;/)
-  assert.match(b, /'invalid_additional_shift_amount' USING ERRCODE = '22023'/)
   assert.match(
     squash(b),
-    /'line_updated', jsonb_build_object\( 'line_id', v_line\.id, 'equipment_id', v_equipment_id, 'equipment_code', v_code, 'old_additional_shift_amount', v_line\.additional_shift_amount, 'new_additional_shift_amount', v_amount, 'po_approval_status', v_approval \)/,
+    /v_amount := CASE WHEN COALESCE\(p_clear_additional_shift_amount, false\) THEN NULL WHEN p_additional_shift_amount IS NOT NULL THEN round\(p_additional_shift_amount, 2\) ELSE v_po\.additional_shift_amount END;/,
   )
-  // The 0189 rule: a supplier function reads no PO status.
-  assert.doesNotMatch(b, /\b(v_po|sp|sp2|p)\.status\b|\bv_status\b/)
-  granted('set_supplier_po_line_additional_amount(uuid, numeric)')
+  assert.match(squash(b), /IF COALESCE\(p_clear_additional_shift_amount, false\) AND p_additional_shift_amount IS NOT NULL THEN RAISE EXCEPTION 'invalid_additional_shift_amount'/)
+  // The approval lock is the live one: the start date and the percentage,
+  // not the amount.
+  assert.match(
+    squash(b),
+    /IF v_po\.approval_status = 'approved' AND \(p_start_date <> v_po\.start_date OR v_pct <> v_po\.additional_shift_pct\) THEN RAISE EXCEPTION 'po_approved_locked'/,
+  )
+  assert.equal((b.match(/po_approved_locked/g) ?? []).length, 1)
+  // No change, no event.
+  assert.match(b, /AND v_pct = v_po\.additional_shift_pct\s+AND v_amount IS NOT DISTINCT FROM v_po\.additional_shift_amount THEN\s+RETURN;/)
+  assert.match(b, /additional_shift_pct = v_pct,\s+additional_shift_amount = v_amount\s+WHERE id = p_po_id;/)
+  assert.match(b, /p_po_id, 'updated',/)
+  assert.match(b, /'new_additional_shift_pct', v_pct,\s+'old_additional_shift_amount', v_po\.additional_shift_amount,\s+'new_additional_shift_amount', v_amount/)
+  granted('update_supplier_po(uuid, date, text, numeric, numeric, boolean)')
 })
 
-test('F1: create_client_po — the eleven-argument function dropped, the contract way', () => {
+test('the per-line amount design is gone: no separate setter, the line writers are not recreated', () => {
+  for (const name of [
+    'set_supplier_po_line_additional_amount',
+    'set_supplier_po_additional_amount',
+    'guard_client_line_additional_amount',
+    'add_supplier_po_equipment',
+    'update_supplier_po_equipment',
+    'follow_card_rate_unit_from_supplier_line',
+    'link_cards_to_client_po',
+    'update_client_po_equipment',
+  ]) {
+    assert.doesNotMatch(CODE, new RegExp(`(CREATE (OR REPLACE )?|DROP )FUNCTION public\\.${name}\\(`), name)
+  }
+})
+
+test('F1: create_client_po — the eleven-argument function dropped, the contract way and amount', () => {
   assert.match(CODE, /DROP FUNCTION public\.create_client_po\(uuid, uuid, text, date, date, integer, text, jsonb, numeric, jsonb, text\);\s+CREATE FUNCTION public\.create_client_po\(/)
   const b = fn('create_client_po')
-  assert.match(squash(b), /p_reference_type text DEFAULT NULL, p_additional_shift_mode text DEFAULT 'pct' \) RETURNS uuid/)
+  assert.match(squash(b), /p_reference_type text DEFAULT NULL, p_additional_shift_mode text DEFAULT 'pct', p_additional_shift_amount numeric DEFAULT NULL \) RETURNS uuid/)
   assert.match(b, /v_mode := COALESCE\(NULLIF\(btrim\(p_additional_shift_mode\), ''\), 'pct'\);/)
   assert.match(squash(b), /IF v_mode NOT IN \('pct', 'amount'\) THEN RAISE EXCEPTION 'invalid_additional_shift_mode' USING ERRCODE = '22023'/)
+  assert.match(squash(b), /p_additional_shift_amount > 9999999999\.99\) THEN RAISE EXCEPTION 'invalid_additional_shift_amount' USING ERRCODE = '22023'/)
   assert.match(squash(b), /IF v_mode = 'amount' AND v_pct IS NOT NULL THEN RAISE EXCEPTION 'additional_shift_pct_not_allowed' USING ERRCODE = '55000'/)
-  assert.match(squash(b), /reference_type, additional_shift_mode \) VALUES \( .* v_reference_type, v_mode \)/)
-  assert.match(b, /'additional_shift_mode', v_mode/)
+  assert.match(squash(b), /IF v_mode = 'pct' AND v_amount IS NOT NULL THEN RAISE EXCEPTION 'additional_shift_amount_not_allowed' USING ERRCODE = '55000'/)
+  assert.match(squash(b), /reference_type, additional_shift_mode, additional_shift_amount \) VALUES \( .* v_reference_type, v_mode, v_amount \)/)
+  assert.match(b, /'additional_shift_mode', v_mode,\s+'additional_shift_amount', v_amount/)
   assert.ok(b.indexOf("'invalid_additional_shift_mode'") < b.indexOf('INSERT INTO public.client_pos'))
+  // The items carry no amount.
+  assert.ok(!b.includes("v_item->>'additional_shift_amount'"))
   for (const token of ['link_cards_to_client_po', 'invalid_reference_type', 'duplicate_po_number', 'contract_number']) {
     assert.ok(b.includes(token), token)
   }
-  granted('create_client_po(uuid, uuid, text, date, date, integer, text, jsonb, numeric, jsonb, text, text)')
+  granted('create_client_po(uuid, uuid, text, date, date, integer, text, jsonb, numeric, jsonb, text, text, numeric)')
 })
 
-test('F2: update_client_po — the way, the percentage, the lines cleared on amount → pct', () => {
+test('F2: update_client_po — the way and the amount, as the live percentage path', () => {
   assert.match(CODE, /DROP FUNCTION public\.update_client_po\(uuid, date, date, text, numeric, boolean, text, text\);\s+CREATE FUNCTION public\.update_client_po\(/)
   const b = fn('update_client_po')
-  assert.match(squash(b), /p_reference_type text DEFAULT NULL, p_additional_shift_mode text DEFAULT NULL \) RETURNS void/)
-  // The cards first, then the PO (the sales lock order).
-  const cards = b.indexOf('FROM public.equipment_cards c')
-  assert.ok(cards > 0 && cards < b.indexOf('FROM public.client_pos p'))
+  assert.match(squash(b), /p_reference_type text DEFAULT NULL, p_additional_shift_mode text DEFAULT NULL, p_additional_shift_amount numeric DEFAULT NULL \) RETURNS void/)
+  // The live locks only: the contract row; no card is locked, no line or
+  // month is touched.
+  assert.ok(!b.includes('public.equipment_cards'))
+  assert.ok(!b.includes('client_po_equipment'))
+  assert.ok(!b.includes('equipment_card_months'))
+  assert.equal((b.match(/FOR UPDATE/g) ?? []).length, 1)
   assert.match(b, /IF v_po\.status <> 'open' THEN\s+RAISE EXCEPTION 'client_po_closed'/)
-  assert.match(squash(b), /IF v_mode = 'amount' THEN IF p_additional_shift_pct IS NOT NULL THEN RAISE EXCEPTION 'additional_shift_pct_not_allowed' USING ERRCODE = '55000', .* END IF; v_pct := NULL; END IF;/)
-  assert.match(b, /AND v_mode = v_po\.additional_shift_mode THEN\s+RETURN;/)
-  const clear = b.indexOf("IF v_po.additional_shift_mode = 'amount' AND v_mode = 'pct' THEN")
-  assert.ok(clear > 0 && clear < b.indexOf('UPDATE public.client_pos'))
-  assert.match(squash(b), /UPDATE public\.client_po_equipment SET additional_shift_amount = NULL WHERE id = v_line\.id;/)
-  assert.match(b, /'line_id', v_line\.id,\s+'equipment_card_id', v_line\.equipment_card_id,\s+'old_additional_shift_amount', v_line\.additional_shift_amount/)
-  assert.match(b, /additional_shift_mode = v_mode\s+WHERE id = p_client_po_id;/)
-  assert.match(b, /'old_additional_shift_mode', v_po\.additional_shift_mode,\s+'new_additional_shift_mode', v_mode,\s+'cleared_additional_shift_amounts', v_cleared/)
+  assert.match(squash(b), /IF p_additional_shift_mode IS NULL THEN v_mode := v_po\.additional_shift_mode;/)
+  assert.match(squash(b), /IF v_mode IS NULL OR v_mode NOT IN \('pct', 'amount'\) THEN RAISE EXCEPTION 'invalid_additional_shift_mode' USING ERRCODE = '22023'/)
+  assert.match(squash(b), /IF COALESCE\(p_clear_additional_shift, false\) AND p_additional_shift_amount IS NOT NULL THEN RAISE EXCEPTION 'invalid_additional_shift_amount'/)
+  assert.match(squash(b), /IF v_mode = 'amount' AND p_additional_shift_pct IS NOT NULL THEN RAISE EXCEPTION 'additional_shift_pct_not_allowed' USING ERRCODE = '55000'/)
+  assert.match(squash(b), /IF v_mode = 'pct' AND p_additional_shift_amount IS NOT NULL THEN RAISE EXCEPTION 'additional_shift_amount_not_allowed' USING ERRCODE = '55000'/)
+  assert.match(
+    squash(b),
+    /v_amount := CASE WHEN COALESCE\(p_clear_additional_shift, false\) THEN NULL WHEN p_additional_shift_amount IS NOT NULL THEN round\(p_additional_shift_amount, 2\) ELSE v_po\.additional_shift_amount END;/,
+  )
+  // A switch of the way clears the figure of the other way.
+  assert.match(squash(b), /IF v_mode = 'amount' THEN v_pct := NULL; ELSE v_amount := NULL; END IF;/)
   // The 0223 clear flag keeps its meaning.
   assert.ok(b.includes('WHEN COALESCE(p_clear_additional_shift, false) THEN NULL'))
-  granted('update_client_po(uuid, date, date, text, numeric, boolean, text, text, text)')
+  assert.match(b, /AND v_mode = v_po\.additional_shift_mode\s+AND v_amount IS NOT DISTINCT FROM v_po\.additional_shift_amount THEN\s+RETURN;/)
+  assert.match(b, /additional_shift_mode = v_mode,\s+additional_shift_amount = v_amount\s+WHERE id = p_client_po_id;/)
+  assert.match(
+    b,
+    /'old_additional_shift_mode', v_po\.additional_shift_mode,\s+'new_additional_shift_mode', v_mode,\s+'old_additional_shift_amount', v_po\.additional_shift_amount,\s+'new_additional_shift_amount', v_amount/,
+  )
+  granted('update_client_po(uuid, date, date, text, numeric, boolean, text, text, text, numeric)')
 })
 
-test('F3: link_cards_to_client_po — same signature, the amount in mode amount only', () => {
-  assert.doesNotMatch(CODE, /DROP FUNCTION public\.link_cards_to_client_po/)
-  const b = fn('link_cards_to_client_po')
-  assert.match(b, /CREATE OR REPLACE FUNCTION public\.link_cards_to_client_po\(\s+p_client_po_id uuid,\s+p_items jsonb\s+\)/)
-  assert.match(squash(b), /IF COALESCE\(jsonb_typeof\(v_item -> 'additional_shift_amount'\), 'null'\) NOT IN \('number', 'null'\) THEN RAISE EXCEPTION 'invalid_additional_shift_amount'/)
-  assert.match(squash(b), /IF v_po\.additional_shift_mode <> 'amount' THEN RAISE EXCEPTION 'additional_shift_amount_not_allowed' USING ERRCODE = '55000'/)
-  // The mode is read from the PO row locked FOR UPDATE.
-  assert.ok(b.lastIndexOf('FOR UPDATE;') < b.indexOf('additional_shift_amount_not_allowed'))
-  assert.match(squash(b), /note, created_by, additional_shift_amount \) VALUES \( .* auth\.uid\(\), v_amount \)/)
-  assert.match(b, /'additional_shift_amount', v_amount/)
-  granted('link_cards_to_client_po(uuid, jsonb)')
-})
-
-test('F4: update_client_po_equipment — the amount is not a price', () => {
-  assert.match(CODE, /DROP FUNCTION public\.update_client_po_equipment\(uuid, numeric, text, integer, numeric, text\);\s+CREATE FUNCTION public\.update_client_po_equipment\(/)
-  const b = fn('update_client_po_equipment')
-  assert.match(squash(b), /p_note text DEFAULT NULL, p_additional_shift_amount numeric DEFAULT NULL, p_clear_additional_shift_amount boolean DEFAULT false \) RETURNS void/)
-  assert.match(b, /SELECT p\.status, p\.additional_shift_mode INTO v_status, v_mode/)
-  assert.match(squash(b), /IF v_amount IS NOT NULL AND v_mode IS DISTINCT FROM 'amount' THEN RAISE EXCEPTION 'additional_shift_amount_not_allowed' USING ERRCODE = '55000'/)
-  // The approval lock still follows the price only.
-  assert.match(squash(b), /v_price_changed := p_price IS DISTINCT FROM v_line\.price; IF v_price_changed AND v_card\.pricing_status = 'approved' THEN RAISE EXCEPTION 'card_pricing_approved_locked'/)
-  assert.doesNotMatch(b, /v_amount[^;]*card_pricing_approved_locked/)
-  assert.doesNotMatch(b, /pricing_status = 'draft'|pricing_returned/)
-  assert.match(b, /AND v_amount IS NOT DISTINCT FROM v_line\.additional_shift_amount THEN\s+RETURN;/)
-  assert.match(b, /additional_shift_amount = v_amount\s+WHERE id = v_line\.id;/)
-  assert.match(b, /'old_additional_shift_amount', v_line\.additional_shift_amount,\s+'new_additional_shift_amount', v_amount/)
-  assert.ok(b.includes('card_price_unit_from_supplier'))
-  granted('update_client_po_equipment(uuid, numeric, text, integer, numeric, text, numeric, boolean)')
-})
-
-test('F5: a supplier unit flip clears the contract line\'s amount with its price', () => {
-  const b = fn('follow_card_rate_unit_from_supplier_line')
-  assert.match(b, /SET rate_unit = v_new_unit,\s+price = NULL,\s+additional_shift_amount = NULL\s+WHERE id = v_line\.id;/)
-  assert.match(b, /'old_additional_shift_amount', v_line\.additional_shift_amount,\s+'new_additional_shift_amount', NULL::numeric/)
-  // The trigger itself is not re-created; the function stays internal.
-  assert.doesNotMatch(CODE, /CREATE TRIGGER supplier_po_equipment_card_rate_unit/)
-  internal('follow_card_rate_unit_from_supplier_line()')
+test('the live screens\' named arguments still exist', () => {
+  const args = (name) => [...squash(fn(name)).matchAll(/\b(p_[a-z_]+) [a-z]+/g)].map((m) => m[1])
+  for (const [name, used] of [
+    ['create_supplier_po', ['p_lessor_id', 'p_owner_class', 'p_company_id', 'p_project_id', 'p_start_date', 'p_notes', 'p_equipment']],
+    ['update_supplier_po', ['p_po_id', 'p_start_date', 'p_notes']],
+    ['create_client_po', ['p_company_id', 'p_project_id', 'p_po_number', 'p_issue_date', 'p_expiry_date', 'p_notes', 'p_additional_shift_pct', 'p_cards', 'p_reference_type']],
+    ['update_client_po', ['p_client_po_id', 'p_issue_date', 'p_expiry_date', 'p_notes', 'p_additional_shift_pct', 'p_clear_additional_shift', 'p_po_number', 'p_reference_type']],
+  ]) {
+    const have = args(name)
+    for (const a of used) assert.ok(have.includes(a), `${name}: ${a}`)
+  }
 })
 
 test('no old signature is created again and the untouched objects are left alone', () => {
@@ -481,7 +449,6 @@ test('no old signature is created again and the untouched objects are left alone
     'record_equipment_card_months',
     'sales_hours_hub',
     'sales_hours_attention',
-    'update_supplier_po',
     'add_client_po_equipment',
     'approve_equipment_card_pricing',
     'return_equipment_card_pricing',
@@ -493,7 +460,7 @@ test('no old signature is created again and the untouched objects are left alone
     assert.doesNotMatch(CODE, new RegExp(`FUNCTION public\\.${name}\\(`), name)
   }
   // Each changed signature is dropped exactly once, before its CREATE.
-  for (const name of ['add_supplier_po_equipment', 'update_supplier_po_equipment', 'create_client_po', 'update_client_po', 'update_client_po_equipment', 'sales_hours_rows']) {
+  for (const name of ['create_supplier_po', 'update_supplier_po', 'create_client_po', 'update_client_po', 'sales_hours_rows']) {
     assert.equal((CODE.match(new RegExp(`DROP FUNCTION public\\.${name}\\(`, 'g')) ?? []).length, 1, name)
     assert.equal((CODE.match(new RegExp(`CREATE (?:OR REPLACE )?FUNCTION public\\.${name}\\(`, 'g')) ?? []).length, 1, name)
     assert.ok(CODE.indexOf(`DROP FUNCTION public.${name}(`) < CODE.indexOf(`FUNCTION public.${name}(`, CODE.indexOf(`DROP FUNCTION public.${name}(`) + 10), name)
@@ -517,7 +484,7 @@ test('the new tokens carry their codes', () => {
 
 test('every function created here has a fixed search_path', () => {
   const heads = CODE.match(/CREATE (?:OR REPLACE )?FUNCTION [\s\S]*?AS \$\$/g)
-  assert.equal(heads.length, 14)
+  assert.equal(heads.length, 8)
   for (const h of heads) assert.match(h, /SET search_path = public, pg_temp/)
 })
 
@@ -525,14 +492,14 @@ test('the closing guard re-asserts the earlier rules and the new shape', () => {
   const g = CODE.slice(CODE.indexOf('DO $$'))
   for (const text of [
     "additional_shift_mode <> 'pct'",
+    'a line table carries an additional_shift_amount',
+    'client_pos_additional_shift_way_check',
     'an old signature is still there',
     'has more than one signature',
+    'a per-line amount function exists',
     "strpos(v_def, 'under_review') > 0",
     "strpos(v_def, 'po_approved_locked') = 0",
-    "strpos(v_def, 'po_approved_locked') > 0",
     "strpos(v_def, 'po_has_no_lines') = 0",
-    "strpos(v_def, 'card_pricing_approved_locked') = 0",
-    "strpos(v_def, 'price = NULL') = 0",
     "strpos(v_def, 'link_cards_to_client_po') = 0",
     "strpos(v_def, 'invalid_reference_type') = 0",
     "'security_invoker=true' = ANY (k.reloptions)",

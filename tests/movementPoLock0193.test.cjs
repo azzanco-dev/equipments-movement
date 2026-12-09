@@ -53,7 +53,7 @@ test('LF line endings and no later migration re-creates the functions', () => {
     // 0223 reads the EFFECTIVE client price (the rental contract line first);
     // tests/clientPoCardLink0223.test.cjs checks every 0193 rule is kept.
     '20261205110000_0223_client_po_card_link.sql': ['approve_equipment_card_pricing'],
-    // 0235 passes each unit's additional-shift amount through;
+    // 0235 adds the PO's additional-shift amount as a trailing parameter;
     // tests/additionalShiftAmount0235.test.cjs checks the 0193 rule is kept.
     '20261209120000_0235_additional_shift_amount.sql': ['create_supplier_po'],
   }
