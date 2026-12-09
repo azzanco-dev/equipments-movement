@@ -2574,7 +2574,7 @@ export const translations = {
     supplierPoRemovedToast: 'حُذفت المعدة من الـ PO',
     supplierPoEdit: 'تعديل الامر',
     supplierPoEditDesc:
-      'تاريخ البداية، ايجار الدوام الاضافي والملاحظات. المورد والشركة والمشروع لا تتغير بعد الانشاء.',
+      'تاريخ البداية والملاحظات فقط. المورد والشركة والمشروع لا تتغير بعد الانشاء.',
     supplierPoCurrentPrice: 'السعر الحالي',
     supplierPoClose: 'اغلاق الامر',
     supplierPoActions: 'خيارات الامر',
@@ -2665,9 +2665,11 @@ export const translations = {
     // 2026-11-14 (0194): the start date is free; it is only pre-filled.
     supplierPoStartDateHint: 'يتعبا بتاريخ دخول المعدة، ويمكنك تغييره.',
     supplierPoAdditionalAmount: 'ايجار الدوام الاضافي',
-    supplierPoAdditionalAmountHint: 'مبلغ واحد لكل معدة في الامر، بنفس وحدة سعرها',
-    supplierPoAdditionalAmountEditHint:
-      'مبلغ واحد لكل معدة في الامر، بنفس وحدة سعرها. يُترك فارغا اذا لا يوجد دوام اضافي',
+    supplierPoAdditionalAmountHint: 'بنفس وحدة السعر. يُترك فارغا اذا لا يوجد دوام اضافي',
+    supplierPoAdditionalAmountPlaceholder: 'ايجار الدوام الاضافي (اختياري)',
+    supplierPoLineAdditional: 'الاضافي',
+    supplierPoNoAdditional: 'بدون دوام اضافي',
+    supplierPoLineApprovedAdditionalOnly: 'الامر معتمد: يتعدل ايجار الدوام الاضافي فقط.',
     supplierPoAdditionalAmountInvalid: 'اكتب مبلغا صحيحا او اترك الحقل فارغا.',
     supplierPoOtherEntryDay: 'دخلت في يوم اخر',
     supplierPoOtherDayHidden:
@@ -2749,7 +2751,7 @@ export const translations = {
     supplierPoTerm2:
       'يتم سداد مستحقات المورد حسب استلام الدفعة المقابلة من الشركة المالكة للمشروع.',
     supplierPoTerm3:
-      'في حال تشغيل المعدة خلال وردية ثانية (دوام ليلي)، تحسب اجرة الوردية الثانية بالمبلغ المتفق عليه في امر الشراء.',
+      'في حال تشغيل المعدة خلال وردية ثانية (دوام ليلي)، تحسب اجرة الوردية الثانية بالمبلغ المتفق عليه لكل معدة.',
     supplierPoApproveBlockedUnpriced: 'لا يعتمد الامر قبل تسعير كل معداته.',
     supplierPoApproveBlockedNoLines: 'لا يعتمد امر بلا معدات.',
     supplierPoApproveBlockedSelf: 'لا تعتمد امرا انشاته بنفسك.',
@@ -7113,7 +7115,7 @@ export const translations = {
     supplierPoRemovedToast: 'The equipment was removed from the PO',
     supplierPoEdit: 'Edit order',
     supplierPoEditDesc:
-      'Start date, additional shift rent and notes. The supplier, company and project do not change after creation.',
+      'Start date and notes only. The supplier, company and project do not change after creation.',
     supplierPoCurrentPrice: 'Current price',
     supplierPoClose: 'Close order',
     supplierPoActions: 'Order options',
@@ -7203,9 +7205,11 @@ export const translations = {
     supplierPoProjectPlaceholder: "The company's projects where the party has units",
     supplierPoStartDateHint: "Filled with the unit's entry day; you can change it.",
     supplierPoAdditionalAmount: 'Additional shift rent',
-    supplierPoAdditionalAmountHint: 'One amount for each unit of the order, in its price unit',
-    supplierPoAdditionalAmountEditHint:
-      'One amount for each unit of the order, in its price unit. Leave it empty when there is no additional shift',
+    supplierPoAdditionalAmountHint: 'In the price unit. Leave it empty when there is no additional shift',
+    supplierPoAdditionalAmountPlaceholder: 'Additional shift rent (optional)',
+    supplierPoLineAdditional: 'Additional',
+    supplierPoNoAdditional: 'No additional shift',
+    supplierPoLineApprovedAdditionalOnly: 'The order is approved: only the additional shift rent can change.',
     supplierPoAdditionalAmountInvalid: 'Enter a valid amount or leave the field empty.',
     supplierPoOtherEntryDay: 'Entered on another day',
     supplierPoOtherDayHidden:
@@ -7288,7 +7292,7 @@ export const translations = {
     supplierPoTerm2:
       'Payment to the Supplier shall be made subject to receipt of the corresponding payment from the project owner/client.',
     supplierPoTerm3:
-      'If the equipment operates during a second shift (night shift), the second shift is charged at the amount agreed in the purchase order.',
+      'If the equipment operates during a second shift (night shift), the second shift is charged at the amount agreed for each unit.',
     supplierPoApproveBlockedUnpriced: 'The order cannot be approved until every unit has a price.',
     supplierPoApproveBlockedNoLines: 'An order without equipment cannot be approved.',
     supplierPoApproveBlockedSelf: 'You cannot approve an order you created.',

@@ -211,10 +211,11 @@ test('the dialogs take the preset only when they open', () => {
   )
   assert.match(create, /export interface CreateSupplierPoPreset \{/)
   assert.match(create, /preset = null,/)
-  // 0157: the preset unit's line also carries the default price unit.
+  // 0157: the preset unit's line also carries the default price unit;
+  // owner 2026-12-09: and an empty additional-shift amount.
   assert.match(
     create,
-    /setPicked\(\s+preset\s+\? \{\s+\[preset\.equipmentId\]: \{\s+price: '',\s+note: '',\s+rate_unit: SUPPLIER_PO_DEFAULT_RATE_UNIT,\s+entry_day: preset\.startDate,\s+\},\s+\}\s+: \{\},\s+\)/,
+    /setPicked\(\s+preset\s+\? \{\s+\[preset\.equipmentId\]: \{\s+price: '',\s+additional_shift_amount: '',\s+note: '',\s+rate_unit: SUPPLIER_PO_DEFAULT_RATE_UNIT,\s+entry_day: preset\.startDate,\s+\},\s+\}\s+: \{\},\s+\)/,
   )
 })
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Price, PricePreview } from '@/components/purchasing/Price'
 import { PurchasingUnitCell } from '@/components/purchasing/PurchasingUnitCell'
+import { SupplierPoAdditionalLine } from '@/components/purchasing/SupplierPoAdditionalLine'
 import {
   Button,
   Dialog,
@@ -27,11 +28,13 @@ import {
   SUPPLIER_PO_LINE_EDIT_FIELD_RULES,
   SUPPLIER_PO_RATE_UNIT_LABEL_KEYS,
   SUPPLIER_PO_RATE_UNITS,
+  supplierPoAdditionalAmountChanged,
   supplierPoErrorOutcome,
   supplierPoRateUnitOf,
   type SupplierPoLineEditFormValues,
 } from '@/lib/purchasing'
 import {
+  setSupplierPoLineAdditionalAmount,
   updateSupplierPoEquipment,
   type SupplierPoLineRow,
 } from '@/lib/purchasingData'
@@ -43,14 +46,24 @@ import {
  * `update_supplier_po_equipment`, which records a price change as
  * `price_changed` and a note-only change as `line_updated`. 0157 (owner
  * 2026-10-28): the price unit, month or day, is edited with them.
+ *
+ * Owner 2026-12-09 («ايجار الاضافي حق الموردين على مستوى المعدة»): the
+ * unit's optional «ايجار الدوام الاضافي», in its price unit, after the unit.
+ * On a draft it goes with the rest through `update_supplier_po_equipment`
+ * (the amount, or the clear flag, only when it changed). On an APPROVED PO
+ * the price, the unit and the note stay locked (disabled) and only the
+ * amount saves, through `set_supplier_po_line_additional_amount`.
  */
 export function EditLineDialog({
   line,
+  approved = false,
   onOpenChange,
   onSaved,
 }: {
   /** The line being edited; null closes the dialog. */
   line: SupplierPoLineRow | null
+  /** The PO is approved: only the additional-shift amount is editable. */
+  approved?: boolean
   onOpenChange: (open: boolean) => void
   onSaved: () => void
 }) {
@@ -58,6 +71,7 @@ export function EditLineDialog({
   const [form, setForm] = useState<SupplierPoLineEditFormValues>({
     price: '',
     rate_unit: SUPPLIER_PO_DEFAULT_RATE_UNIT,
+    additional_shift_amount: '',
     note: '',
   })
   const [errors, setErrors] = useState<
@@ -71,18 +85,23 @@ export function EditLineDialog({
   const linePrice = line?.price
   const lineNote = line?.note
   const lineRateUnit = line?.rate_unit
+  const lineAdditional = line?.additional_shift_amount
 
   useEffect(() => {
     if (!lineId) return
     setForm({
       price: linePrice === undefined || linePrice === null ? '' : String(linePrice),
       rate_unit: supplierPoRateUnitOf(lineRateUnit),
+      additional_shift_amount:
+        lineAdditional === undefined || lineAdditional === null
+          ? ''
+          : String(lineAdditional),
       note: lineNote ?? '',
     })
     setErrors({})
     setMessage(null)
     setSaving(false)
-  }, [lineId, linePrice, lineNote, lineRateUnit])
+  }, [lineId, linePrice, lineNote, lineRateUnit, lineAdditional])
 
   const update = (patch: Partial<SupplierPoLineEditFormValues>) => {
     setForm((current) => ({ ...current, ...patch }))
@@ -105,14 +124,30 @@ export function EditLineDialog({
       })
       return
     }
+    const current = line.additional_shift_amount ?? null
+    // An approved PO saves the amount only, and only when it changed.
+    if (
+      approved &&
+      !supplierPoAdditionalAmountChanged(form.additional_shift_amount, current)
+    ) {
+      onOpenChange(false)
+      return
+    }
     setSaving(true)
     setMessage(null)
-    const result = await updateSupplierPoEquipment({
-      lineId: line.id,
-      price: form.price.trim() ? Number(form.price.trim()) : null,
-      rateUnit: form.rate_unit,
-      note: form.note,
-    })
+    const result = approved
+      ? await setSupplierPoLineAdditionalAmount({
+          lineId: line.id,
+          additionalShiftAmount: form.additional_shift_amount,
+        })
+      : await updateSupplierPoEquipment({
+          lineId: line.id,
+          price: form.price.trim() ? Number(form.price.trim()) : null,
+          rateUnit: form.rate_unit,
+          note: form.note,
+          additionalShiftAmount: form.additional_shift_amount,
+          currentAdditionalShiftAmount: current,
+        })
     setSaving(false)
     if (!result.error) {
       onSaved()
@@ -148,6 +183,11 @@ export function EditLineDialog({
       }
     >
       <div ref={bodyRef} className="space-y-4">
+        {approved && (
+          <Notice tone="info" size="compact">
+            {t('supplierPoLineApprovedAdditionalOnly')}
+          </Notice>
+        )}
         {message && (
           <Notice tone="danger" size="compact">
             {t(message)}
@@ -184,6 +224,7 @@ export function EditLineDialog({
               dir="ltr"
               inputMode="decimal"
               placeholder="0.00"
+              disabled={approved}
               value={form.price}
               onChange={(event) => update({ price: event.target.value })}
             />
@@ -198,6 +239,7 @@ export function EditLineDialog({
           {(control) => (
             <Select
               {...control}
+              disabled={approved}
               value={form.rate_unit}
               options={SUPPLIER_PO_RATE_UNITS.map((unit) => ({
                 value: unit,
@@ -205,6 +247,42 @@ export function EditLineDialog({
               }))}
               onValueChange={(value) =>
                 update({ rate_unit: supplierPoRateUnitOf(value) })
+              }
+            />
+          )}
+        </Field>
+        {/* Owner 2026-12-09 (approved in Figma): the unit's «ايجار الدوام
+            الاضافي», in the unit chosen above; editable on an approved PO. */}
+        <Field
+          label={t('supplierPoAdditionalAmount')}
+          name="additional_shift_amount"
+          hint={
+            <span className="flex flex-col gap-0.5">
+              {form.additional_shift_amount.trim() && (
+                <span dir="ltr" className="text-start">
+                  <SupplierPoAdditionalLine
+                    value={form.additional_shift_amount}
+                    unit={form.rate_unit}
+                  />
+                </span>
+              )}
+              <span>{t('supplierPoAdditionalAmountHint')}</span>
+            </span>
+          }
+          error={
+            errors.additional_shift_amount && t(errors.additional_shift_amount)
+          }
+        >
+          {(control) => (
+            <Input
+              {...control}
+              dir="ltr"
+              inputMode="decimal"
+              placeholder="0.00"
+              className="text-end"
+              value={form.additional_shift_amount}
+              onChange={(event) =>
+                update({ additional_shift_amount: event.target.value })
               }
             />
           )}
@@ -217,6 +295,7 @@ export function EditLineDialog({
           {(control) => (
             <Textarea
               {...control}
+              disabled={approved}
               rows={2}
               value={form.note}
               onChange={(event) => update({ note: event.target.value })}

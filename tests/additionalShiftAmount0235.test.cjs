@@ -7,7 +7,10 @@ const path = require('node:path')
 // «على العقد»): «ايجار الدوام الاضافي» is ONE FIXED AMOUNT on the supplier PO,
 // and a percentage OR ONE fixed amount on the rental contract, applied to
 // every unit and read in each unit's own price unit. Static checks on the
-// migration text, no database.
+// migration text, no database. 0235 is applied; its SUPPLIER side is
+// superseded by 0237 (the amount per unit again, the header column dropped),
+// checked in tests/supplierAdditionalAmount0237.test.cjs — the checks below
+// stay on the 0235 text alone.
 
 const DIR = path.join(__dirname, '..', 'supabase', 'migrations')
 const read = (file) => fs.readFileSync(path.join(DIR, file), 'utf8')

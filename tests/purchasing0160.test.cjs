@@ -311,7 +311,10 @@ test('the screens: approve for approvers, locked when approved, a draft PDF mark
   assert.match(detail, /canApprove && !approved \? \(\) => setApproveOpen\(true\) : undefined/)
   assert.match(detail, /approveBlockedReason=\{approveBlocker\}/)
   assert.match(detail, /\{editable && addButton\}/)
-  assert.match(detail, /\{editable && \(\s+<Button\s+size="sm"\s+variant="outline"/)
+  // Owner 2026-12-09: a unit's «تعديل» stays on an approved PO, for its
+  // additional-shift amount only (EditLineDialog locks the rest).
+  assert.match(detail, /const lineEditable = showActions\n/)
+  assert.match(detail, /\{lineEditable && \(\s+<Button\s+size="sm"\s+variant="outline"/)
   assert.match(detail, /'supplierPoApprovedLockedNotice'/)
   // 0193: a user without purchasing.approve reads another sentence.
   assert.match(detail, /'supplierPoApprovedLockedNoticeNoApprove'/)

@@ -77,9 +77,6 @@ export interface SupplierPoRow {
   project_id: string
   /** The PO's one date (0189: no open / closed state, no closing). */
   start_date: string
-  /** 0235 «ايجار الدوام الاضافي»: ONE fixed amount for every unit of the PO,
-   *  read in each unit's own price unit; null = none. */
-  additional_shift_amount: number | null
   /** 0160: draft until approved; an approved PO is locked. */
   approval_status: SupplierPoApprovalStatus
   approved_at: string | null
@@ -135,6 +132,9 @@ export interface SupplierPoLineRow {
   price: number | null
   /** 0157: the price is per month or per day (default month). */
   rate_unit: SupplierPoRateUnit
+  /** Owner 2026-12-09 «ايجار الدوام الاضافي» of this unit, in its own
+   *  `rate_unit`; null = none. */
+  additional_shift_amount: number | null
   note: string | null
   created_at: string
   updated_at: string
@@ -258,7 +258,7 @@ export interface EquipmentPurchasingRow extends SupplierPoLineRow {
 
 const NAMED = 'id,name_ar,name_en'
 
-export const SUPPLIER_PO_SELECT = `id,po_number,lessor_id,owner_class,is_internal,company_id,project_id,start_date,approval_status,approved_at,approved_by,notes,created_by,created_at,unpriced_count,additional_shift_amount,lessor:lessors(id,name,tax_number,commercial_register),company:companies(${NAMED}),project:projects(${NAMED})`
+export const SUPPLIER_PO_SELECT = `id,po_number,lessor_id,owner_class,is_internal,company_id,project_id,start_date,approval_status,approved_at,approved_by,notes,created_by,created_at,unpriced_count,lessor:lessors(id,name,tax_number,commercial_register),company:companies(${NAMED}),project:projects(${NAMED})`
 
 /** The list adds the line count (one embedded count per row). */
 export const SUPPLIER_PO_LIST_SELECT = `${SUPPLIER_PO_SELECT},updated_at,supplier_po_equipment(count)`
@@ -266,14 +266,14 @@ export const SUPPLIER_PO_LIST_SELECT = `${SUPPLIER_PO_SELECT},updated_at,supplie
 export const PURCHASING_UNIT_SELECT =
   'id,code,type,plate_number,chassis_number,ownership_status,lessor:lessors(id,name,is_internal)'
 
-export const SUPPLIER_PO_LINE_SELECT = `id,supplier_po_id,equipment_card_id,price,rate_unit,note,created_at,updated_at,card:equipment_cards(id,equipment_id,entry_log_id,entry:entry_exit_logs(recorded_at),equipment:equipment(${PURCHASING_UNIT_SELECT}))`
+export const SUPPLIER_PO_LINE_SELECT = `id,supplier_po_id,equipment_card_id,price,rate_unit,additional_shift_amount,note,created_at,updated_at,card:equipment_cards(id,equipment_id,entry_log_id,entry:entry_exit_logs(recorded_at),equipment:equipment(${PURCHASING_UNIT_SELECT}))`
 
 export const SUPPLIER_PO_EVENT_SELECT =
   'id,supplier_po_id,event_type,payload,actor_id,created_at,seq'
 
 /** The equipment page shows the unit's lines with their POs, the latest
  *  start date first. */
-export const EQUIPMENT_PURCHASING_SELECT = `id,supplier_po_id,equipment_card_id,price,rate_unit,note,created_at,updated_at,card:equipment_cards!inner(id,equipment_id,equipment:equipment(${PURCHASING_UNIT_SELECT})),po:supplier_pos(${SUPPLIER_PO_SELECT})`
+export const EQUIPMENT_PURCHASING_SELECT = `id,supplier_po_id,equipment_card_id,price,rate_unit,additional_shift_amount,note,created_at,updated_at,card:equipment_cards!inner(id,equipment_id,equipment:equipment(${PURCHASING_UNIT_SELECT})),po:supplier_pos(${SUPPLIER_PO_SELECT})`
 
 /** The equipment page shows this many purchasing lines at most. */
 export const EQUIPMENT_PURCHASING_LIMIT = 10
@@ -725,11 +725,9 @@ export async function createSupplierPo(
       p_project_id: values.project_id,
       p_start_date: values.start_date,
       p_notes: values.notes.trim() || null,
+      // Owner 2026-12-09: each item carries its own «ايجار الدوام الاضافي»
+      // (a JSON number) only when the unit has one.
       p_equipment: supplierPoEquipmentPayload(lines),
-      // 0235: «ايجار الدوام الاضافي», null when the field is blank.
-      p_additional_shift_amount: supplierPoAdditionalAmountValue(
-        values.additional_shift_amount,
-      ),
     }),
   )
 }
@@ -745,7 +743,13 @@ export async function addSupplierPoEquipment(input: {
   note: string
   /** 0194: the visit's entry the unit joins through; sent only when known. */
   entryLogId?: string | null
+  /** Owner 2026-12-09: the unit's «ايجار الدوام الاضافي» as typed (blank =
+   *  none); sent only when there is one. */
+  additionalShiftAmount?: string
 }): Promise<RpcResult<string>> {
+  const additional = supplierPoAdditionalAmountValue(
+    input.additionalShiftAmount ?? '',
+  )
   return asResult<string>(
     await supabase.rpc('add_supplier_po_equipment', {
       p_po_id: input.poId,
@@ -754,6 +758,7 @@ export async function addSupplierPoEquipment(input: {
       p_note: input.note.trim() || null,
       p_rate_unit: input.rateUnit,
       ...(input.entryLogId ? { p_entry_log_id: input.entryLogId } : {}),
+      ...(additional !== null ? { p_additional_shift_amount: additional } : {}),
     }),
   )
 }
@@ -772,12 +777,18 @@ export async function updateSupplierPoEquipmentPrice(input: {
 }
 
 /** `update_supplier_po_equipment` (0142/0157): the price (null = unpriced),
- *  the note and the price unit of a line in one call. */
+ *  the note and the price unit of a DRAFT PO's line in one call; owner
+ *  2026-12-09: the unit's additional-shift amount, sent only when it changed
+ *  (a new value, or the clear flag when the field was emptied). */
 export async function updateSupplierPoEquipment(input: {
   lineId: string
   price: number | null
   rateUnit: SupplierPoRateUnit
   note: string
+  /** The field as typed (blank = none). */
+  additionalShiftAmount: string
+  /** The line's amount before the edit. */
+  currentAdditionalShiftAmount: number | string | null
 }): Promise<RpcResult<null>> {
   return asResult<null>(
     await supabase.rpc('update_supplier_po_equipment', {
@@ -785,6 +796,25 @@ export async function updateSupplierPoEquipment(input: {
       p_price: input.price,
       p_note: input.note.trim() || null,
       p_rate_unit: input.rateUnit,
+      ...supplierPoAdditionalAmountPatch(
+        input.additionalShiftAmount,
+        input.currentAdditionalShiftAmount,
+      ),
+    }),
+  )
+}
+
+/** `set_supplier_po_line_additional_amount` (owner 2026-12-09): the one way
+ *  to change an APPROVED PO's unit amount (a draft's too); blank clears. */
+export async function setSupplierPoLineAdditionalAmount(input: {
+  lineId: string
+  /** The field as typed (blank = none). */
+  additionalShiftAmount: string
+}): Promise<RpcResult<null>> {
+  return asResult<null>(
+    await supabase.rpc('set_supplier_po_line_additional_amount', {
+      p_line_id: input.lineId,
+      p_amount: supplierPoAdditionalAmountValue(input.additionalShiftAmount),
     }),
   )
 }
@@ -811,27 +841,18 @@ export async function removeSupplierPoEquipment(input: {
   )
 }
 
-/** `update_supplier_po` (0142): the start date and the notes of a PO; 0235:
- *  the additional-shift amount, sent only when it changed (a new value, or
- *  the clear flag when the field was emptied). */
+/** `update_supplier_po` (0142): the start date and the notes of a PO (the
+ *  additional-shift amount lives on each unit since 2026-12-09). */
 export async function updateSupplierPo(input: {
   poId: string
   startDate: string
   notes: string
-  /** The field as typed (blank = none). */
-  additionalShiftAmount: string
-  /** The PO's amount before the edit. */
-  currentAdditionalShiftAmount: number | string | null
 }): Promise<RpcResult<null>> {
   return asResult<null>(
     await supabase.rpc('update_supplier_po', {
       p_po_id: input.poId,
       p_start_date: input.startDate,
       p_notes: input.notes.trim() || null,
-      ...supplierPoAdditionalAmountPatch(
-        input.additionalShiftAmount,
-        input.currentAdditionalShiftAmount,
-      ),
     }),
   )
 }

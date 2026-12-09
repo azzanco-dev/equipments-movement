@@ -205,6 +205,15 @@ test('no later migration re-creates the 0194 objects', () => {
       String.raw`FUNCTION public\.create_supplier_po\(`,
       String.raw`FUNCTION public\.update_supplier_po\(`,
     ],
+    // 0237: the supplier amount per unit again — add_supplier_po_equipment
+    // and create_supplier_po carry each line's amount, update_supplier_po is
+    // back to the 0224 body; tests/supplierAdditionalAmount0237.test.cjs
+    // checks they are the live bodies plus that.
+    '20261209160000_0237_supplier_additional_amount_per_unit.sql': [
+      String.raw`FUNCTION public\.add_supplier_po_equipment\(`,
+      String.raw`FUNCTION public\.create_supplier_po\(`,
+      String.raw`FUNCTION public\.update_supplier_po\(`,
+    ],
   }
   for (const f of later) {
     const text = read(f)

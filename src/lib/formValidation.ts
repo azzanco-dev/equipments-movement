@@ -801,15 +801,6 @@ export const supplierPoFormSchema = z
     company_id: selected('supplierPoCompanyRequired'),
     project_id: selected('supplierPoProjectRequired'),
     start_date: selected('supplierPoStartDateRequired'),
-    // 0235 «ايجار الدوام الاضافي»: optional, written like the prices
-    // (0 to 9999999999.99, at most two decimals).
-    additional_shift_amount: z
-      .string()
-      .trim()
-      .refine(
-        (value) => !value || isValidSupplierPoPrice(value),
-        message('supplierPoAdditionalAmountInvalid'),
-      ),
     notes: optionalText({
       max: SUPPLIER_PO_NOTES_MAX,
       lengthKey: 'supplierPoNotesTooLong',
@@ -839,11 +830,28 @@ export function supplierPoPrice({ required }: { required: boolean }) {
   )
 }
 
+/**
+ * «ايجار الدوام الاضافي» of one unit (owner 2026-12-09, «على مستوى
+ * المعدة»): optional (blank or missing = none), otherwise written like the
+ * prices (0 to 9999999999.99, at most two decimals).
+ */
+export function supplierPoAdditionalAmount() {
+  return z
+    .string()
+    .trim()
+    .optional()
+    .refine(
+      (value) => !value || isValidSupplierPoPrice(value),
+      message('supplierPoAdditionalAmountInvalid'),
+    )
+}
+
 /** «اضافة معدة» (add_supplier_po_equipment); also one line of «امر شراء
  *  جديد», where `equipment_id` comes from the ticked unit. */
 export const supplierPoLineFormSchema = z.object({
   equipment_id: selected('supplierPoEquipmentRequired'),
   price: supplierPoPrice({ required: false }),
+  additional_shift_amount: supplierPoAdditionalAmount(),
   note: optionalText({
     max: SUPPLIER_PO_LINE_NOTE_MAX,
     lengthKey: 'supplierPoLineNoteTooLong',
@@ -856,9 +864,11 @@ export const supplierPoPriceFormSchema = z.object({
 })
 
 /** «تعديل المعدة» (update_supplier_po_equipment, 0142): the price (optional,
- *  empty = unpriced) and the note of a line. */
+ *  empty = unpriced), the unit's additional-shift amount (2026-12-09) and the
+ *  note of a line. */
 export const supplierPoLineEditFormSchema = supplierPoLineFormSchema.pick({
   price: true,
+  additional_shift_amount: true,
   note: true,
 })
 
@@ -872,11 +882,9 @@ export const supplierPoReturnSchema = supplierPoLineFormSchema.pick({
   note: true,
 })
 
-/** «تعديل الامر» (update_supplier_po, 0142): the start date and the notes;
- *  0235: the additional-shift amount. */
+/** «تعديل الامر» (update_supplier_po, 0142): the start date and the notes. */
 export const supplierPoEditFormSchema = supplierPoFormSchema.innerType().pick({
   start_date: true,
-  additional_shift_amount: true,
   notes: true,
 })
 

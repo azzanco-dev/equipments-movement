@@ -18,7 +18,6 @@ import {
   Trash2,
   Truck,
   User,
-  Wallet,
 } from 'lucide-react'
 import { useAuth } from '@/auth/AuthContext'
 import { usePermissions } from '@/auth/PermissionsContext'
@@ -27,6 +26,7 @@ import { fetchProfileNames } from '@/components/details/profileNames'
 import { AddEquipmentDialog } from '@/components/purchasing/AddEquipmentDialog'
 import { ApproveSupplierPoDialog } from '@/components/purchasing/ApproveSupplierPoDialog'
 import { EditLineDialog } from '@/components/purchasing/EditLineDialog'
+import { SupplierPoAdditionalLine } from '@/components/purchasing/SupplierPoAdditionalLine'
 import { EditSupplierPoDialog } from '@/components/purchasing/EditSupplierPoDialog'
 import { RemoveEquipmentDialog } from '@/components/purchasing/RemoveEquipmentDialog'
 import { DeleteSupplierPoDialog } from '@/components/purchasing/DeleteSupplierPoDialog'
@@ -66,7 +66,6 @@ import { localizedName } from '@/lib/localizedName'
 import {
   isSupplierPoDraftRef,
   sharedEntryDay,
-  sharedSupplierPoRateUnit,
   SUPPLIER_PO_EVENTS_LIMIT,
   supplierPoApprovalBlocker,
   supplierPoRateUnitOf,
@@ -301,6 +300,9 @@ function SupplierPoDetailInner({
     ),
   )
   const editable = showActions && !approved
+  // Owner 2026-12-09: a unit's «تعديل» stays on an approved PO too, for its
+  // additional-shift amount only (the dialog locks the rest).
+  const lineEditable = showActions
   // 0187 (owner 2026-11-09): a unit leaves only a DRAFT PO; the database
   // refuses anything else too.
   const removable = showActions && po.approval_status === 'draft'
@@ -314,8 +316,6 @@ function SupplierPoDetailInner({
     : '—'
   // 0157: one total per price unit (a month and a day are never added).
   const { parts: totalsByUnit, unpriced } = supplierPoTotalsByUnit(lines)
-  // 0235: the one price unit every line shares (null when they differ).
-  const sharedUnit = sharedSupplierPoRateUnit(lines.map((line) => line.rate_unit))
   const createdByName = (po.created_by && actorNames.get(po.created_by)) || '—'
   const codeOf = (equipmentId: string) =>
     lines.find((line) => line.card?.equipment?.id === equipmentId)?.card
@@ -362,21 +362,6 @@ function SupplierPoDetailInner({
       label: t('supplierPoStartDate'),
       value: formatDate(po.start_date),
       dir: 'ltr',
-    },
-    // 0235 (owner 2026-12-09): «ايجار الدوام الاضافي», one amount for every
-    // unit; «/ شهر» only when all the units share one price unit.
-    {
-      key: 'additionalAmount',
-      icon: <Wallet size={16} />,
-      label: t('supplierPoAdditionalAmount'),
-      value:
-        po.additional_shift_amount === null ||
-        po.additional_shift_amount === undefined ? null : (
-          <Price
-            value={po.additional_shift_amount}
-            unit={sharedUnit ?? undefined}
-          />
-        ),
     },
     {
       key: 'createdBy',
@@ -693,10 +678,22 @@ function SupplierPoDetailInner({
                               />
                             )}
                           </p>
+                          {/* Owner 2026-12-09 (approved in Figma): the unit's
+                              «ايجار الدوام الاضافي», only when it has one. */}
+                          {line.additional_shift_amount !== null &&
+                            line.additional_shift_amount !== undefined && (
+                              <p className="text-xs">
+                                <SupplierPoAdditionalLine
+                                  value={line.additional_shift_amount}
+                                  unit={supplierPoRateUnitOf(line.rate_unit)}
+                                  amountClassName="text-fg"
+                                />
+                              </p>
+                            )}
                         </div>
-                        {(editable || removable) && (
+                        {(lineEditable || removable) && (
                           <div className="flex items-center gap-2">
-                            {editable && (
+                            {lineEditable && (
                               <Button
                                 size="sm"
                                 variant="outline"
@@ -785,6 +782,7 @@ function SupplierPoDetailInner({
       />
       <EditLineDialog
         line={editing}
+        approved={approved}
         onOpenChange={(next) => {
           if (!next) setEditing(null)
         }}
@@ -807,7 +805,6 @@ function SupplierPoDetailInner({
       <EditSupplierPoDialog
         po={po}
         approved={approved}
-        rateUnit={sharedUnit}
         open={editOpen}
         onOpenChange={setEditOpen}
         onSaved={() => {

@@ -56,6 +56,9 @@ test('LF line endings and no later migration re-creates the functions', () => {
     // 0235 adds the PO's additional-shift amount as a trailing parameter;
     // tests/additionalShiftAmount0235.test.cjs checks the 0193 rule is kept.
     '20261209120000_0235_additional_shift_amount.sql': ['create_supplier_po'],
+    // 0237 moves the supplier amount back to each line (items of p_equipment);
+    // tests/supplierAdditionalAmount0237.test.cjs checks the 0193 rule is kept.
+    '20261209160000_0237_supplier_additional_amount_per_unit.sql': ['create_supplier_po'],
   }
   for (const f of later) {
     const text = fs.readFileSync(path.join(dir, f), 'utf8')

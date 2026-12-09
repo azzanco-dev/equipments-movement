@@ -4,6 +4,7 @@ import {
   type AsyncSearchSelectOption,
 } from '@/components/AsyncSearchSelect'
 import { PricePreview } from '@/components/purchasing/Price'
+import { SupplierPoAdditionalLine } from '@/components/purchasing/SupplierPoAdditionalLine'
 import {
   Button,
   Dialog,
@@ -50,6 +51,7 @@ const EMPTY_FORM: SupplierPoLineFormValues = {
   equipment_id: '',
   price: '',
   rate_unit: SUPPLIER_PO_DEFAULT_RATE_UNIT,
+  additional_shift_amount: '',
   note: '',
 }
 
@@ -181,6 +183,8 @@ export function AddEquipmentDialog({
       price: form.price.trim() ? Number(form.price.trim()) : null,
       rateUnit: form.rate_unit,
       note: form.note,
+      // Owner 2026-12-09: the unit's «ايجار الدوام الاضافي» (blank = none).
+      additionalShiftAmount: form.additional_shift_amount,
       // 0194: the visit the unit was picked on (not known for `initialUnit`).
       entryLogId:
         (option as Partial<EquipmentVisitOption> | null)?.entryLogId ?? null,
@@ -304,6 +308,42 @@ export function AddEquipmentDialog({
               }))}
               onValueChange={(value) =>
                 update({ rate_unit: supplierPoRateUnitOf(value) })
+              }
+            />
+          )}
+        </Field>
+        {/* Owner 2026-12-09 (approved in Figma): the unit's «ايجار الدوام
+            الاضافي», in the unit chosen above. */}
+        <Field
+          label={t('supplierPoAdditionalAmount')}
+          name="additional_shift_amount"
+          hint={
+            <span className="flex flex-col gap-0.5">
+              {form.additional_shift_amount.trim() && (
+                <span dir="ltr" className="text-start">
+                  <SupplierPoAdditionalLine
+                    value={form.additional_shift_amount}
+                    unit={form.rate_unit}
+                  />
+                </span>
+              )}
+              <span>{t('supplierPoAdditionalAmountHint')}</span>
+            </span>
+          }
+          error={
+            errors.additional_shift_amount && t(errors.additional_shift_amount)
+          }
+        >
+          {(control) => (
+            <Input
+              {...control}
+              dir="ltr"
+              inputMode="decimal"
+              placeholder="0.00"
+              className="text-end"
+              value={form.additional_shift_amount}
+              onChange={(event) =>
+                update({ additional_shift_amount: event.target.value })
               }
             />
           )}

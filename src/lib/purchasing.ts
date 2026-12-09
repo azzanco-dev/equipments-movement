@@ -423,14 +423,11 @@ export interface SupplierPoFormValues {
   project_id: string
   /** A date key (YYYY-MM-DD). */
   start_date: string
-  /** 0235 «ايجار الدوام الاضافي»: ONE fixed amount for every unit of the PO,
-   *  in each unit's own price unit; as typed, blank = none. */
-  additional_shift_amount: string
   notes: string
 }
 
 export const SUPPLIER_PO_FIELD_ORDER: readonly (keyof SupplierPoFormValues)[] =
-  ['lessor_id', 'company_id', 'project_id', 'start_date', 'additional_shift_amount', 'notes']
+  ['lessor_id', 'company_id', 'project_id', 'start_date', 'notes']
 
 /** The typed additional-shift amount as the functions take it: a number, or
  *  null when the field is blank. */
@@ -440,20 +437,17 @@ export function supplierPoAdditionalAmountValue(value: string): number | null {
 }
 
 /**
- * The additional-shift part of `update_supplier_po` (0235): the amount when
- * the field holds a value different from the PO's, the clear flag when the
- * field was emptied and the PO had an amount, nothing when unchanged (never
- * both).
+ * The additional-shift part of `update_supplier_po_equipment` (owner
+ * 2026-12-09, «على مستوى المعدة»): the amount when the field holds a value
+ * different from the unit's, the clear flag when the field was emptied and
+ * the unit had an amount, nothing when unchanged (never both).
  */
 export function supplierPoAdditionalAmountPatch(
   value: string,
   current: number | string | null | undefined,
 ): { p_additional_shift_amount?: number; p_clear_additional_shift_amount?: true } {
   const next = supplierPoAdditionalAmountValue(value)
-  const previous =
-    current === null || current === undefined || current === ''
-      ? null
-      : Number(current)
+  const previous = storedAdditionalAmount(current)
   if (next === null)
     return previous === null ? {} : { p_clear_additional_shift_amount: true }
   return previous !== null && previous === next
@@ -461,15 +455,22 @@ export function supplierPoAdditionalAmountPatch(
     : { p_additional_shift_amount: next }
 }
 
-/** The one price unit every given line shares, or null when they differ or
- *  there is none («/ شهر» follows the additional-shift amount only then). */
-export function sharedSupplierPoRateUnit(
-  units: readonly (string | null | undefined)[],
-): SupplierPoRateUnit | null {
-  if (units.length === 0) return null
-  const first = units[0]
-  if (!first || !units.every((unit) => unit === first)) return null
-  return supplierPoRateUnitOf(first)
+/** A stored amount as a number, or null when there is none. */
+function storedAdditionalAmount(
+  current: number | string | null | undefined,
+): number | null {
+  return current === null || current === undefined || current === ''
+    ? null
+    : Number(current)
+}
+
+/** Whether the typed amount differs from the unit's stored one (an approved
+ *  PO saves it through `set_supplier_po_line_additional_amount` only then). */
+export function supplierPoAdditionalAmountChanged(
+  value: string,
+  current: number | string | null | undefined,
+): boolean {
+  return supplierPoAdditionalAmountValue(value) !== storedAdditionalAmount(current)
 }
 
 /** The form values of «اضافة معدة» (add_supplier_po_equipment). */
@@ -479,6 +480,9 @@ export interface SupplierPoLineFormValues {
   price: string
   /** 0157: per month or per day. */
   rate_unit: SupplierPoRateUnit
+  /** Owner 2026-12-09 «ايجار الدوام الاضافي» of this unit, in its own price
+   *  unit; as typed, blank = none. */
+  additional_shift_amount: string
   note: string
 }
 
@@ -506,30 +510,45 @@ export interface SupplierPoCreateLine {
   price: string
   /** 0157: per month or per day. */
   rate_unit: SupplierPoRateUnit
+  /** Owner 2026-12-09: the unit's additional-shift amount; as typed, blank =
+   *  none. */
+  additional_shift_amount: string
   note: string
 }
 
-/** The `p_equipment` items of create_supplier_po. */
-export function supplierPoEquipmentPayload(
-  lines: readonly SupplierPoCreateLine[],
-): {
+/** One `p_equipment` item of create_supplier_po; `additional_shift_amount`
+ *  (a JSON number) only on a unit that has one. */
+export interface SupplierPoEquipmentPayloadItem {
   equipment_id: string
   entry_log_id: string | null
   price: number | null
   note: string | null
   rate_unit: SupplierPoRateUnit
-}[] {
-  return lines.map((line) => ({
-    equipment_id: line.equipment_id,
-    entry_log_id: line.entry_log_id,
-    price: line.price.trim() ? Number(line.price.trim()) : null,
-    note: line.note.trim() || null,
-    rate_unit: line.rate_unit,
-  }))
+  additional_shift_amount?: number
+}
+
+/** The `p_equipment` items of create_supplier_po. */
+export function supplierPoEquipmentPayload(
+  lines: readonly SupplierPoCreateLine[],
+): SupplierPoEquipmentPayloadItem[] {
+  return lines.map((line) => {
+    const item: SupplierPoEquipmentPayloadItem = {
+      equipment_id: line.equipment_id,
+      entry_log_id: line.entry_log_id,
+      price: line.price.trim() ? Number(line.price.trim()) : null,
+      note: line.note.trim() || null,
+      rate_unit: line.rate_unit,
+    }
+    const additional = supplierPoAdditionalAmountValue(
+      line.additional_shift_amount ?? '',
+    )
+    if (additional !== null) item.additional_shift_amount = additional
+    return item
+  })
 }
 
 export const SUPPLIER_PO_LINE_FIELD_ORDER: readonly (keyof SupplierPoLineFormValues)[] =
-  ['equipment_id', 'price', 'rate_unit', 'note']
+  ['equipment_id', 'price', 'rate_unit', 'additional_shift_amount', 'note']
 
 /** The form values of «تعديل السعر» (update_supplier_po_equipment_price). */
 export interface SupplierPoPriceFormValues {
@@ -542,23 +561,24 @@ export interface SupplierPoLineEditFormValues {
   price: string
   /** 0157: per month or per day. */
   rate_unit: SupplierPoRateUnit
+  /** Owner 2026-12-09: as typed, blank = none; the one field an approved
+   *  PO's unit still edits. */
+  additional_shift_amount: string
   note: string
 }
 
 export const SUPPLIER_PO_LINE_EDIT_FIELD_ORDER: readonly (keyof SupplierPoLineEditFormValues)[] =
-  ['price', 'rate_unit', 'note']
+  ['price', 'rate_unit', 'additional_shift_amount', 'note']
 
 /** The form values of «تعديل الامر» (update_supplier_po, 0142): the start
  *  date and the notes; the party, company and project never change. */
 export interface SupplierPoEditFormValues {
   start_date: string
-  /** 0235: as typed, blank = none; editable on an approved PO too. */
-  additional_shift_amount: string
   notes: string
 }
 
 export const SUPPLIER_PO_EDIT_FIELD_ORDER: readonly (keyof SupplierPoEditFormValues)[] =
-  ['start_date', 'additional_shift_amount', 'notes']
+  ['start_date', 'notes']
 
 /**
  * Tokens of create_supplier_po that name one field of the create form. The
@@ -609,13 +629,6 @@ export const SUPPLIER_PO_CREATE_FIELD_RULES: readonly DatabaseFieldRule<Supplier
       match: 'invalid_start_date',
       field: 'start_date',
       key: 'supplierPoStartDateRequired',
-    },
-    // 0235: «ايجار الدوام الاضافي».
-    {
-      on: 'raised',
-      match: 'invalid_additional_shift_amount',
-      field: 'additional_shift_amount',
-      key: 'supplierPoAdditionalAmountInvalid',
     },
     // `entry_date_mismatch` (0194) is about the units, not the start date: it
     // is the form-level message in `SUPPLIER_PO_FORM_MESSAGES`.
@@ -670,6 +683,13 @@ export const SUPPLIER_PO_LINE_FIELD_RULES: readonly DatabaseFieldRule<SupplierPo
       field: 'rate_unit',
       key: 'supplierPoRateUnitInvalidFour',
     },
+    // Owner 2026-12-09: the unit's «ايجار الدوام الاضافي».
+    {
+      on: 'raised',
+      match: 'invalid_additional_shift_amount',
+      field: 'additional_shift_amount',
+      key: 'supplierPoAdditionalAmountInvalid',
+    },
   ]
 
 /** Tokens of update_supplier_po_equipment_price that name the price field. */
@@ -711,6 +731,14 @@ export const SUPPLIER_PO_LINE_EDIT_FIELD_RULES: readonly DatabaseFieldRule<Suppl
       field: 'rate_unit',
       key: 'supplierPoRateUnitInvalidFour',
     },
+    // Owner 2026-12-09: update_supplier_po_equipment and
+    // set_supplier_po_line_additional_amount.
+    {
+      on: 'raised',
+      match: 'invalid_additional_shift_amount',
+      field: 'additional_shift_amount',
+      key: 'supplierPoAdditionalAmountInvalid',
+    },
   ]
 
 /** Tokens of update_supplier_po (0142) that name a field. */
@@ -727,13 +755,6 @@ export const SUPPLIER_PO_EDIT_FIELD_RULES: readonly DatabaseFieldRule<SupplierPo
       match: 'invalid_notes',
       field: 'notes',
       key: 'supplierPoNotesTooLong',
-    },
-    // 0235: «ايجار الدوام الاضافي».
-    {
-      on: 'raised',
-      match: 'invalid_additional_shift_amount',
-      field: 'additional_shift_amount',
-      key: 'supplierPoAdditionalAmountInvalid',
     },
     // `po_start_date_locked` is raised by nothing since 0194 (a draft's start
     // date is free); its rule and message were removed.
@@ -773,6 +794,10 @@ export const SUPPLIER_PO_FORM_MESSAGES: Readonly<
   equipment_not_of_po_supplier: 'supplierPoErrorNotOfSupplier',
   // 0194: a unit that entered on another day than the PO's units.
   entry_date_mismatch: 'supplierPoErrorEntryDateMismatch',
+  // Owner 2026-12-09: a unit's additional-shift amount; the create names no
+  // unit, so its message stands at the top (the line dialogs map it to the
+  // field first).
+  invalid_additional_shift_amount: 'supplierPoAdditionalAmountInvalid',
 }
 
 /** Every stable token of migrations 0136–0189 the client maps, for the tests. */
@@ -806,7 +831,7 @@ export const SUPPLIER_PO_ERROR_TOKENS: readonly string[] = [
   'po_approved_locked', // 0160 every write to an approved PO (0187 remove too)
   'po_not_approved', // 0189 return_supplier_po_approval
   'po_number_issued', // 0193 delete_supplier_po
-  'invalid_additional_shift_amount', // 0235 create / update_supplier_po
+  'invalid_additional_shift_amount', // 0235; per unit since 2026-12-09 (create, add, update a line, set_supplier_po_line_additional_amount)
 ]
 
 function errorText(error: PostgresLikeError): string {

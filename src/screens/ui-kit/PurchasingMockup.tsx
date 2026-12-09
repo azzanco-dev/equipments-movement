@@ -589,7 +589,6 @@ const EMPTY_PO_FORM: SupplierPoFormValues = {
   company_id: '',
   project_id: '',
   start_date: '',
-  additional_shift_amount: '',
   notes: '',
 }
 
@@ -818,6 +817,7 @@ const EMPTY_LINE_FORM: SupplierPoLineFormValues = {
   equipment_id: '',
   price: '',
   rate_unit: 'month',
+  additional_shift_amount: '',
   note: '',
 }
 
