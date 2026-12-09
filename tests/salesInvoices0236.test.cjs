@@ -273,3 +273,27 @@ test('the list view runs as the caller', () => {
     assert.ok(view.includes(col), col)
   assert.match(SQL, /REVOKE ALL ON public\.sales_invoice_list FROM PUBLIC, anon;\s+GRANT SELECT ON public\.sales_invoice_list TO authenticated;/)
 })
+
+test('the lines link to the unit, company, project and contract', () => {
+  const table = between('CREATE TABLE public.sales_invoice_lines (', '\n);')
+  assert.match(table, /equipment_id uuid NOT NULL REFERENCES public\.equipment\(id\) ON DELETE RESTRICT/)
+  assert.match(table, /company_id uuid NOT NULL REFERENCES public\.companies\(id\) ON DELETE RESTRICT/)
+  assert.match(table, /project_id uuid NOT NULL REFERENCES public\.projects\(id\) ON DELETE RESTRICT/)
+  assert.match(table, /client_po_id uuid REFERENCES public\.client_pos\(id\) ON DELETE SET NULL/)
+})
+
+test('the list filters and the figures over it', () => {
+  const view = between('CREATE VIEW public.sales_invoice_list', ';')
+  assert.match(view, /COALESCE\(s\.project_ids, '\{\}'::uuid\[\]\) AS project_ids/)
+  assert.match(view, /COALESCE\(s\.month_list, '\{\}'::date\[\]\) AS month_list/)
+  const summary = between('CREATE FUNCTION public.sales_invoice_summary()', '$$;')
+  assert.match(summary, /SECURITY INVOKER\s+SET search_path = public, pg_temp/)
+  for (const col of ['ready_units', 'ready_projects', 'held_units', 'invoiced_month_subtotal', 'invoiced_month_invoices'])
+    assert.ok(summary.includes(col), col)
+  // Saudi month for «مفوتر هذا الشهر».
+  assert.match(summary, /date_trunc\('month', now\(\) AT TIME ZONE 'Asia\/Riyadh'\)/)
+  assert.match(
+    SQL,
+    /REVOKE ALL ON FUNCTION public\.sales_invoice_summary\(\) FROM PUBLIC, anon;\s+GRANT EXECUTE ON FUNCTION public\.sales_invoice_summary\(\) TO authenticated;/,
+  )
+})

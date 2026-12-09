@@ -40,7 +40,8 @@
 --    add_sales_invoice_months, remove_sales_invoice_months,
 --    delete_sales_invoice, set_sales_invoice_file; internal helpers
 --    sales_invoice_attach_months and sales_invoice_refresh_totals.
--- D. The list view sales_invoice_list (security_invoker).
+-- D. The list view sales_invoice_list (security_invoker) and the figures
+--    over it, sales_invoice_summary() (security invoker).
 -- E. The private bucket sales-invoices (5 MB, PDF / JPEG / PNG / WEBP), path
 --    <invoice id>/<file>, and its storage policies.
 --
@@ -135,11 +136,11 @@ CREATE TABLE public.sales_invoice_lines (
   equipment_card_id uuid NOT NULL REFERENCES public.equipment_cards(id) ON DELETE RESTRICT,
   month date NOT NULL,
   -- The snapshot at the moment the month was put on the invoice.
-  equipment_id uuid NOT NULL,
+  equipment_id uuid NOT NULL REFERENCES public.equipment(id) ON DELETE RESTRICT,
   equipment_code text,
-  company_id uuid NOT NULL,
-  project_id uuid NOT NULL,
-  client_po_id uuid,
+  company_id uuid NOT NULL REFERENCES public.companies(id) ON DELETE RESTRICT,
+  project_id uuid NOT NULL REFERENCES public.projects(id) ON DELETE RESTRICT,
+  client_po_id uuid REFERENCES public.client_pos(id) ON DELETE SET NULL,
   rate_unit text,
   price numeric(12, 2) NOT NULL,
   price_source text,
@@ -828,6 +829,9 @@ SELECT
   s.month_from,
   s.month_to,
   COALESCE(s.months, 0) AS months,
+  -- For the list's project and month filters (contains).
+  COALESCE(s.project_ids, '{}'::uuid[]) AS project_ids,
+  COALESCE(s.month_list, '{}'::date[]) AS month_list,
   i.created_by,
   pn.full_name AS created_by_name,
   i.created_at,
@@ -841,7 +845,9 @@ LEFT JOIN LATERAL (
     min(l.project_id::text)::uuid AS project_id,
     min(l.month) AS month_from,
     max(l.month) AS month_to,
-    count(DISTINCT l.month)::integer AS months
+    count(DISTINCT l.month)::integer AS months,
+    array_agg(DISTINCT l.project_id) AS project_ids,
+    array_agg(DISTINCT l.month) AS month_list
   FROM public.sales_invoice_lines l
   WHERE l.invoice_id = i.id
 ) s ON true
@@ -853,6 +859,58 @@ COMMENT ON VIEW public.sales_invoice_list IS
 
 REVOKE ALL ON public.sales_invoice_list FROM PUBLIC, anon;
 GRANT SELECT ON public.sales_invoice_list TO authenticated;
+
+-- D2. The three figures over the list (security invoker: the caller's RLS).
+CREATE FUNCTION public.sales_invoice_summary()
+RETURNS TABLE (
+  ready_units integer,
+  ready_projects integer,
+  held_units integer,
+  invoiced_month_subtotal numeric,
+  invoiced_month_invoices integer
+)
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = public, pg_temp
+AS $$
+  SELECT
+    (SELECT count(*)::integer
+     FROM public.equipment_card_months m
+     WHERE m.status = 'ready'
+       AND NOT EXISTS (
+         SELECT 1 FROM public.equipment_card_month_holds h
+         WHERE h.equipment_card_id = m.equipment_card_id AND h.month = m.month
+       )),
+    (SELECT count(DISTINCT (c.company_id, c.project_id))::integer
+     FROM public.equipment_card_months m
+     JOIN public.equipment_cards c ON c.id = m.equipment_card_id
+     WHERE m.status = 'ready'
+       AND NOT EXISTS (
+         SELECT 1 FROM public.equipment_card_month_holds h
+         WHERE h.equipment_card_id = m.equipment_card_id AND h.month = m.month
+       )),
+    (SELECT count(*)::integer
+     FROM public.equipment_card_month_holds h
+     WHERE NOT EXISTS (
+       SELECT 1 FROM public.equipment_card_months m
+       WHERE m.equipment_card_id = h.equipment_card_id AND m.month = h.month AND m.status = 'invoiced'
+     )),
+    (SELECT COALESCE(sum(i.subtotal), 0)
+     FROM public.sales_invoices i
+     WHERE i.invoice_date >= date_trunc('month', now() AT TIME ZONE 'Asia/Riyadh')::date
+       AND i.invoice_date < (date_trunc('month', now() AT TIME ZONE 'Asia/Riyadh') + interval '1 month')::date),
+    (SELECT count(*)::integer
+     FROM public.sales_invoices i
+     WHERE i.invoice_date >= date_trunc('month', now() AT TIME ZONE 'Asia/Riyadh')::date
+       AND i.invoice_date < (date_trunc('month', now() AT TIME ZONE 'Asia/Riyadh') + interval '1 month')::date);
+$$;
+
+COMMENT ON FUNCTION public.sales_invoice_summary() IS
+  '0236: the three figures over «فواتير المبيعات»: the month records ready for invoicing and not held (ready_units) with their company + project count (ready_projects), the held months not invoiced (held_units), and the invoices dated in the current Saudi month (their subtotal before VAT and their count). SECURITY INVOKER: the caller''s RLS applies (sales.view or purchasing.view).';
+
+REVOKE ALL ON FUNCTION public.sales_invoice_summary() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.sales_invoice_summary() TO authenticated;
 
 -- ===========================================================================
 -- E. The files: the private bucket sales-invoices
