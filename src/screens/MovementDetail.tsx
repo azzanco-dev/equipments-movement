@@ -103,6 +103,7 @@ import { LtrValue } from '@/components/ui/InfoGrid'
 import { MovementAdminMenu } from '@/components/movement/MovementAdminMenu'
 import { MovementDetailSkeleton } from '@/components/movement/MovementDetailSkeleton'
 import { MovementEditDialog } from '@/components/movement/MovementEditDialog'
+import { movementPoEntryId } from '@/lib/movementPoWarning'
 import { DriverCorrectionDialog } from '@/components/movement/DriverCorrectionDialog'
 import {
   movementAdminErrorText,
@@ -1626,6 +1627,13 @@ export function MovementDetail({
             driverMode={driverEditMode}
             driverEntryId={driverEntryId ?? (isEntry ? log.id : null)}
             driverChangeId={editDriverChangeId}
+            poEntryId={movementPoEntryId({
+              movementId: log.id,
+              movementType: log.movement_type,
+              movementContext: log.movement_context,
+              linkedEntryId:
+                linkedLog?.movement_type === 'entry' ? linkedLog.id : null,
+            })}
             loadDrivers={loadDrivers}
             onSaved={async (warning) => {
               setEditWarning(warning ?? null)

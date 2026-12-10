@@ -2730,6 +2730,13 @@ export const translations = {
     supplierPoDeleteDescEmpty: 'سيحذف الامر ولا يمكن التراجع.',
     movementEditOnPo: 'لا يمكن تغيير المعدة او الشركة او المشروع او يوم الدخول: هذه الدخولية عليها امر شراء ({numbers}). احذف المعدة من الامر او احذف الامر اولا، ثم عدل الحركة.',
     movementDeleteOnPo: 'لا يمكن حذف هذه الدخولية: عليها امر شراء ({numbers}). احذف المعدة من الامر او احذف الامر اولا.',
+    // Owner 2026-12-10: the warning before saving a movement that has a PO.
+    movementEditPoWarningTitle: 'الحركة عليها امر شراء',
+    movementEditPoWarningSupplier: 'امر شراء المورد',
+    movementEditPoWarningClient: 'عقد التاجير',
+    movementEditPoWarningBody: 'تعديل هذه الحركة قد يغير بيانات الامر. هل انت متاكد من التعديل؟',
+    movementEditPoWarningUnknownTitle: 'قد تكون الحركة عليها امر شراء',
+    movementEditPoWarningUnknownBody: 'تعذر التحقق من اوامر الشراء لهذه الحركة. اذا كان عليها امر، قد يغير التعديل بياناته. هل انت متاكد من التعديل؟',
     // Owner 2026-10-29: the PDF's buyer box and line columns.
     supplierPoPrintBuyer: 'المشتري',
     supplierPoPrintBuyerName: 'شركة عبدالله احمد العزاني للمقاولات',
@@ -7263,6 +7270,13 @@ export const translations = {
     supplierPoErrorPickOneUnit: 'Select at least one unit.',
     supplierPoErrorNumberIssued: 'An order that has been issued a PO number cannot be deleted.',
     supplierPoDelete: 'Delete order',
+    // Owner 2026-12-10: the warning before saving a movement that has a PO.
+    movementEditPoWarningTitle: 'This movement has a purchase order',
+    movementEditPoWarningSupplier: 'Supplier PO',
+    movementEditPoWarningClient: 'Rental contract',
+    movementEditPoWarningBody: 'Editing this movement may change the order data. Are you sure you want to edit it?',
+    movementEditPoWarningUnknownTitle: 'This movement may have a purchase order',
+    movementEditPoWarningUnknownBody: 'The purchase orders of this movement could not be checked. If it has one, the edit may change its data. Are you sure you want to edit it?',
     supplierPoDeleteTitle: 'Delete purchase order',
     supplierPoDeleteDesc: 'The order and its units ({count}) will be deleted. This cannot be undone. The units go back to No PO.',
     supplierPoDeleteDescEmpty: 'The order will be deleted. This cannot be undone.',

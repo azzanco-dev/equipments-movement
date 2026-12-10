@@ -35,7 +35,14 @@ import {
   type MovementEditValues,
 } from '@/lib/movementAdmin'
 import {
+  loadMovementPoNumbers,
+  movementPoWarningFor,
+  type MovementPoNumbers,
+  type MovementPoWarning,
+} from '@/lib/movementPoWarning'
+import {
   Button,
+  ConfirmDialog,
   DatePicker,
   Dialog,
   Field,
@@ -75,6 +82,14 @@ export interface MovementEditDialogProps {
    * open visit, null for the entry driver.
    */
   driverChangeId: string | null
+  /**
+   * The project ENTRY whose equipment card may sit on a PO (this row for an
+   * entry, the entry it closes for an exit; `movementPoEntryId`). When set,
+   * every save press reads the visit's PO numbers first and, when there is a
+   * PO, asks «الحركة عليها امر شراء» before storing anything. Null = no read,
+   * no warning (workshop rows).
+   */
+  poEntryId: string | null
   loadDrivers: (query: string) => Promise<SelectOption[]>
   /**
    * Called after something was stored, so the page refetches. `warning` is a
@@ -105,6 +120,7 @@ export function MovementEditDialog({
   driverMode,
   driverEntryId,
   driverChangeId,
+  poEntryId,
   loadDrivers,
   onSaved,
 }: MovementEditDialogProps) {
@@ -140,6 +156,8 @@ export function MovementEditDialog({
   const [errors, setErrors] = useState<FieldErrors<MovementEditValues>>({})
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Owner 2026-12-10: the warning before saving a movement that has a PO.
+  const [poWarning, setPoWarning] = useState<MovementPoWarning | null>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
 
   // Reset from the movement every time the dialog opens, so a cancelled edit
@@ -177,6 +195,7 @@ export function MovementEditDialog({
     })
     setErrors({})
     setError(null)
+    setPoWarning(null)
     // `initial` already depends on the movement; labels are refreshed with it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initial])
@@ -301,6 +320,35 @@ export function MovementEditDialog({
       return
     }
 
+    // Owner 2026-12-10: a movement with a PO asks first, on every save press.
+    // The numbers are read now, so the warning matches the PO as it is; a
+    // failed read warns without numbers instead of skipping the warning.
+    if (poEntryId) {
+      setBusy(true)
+      setError(null)
+      let numbers: MovementPoNumbers | null = null
+      try {
+        numbers = await loadMovementPoNumbers(supabase, poEntryId)
+      } catch (cause) {
+        console.error('Movement PO numbers failed to load', cause)
+      } finally {
+        setBusy(false)
+      }
+      const warning = movementPoWarningFor(numbers, {
+        values,
+        initial,
+        isEntry: movement.movement_type === 'entry',
+      })
+      if (warning) {
+        setPoWarning(warning)
+        return
+      }
+    }
+    await store()
+  }
+
+  /** The correction itself (after the PO warning, when there is one). */
+  const store = async () => {
     // An entry's driver is corrected by its own call (0166), so it never makes
     // the movement correction call necessary by itself.
     const correctDriver =
@@ -400,6 +448,22 @@ export function MovementEditDialog({
 
   const fieldError = (key: keyof MovementEditValues) =>
     errors[key] ? t(errors[key]) : undefined
+
+  // Each number on its own line with its label, LTR-isolated.
+  const poLine = (label: string, numbers: string[]) =>
+    numbers.length ? (
+      <span className="block text-fg">
+        {label}:{' '}
+        {numbers.map((number, index) => (
+          <span key={number}>
+            {index > 0 && '، '}
+            <bdi dir="ltr" className="font-medium">
+              {number}
+            </bdi>
+          </span>
+        ))}
+      </span>
+    ) : null
 
   return (
     <Dialog
@@ -606,6 +670,35 @@ export function MovementEditDialog({
           )}
         </Field>
       </div>
+      <ConfirmDialog
+        open={poWarning !== null}
+        onOpenChange={(next) => {
+          if (!next) setPoWarning(null)
+        }}
+        title={
+          poWarning?.kind === 'unknown'
+            ? t('movementEditPoWarningUnknownTitle')
+            : t('movementEditPoWarningTitle')
+        }
+        description={
+          poWarning?.kind === 'linked' ? (
+            <>
+              {poLine(t('movementEditPoWarningSupplier'), poWarning.supplier)}
+              {poLine(t('movementEditPoWarningClient'), poWarning.client)}
+              <span className="mt-2 block">
+                {t('movementEditPoWarningBody')}
+              </span>
+            </>
+          ) : (
+            t('movementEditPoWarningUnknownBody')
+          )
+        }
+        confirmLabel={t('edit')}
+        onConfirm={async () => {
+          setPoWarning(null)
+          await store()
+        }}
+      />
     </Dialog>
   )
 }
