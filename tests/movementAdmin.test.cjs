@@ -414,6 +414,12 @@ test('every API code has a safe translation key, per operation', () => {
     movement_not_last: 'movementDeleteNotLast',
     // 0193: the edit message; the delete one is picked by the operation.
     movement_on_po: 'movementEditOnPo',
+    // 0238: what the edit that moves the entry's documents still refuses.
+    movement_invoiced: 'movementEditInvoiced',
+    movement_po_shared: 'movementEditPoShared',
+    movement_contract_shared: 'movementEditContractShared',
+    movement_po_other_supplier: 'movementEditPoOtherSupplier',
+    movement_card_months_outside: 'movementEditCardMonthsOutside',
     movement_update_failed: 'movementEditFailed',
     movement_delete_failed: 'movementDeleteFailed',
   }

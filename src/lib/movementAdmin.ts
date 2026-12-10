@@ -306,6 +306,12 @@ const MOVEMENT_ADMIN_ERROR_KEYS: Record<string, TranslationKey> = {
   entry_has_later_exit: 'movementDeleteEntryHasExit',
   movement_not_last: 'movementDeleteNotLast',
   movement_on_po: 'movementEditOnPo',
+  // 0238: the refusals of the edit that moves the entry's documents.
+  movement_invoiced: 'movementEditInvoiced',
+  movement_po_shared: 'movementEditPoShared',
+  movement_contract_shared: 'movementEditContractShared',
+  movement_po_other_supplier: 'movementEditPoOtherSupplier',
+  movement_card_months_outside: 'movementEditCardMonthsOutside',
   movement_update_failed: 'movementEditFailed',
   movement_delete_failed: 'movementDeleteFailed',
 }
@@ -367,9 +373,14 @@ export function movementAdminErrorText(
 ): string {
   const text = t(movementAdminErrorKey(code, operation))
   if (!text.includes('{numbers}')) return text
+  // 0238: the newer refusals also name contracts (RC260001), invoices and
+  // months; `movement_on_po` keeps its PO-only pattern.
+  const pattern =
+    code === 'movement_on_po'
+      ? /^[A-Z]+-[0-9]+$/
+      : /^[A-Za-z0-9][A-Za-z0-9-]{0,49}$/
   const numbers = (poNumbers ?? []).filter(
-    (value): value is string =>
-      typeof value === 'string' && /^[A-Z]+-[0-9]+$/.test(value),
+    (value): value is string => typeof value === 'string' && pattern.test(value),
   )
   if (!numbers.length) return text.replace(' ({numbers})', '')
   return text.replace(

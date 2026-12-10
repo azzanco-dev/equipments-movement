@@ -38,8 +38,8 @@ function loadLibModule(name, cache = new Map()) {
 
 const {
   loadMovementPoNumbers,
-  movementEditHitsPoLock,
   movementPoEntryId,
+  movementPoFollowLines,
   movementPoWarningFor,
 } = loadLibModule('movementPoWarning')
 
@@ -82,45 +82,81 @@ test('the entry of the visit: the row itself, the entry an exit closes, none for
   )
 })
 
-test('the read selects only the two numbers of the visit cards and keeps them distinct', async () => {
+test('the read selects the numbers and what decides the follow lines, distinct, then counts each PO', async () => {
   const calls = []
-  const query = {
+  const counts = { 'spo-1': 1, 'spo-2': 3, 'cpo-1': 2 }
+  const cards = {
     select(columns) {
       calls.push(['select', columns])
-      return query
+      return cards
     },
     eq(column, value) {
       calls.push(['eq', column, value])
-      return query
+      return cards
     },
     limit(count) {
       calls.push(['limit', count])
       return Promise.resolve({
         data: [
-          { supplier_po_number: 'PO-2026110012', client_po_number: 'RC260004' },
-          { supplier_po_number: 'PO-2026110012', client_po_number: null },
-          { supplier_po_number: 'DRAFT-0558', client_po_number: ' ' },
+          {
+            supplier_po_number: 'PO-2026110012',
+            client_po_number: 'RC260004',
+            supplier_po_id: 'spo-1',
+            supplier_po_approval_status: 'approved',
+            supplier_po_start_date: '2026-12-01',
+            client_po_id: 'cpo-1',
+          },
+          { supplier_po_number: 'PO-2026110012', client_po_number: null, supplier_po_id: 'spo-1' },
+          {
+            supplier_po_number: 'DRAFT-0558',
+            client_po_number: ' ',
+            supplier_po_id: 'spo-2',
+            supplier_po_approval_status: 'draft',
+            supplier_po_start_date: '2026-11-30',
+          },
         ],
         error: null,
       })
     },
   }
+  const head = (table) => {
+    const q = {
+      select(columns, options) {
+        calls.push(['count', table, columns, options.head])
+        return q
+      },
+      eq(column, value) {
+        return Promise.resolve({ count: counts[value], error: null })
+      },
+    }
+    return q
+  }
   const client = {
     from(table) {
       calls.push(['from', table])
-      return query
+      return table === 'sales_equipment_cards' ? cards : head(table)
     },
   }
   const numbers = await loadMovementPoNumbers(client, 'e-1')
   assert.deepEqual(plain(numbers), {
     supplier: ['PO-2026110012', 'DRAFT-0558'],
     client: ['RC260004'],
+    supplierPos: [
+      { number: 'PO-2026110012', approved: true, startDate: '2026-12-01', lineCount: 1 },
+      { number: 'DRAFT-0558', approved: false, startDate: '2026-11-30', lineCount: 3 },
+    ],
+    clientPos: [{ number: 'RC260004', lineCount: 2 }],
   })
   assert.deepEqual(calls.slice(0, 3), [
     ['from', 'sales_equipment_cards'],
-    ['select', 'supplier_po_number,client_po_number'],
+    [
+      'select',
+      'supplier_po_number,client_po_number,supplier_po_id,supplier_po_approval_status,supplier_po_start_date,client_po_id',
+    ],
     ['eq', 'entry_log_id', 'e-1'],
   ])
+  assert.ok(calls.some((c) => c[0] === 'count' && c[1] === 'supplier_po_equipment' && c[3] === true))
+  assert.ok(calls.some((c) => c[0] === 'count' && c[1] === 'client_po_equipment' && c[3] === true))
 })
 
 test('a failed read throws, so the dialog warns instead of treating it as no PO', async () => {
@@ -141,7 +177,7 @@ test('no PO saves without a warning; a PO warns with its numbers', () => {
   assert.equal(movementPoWarningFor({ supplier: [], client: [] }, edit), null)
   assert.deepEqual(
     plain(movementPoWarningFor({ supplier: ['DRAFT-0558'], client: ['RC260004'] }, edit)),
-    { kind: 'linked', supplier: ['DRAFT-0558'], client: ['RC260004'] },
+    { kind: 'linked', supplier: ['DRAFT-0558'], client: ['RC260004'], follow: [] },
   )
   // The exit of the visit is not locked: it warns on any change, the day too.
   assert.deepEqual(
@@ -155,12 +191,18 @@ test('no PO saves without a warning; a PO warns with its numbers', () => {
         },
       ),
     ),
-    { kind: 'linked', supplier: ['PO-2026110012'], client: [] },
+    { kind: 'linked', supplier: ['PO-2026110012'], client: [], follow: [] },
   )
 })
 
-test('an edit the 0193 lock refuses gets no «are you sure» in front of the refusal', () => {
-  const linked = { supplier: ['PO-2026110012'], client: [] }
+test('0238: every save of an entry with a PO asks, and says what follows', () => {
+  const numbers = {
+    supplier: ['DRAFT-0126'],
+    client: ['RC260004'],
+    supplierPos: [{ number: 'DRAFT-0126', approved: false, startDate: '2026-12-01', lineCount: 1 }],
+    clientPos: [{ number: 'RC260004', lineCount: 1 }],
+  }
+  const labels = { company: 'شركة ب', project: 'مشروع ب', equipmentCode: 'A102' }
   for (const patch of [
     { equipment_id: 'eq-2' },
     { company_id: 'co-2' },
@@ -168,23 +210,48 @@ test('an edit the 0193 lock refuses gets no «are you sure» in front of the ref
     { movement_date: '2026-12-02' },
   ]) {
     const edit = { values: { ...VALUES, ...patch }, initial: VALUES, isEntry: true }
-    assert.equal(movementPoWarningFor(linked, edit), null, JSON.stringify(patch))
+    const warning = movementPoWarningFor(numbers, edit, labels)
+    assert.equal(warning.kind, 'linked', JSON.stringify(patch))
+    assert.ok(warning.follow.length > 0, JSON.stringify(patch))
   }
-  // 0194: a card only on a rental contract lets the day change, so it warns.
-  assert.equal(
-    movementEditHitsPoLock({ ...VALUES, movement_date: '2026-12-02' }, VALUES, {
-      isEntry: true,
-      hasSupplierPo: false,
-    }),
-    false,
-  )
-  assert.equal(
-    movementPoWarningFor(
-      { supplier: [], client: ['RC260004'] },
-      { values: { ...VALUES, movement_date: '2026-12-02' }, initial: VALUES, isEntry: true },
-    ).kind,
-    'linked',
-  )
+  const keys = (patch, n = numbers, isEntry = true) =>
+    plain(
+      movementPoFollowLines(n, { values: { ...VALUES, ...patch }, initial: VALUES, isEntry }, labels).map(
+        (line) => `${line.key}=${line.value}/${line.kind}`,
+      ),
+    )
+  assert.deepEqual(keys({ project_id: 'pr-2' }), [
+    'movementEditPoFollowProject=مشروع ب/name',
+    'movementEditContractFollowProject=مشروع ب/name',
+  ])
+  assert.deepEqual(keys({ company_id: 'co-2' }), [
+    'movementEditPoFollowCompany=شركة ب/name',
+    'movementEditContractFollowCompany=شركة ب/name',
+  ])
+  assert.deepEqual(keys({ equipment_id: 'eq-2' }), [
+    'movementEditPoFollowUnit=A102/code',
+    'movementEditContractFollowUnit=A102/code',
+  ])
+  assert.deepEqual(keys({ movement_date: '2026-12-02' }), ['movementEditPoFollowStart=2026-12-02/date'])
+  // Only the facts that changed: a note alone moves nothing.
+  assert.deepEqual(keys({ notes: 'x' }), [])
+  // A PO with another unit keeps its project (the database refuses that
+  // edit with its own message); the start date follows only a PO with one
+  // line that started on the old entry day.
+  const shared = {
+    ...numbers,
+    supplierPos: [{ number: 'DRAFT-0006', approved: false, startDate: '2026-12-01', lineCount: 2 }],
+    clientPos: [{ number: 'RC260001', lineCount: 2 }],
+  }
+  assert.deepEqual(keys({ project_id: 'pr-2' }, shared), [])
+  assert.deepEqual(keys({ movement_date: '2026-12-02' }, shared), [])
+  const otherStart = {
+    ...numbers,
+    supplierPos: [{ number: 'DRAFT-0126', approved: false, startDate: '2026-11-20', lineCount: 1 }],
+  }
+  assert.deepEqual(keys({ movement_date: '2026-12-02' }, otherStart), [])
+  // An exit moves no document: it asks without follow lines.
+  assert.deepEqual(keys({ movement_date: '2026-12-02' }, numbers, false), [])
 })
 
 test('the edit dialog asks through the shared ConfirmDialog before storing', () => {
@@ -192,7 +259,7 @@ test('the edit dialog asks through the shared ConfirmDialog before storing', () 
   assert.match(dialog, /poEntryId: string \| null/)
   assert.match(dialog, /<ConfirmDialog/)
   assert.match(dialog, /loadMovementPoNumbers\(supabase, poEntryId\)/)
-  assert.match(dialog, /movementPoWarningFor\(numbers,/)
+  assert.match(dialog, /movementPoWarningFor\(\s*numbers,/)
   // The save press reads and asks; only `store` sends the PATCH.
   const save = dialog.slice(dialog.indexOf('const save = async'), dialog.indexOf('const store = async'))
   assert.ok(save.includes('setPoWarning(warning)'))

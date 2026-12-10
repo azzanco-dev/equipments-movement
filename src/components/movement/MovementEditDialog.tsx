@@ -37,9 +37,11 @@ import {
 import {
   loadMovementPoNumbers,
   movementPoWarningFor,
+  type MovementPoFollowLine,
   type MovementPoNumbers,
   type MovementPoWarning,
 } from '@/lib/movementPoWarning'
+import { formatDate } from '@/lib/dateFormat'
 import {
   Button,
   ConfirmDialog,
@@ -334,11 +336,22 @@ export function MovementEditDialog({
       } finally {
         setBusy(false)
       }
-      const warning = movementPoWarningFor(numbers, {
-        values,
-        initial,
-        isEntry: movement.movement_type === 'entry',
-      })
+      // 0238: every save asks, the unit, company, project and day included;
+      // the lines under the numbers say what the database moves with it.
+      const warning = movementPoWarningFor(
+        numbers,
+        {
+          values,
+          initial,
+          isEntry: movement.movement_type === 'entry',
+        },
+        {
+          company: options.company_id?.label ?? null,
+          project: options.project_id?.label ?? null,
+          equipmentCode:
+            options.equipment_id?.label.split(' — ')[0]?.trim() || null,
+        },
+      )
       if (warning) {
         setPoWarning(warning)
         return
@@ -450,7 +463,8 @@ export function MovementEditDialog({
     errors[key] ? t(errors[key]) : undefined
 
   // Each number on its own line with its label, LTR-isolated.
-  const poLine = (label: string, numbers: string[]) =>
+  // 0238: an approved supplier PO is named as approved.
+  const poLine = (label: string, numbers: string[], approved?: string[]) =>
     numbers.length ? (
       <span className="block text-fg">
         {label}:{' '}
@@ -460,10 +474,31 @@ export function MovementEditDialog({
             <bdi dir="ltr" className="font-medium">
               {number}
             </bdi>
+            {approved?.includes(number) &&
+              ` (${t('movementEditPoWarningApproved')})`}
           </span>
         ))}
       </span>
     ) : null
+
+  // 0238: «يتغير مشروع الامر الى …»; a code or a date in an LTR isolate.
+  const followLine = (line: MovementPoFollowLine) => {
+    const [before, after = ''] = t(line.key).split('{value}')
+    const value = line.kind === 'date' ? formatDate(line.value) : line.value
+    return (
+      <>
+        {before}
+        {line.kind === 'name' ? (
+          <bdi className="font-medium">{value}</bdi>
+        ) : (
+          <bdi dir="ltr" className="font-medium">
+            {value}
+          </bdi>
+        )}
+        {after}
+      </>
+    )
+  }
 
   return (
     <Dialog
@@ -683,8 +718,23 @@ export function MovementEditDialog({
         description={
           poWarning?.kind === 'linked' ? (
             <>
-              {poLine(t('movementEditPoWarningSupplier'), poWarning.supplier)}
+              {poLine(
+                t('movementEditPoWarningSupplier'),
+                poWarning.supplier,
+                poWarning.supplierPos
+                  ?.filter((po) => po.approved)
+                  .map((po) => po.number),
+              )}
               {poLine(t('movementEditPoWarningClient'), poWarning.client)}
+              {poWarning.follow?.length ? (
+                <span className="mt-2 block">
+                  {poWarning.follow.map((line) => (
+                    <span key={line.key} className="block text-fg">
+                      {followLine(line)}
+                    </span>
+                  ))}
+                </span>
+              ) : null}
               <span className="mt-2 block">
                 {t('movementEditPoWarningBody')}
               </span>

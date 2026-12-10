@@ -115,6 +115,13 @@ export const MOVEMENT_ADMIN_ERROR_CODES = [
   'movement_not_last',
   // 0193: the entry's card sits on a supplier or client PO.
   'movement_on_po',
+  // 0238: the admin edit moves the entry's PO, card and contract; what it
+  // still refuses.
+  'movement_invoiced',
+  'movement_po_shared',
+  'movement_contract_shared',
+  'movement_po_other_supplier',
+  'movement_card_months_outside',
   'movement_update_failed',
   'movement_delete_failed',
 ] as const
@@ -147,6 +154,14 @@ export function movementAdminErrorCode(
   if (message.includes('entry_has_later_exit')) return 'entry_has_later_exit'
   if (message.includes('movement_not_last')) return 'movement_not_last'
   if (message.includes('movement_on_po')) return 'movement_on_po'
+  if (message.includes('movement_invoiced')) return 'movement_invoiced'
+  if (message.includes('movement_po_shared')) return 'movement_po_shared'
+  if (message.includes('movement_contract_shared'))
+    return 'movement_contract_shared'
+  if (message.includes('movement_po_other_supplier'))
+    return 'movement_po_other_supplier'
+  if (message.includes('movement_card_months_outside'))
+    return 'movement_card_months_outside'
   return fallback
 }
 
@@ -169,6 +184,45 @@ export function movementOnPoNumbers(
   for (const part of details.split(',')) {
     const value = part.trim()
     if (PO_NUMBER_PATTERN.test(value) && !numbers.includes(value))
+      numbers.push(value)
+    if (numbers.length >= PO_NUMBERS_LIMIT) break
+  }
+  return numbers
+}
+
+/** 0238: the refusals of the admin edit whose DETAIL names documents. */
+export const MOVEMENT_DOCUMENT_REFUSALS = [
+  'movement_invoiced',
+  'movement_po_shared',
+  'movement_contract_shared',
+  'movement_po_other_supplier',
+  'movement_card_months_outside',
+] as const satisfies readonly MovementAdminErrorCode[]
+
+export function isMovementDocumentRefusal(
+  code: string | null | undefined,
+): boolean {
+  return (MOVEMENT_DOCUMENT_REFUSALS as readonly string[]).includes(code ?? '')
+}
+
+/** A document number of a 0238 refusal: a PO (`DRAFT-0126`, `PO-2026120560`),
+ *  a contract's internal number (`RC260001`), an invoice number (`15155`) or
+ *  a month (`2026-10`): letters, digits and hyphens, 50 at most. */
+export const MOVEMENT_DOCUMENT_NUMBER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9-]{0,49}$/
+
+/**
+ * The numbers of a 0238 refusal, from the error's `details` (comma
+ * separated), each validated against `MOVEMENT_DOCUMENT_NUMBER_PATTERN` so
+ * raw database text is never passed on; duplicates dropped, five at most.
+ */
+export function movementDocumentNumbers(
+  details: string | null | undefined,
+): string[] {
+  if (!details) return []
+  const numbers: string[] = []
+  for (const part of details.split(',')) {
+    const value = part.trim()
+    if (MOVEMENT_DOCUMENT_NUMBER_PATTERN.test(value) && !numbers.includes(value))
       numbers.push(value)
     if (numbers.length >= PO_NUMBERS_LIMIT) break
   }

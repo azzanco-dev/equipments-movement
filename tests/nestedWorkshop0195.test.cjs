@@ -525,6 +525,9 @@ test('no later migration re-creates the 0195 objects', () => {
   const M0197 = '20261115100000_0197_add_past_site_visit.sql'
   // 0227: the client number shown is the reference, else the internal number.
   const M0227 = '20261207120000_0227_contract_number_company_code.sql'
+  // 0238: admin_update_movement is the 0195 body plus the cascade of an entry
+  // on a PO; tests/movementEditMovesPo0238.test.cjs proves the verbatim part.
+  const M0238 = '20261210100000_0238_movement_edit_moves_its_po.sql'
   const later = FILES.filter((f) => f > FILE)
   for (const f of later) {
     const text = strip(read(f))
@@ -534,7 +537,7 @@ test('no later migration re-creates the 0195 objects', () => {
       /FUNCTION public\.equipment_state_from_presence\(/i,
       /FUNCTION public\.equipment_state\(/i,
       /FUNCTION public\.get_equipment_presence\(/i,
-      /FUNCTION public\.admin_update_movement\(/i,
+      ...(f === M0238 ? [] : [/FUNCTION public\.admin_update_movement\(/i]),
       /FUNCTION public\.admin_delete_movement\(/i,
       /FUNCTION public\.admin_correct_visit_driver\(/i,
       /FUNCTION public\.update_entry_contractor_code\(/i,

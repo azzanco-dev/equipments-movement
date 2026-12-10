@@ -214,6 +214,12 @@ test('no later migration re-creates the 0194 objects', () => {
       String.raw`FUNCTION public\.create_supplier_po\(`,
       String.raw`FUNCTION public\.update_supplier_po\(`,
     ],
+    // 0238: the guard lets the admin edit's own update through the day rule
+    // (a marker); tests/movementEditMovesPo0238.test.cjs checks it is the
+    // 0194 body plus that clause.
+    '20261210100000_0238_movement_edit_moves_its_po.sql': [
+      String.raw`FUNCTION public\.guard_movement_with_po\(`,
+    ],
   }
   for (const f of later) {
     const text = read(f)

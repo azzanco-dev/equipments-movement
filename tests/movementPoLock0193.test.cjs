@@ -59,6 +59,9 @@ test('LF line endings and no later migration re-creates the functions', () => {
     // 0237 moves the supplier amount back to each line (items of p_equipment);
     // tests/supplierAdditionalAmount0237.test.cjs checks the 0193 rule is kept.
     '20261209160000_0237_supplier_additional_amount_per_unit.sql': ['create_supplier_po'],
+    // 0238 lets the admin edit's own update through the day rule (a marker);
+    // tests/movementEditMovesPo0238.test.cjs checks the rest of the body.
+    '20261210100000_0238_movement_edit_moves_its_po.sql': ['guard_movement_with_po'],
   }
   for (const f of later) {
     const text = fs.readFileSync(path.join(dir, f), 'utf8')
