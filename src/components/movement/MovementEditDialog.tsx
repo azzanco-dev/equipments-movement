@@ -36,7 +36,9 @@ import {
 } from '@/lib/movementAdmin'
 import {
   loadMovementPoNumbers,
+  movementFollowedDocuments,
   movementPoWarningFor,
+  type MovementFollowedDocuments,
   type MovementPoFollowLine,
   type MovementPoNumbers,
   type MovementPoWarning,
@@ -97,7 +99,15 @@ export interface MovementEditDialogProps {
    * Called after something was stored, so the page refetches. `warning` is a
    * translated message when only part of the edit could be stored.
    */
-  onSaved: (warning?: string) => void | Promise<void>
+  /**
+   * After something was stored: `warning` = the partial-success message when
+   * part of the edit failed; `followed` = the PO / contract the confirmed
+   * warning said would move with the movement (for the success alert).
+   */
+  onSaved: (
+    warning?: string,
+    followed?: MovementFollowedDocuments | null,
+  ) => void | Promise<void>
 }
 
 /**
@@ -361,7 +371,7 @@ export function MovementEditDialog({
   }
 
   /** The correction itself (after the PO warning, when there is one). */
-  const store = async () => {
+  const store = async (followed: MovementFollowedDocuments | null = null) => {
     // An entry's driver is corrected by its own call (0166), so it never makes
     // the movement correction call necessary by itself.
     const correctDriver =
@@ -456,7 +466,7 @@ export function MovementEditDialog({
     // Something was stored: close and let the page refetch, carrying the
     // partial-success message when part of the edit failed.
     onOpenChange(false)
-    await onSaved(failure ?? undefined)
+    await onSaved(failure ?? undefined, followed)
   }
 
   const fieldError = (key: keyof MovementEditValues) =>
@@ -745,8 +755,9 @@ export function MovementEditDialog({
         }
         confirmLabel={t('edit')}
         onConfirm={async () => {
+          const followed = movementFollowedDocuments(poWarning)
           setPoWarning(null)
-          await store()
+          await store(followed)
         }}
       />
     </Dialog>

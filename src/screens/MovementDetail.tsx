@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { Fragment, useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import { useI18n } from '@/i18n/I18nContext'
@@ -93,8 +93,10 @@ import {
   Notice,
   PageHeader,
   PhotoGallery,
+  ToastProvider,
   WorkshopPurposeBadge,
   useConfirm,
+  useToast,
   type DescriptionListItem,
 } from '@/components/ui'
 import { LtrValue } from '@/components/ui/InfoGrid'
@@ -103,7 +105,10 @@ import { LtrValue } from '@/components/ui/InfoGrid'
 import { MovementAdminMenu } from '@/components/movement/MovementAdminMenu'
 import { MovementDetailSkeleton } from '@/components/movement/MovementDetailSkeleton'
 import { MovementEditDialog } from '@/components/movement/MovementEditDialog'
-import { movementPoEntryId } from '@/lib/movementPoWarning'
+import {
+  movementPoEntryId,
+  type MovementFollowedDocuments,
+} from '@/lib/movementPoWarning'
 import { DriverCorrectionDialog } from '@/components/movement/DriverCorrectionDialog'
 import {
   movementAdminErrorText,
@@ -125,12 +130,23 @@ interface MovementDetailProps {
   onNavigateMovement: (id: string) => void
 }
 
-export function MovementDetail({
+/** The page mounts its own ToastProvider: a saved edit confirms itself with
+ * an alert (owner 2026-12-10). */
+export function MovementDetail(props: MovementDetailProps) {
+  return (
+    <ToastProvider>
+      <MovementDetailInner {...props} />
+    </ToastProvider>
+  )
+}
+
+function MovementDetailInner({
   movementId,
   onBack,
   onNavigateMovement,
 }: MovementDetailProps) {
   const { t, lang } = useI18n()
+  const toast = useToast()
   const { user } = useAuth()
   // wave 24: every action below is decided by the permissions
   // (src/lib/actionPermissions.ts); nothing is granted while they load or
@@ -203,6 +219,34 @@ export function MovementDetail({
   // Partial success of the correction dialog (the correction was stored but
   // the appended driver change failed). Survives the refetch.
   const [editWarning, setEditWarning] = useState<string | null>(null)
+  // The second line of the «حُفظ تعديل الحركة» alert: the PO / contract that
+  // moved with the movement, each number in an LTR isolate (LtrValue).
+  const editFollowedText = (followed: MovementFollowedDocuments) => {
+    const key =
+      followed.supplier.length && followed.client.length
+        ? 'movementEditSavedBoth'
+        : followed.supplier.length
+          ? 'movementEditSavedPo'
+          : 'movementEditSavedContract'
+    const numbers = (list: string[]) =>
+      list.map((number, index) => (
+        <Fragment key={number}>
+          {index > 0 && '، '}
+          <LtrValue>{number}</LtrValue>
+        </Fragment>
+      ))
+    return t(key)
+      .split(/(\{po\}|\{contract\})/)
+      .map((part, index) => (
+        <Fragment key={index}>
+          {part === '{po}'
+            ? numbers(followed.supplier)
+            : part === '{contract}'
+              ? numbers(followed.client)
+              : part}
+        </Fragment>
+      ))
+  }
   // 0166: the visit driver being corrected (null change = the entry driver).
   const [driverCorrection, setDriverCorrection] = useState<{
     changeId: string | null
@@ -1635,8 +1679,16 @@ export function MovementDetail({
                 linkedLog?.movement_type === 'entry' ? linkedLog.id : null,
             })}
             loadDrivers={loadDrivers}
-            onSaved={async (warning) => {
+            onSaved={async (warning, followed) => {
               setEditWarning(warning ?? null)
+              // A whole save confirms itself; a partial one keeps its
+              // warning notice on the page instead.
+              if (!warning)
+                toast({
+                  tone: 'success',
+                  title: t('movementEditSaved'),
+                  description: followed ? editFollowedText(followed) : undefined,
+                })
               await fetchData()
             }}
           />

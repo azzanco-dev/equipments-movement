@@ -2813,6 +2813,11 @@ export const translations = {
     movementEditContractShared: 'لا يمكن تغيير الشركة او المشروع: عقد التاجير ({numbers}) فيه معدة اخرى. احذف المعدة من العقد اولا، ثم عدل الحركة.',
     movementEditPoOtherSupplier: 'لا يمكن تغيير المعدة: المعدة الجديدة ليست من مورد امر الشراء ({numbers}). احذف المعدة من الامر اولا، ثم عدل الحركة.',
     movementEditCardMonthsOutside: 'لا يمكن تغيير يوم الدخول: للكرت ساعات مسجلة في شهر قبل اليوم الجديد ({numbers}). احذف ساعات هذا الشهر او اختر يوما فيه او قبله.',
+    // Owner 2026-12-10: the alert after a saved movement edit (ux-araby: a light passive, no «تم», no «بنجاح»).
+    movementEditSaved: 'حُفظ تعديل الحركة',
+    movementEditSavedPo: 'تغير معها امر الشراء {po}.',
+    movementEditSavedContract: 'تغير معها عقد التاجير {contract}.',
+    movementEditSavedBoth: 'تغير معها امر الشراء {po} وعقد التاجير {contract}.',
     // Owner 2026-10-29: the PDF's buyer box and line columns.
     supplierPoPrintBuyer: 'المشتري',
     supplierPoPrintBuyerName: 'شركة عبدالله احمد العزاني للمقاولات',
@@ -7403,6 +7408,11 @@ export const translations = {
     supplierPoErrorPickOneUnit: 'Select at least one unit.',
     supplierPoErrorNumberIssued: 'An order that has been issued a PO number cannot be deleted.',
     supplierPoDelete: 'Delete order',
+    supplierPoDeleteTitle: 'Delete purchase order',
+    supplierPoDeleteDesc: 'The order and its units ({count}) will be deleted. This cannot be undone. The units go back to No PO.',
+    supplierPoDeleteDescEmpty: 'The order will be deleted. This cannot be undone.',
+    movementEditOnPo: 'The unit, company, project or entry day cannot be changed: this entry is on a purchase order ({numbers}). Remove the unit from the order or delete the order first, then edit the movement.',
+    movementDeleteOnPo: 'This entry cannot be deleted: it is on a purchase order ({numbers}). Remove the unit from the order or delete the order first.',
     // Owner 2026-12-10: the warning before saving a movement that has a PO.
     movementEditPoWarningTitle: 'This movement has a purchase order',
     movementEditPoWarningSupplier: 'Supplier PO',
@@ -7424,11 +7434,11 @@ export const translations = {
     movementEditContractShared: 'The company or project cannot be changed: rental contract ({numbers}) has another unit. Remove the unit from the contract first, then edit the movement.',
     movementEditPoOtherSupplier: 'The unit cannot be changed: the new unit is not of the supplier of purchase order ({numbers}). Remove the unit from the order first, then edit the movement.',
     movementEditCardMonthsOutside: 'The entry day cannot be changed: the card has hours recorded for a month before the new day ({numbers}). Delete the hours of that month, or choose a day in it or before it.',
-    supplierPoDeleteTitle: 'Delete purchase order',
-    supplierPoDeleteDesc: 'The order and its units ({count}) will be deleted. This cannot be undone. The units go back to No PO.',
-    supplierPoDeleteDescEmpty: 'The order will be deleted. This cannot be undone.',
-    movementEditOnPo: 'The unit, company, project or entry day cannot be changed: this entry is on a purchase order ({numbers}). Remove the unit from the order or delete the order first, then edit the movement.',
-    movementDeleteOnPo: 'This entry cannot be deleted: it is on a purchase order ({numbers}). Remove the unit from the order or delete the order first.',
+    // Owner 2026-12-10: the alert after a saved movement edit.
+    movementEditSaved: 'Movement edit saved',
+    movementEditSavedPo: 'Purchase order {po} changed with it.',
+    movementEditSavedContract: 'Rental contract {contract} changed with it.',
+    movementEditSavedBoth: 'Purchase order {po} and rental contract {contract} changed with it.',
     // Owner 2026-10-29: the PDF's buyer box and line columns.
     supplierPoPrintBuyer: 'Buyer',
     supplierPoPrintBuyerName: 'Abdullah Ahmed Al Azani Contracting Co.',

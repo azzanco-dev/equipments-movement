@@ -264,3 +264,33 @@ export function movementPoWarningFor(
     follow: movementPoFollowLines(numbers, edit, labels),
   }
 }
+
+/** The documents a saved edit took with it, for the success alert. */
+export interface MovementFollowedDocuments {
+  supplier: string[]
+  client: string[]
+}
+
+/**
+ * The PO / contract numbers the confirmed warning said would follow the
+ * movement (owner 2026-12-10, «اضف alert باتمام عملية التعديل»): the supplier
+ * numbers when a line about the PO was shown, the contract numbers when a
+ * line about the contract was shown. Null when nothing followed (no warning,
+ * an unknown read, or an edit that changes no document).
+ */
+export function movementFollowedDocuments(
+  warning: MovementPoWarning | null,
+): MovementFollowedDocuments | null {
+  if (!warning || warning.kind !== 'linked' || !warning.follow?.length)
+    return null
+  const po = warning.follow.some((line) =>
+    line.key.startsWith('movementEditPoFollow'),
+  )
+  const contract = warning.follow.some((line) =>
+    line.key.startsWith('movementEditContractFollow'),
+  )
+  const supplier = po ? warning.supplier : []
+  const client = contract ? warning.client : []
+  if (!supplier.length && !client.length) return null
+  return { supplier, client }
+}

@@ -270,7 +270,7 @@ test('the edit dialog asks through the shared ConfirmDialog before storing', () 
   assert.match(dialog, /confirmLabel=\{t\('edit'\)\}/)
   assert.match(
     dialog,
-    /onConfirm=\{async \(\) => \{\s*setPoWarning\(null\)\s*await store\(\)/,
+    /onConfirm=\{async \(\) => \{\s*const followed = movementFollowedDocuments\(poWarning\)\s*setPoWarning\(null\)\s*await store\(followed\)/,
   )
   assert.match(dialog, /if \(!next\) setPoWarning\(null\)/)
   assert.match(dialog, /<bdi dir="ltr"/)
@@ -296,4 +296,65 @@ test('Arabic and English keys together, no hamza in the new Arabic copy', () => 
     assert.ok(!/[أإآ]/.test(lines[0]), `${key}: no hamza`)
     assert.ok(!/يرجى|بنجاح|تم /.test(lines[0]), `${key}: plain wording`)
   }
+})
+
+// Owner 2026-12-10: «اضف alert باتمام عملية التعديل, بس ركز على سكيل العربية».
+test('a saved edit confirms itself with an alert that names what moved', () => {
+  const { movementFollowedDocuments } = loadLibModule('movementPoWarning')
+  const plain = (value) => JSON.parse(JSON.stringify(value))
+  const linked = (follow) => ({
+    kind: 'linked',
+    supplier: ['DRAFT-0126'],
+    client: ['RC260004'],
+    follow,
+  })
+  // Nothing followed: no second line.
+  assert.equal(movementFollowedDocuments(null), null)
+  assert.equal(movementFollowedDocuments({ kind: 'unknown' }), null)
+  assert.equal(movementFollowedDocuments(linked([])), null)
+  // Only the document a shown line was about is named.
+  assert.deepEqual(
+    plain(
+      movementFollowedDocuments(
+        linked([{ key: 'movementEditPoFollowStart', value: '2025-08-06', kind: 'date' }]),
+      ),
+    ),
+    { supplier: ['DRAFT-0126'], client: [] },
+  )
+  assert.deepEqual(
+    plain(
+      movementFollowedDocuments(
+        linked([
+          { key: 'movementEditPoFollowProject', value: 'x', kind: 'name' },
+          { key: 'movementEditContractFollowProject', value: 'x', kind: 'name' },
+        ]),
+      ),
+    ),
+    { supplier: ['DRAFT-0126'], client: ['RC260004'] },
+  )
+
+  // The dialog hands the page what followed; the page shows the alert only
+  // for a whole save (a partial one keeps its warning notice).
+  const dialog = read('src', 'components', 'movement', 'MovementEditDialog.tsx')
+  assert.match(dialog, /const followed = movementFollowedDocuments\(poWarning\)\s+setPoWarning\(null\)\s+await store\(followed\)/)
+  assert.match(dialog, /await onSaved\(failure \?\? undefined, followed\)/)
+  const page = read('src', 'screens', 'MovementDetail.tsx')
+  assert.match(page, /<ToastProvider>\s+<MovementDetailInner \{\.\.\.props\} \/>\s+<\/ToastProvider>/)
+  assert.match(page, /if \(!warning\)\s+toast\(\{\s+tone: 'success',\s+title: t\('movementEditSaved'\),/)
+  assert.match(page, /<LtrValue>\{number\}<\/LtrValue>/)
+
+  // The copy: a light passive, no «تم», no «بنجاح», no hamza forms.
+  const translations = read('src', 'i18n', 'translations.ts')
+  const arabic = [
+    "movementEditSaved: 'حُفظ تعديل الحركة',",
+    "movementEditSavedPo: 'تغير معها امر الشراء {po}.',",
+    "movementEditSavedContract: 'تغير معها عقد التاجير {contract}.',",
+    "movementEditSavedBoth: 'تغير معها امر الشراء {po} وعقد التاجير {contract}.',",
+  ]
+  for (const line of arabic) {
+    assert.ok(translations.includes(line), line)
+    assert.doesNotMatch(line, /تم |بنجاح|[أإآ]/)
+  }
+  for (const key of ['movementEditSaved', 'movementEditSavedPo', 'movementEditSavedContract', 'movementEditSavedBoth'])
+    assert.equal(translations.split(`    ${key}: `).length - 1, 2, key)
 })
