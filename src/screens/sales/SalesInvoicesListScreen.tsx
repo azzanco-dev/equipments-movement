@@ -26,7 +26,6 @@ import { localizedName } from '@/lib/localizedName'
 import {
   invoiceMonthLabel,
   invoiceMonthsRange,
-  invoicesCountText,
   projectsCountText,
   recentMonthStarts,
   SALES_INVOICE_ARRAY_FILTERS,
@@ -287,14 +286,16 @@ function SalesInvoicesList({
         actions={addButton}
       />
 
-      {/* The three figures (`sales_invoice_summary()`). */}
+      {/* The two figures of `sales_invoice_summary()`. No figure by invoice
+          date (owner 2026-12-10, «يكفينا عمود تاريخ اصدار الفاتورة»): its
+          invoiced-this-month fields stay in the function, unused. */}
       {summaryState === 'failed' ? (
         <ErrorState
           description={t('salesInvoiceSummaryLoadError')}
           onRetry={() => void loadSummary()}
         />
       ) : (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+        <div className="grid grid-cols-2 gap-3">
           <StatCard
             label={t('salesInvoiceReadyTitle')}
             loading={summaryState === 'loading'}
@@ -314,17 +315,6 @@ function SalesInvoicesList({
               <span className="tabular-nums">{summary?.held_units ?? 0}</span>
             }
             hint={t('salesInvoiceHeldHint')}
-            className="md:order-last"
-          />
-          <StatCard
-            label={t('salesInvoiceInvoicedMonthTitle')}
-            loading={summaryState === 'loading'}
-            value={<Price value={summary?.invoiced_month_subtotal ?? 0} />}
-            hint={t('salesInvoiceInvoicedMonthHint').replace(
-              '{invoices}',
-              invoicesCountText(summary?.invoiced_month_invoices ?? 0, t),
-            )}
-            className="col-span-2 md:col-span-1"
           />
         </div>
       )}

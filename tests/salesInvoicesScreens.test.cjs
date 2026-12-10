@@ -481,3 +481,16 @@ test('the hours page issues an invoice for ready months and links invoiced ones'
   assert.ok(tr.includes("salesInvoiceIssue: 'اصدار فاتورة',"))
   assert.ok(tr.includes("salesInvoiceIssue: 'Issue invoice',"))
 })
+
+test('the list shows no figure by invoice date (owner 2026-12-10); the invoice-date column stays', () => {
+  const screen = read('src', 'screens', 'sales', 'SalesInvoicesListScreen.tsx')
+  assert.ok(!screen.includes('invoiced_month_subtotal'))
+  assert.ok(!screen.includes('invoiced_month_invoices'))
+  assert.ok(!screen.includes('salesInvoiceInvoicedMonth'))
+  assert.equal((screen.match(/<StatCard\b/g) || []).length, 2)
+  assert.ok(screen.includes('salesInvoiceReadyTitle'))
+  assert.ok(screen.includes('salesInvoiceHeldTitle'))
+  assert.ok(screen.includes('invoice_date'))
+  const tr = read('src', 'i18n', 'translations.ts')
+  assert.ok(!tr.includes('salesInvoiceInvoicedMonth'))
+})
