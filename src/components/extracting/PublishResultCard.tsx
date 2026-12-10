@@ -64,18 +64,25 @@ export function PublishResultCard({ target, result }: PublishResultCardProps) {
           ))}
         </dl>
       ) : null}
+      {result.status === 'partial' ? (
+        <p className="text-sm text-warning">{t('extractingPartialUserOnly')}</p>
+      ) : null}
       {result.error ? (
         <p className="text-sm text-danger">
           {t(errorMessageKey(result.error))}
         </p>
       ) : null}
+      {/* Owner 2026-12-10: never ERPNext's raw text as the message; it stays
+          folded for whoever diagnoses the failure. */}
       {result.details ? (
-        <p
-          dir="auto"
-          className="break-words rounded-lg border border-danger bg-danger-soft p-2 text-sm text-danger"
-        >
-          {result.details}
-        </p>
+        <details className="text-xs text-muted">
+          <summary className="cursor-pointer">
+            {t('extractingErpDetails')}
+          </summary>
+          <p dir="auto" className="mt-1 break-words">
+            {result.details}
+          </p>
+        </details>
       ) : null}
     </Card>
   )

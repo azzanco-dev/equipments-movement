@@ -13,6 +13,7 @@ import {
   createDefaultForm,
   isEmploymentField,
   isValidIdNumber,
+  normalizeNationality,
   validateExtractionForm,
   type ExtractionFieldKey,
   type ExtractionForm,
@@ -22,8 +23,10 @@ import {
 } from '@/lib/extracting/form'
 import { publishModeFor, type LookupResult } from '@/lib/extracting/lookup'
 import {
-  errorMessageKey,
   FIELD_ERROR_MESSAGES,
+  publishFieldErrors,
+  publishSummary,
+  requestErrorMessageKey,
 } from '@/lib/extracting/messages'
 import { OCR_IMAGE_TYPES, OCR_MAX_BYTES } from '@/lib/extracting/ocr'
 import { focusFirstError, type FieldErrors } from '@/lib/formValidation'
@@ -54,11 +57,15 @@ function saudiToday() {
   return `${day}-${month}-${year}`
 }
 
-function failureNotice(error: unknown, fallback: string): ExtractionNotice {
+function failureNotice(
+  error: unknown,
+  fallback: string,
+  mode?: 'create' | 'update',
+): ExtractionNotice {
   const apiError = error instanceof ExtractingApiError ? error : null
   return {
     tone: 'danger',
-    message: errorMessageKey(apiError?.code ?? fallback),
+    message: requestErrorMessageKey(apiError?.code ?? fallback, mode),
     providerStatus: apiError?.providerStatus,
   }
 }
@@ -162,6 +169,19 @@ export function useExtraction(token: string | undefined) {
       })
   }
 
+  // Owner 2026-12-10 («خليها بvalidation واضحة»): a field is checked when
+  // the user leaves it, not only on publish; its message shows under it.
+  const checkField = (key: ExtractionFieldKey) => {
+    const code = validateExtractionForm(form, targets)[key]
+    setErrors((current) => {
+      if (!code && !current[key]) return current
+      const next = { ...current }
+      if (code) next[key] = FIELD_ERROR_MESSAGES[code]
+      else delete next[key]
+      return next
+    })
+  }
+
   const setTarget = (key: PublishTarget, checked: boolean) => {
     setTargets((current) => ({ ...current, [key]: checked }))
     // Required fields depend on the targets; re-check on the next submit.
@@ -175,7 +195,14 @@ export function useExtraction(token: string | undefined) {
     setResults(null)
     try {
       const fields = await extractIdentity(token, image)
-      setForm((current) => applyFormPatch(current, fields))
+      // «يمني» → «اليمن»: the nationality is a choice from the drivers
+      // list (2026-12-10); an unknown value stays and asks for a choice.
+      setForm((current) =>
+        applyFormPatch(current, {
+          ...fields,
+          nationality: normalizeNationality(fields.nationality ?? ''),
+        }),
+      )
       setStage('review')
       setNotice({ tone: 'info', message: 'extractingReviewNotice' })
     } catch (error) {
@@ -207,15 +234,27 @@ export function useExtraction(token: string | undefined) {
     setNotice(null)
     setResults(null)
     try {
-      setResults(
-        await publishExtraction(token, form, targets, mode, [
-          ...employmentEdited,
-        ]),
-      )
-      setNotice({ tone: 'success', message: 'extractingPublishDone' })
+      const published = await publishExtraction(token, form, targets, mode, [
+        ...employmentEdited,
+      ])
+      setResults(published)
+      // What was saved and what was not, and the refused fields marked.
+      setNotice(publishSummary(published))
+      const refused = publishFieldErrors(published)
+      if (Object.keys(refused).length) {
+        setErrors(refused)
+        focusFirstError(refused, EXTRACTION_FIELDS)
+      }
       setLookupVersion((version) => version + 1)
     } catch (error) {
-      setNotice(failureNotice(error, 'publish_failed'))
+      const invalid =
+        error instanceof ExtractingApiError ? error.invalidField : undefined
+      if (invalid) {
+        const refused = { [invalid.field]: FIELD_ERROR_MESSAGES[invalid.code] }
+        setErrors(refused)
+        focusFirstError(refused, EXTRACTION_FIELDS)
+      }
+      setNotice(failureNotice(error, 'publish_failed', mode))
     } finally {
       setStage('review')
     }
@@ -234,6 +273,7 @@ export function useExtraction(token: string | undefined) {
     mode,
     chooseImage,
     updateField,
+    checkField,
     setTarget,
     extract,
     publish,

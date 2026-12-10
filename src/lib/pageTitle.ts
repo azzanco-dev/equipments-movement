@@ -115,6 +115,12 @@ const PAGE_TITLES: Readonly<
     name: 'rolesSettingsTitle',
     section: 'settings',
   },
+  // Owner 2026-12-10: «استخراج بيانات الاقامة · الاعدادات».
+  'settings/extracting': {
+    kind: 'sub',
+    name: 'extractingTitle',
+    section: 'settings',
+  },
   'movements/:id': { kind: 'detail', section: 'tabMovements' },
   'equipment/:id': { kind: 'detail', section: 'equipment' },
   // 2026-11-28: «اضافة معدة · المعدات», the unit's code while editing.

@@ -103,11 +103,9 @@ type LandingHint = 'admin-home' | 'home'
 function landingHintForShell({
   kind,
   landing,
-  externalLanding,
 }: ShellPlan): LandingHint | null {
   // The admin shell without home.admin lands on a section, not the home.
-  if (kind === 'admin')
-    return landing === 'dashboard' && !externalLanding ? 'admin-home' : null
+  if (kind === 'admin') return landing === 'dashboard' ? 'admin-home' : null
   if (kind === 'foreman' || kind === 'workshop') return 'home'
   return null
 }
@@ -386,6 +384,14 @@ const RolesSettings = dynamic(
     ),
   { loading: screenLoading },
 )
+// Settings › «استخراج بيانات الاقامة» (owner 2026-12-10; its own route
+// /extracting before, which now redirects here). Behind the
+// `settings/extracting` page gate (extracting.view); the page checks the
+// permission again and fails closed.
+const ExtractingScreen = dynamic(
+  () => import('@/screens/Extracting').then((module) => module.Extracting),
+  { loading: screenLoading },
+)
 const MovementImport = dynamic(
   () =>
     import('@/screens/MovementImport').then((module) => module.MovementImport),
@@ -540,15 +546,13 @@ function AppContent() {
   // The admin shell without home.admin has no dashboard: a URL it does not
   // open (including /dashboard, where the header logo points) lands on its
   // first open section, and the URL is replaced so it matches the page.
-  // A user whose permissions open nothing in this router but the
-  // identity-extraction page lands there (`externalLanding`, 2026-10-28).
+  // The identity-extraction page is a Settings page since 2026-12-10
+  // (`settings/extracting`); a user it alone opens lands there.
   const landingRedirect =
     profile && !shell.pages.has(requested)
-      ? shell.externalLanding
-        ? shell.externalLanding
-        : shell.landing !== 'dashboard'
-          ? `/${shell.landing}`
-          : null
+      ? shell.landing !== 'dashboard'
+        ? `/${shell.landing}`
+        : null
       : null
   useEffect(() => {
     if (landingRedirect) router.replace(landingRedirect)
@@ -967,6 +971,9 @@ function AppContent() {
             {page === 'movement-import' && <MovementImport />}
             {page === 'activity' && <ActivityScreen />}
             {page === 'settings/roles' && <RolesSettings />}
+            {page === 'settings/extracting' && (
+              <ExtractingScreen onBack={goBackTo('/settings')} />
+            )}
             {/* AdminSettings picks its sub-page from the pathname. */}
             {(page === 'settings' ||
               page === 'settings/equipment-types' ||

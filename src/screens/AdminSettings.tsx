@@ -8,6 +8,7 @@ import {
   List,
   Plus,
   Satellite,
+  ScanText,
   ShieldCheck,
   Trash2,
   Upload,
@@ -743,6 +744,32 @@ export function AdminSettings() {
                 {t('rolesSettingsDesc')}
               </p>
             </button>
+          )}
+          {/* Owner 2026-12-10 («ابغاها تكون في الاعدادات»): the
+              identity-extraction page, its own route before; a real link,
+              shown only when the shell opens the page (extracting.view). */}
+          {opens('settings/extracting') && (
+            <AppLink
+              href="/settings/extracting"
+              className="card group flex min-h-36 flex-col items-start text-start transition-colors hover:bg-surface-hover"
+            >
+              <div className="mb-4 flex w-full items-start justify-between gap-3">
+                <span
+                  className="flex h-9 w-9 items-center justify-center rounded-lg border"
+                  style={{ borderColor: 'var(--border)' }}
+                >
+                  <ScanText size={18} />
+                </span>
+                <ChevronRight
+                  size={18}
+                  className="text-muted transition-transform group-hover:translate-x-[-2px] rtl-flip"
+                />
+              </div>
+              <h2 className="font-semibold">{t('extractingTitle')}</h2>
+              <p className="mt-1 text-sm text-muted">
+                {t('extractingCardDesc')}
+              </p>
+            </AppLink>
           )}
         </div>
         {canAddPastVisit && (

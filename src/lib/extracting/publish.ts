@@ -11,8 +11,10 @@ import {
   type EmploymentUpdateField,
   type ExtractionFieldKey,
   type ExtractionForm,
+  type FieldErrorCode,
   type PublishMode,
   type PublishTargets,
+  type TargetPublishResult,
 } from './form'
 
 export type {
@@ -34,6 +36,119 @@ function clean(value: unknown): string {
 
 export function normalizePublishDate(value: unknown): string {
   return toIsoDate(clean(value))
+}
+
+/** The request's field values, trimmed (the password as typed). */
+function rawPublishData(source: Record<string, unknown>): ExtractionForm {
+  const raw = Object.fromEntries(
+    EXTRACTION_FIELDS.map((key) => [key, clean(source[key])]),
+  ) as ExtractionForm
+  raw.language ||= 'ar'
+  // Sent to ERPNext exactly as typed; trimming would change the password.
+  raw.password = typeof source.password === 'string' ? source.password : ''
+  return raw
+}
+
+/** The rules every target needs (ERPNext's own required fields aside). */
+function serverFieldErrors(raw: ExtractionForm) {
+  return validateExtractionForm(raw, { currentSystem: true, erpnext: false })
+}
+
+/**
+ * Owner 2026-12-10 («وليش ممكن يرفض الحفظ»): when the request is refused
+ * for one of its fields, which field and why, so the screen marks that
+ * field instead of a vague «invalid data». Null when the body is malformed
+ * otherwise (no data object) or when every field passes.
+ */
+export function firstInvalidPublishField(
+  value: unknown,
+): { field: ExtractionFieldKey; code: FieldErrorCode } | null {
+  if (!value || typeof value !== 'object') return null
+  const data = (value as Record<string, unknown>).data
+  if (!data || typeof data !== 'object') return null
+  const errors = serverFieldErrors(
+    rawPublishData(data as Record<string, unknown>),
+  )
+  for (const field of EXTRACTION_FIELDS) {
+    const code = errors[field]
+    if (code) return { field, code }
+  }
+  return null
+}
+
+/** The parts of a Supabase / PostgREST error the mapping reads. */
+export interface DriverWriteError {
+  code?: string | null
+  message?: string | null
+  details?: string | null
+}
+
+/**
+ * The cause of a refused driver insert or update (owner 2026-12-10): a
+ * check or unique constraint of `drivers` by its name, or a missing RLS
+ * permission, as an error code the screen explains and ties to its field;
+ * `fallback` when the cause is unknown. Never the raw database text.
+ */
+export function driverWriteErrorCode(
+  error: DriverWriteError | null | undefined,
+  fallback: 'local_create_failed' | 'local_update_failed',
+): string {
+  if (!error) return fallback
+  if (error.code === '42501')
+    return fallback === 'local_create_failed'
+      ? 'local_create_forbidden'
+      : 'local_update_forbidden'
+  const text = `${error.message ?? ''} ${error.details ?? ''}`
+  const constraints: Array<[string, string]> = [
+    ['drivers_mobile_number_unique', 'local_mobile_taken'],
+    ['drivers_mobile_number_check', 'local_invalid_mobile'],
+    ['drivers_nationality_check', 'local_invalid_nationality'],
+    ['drivers_employment_type_check', 'local_invalid_employment_type'],
+    ['drivers_full_name_check', 'local_invalid_full_name'],
+    ['drivers_name_en_check', 'local_invalid_name_en'],
+    ['drivers_id_number_check', 'local_invalid_id_number'],
+    ['drivers_id_number_key', 'local_id_number_taken'],
+  ]
+  for (const [constraint, code] of constraints)
+    if (text.includes(constraint)) return code
+  return fallback
+}
+
+/** ERPNext failure codes whose ERPNext text may name a known cause. */
+const REFINED_ERP_FAILURES = new Set([
+  'erp_user_create_failed',
+  'erp_user_password_failed',
+  'erp_employee_create_failed',
+  'erp_employee_update_failed',
+])
+
+/**
+ * Owner 2026-12-10: ERPNext explains a refusal in its own (English) text;
+ * the known causes become a code the screen explains in plain Arabic under
+ * the field (a weak password, a mobile or employee number already used, a
+ * username taken, an invalid email, a mandatory field missing). Anything
+ * else keeps the step's own code.
+ */
+export function erpFailureCode(fallback: string, details: string): string {
+  if (!REFINED_ERP_FAILURES.has(fallback)) return fallback
+  const text = details.toLowerCase()
+  const taken = /already exists|already registered|duplicate|unique/.test(text)
+  if (/password/.test(text)) return 'erp_password_rejected'
+  if (taken && /mobile|phone|cell/.test(text)) return 'erp_mobile_taken'
+  if (taken && /employee.?number/.test(text)) return 'erp_employee_number_taken'
+  if (taken && /username/.test(text)) return 'erp_username_taken'
+  if (taken && /email/.test(text)) return 'erp_user_exists'
+  if (/(not a valid|invalid).{0,20}email/.test(text)) return 'erp_email_invalid'
+  if (/mandatory|value missing/.test(text)) return 'erp_field_missing'
+  return fallback
+}
+
+/** A target result with its ERPNext failure refined by `erpFailureCode`. */
+export function refineErpFailure(
+  result: TargetPublishResult,
+): TargetPublishResult {
+  if (!result.error || !result.details) return result
+  return { ...result, error: erpFailureCode(result.error, result.details) }
 }
 
 function parsePublishMode(value: unknown): PublishMode | null {
@@ -65,7 +180,6 @@ export function parsePublishRequest(value: unknown): {
   const mode = parsePublishMode(body.mode)
   if (!mode) return null
 
-  const source = body.data as Record<string, unknown>
   const targetSource = body.targets as Record<string, unknown>
   const targets: PublishTargets = {
     currentSystem: targetSource.currentSystem === true,
@@ -73,17 +187,8 @@ export function parsePublishRequest(value: unknown): {
   }
   if (!targets.currentSystem && !targets.erpnext) return null
 
-  const raw = Object.fromEntries(
-    EXTRACTION_FIELDS.map((key) => [key, clean(source[key])]),
-  ) as ExtractionForm
-  raw.language ||= 'ar'
-  // Sent to ERPNext exactly as typed; trimming would change the password.
-  raw.password = typeof source.password === 'string' ? source.password : ''
-  const errors = validateExtractionForm(raw, {
-    currentSystem: true,
-    erpnext: false,
-  })
-  if (Object.keys(errors).length) return null
+  const raw = rawPublishData(body.data as Record<string, unknown>)
+  if (Object.keys(serverFieldErrors(raw)).length) return null
 
   const data = {
     ...raw,
@@ -96,7 +201,9 @@ export function parsePublishRequest(value: unknown): {
     targets,
     mode,
     employmentEdited:
-      mode === 'update' ? parseEmploymentEdited(body.employment_edited) : new Set(),
+      mode === 'update'
+        ? parseEmploymentEdited(body.employment_edited)
+        : new Set(),
   }
 }
 
@@ -105,7 +212,9 @@ function writesOnUpdate(
   key: ExtractionFieldKey,
   employmentEdited: ReadonlySet<EmploymentUpdateField>,
 ) {
-  return isUpdateField(key) || (isEmploymentField(key) && employmentEdited.has(key))
+  return (
+    isUpdateField(key) || (isEmploymentField(key) && employmentEdited.has(key))
+  )
 }
 
 export function missingErpFields(data: ExtractionPublishData) {
@@ -258,7 +367,11 @@ function erpEmployeeEntries(
     ['designation', data.occupation, 'occupation'],
     ['cell_number', data.mobile_number, 'mobile_number'],
     ['ctc', data.ctc, 'ctc'],
-    ['employee_number', data.employee_number || data.id_number, 'employee_number'],
+    [
+      'employee_number',
+      data.employee_number || data.id_number,
+      'employee_number',
+    ],
     [
       availableFieldName(
         availableFields,

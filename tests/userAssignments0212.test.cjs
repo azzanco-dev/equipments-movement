@@ -192,7 +192,11 @@ test('the page: Settings card and route, gates, trail and title', () => {
     nav,
     /'settings\/assignments': \[\s+\{ key: 'users\.manage' \},\s+\{ key: 'users\.assignments' \},\s+\]/,
   )
-  assert.match(nav, /\{ key: 'users\.manage' \},\s+\{ key: 'users\.assignments' \},\s+\],\s+\},\s+\]/)
+  // 2026-12-10: the extraction page's key closes the hub's gates.
+  assert.match(
+    nav,
+    /\{ key: 'users\.manage' \},\s+\{ key: 'users\.assignments' \},[^\]]*\{ key: 'extracting\.view' \},\s+\],\s+\},\s+\]/,
+  )
   const settings = read('src', 'screens', 'AdminSettings.tsx')
   assert.match(settings, /const showAssignments = pathname === '\/settings\/assignments'/)
   assert.match(settings, /\{opens\('settings\/assignments'\) && \(/)

@@ -1,5 +1,7 @@
 import type {
+  ExtractionFieldKey,
   ExtractionForm,
+  FieldErrorCode,
   PublishMode,
   PublishResults,
   PublishTargets,
@@ -13,6 +15,8 @@ export class ExtractingApiError extends Error {
     readonly code: string,
     /** Upstream OCR provider HTTP status, when the provider rejected it. */
     readonly providerStatus?: number,
+    /** The refused field and its rule (`invalid_field`, 2026-12-10). */
+    readonly invalidField?: { field: ExtractionFieldKey; code: FieldErrorCode },
   ) {
     super(code)
   }
@@ -35,7 +39,13 @@ async function request<T>(
   }
   // A proxy timeout or crash can answer with HTML; never surface parse errors.
   const payload = (await response.json().catch(() => null)) as
-    (T & { error?: unknown; providerStatus?: unknown }) | null
+    | (T & {
+        error?: unknown
+        providerStatus?: unknown
+        field?: unknown
+        code?: unknown
+      })
+    | null
   if (response.ok && payload) return payload
   const code =
     typeof payload?.error === 'string'
@@ -47,7 +57,16 @@ async function request<T>(
     typeof payload?.providerStatus === 'number'
       ? payload.providerStatus
       : undefined
-  throw new ExtractingApiError(code, providerStatus)
+  const invalidField =
+    code === 'invalid_field' &&
+    typeof payload?.field === 'string' &&
+    typeof payload.code === 'string'
+      ? {
+          field: payload.field as ExtractionFieldKey,
+          code: payload.code as FieldErrorCode,
+        }
+      : undefined
+  throw new ExtractingApiError(code, providerStatus, invalidField)
 }
 
 export async function extractIdentity(

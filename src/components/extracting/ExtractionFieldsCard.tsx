@@ -9,6 +9,8 @@ import type { TranslationKey } from '@/i18n/translations'
 import {
   COMPANY_OPTIONS,
   DATE_FIELDS,
+  DRIVER_EMPLOYMENT_TYPES,
+  DRIVER_NATIONALITIES,
   isFieldRequired,
   type ExtractionFieldKey,
   type ExtractionForm,
@@ -35,7 +37,31 @@ const TRANSLATED_OPTIONS: Partial<
 const LITERAL_OPTIONS: Partial<Record<ExtractionFieldKey, readonly string[]>> =
   {
     company: COMPANY_OPTIONS,
+    // Owner 2026-12-10: the values the drivers table accepts; typed text
+    // outside them used to fail the driver save with no reason.
+    nationality: DRIVER_NATIONALITIES,
+    employment_type: DRIVER_EMPLOYMENT_TYPES,
   }
+
+const SELECT_PLACEHOLDERS: Partial<Record<ExtractionFieldKey, TranslationKey>> =
+  {
+    gender: 'extractingSelectGender',
+    nationality: 'extractingSelectNationality',
+    employment_type: 'extractingSelectEmploymentType',
+  }
+
+/**
+ * A listed field whose value (read from the photo) is not one of its
+ * choices: the value, shown as a hint so the user picks the right one.
+ */
+function unlistedValue(
+  key: ExtractionFieldKey,
+  value: string,
+): string | undefined {
+  const choices = LITERAL_OPTIONS[key]
+  if (!choices || key === 'company' || !value.trim()) return undefined
+  return choices.includes(value) ? undefined : value
+}
 
 const INPUT_MODES: Partial<
   Record<ExtractionFieldKey, HTMLAttributes<HTMLInputElement>['inputMode']>
@@ -65,6 +91,8 @@ interface ExtractionFieldsCardProps {
   errors: FieldErrors<ExtractionForm>
   targets: PublishTargets
   onChange: (key: ExtractionFieldKey, value: string) => void
+  /** Checks one field when the user leaves it. */
+  onBlur: (key: ExtractionFieldKey) => void
   /** Extra grid cells after the fields, e.g. a reference-only lookup. */
   children?: ReactNode
 }
@@ -76,6 +104,7 @@ export function ExtractionFieldsCard({
   errors,
   targets,
   onChange,
+  onBlur,
   children,
 }: ExtractionFieldsCardProps) {
   const { t } = useI18n()
@@ -86,6 +115,7 @@ export function ExtractionFieldsCard({
         {fields.map((key) => {
           const error = errors[key]
           const options = selectOptions(key, t)
+          const unlisted = unlistedValue(key, form[key])
           return (
             <Field
               key={key}
@@ -93,6 +123,11 @@ export function ExtractionFieldsCard({
               label={t(FIELD_LABELS[key])}
               required={isFieldRequired(key, targets)}
               error={error ? t(error) : undefined}
+              hint={
+                unlisted
+                  ? `${t('extractingReadValue')}: ${unlisted}`
+                  : undefined
+              }
             >
               {(control) =>
                 options ? (
@@ -101,7 +136,9 @@ export function ExtractionFieldsCard({
                     value={form[key]}
                     onValueChange={(value) => onChange(key, value)}
                     placeholder={
-                      key === 'gender' ? t('extractingSelectGender') : undefined
+                      SELECT_PLACEHOLDERS[key]
+                        ? t(SELECT_PLACEHOLDERS[key])
+                        : undefined
                     }
                     options={options}
                   />
@@ -111,6 +148,7 @@ export function ExtractionFieldsCard({
                     autoComplete="new-password"
                     value={form[key]}
                     onChange={(event) => onChange(key, event.target.value)}
+                    onBlur={() => onBlur(key)}
                   />
                 ) : (
                   <Input
@@ -124,6 +162,7 @@ export function ExtractionFieldsCard({
                     }
                     value={form[key]}
                     onChange={(event) => onChange(key, event.target.value)}
+                    onBlur={() => onBlur(key)}
                   />
                 )
               }

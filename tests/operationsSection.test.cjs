@@ -269,6 +269,14 @@ function landingOver(entries, permissions) {
   return undefined
 }
 
+/** The Settings hub passes on extracting.view and no other of its gates. */
+function settingsOnlyByExtracting(permissions) {
+  const settings = nav.NAV_ENTRIES.find((entry) => entry.key === 'settings')
+  return settings.requires.every(
+    (gate) => gate.key === 'extracting.view' || !permissions.has(gate.key),
+  )
+}
+
 test('the entry sits right after `sales`, and no landing page changes', () => {
   const keys = nav.NAV_ENTRIES.map((item) => item.key)
   assert.equal(keys[keys.indexOf('sales') + 1], 'operations')
@@ -317,7 +325,12 @@ test('the entry sits right after `sales`, and no landing page changes', () => {
     const home = ['home.admin', 'home.foreman', 'home.workshop'].some((key) =>
       permissions.has(key),
     )
-    const before = home ? 'dashboard' : landingOver(WITHOUT, permissions)
+    const first = home ? 'dashboard' : landingOver(WITHOUT, permissions)
+    // 2026-12-10: a hub opened by extracting.view alone lands on that page.
+    const before =
+      first === 'settings' && settingsOnlyByExtracting(permissions)
+        ? 'settings/extracting'
+        : first
     assert.equal(plan.landing, before ?? 'dashboard', name)
   }
   // The six roles land on their home, as always.

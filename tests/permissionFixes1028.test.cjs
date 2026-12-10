@@ -236,11 +236,12 @@ test('8: a role whose only pages are hidden entries lands on them', () => {
     ),
     [],
   )
-  // The identity-extraction page alone: its own route.
+  // The identity-extraction page alone: a Settings page since 2026-12-10,
+  // landed on directly (it was its own route, /extracting).
   const extracting = nav.planShell(ready([['extracting.view', 'all']]))
   assert.equal(extracting.kind, 'admin')
-  assert.equal(extracting.externalLanding, '/extracting')
-  assert.deepEqual(sorted(extracting.pages), [])
+  assert.equal(extracting.landing, 'settings/extracting')
+  assert.deepEqual(sorted(extracting.pages), ['settings', 'settings/extracting'])
   // Nothing at all: still the no-permissions page.
   assert.equal(nav.planShell(ready([])).kind, 'none')
 })

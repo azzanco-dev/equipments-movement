@@ -42,7 +42,13 @@ const EMPLOYMENT_FIELDS: ExtractionFieldKey[] = [
   'ctc',
 ]
 
-function ExtractingWorkspace({ token }: { token: string | undefined }) {
+function ExtractingWorkspace({
+  token,
+  onBack,
+}: {
+  token: string | undefined
+  onBack?: () => void
+}) {
   const { t } = useI18n()
   const extraction = useExtraction(token)
   const { form, errors, targets, stage, notice, results, lookup, mode } =
@@ -55,10 +61,13 @@ function ExtractingWorkspace({ token }: { token: string | undefined }) {
   }
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 p-4 md:p-8">
+    <div className="mx-auto max-w-5xl space-y-6">
+      {/* A Settings page since 2026-12-10: the trail «الاعدادات › ...». */}
       <PageHeader
         title={t('extractingTitle')}
         description={t('extractingSubtitle')}
+        onBack={onBack}
+        backLabel={t('backToSettings')}
       />
 
       <ImagePickerCard
@@ -79,6 +88,7 @@ function ExtractingWorkspace({ token }: { token: string | undefined }) {
             errors={errors}
             targets={targets}
             onChange={extraction.updateField}
+            onBlur={extraction.checkField}
           />
           <ExtractionFieldsCard
             title="extractingEmploymentSection"
@@ -87,6 +97,7 @@ function ExtractingWorkspace({ token }: { token: string | undefined }) {
             errors={errors}
             targets={targets}
             onChange={extraction.updateField}
+            onBlur={extraction.checkField}
           >
             {/* Keyed by the photo so a new driver starts with no equipment. */}
             <EquipmentTypeLookup key={extraction.preview} />
@@ -131,7 +142,7 @@ function ExtractingWorkspace({ token }: { token: string | undefined }) {
           ))}
         </section>
       ) : null}
-    </main>
+    </div>
   )
 }
 
@@ -140,9 +151,11 @@ function ExtractingWorkspace({ token }: { token: string | undefined }) {
  * `extracting.view` permission (migration 0128; wave 23). While the
  * permissions load the page waits; after a failed load it fails closed to the
  * legacy admin role, as the shell does. The API routes check the same
- * permission server-side.
+ * permission server-side. A Settings page since 2026-12-10 (owner «ابغاها
+ * تكون في الاعدادات»): App renders it at /settings/extracting behind the
+ * `settings/extracting` page gate and passes the back rule.
  */
-export function Extracting() {
+export function Extracting({ onBack }: { onBack?: () => void } = {}) {
   const { t } = useI18n()
   const { session, profile, loading } = useAuth()
   const permissions = usePermissions()
@@ -156,14 +169,14 @@ export function Extracting() {
       : profile.role === 'admin'
   if (!allowed)
     return (
-      <main className="mx-auto max-w-3xl p-6">
+      <div className="mx-auto max-w-3xl">
         <Card className="p-8 text-center">
           <h1 className="text-xl font-semibold">
             {t('extractingNotAuthorized')}
           </h1>
           <p className="mt-2 text-muted">{t('extractingAdminOnly')}</p>
         </Card>
-      </main>
+      </div>
     )
-  return <ExtractingWorkspace token={session?.access_token} />
+  return <ExtractingWorkspace token={session?.access_token} onBack={onBack} />
 }

@@ -30,7 +30,7 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 - Fail closed: an unknown role, no permissions, or permissions not loaded never get the admin interface. While loading the shell waits (bootstrap spinner); after a failed load it shows «تعذر تحميل صلاحيات حسابك …» with retry and sign-out; with nothing granted, «لا توجد صلاحيات».
 - The client never decides from a role name (stage 4a, 2026-10-27): until the keys are ready every decision runs over an empty map (`decideByPermissions`), and the home list is the narrowest (`own_site`).
 - 2026-10-28, «نبغى نضيف السايد بار للجميع، بس التابات الي فيه بحسب صلاحيات كل مستخدم»: every shell has the sidebar, listing the entries the keys pass; a field shell opens every admin-shell page its keys pass.
-- Shell precedence: `home.admin`, then `home.foreman`, then `home.workshop`. 2026-10-13: with no home key, the admin shell WITHOUT the dashboard, landing on the first passing section in menu order (listed entries before hidden ones); with nothing but `extracting.view`, `/extracting`; else «لا توجد صلاحيات».
+- Shell precedence: `home.admin`, then `home.foreman`, then `home.workshop`. 2026-10-13: with no home key, the admin shell WITHOUT the dashboard, landing on the first passing section in menu order (listed entries before hidden ones); with nothing but `extracting.view`, the extraction page `/settings/extracting` (a Settings page since 2026-12-10, `docs/features/extracting.md`); else «لا توجد صلاحيات».
 - 2026-10-28, «رئيس الفورمين … لسى مايعرض الا حركاتي»: a foreman home with `movements.read` `all` / `site` / `companies` shows the admin log embedded on «المشاريع», with `workshop` on «الورشة», with `own` his own site rows. RLS decides the rows; the stat cards stay his own. `planShell` and `homeScope.ts` hold the same rule: change both.
 - On `/logs`, classification is offered to `movements.workshop.classify` holders WITHOUT `home.admin` only (`selfClassify`), so the admin's log is unchanged.
 - Settings cards and cross-page links show only when the shell opens their page.
@@ -107,7 +107,7 @@ Keys whose name says what they gate and that carry no trap are left out (equipme
 | `users.assignments` | The assignments page and writer without the rest of `users.manage`; held by the admin role, not admin only. | 0212 | nav `settings`, `settings/assignments`; `canManageAssignments` |
 | `settings.roles` | The roles page and every role writer; admin only. Also the client's "is admin" test and the gate of `/ui-kit` and `/sales-structure` (`rolesPageAccess`). | 0126 | nav `settings/roles` |
 | `settings.integrations` | WhatsApp status, Afaqy units and sync. | 0126 | nav, action |
-| `extracting.view` | The extraction page and its API routes (another agent's feature, `AGENTS.md`). | 0128 | `planShell` `externalLanding` |
+| `extracting.view` | The extraction page and its API routes (another agent's feature, `AGENTS.md`). | 0128 | `settings/extracting` page gate and the `settings` hub entry (2026-12-10) |
 | `reports.view` | RETIRED by 0180 (grants, then the row). | removed | none |
 | `map.view` | RETIRED by 0130 (map cancelled 2026-10-14). | removed | none |
 

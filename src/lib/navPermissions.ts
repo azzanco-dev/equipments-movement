@@ -243,6 +243,10 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
       // hub, open to users.manage and to the new users.assignments.
       { key: 'users.manage' },
       { key: 'users.assignments' },
+      // Owner 2026-12-10 («ابغاها تكون في الاعدادات»): the identity-extraction
+      // page is a card of the hub (/settings/extracting), so its holders
+      // reach the hub too.
+      { key: 'extracting.view' },
     ],
   },
 ]
@@ -364,6 +368,7 @@ export type RoutePage =
   | 'settings/assignments'
   | 'settings/document-types'
   | 'settings/roles'
+  | 'settings/extracting'
   | 'movements/new'
   | 'movements/:id'
   | 'equipment/:id'
@@ -403,6 +408,9 @@ const PAGE_GATES: Readonly<Record<ExtraPage, readonly NavGate[]>> = {
   // 2026-11-28 «لاتسوي لها زر في الاعدادات, بس خليه كرابط»).
   'settings/document-types': [{ key: 'equipment.documents.manage' }],
   'settings/roles': [{ key: 'settings.roles' }],
+  // Owner 2026-12-10: the identity-extraction page (0128's extracting.view),
+  // a Settings page since; /extracting redirects here.
+  'settings/extracting': [{ key: 'extracting.view' }],
   'movements/new': [
     { key: 'movements.site.create' },
     { key: 'movements.workshop.create' },
@@ -538,6 +546,8 @@ export function routePageOf(segments: readonly string[]): RoutePage {
   }
   if (first === 'settings') {
     if (second === 'roles') return 'settings/roles'
+    if (second === 'extracting' && segments.length === 2)
+      return 'settings/extracting'
     // AdminSettings matches these sub-pages on the exact pathname.
     if (segments.length === 2 && second && SETTINGS_SUBPAGES.has(second))
       return `settings/${second}` as RoutePage
@@ -597,12 +607,6 @@ export interface ShellPlan {
   landing: RoutePage
   /** The pages that render; any other URL renders `landing`. */
   pages: ReadonlySet<RoutePage>
-  /**
-   * A page OUTSIDE this router to land on instead (2026-10-28): the
-   * identity-extraction page (`/extracting`, its own Next route) for a user
-   * whose permissions open nothing else. src/App.tsx replaces the URL.
-   */
-  externalLanding?: '/extracting'
 }
 
 type HomeShell = 'admin' | 'foreman' | 'workshop'
@@ -630,6 +634,7 @@ const ADMIN_SHELL_PAGES: readonly RoutePage[] = [
   'settings/assignments',
   'settings/document-types',
   'settings/roles',
+  'settings/extracting',
   'movements/new',
   'movements/:id',
   'equipment/:id',
@@ -801,16 +806,6 @@ export function planShell(state: NavPermissionState): ShellPlan {
   // The dashboard is gated on home.admin, so openPages leaves it out and the
   // user lands on the first open section instead.
   const landing = firstOpenSection(permissions)
-  // Nothing in this router, but the identity-extraction page (its own Next
-  // route, gated on extracting.view): land there.
-  if (!landing && permissions.has('extracting.view'))
-    return {
-      kind: 'admin',
-      source: 'permissions',
-      landing: 'dashboard',
-      pages: openPages(permissions, ADMIN_SHELL_PAGES),
-      externalLanding: '/extracting',
-    }
   if (!landing)
     return {
       kind: 'none',
@@ -821,7 +816,28 @@ export function planShell(state: NavPermissionState): ShellPlan {
   return {
     kind: 'admin',
     source: 'permissions',
-    landing,
+    landing: settingsOnlyForExtracting(permissions, landing)
+      ? 'settings/extracting'
+      : landing,
     pages: openPages(permissions, ADMIN_SHELL_PAGES),
   }
+}
+
+/**
+ * Owner 2026-12-10: a user whose first open section is the Settings hub and
+ * whom the hub admits through `extracting.view` alone lands on the
+ * extraction page itself (as on its own route before), not on a hub with
+ * one card.
+ */
+function settingsOnlyForExtracting(
+  permissions: ReadonlyMap<string, PermissionScope>,
+  landing: RoutePage,
+): boolean {
+  if (landing !== 'settings') return false
+  const settings = NAV_ENTRIES.find((entry) => entry.key === 'settings')
+  return Boolean(
+    settings?.requires.every(
+      (gate) => gate.key === 'extracting.view' || !passes(permissions, gate),
+    ),
+  )
 }

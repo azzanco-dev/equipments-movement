@@ -369,9 +369,19 @@ test('the landing pages: only «المشاريع» → «الشركات» and «
     const home = ['home.admin', 'home.foreman', 'home.workshop'].some((key) =>
       permissions.has(key),
     )
-    const before = home
+    const first = home
       ? 'dashboard'
       : (landingOver(OLD_ENTRIES, permissions) ?? 'dashboard')
+    // 2026-12-10: a hub opened by extracting.view alone lands on the
+    // extraction page (tests/extractingSettings.test.cjs).
+    const settings = nav.NAV_ENTRIES.find((entry) => entry.key === 'settings')
+    const before =
+      first === 'settings' &&
+      settings.requires.every(
+        (gate) => gate.key === 'extracting.view' || !permissions.has(gate.key),
+      )
+        ? 'settings/extracting'
+        : first
     if (plan.landing === before) continue
     changed.add(`${before} -> ${plan.landing}`)
     // The page the role used to land on still opens.

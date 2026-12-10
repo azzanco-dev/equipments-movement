@@ -87,9 +87,7 @@ export const EMPLOYMENT_UPDATE_FIELDS = [
 
 export type EmploymentUpdateField = (typeof EMPLOYMENT_UPDATE_FIELDS)[number]
 
-export function isEmploymentField(
-  key: string,
-): key is EmploymentUpdateField {
+export function isEmploymentField(key: string): key is EmploymentUpdateField {
   return (EMPLOYMENT_UPDATE_FIELDS as readonly string[]).includes(key)
 }
 
@@ -122,6 +120,88 @@ export const COMPANY_OPTIONS = [
   DEFAULT_COMPANY,
   `${DEFAULT_COMPANY} - تكوين المعدات`,
 ] as const
+
+/**
+ * The nationalities the drivers table accepts (`drivers_nationality_check`,
+ * migration 0033; the same list as DRIVER_NATIONALITIES in
+ * src/lib/driverExcel.ts, which this import-free module cannot import).
+ * Owner 2026-12-10: a value outside it used to fail the driver save with no
+ * reason, so the field is a list.
+ */
+export const DRIVER_NATIONALITIES = [
+  'اليمن',
+  'مصر',
+  'باكستان',
+  'الهند',
+  'نيبال',
+  'بنجلاديش',
+  'السودان',
+] as const
+
+/** The employment types the drivers table accepts (0119's check). */
+export const DRIVER_EMPLOYMENT_TYPES = [
+  'العزاني',
+  'تكوين',
+  'البناء',
+  'البدراني',
+  'امدادات العربة',
+  'نقدي',
+  'مورد خارجي',
+] as const
+
+/** How a residence permit may write each accepted nationality. */
+const NATIONALITY_ALIASES: Record<
+  (typeof DRIVER_NATIONALITIES)[number],
+  readonly string[]
+> = {
+  اليمن: ['يمن', 'يمني', 'يمنيه', 'yemen', 'yemeni'],
+  مصر: ['مصري', 'مصريه', 'egypt', 'egyptian'],
+  باكستان: ['باكستاني', 'باكستانيه', 'pakistan', 'pakistani'],
+  الهند: ['هند', 'هندي', 'هنديه', 'india', 'indian'],
+  نيبال: ['نيبالي', 'نيباليه', 'nepal', 'nepali', 'nepalese'],
+  بنجلاديش: [
+    'بنجلاديشي',
+    'بنغلاديش',
+    'بنغلاديشي',
+    'بنقلاديش',
+    'بنقلاديشي',
+    'بنجلادش',
+    'bangladesh',
+    'bangladeshi',
+  ],
+  السودان: ['سودان', 'سوداني', 'سودانيه', 'sudan', 'sudanese'],
+}
+
+function nationalityKey(value: string) {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي')
+    .replace(/\s+/g, ' ')
+}
+
+/**
+ * The accepted nationality a read value stands for («يمني» → «اليمن»), or
+ * the value itself (trimmed) when it matches none; the form then asks for a
+ * choice from the list.
+ */
+export function normalizeNationality(value: string): string {
+  const key = nationalityKey(value)
+  if (!key) return ''
+  for (const nationality of DRIVER_NATIONALITIES)
+    if (
+      nationalityKey(nationality) === key ||
+      NATIONALITY_ALIASES[nationality].includes(key)
+    )
+      return nationality
+  return value.trim()
+}
+
+/** Name length the drivers table accepts (full_name / name_en checks). */
+export const NAME_MIN_LENGTH = 2
+export const NAME_MAX_LENGTH = 150
 
 /** Shortest ERPNext user password accepted before ERPNext's own policy. */
 export const MIN_PASSWORD_LENGTH = 8
@@ -162,6 +242,9 @@ export type FieldErrorCode =
   | 'invalid_date'
   | 'invalid_language'
   | 'invalid_password'
+  | 'invalid_name_length'
+  | 'invalid_nationality'
+  | 'invalid_employment_type'
 
 export type FieldErrors = Partial<Record<ExtractionFieldKey, FieldErrorCode>>
 
@@ -223,7 +306,21 @@ export function validateExtractionForm(
     const value = data[key].trim()
     if (value && !errors[key] && !valid(value)) errors[key] = code
   }
+  const nameLength = (value: string) =>
+    value.length >= NAME_MIN_LENGTH && value.length <= NAME_MAX_LENGTH
+  check('full_name_ar', nameLength, 'invalid_name_length')
+  check('full_name_en', nameLength, 'invalid_name_length')
   check('id_number', isValidIdNumber, 'invalid_id_number')
+  check(
+    'nationality',
+    (value) => (DRIVER_NATIONALITIES as readonly string[]).includes(value),
+    'invalid_nationality',
+  )
+  check(
+    'employment_type',
+    (value) => (DRIVER_EMPLOYMENT_TYPES as readonly string[]).includes(value),
+    'invalid_employment_type',
+  )
   check('email', (value) => EMAIL_PATTERN.test(value), 'invalid_email')
   check(
     'mobile_number',

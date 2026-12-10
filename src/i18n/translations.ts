@@ -2393,7 +2393,8 @@ export const translations = {
     extractingInvalidDate: 'التاريخ غير صحيح. استخدم الصيغة يوم-شهر-سنة',
     extractingInvalidLanguage: 'اللغة غير مدعومة',
     extractingErrUnauthorized: 'انتهت الجلسة. سجل الدخول مرة اخرى',
-    extractingErrForbidden: 'هذه العملية متاحة للادمن فقط',
+    extractingErrForbidden:
+      'ليس لديك صلاحية «صفحة استخراج النصوص». اطلبها من الادمن',
     extractingErrServiceUnavailable:
       'الخادم غير مهيا لهذه العملية. راجع اعدادات Supabase على الخادم',
     extractingErrNetwork:
@@ -2424,13 +2425,17 @@ export const translations = {
     extractingErrOcrFailed:
       'حدث خطا غير متوقع اثناء قراءة الصورة. حاول مرة اخرى',
     extractingErrInvalidPayload:
-      'البيانات المرسلة غير صالحة. راجع الحقول وحاول مرة اخرى',
+      'تعذر قبول البيانات المرسلة. راجع الحقول وحاول مرة اخرى',
     extractingErrPublishFailed:
-      'تعذر نشر البيانات بسبب خطا غير متوقع في الخادم',
-    extractingErrUnknown: 'تعذر اكمال العملية',
-    extractingErrLocalLookup: 'تعذر التحقق من السائق في النظام الحالي',
-    extractingErrLocalCreate: 'تعذر انشاء السائق في النظام الحالي',
-    extractingErrLocalUpdate: 'تعذر تحديث السائق في النظام الحالي',
+      'تعذر النشر بسبب خطا في الخادم. حاول مرة اخرى، واذا تكرر بلغ الفني',
+    extractingErrUnknown:
+      'تعذر اكمال العملية. حاول مرة اخرى، واذا تكرر بلغ الفني',
+    extractingErrLocalLookup:
+      'تعذر التحقق من السائق في النظام الحالي، فلم يحفظ. حاول مرة اخرى',
+    extractingErrLocalCreate:
+      'تعذر حفظ السائق في النظام الحالي. راجع الحقول وحاول مرة اخرى، واذا تكرر بلغ الفني',
+    extractingErrLocalUpdate:
+      'تعذر تحديث السائق في النظام الحالي. راجع الحقول وحاول مرة اخرى، واذا تكرر بلغ الفني',
     extractingErrLookup: 'تعذر البحث عن سجل بهذا الرقم. حاول مرة اخرى',
     extractingUpdateSubmit: 'تحديث السجل الموجود',
     // Owner 2026-11-01: update mode also writes the edited employment data
@@ -2449,29 +2454,86 @@ export const translations = {
     extractingLookupDriverId: 'رقم السجل',
     extractingLookupEmployeeId: 'رقم الموظف',
     extractingLookupUserId: 'المستخدم',
-    extractingErrErpRequiredFields: 'اكمل حقول ERPNext المطلوبة',
-    extractingErrErpNotConfigured: 'اعدادات ERPNext غير مكتملة على الخادم',
-    extractingErrErpFieldMapping: 'اعدادات حقول ERPNext غير صالحة',
-    extractingErrErpEmployeeLookup: 'تعذر التحقق من الموظف في ERPNext',
-    extractingErrErpUserLookup: 'تعذر التحقق من المستخدم في ERPNext',
-    extractingErrErpUserCreate: 'تعذر انشاء المستخدم في ERPNext',
-    extractingErrErpUserPassword: 'تعذر تغيير كلمة مرور المستخدم في ERPNext',
-    extractingErrErpEmployeeCreate: 'تعذر انشاء الموظف في ERPNext',
+    extractingErrErpRequiredFields:
+      'اكمل حقول ERPNext المطلوبة: البريد، الجنس، الجنسية، تاريخ الميلاد، الشركة، تاريخ المباشرة',
+    extractingErrErpNotConfigured:
+      'ربط ERPNext غير مكتمل على الخادم، فلم يحفظ شيء فيه. بلغ الفني',
+    extractingErrErpFieldMapping:
+      'اعدادات حقول ERPNext على الخادم غير صحيحة، فلم يحفظ شيء فيه. بلغ الفني',
+    extractingErrErpEmployeeLookup:
+      'تعذر البحث عن الموظف في ERPNext، فلم يحفظ شيء فيه. حاول بعد قليل',
+    extractingErrErpUserLookup:
+      'تعذر البحث عن حساب الدخول في ERPNext، فلم يحفظ شيء فيه. حاول بعد قليل',
+    extractingErrErpUserCreate:
+      'رفض ERPNext انشاء حساب الدخول. راجع البريد والجوال وكلمة المرور وحاول مرة اخرى',
+    extractingErrErpUserPassword:
+      'رفض ERPNext تغيير كلمة المرور. جرب كلمة مرور اخرى او اترك الحقل فارغا',
+    extractingErrErpEmployeeCreate:
+      'رفض ERPNext انشاء ملف الموظف. راجع بيانات التوظيف وحاول مرة اخرى',
     extractingErrErpUserConflict:
-      'الموظف مرتبط بمستخدم ERPNext مختلف ويحتاج مراجعة',
+      'ملف الموظف في ERPNext مربوط بحساب دخول ببريد اخر. اكتب البريد المربوط او راجع الادمن',
     extractingErrErpEmployeeExists:
       'الموظف موجود في ERPNext؛ الربط او التحديث للادمن من وضع التحديث',
     extractingErrErpUserExists:
       'البريد يخص مستخدم ERPNext موجود؛ استخدم بريدا جديدا او راجع الادمن',
-    extractingErrErpEmployeeUpdate: 'تعذر تحديث بيانات الموظف في ERPNext',
-    extractingErrErpMetadata: 'تعذر قراءة اعدادات موظف ERPNext',
-    extractingErrErpReferenceLookup: 'تعذر التحقق من قوائم ERPNext',
-    extractingErrErpGender: 'قيمة الجنس غير موجودة في ERPNext',
-    extractingErrErpCompany: 'اسم الشركة غير موجود في ERPNext',
-    extractingErrErpEmploymentType: 'نوع التوظيف غير موجود في ERPNext',
-    extractingErrErpDepartment: 'اسم القسم غير موجود في ERPNext',
-    extractingErrErpDesignation: 'المهنة غير موجودة كـ Designation في ERPNext',
-    extractingErrErpConnection: 'تعذر الاتصال بمنصة ERPNext',
+    extractingErrErpEmployeeUpdate:
+      'رفض ERPNext تحديث ملف الموظف. راجع بيانات التوظيف وحاول مرة اخرى',
+    extractingErrErpMetadata:
+      'تعذر قراءة اعدادات الموظف في ERPNext، فلم يحفظ ملف الموظف. حاول بعد قليل',
+    extractingErrErpReferenceLookup:
+      'تعذر التحقق من قوائم ERPNext، فلم يحفظ شيء فيه. حاول بعد قليل',
+    extractingErrErpGender:
+      'الجنس المختار غير موجود في ERPNext. اختر قيمة اخرى',
+    extractingErrErpCompany:
+      'الشركة غير موجودة في ERPNext. اختر شركة اخرى من القائمة',
+    extractingErrErpEmploymentType:
+      'نوع التوظيف غير موجود في ERPNext. اختر نوعا اخر او اطلب اضافته هناك',
+    extractingErrErpDepartment:
+      'القسم غير موجود في ERPNext. اكتبه كما هو هناك او اترك الحقل فارغا',
+    extractingErrErpDesignation:
+      'المهنة غير موجودة كمسمى وظيفي في ERPNext. اكتبها كما هي هناك او اترك الحقل فارغا',
+    extractingErrErpConnection:
+      'تعذر الاتصال بـ ERPNext. حاول بعد قليل، واذا تكرر بلغ الفني',
+    // extracting-settings (2026-12-10)
+    extractingCardDesc:
+      'اقرا بيانات الاقامة من صورتها، ثم احفظ السائق في النظام وفي ERPNext',
+    extractingSelectNationality: 'اختر الجنسية',
+    extractingSelectEmploymentType: 'اختر نوع التوظيف',
+    extractingReadValue: 'من الصورة',
+    extractingInvalidNameLength: 'الاسم من حرفين الى 150 حرفا',
+    extractingInvalidNationality:
+      'اختر الجنسية من القائمة؛ النظام يقبل هذه الجنسيات فقط',
+    extractingInvalidEmploymentType: 'اختر نوع التوظيف من القائمة',
+    extractingErrLocalCreateForbidden:
+      'ليس لديك صلاحية «اضافة سائق»، فلم يحفظ السائق. اطلبها من الادمن',
+    extractingErrLocalUpdateForbidden:
+      'ليس لديك صلاحية «تعديل السائقين»، فلم يتغير السائق. اطلبها من الادمن',
+    extractingErrLocalMobileTaken:
+      'الجوال مسجل لسائق اخر في النظام. اكتب رقما اخر او اترك الحقل فارغا',
+    extractingErrLocalIdNumberTaken: 'رقم الاقامة مسجل لسائق اخر في النظام',
+    extractingErrErpPasswordRejected:
+      'رفض ERPNext كلمة المرور. اكتب كلمة اقوى تجمع حروفا وارقاما ورموزا',
+    extractingErrErpMobileTaken:
+      'الجوال مسجل لحساب اخر في ERPNext. اكتب رقما اخر او اترك الحقل فارغا',
+    extractingErrErpEmployeeNumberTaken:
+      'الرقم الوظيفي مستخدم لموظف اخر في ERPNext. اكتب رقما اخر',
+    extractingErrErpUsernameTaken:
+      'رقم الاقامة مستخدم اسم دخول لحساب اخر في ERPNext. راجع الادمن',
+    extractingErrErpEmailInvalid: 'رفض ERPNext صيغة البريد. اكتب بريدا صحيحا',
+    extractingErrErpFieldMissing:
+      'ERPNext يطلب حقلا ناقصا. اكمل بيانات التوظيف وحاول مرة اخرى',
+    extractingErrUpdateAdminOnly:
+      'تحديث سجل موجود للادمن فقط. اطلب من الادمن تحديثه',
+    extractingDoneAll: 'النشر مكتمل. نتيجة كل منصة ادناه',
+    extractingDoneDriverOnly:
+      'السائق محفوظ في النظام الحالي، و ERPNext لم يحفظ. السبب في بطاقة ERPNext ادناه',
+    extractingDoneErpOnly:
+      'ERPNext محفوظ، والسائق لم يحفظ في النظام الحالي. السبب في بطاقة النظام الحالي ادناه',
+    extractingDoneNone:
+      'لم يحفظ شيء. السبب تحت كل منصة ادناه؛ صحح الحقل المعلم وحاول مرة اخرى',
+    extractingPartialUserOnly:
+      'حساب الدخول جاهز في ERPNext، وملف الموظف لم ينشا',
+    extractingErpDetails: 'نص ERPNext الاصلي',
     // wave7-B
     detailSectionIdentity: 'الهوية',
     detailSectionOwnership: 'الملكية',
@@ -6926,7 +6988,8 @@ export const translations = {
     extractingInvalidDate: 'Invalid date. Use DD-MM-YYYY',
     extractingInvalidLanguage: 'Unsupported language',
     extractingErrUnauthorized: 'Your session has ended. Sign in again',
-    extractingErrForbidden: 'This action is available to admins only',
+    extractingErrForbidden:
+      'You do not have the "Text extraction page" permission. Ask an admin for it',
     extractingErrServiceUnavailable:
       'The server is not configured for this action. Check the Supabase settings on the server',
     extractingErrNetwork:
@@ -6959,16 +7022,17 @@ export const translations = {
     extractingErrOcrFailed:
       'An unexpected error occurred while reading the photo. Try again',
     extractingErrInvalidPayload:
-      'The submitted data is invalid. Check the fields and try again',
+      'The data sent could not be accepted. Check the fields and try again',
     extractingErrPublishFailed:
-      'Publishing failed because of an unexpected server error',
-    extractingErrUnknown: 'The action could not be completed',
+      'Publishing failed on the server. Try again, and tell support if it repeats',
+    extractingErrUnknown:
+      'The action could not be completed. Try again, and tell support if it repeats',
     extractingErrLocalLookup:
-      'Could not check the driver in the current system',
+      'Could not check the driver in the current system, so nothing was saved. Try again',
     extractingErrLocalCreate:
-      'Could not create the driver in the current system',
+      'Could not save the driver in the current system. Check the fields and try again, and tell support if it repeats',
     extractingErrLocalUpdate:
-      'Could not update the driver in the current system',
+      'Could not update the driver in the current system. Check the fields and try again, and tell support if it repeats',
     extractingErrLookup:
       'Could not look up a record for this number. Try again',
     extractingUpdateSubmit: 'Update the existing record',
@@ -6987,33 +7051,88 @@ export const translations = {
     extractingLookupDriverId: 'Record id',
     extractingLookupEmployeeId: 'Employee id',
     extractingLookupUserId: 'User',
-    extractingErrErpRequiredFields: 'Complete the required ERPNext fields',
+    extractingErrErpRequiredFields:
+      'Complete the fields ERPNext needs: email, gender, nationality, date of birth, company, date of joining',
     extractingErrErpNotConfigured:
-      'ERPNext settings are incomplete on the server',
-    extractingErrErpFieldMapping: 'The ERPNext field settings are invalid',
-    extractingErrErpEmployeeLookup: 'Could not check the employee in ERPNext',
-    extractingErrErpUserLookup: 'Could not check the user in ERPNext',
-    extractingErrErpUserCreate: 'Could not create the user in ERPNext',
+      'The ERPNext connection is not set up on the server, so nothing was saved there. Tell support',
+    extractingErrErpFieldMapping:
+      'The ERPNext field settings on the server are wrong, so nothing was saved there. Tell support',
+    extractingErrErpEmployeeLookup:
+      'Could not look up the employee in ERPNext, so nothing was saved there. Try again shortly',
+    extractingErrErpUserLookup:
+      'Could not look up the login in ERPNext, so nothing was saved there. Try again shortly',
+    extractingErrErpUserCreate:
+      'ERPNext refused to create the login. Check the email, mobile and password and try again',
     extractingErrErpUserPassword:
-      'Could not change the user password in ERPNext',
-    extractingErrErpEmployeeCreate: 'Could not create the employee in ERPNext',
+      'ERPNext refused the password change. Try another password or leave the field empty',
+    extractingErrErpEmployeeCreate:
+      'ERPNext refused to create the employee record. Check the employment data and try again',
     extractingErrErpUserConflict:
-      'The employee is linked to a different ERPNext user and needs review',
+      'The ERPNext employee is linked to a login with another email. Enter that email or ask an admin',
     extractingErrErpEmployeeExists:
       'The employee already exists in ERPNext; linking or updating is for the admin in update mode',
     extractingErrErpUserExists:
       'The email belongs to an existing ERPNext user; use a new email or ask the admin',
-    extractingErrErpEmployeeUpdate: 'Could not update the employee in ERPNext',
-    extractingErrErpMetadata: 'Could not read the ERPNext employee settings',
-    extractingErrErpReferenceLookup: 'Could not check the ERPNext lists',
-    extractingErrErpGender: 'The gender value does not exist in ERPNext',
-    extractingErrErpCompany: 'The company does not exist in ERPNext',
+    extractingErrErpEmployeeUpdate:
+      'ERPNext refused to update the employee record. Check the employment data and try again',
+    extractingErrErpMetadata:
+      'Could not read the ERPNext employee settings, so the employee record was not saved. Try again shortly',
+    extractingErrErpReferenceLookup:
+      'Could not check the ERPNext lists, so nothing was saved there. Try again shortly',
+    extractingErrErpGender:
+      'The chosen gender does not exist in ERPNext. Choose another value',
+    extractingErrErpCompany:
+      'The company does not exist in ERPNext. Choose another company from the list',
     extractingErrErpEmploymentType:
-      'The employment type does not exist in ERPNext',
-    extractingErrErpDepartment: 'The department does not exist in ERPNext',
+      'The employment type does not exist in ERPNext. Choose another type or have it added there',
+    extractingErrErpDepartment:
+      'The department does not exist in ERPNext. Type it exactly as it is there or leave it empty',
     extractingErrErpDesignation:
-      'The occupation does not exist as a Designation in ERPNext',
-    extractingErrErpConnection: 'Could not connect to ERPNext',
+      'The occupation does not exist as a designation in ERPNext. Type it exactly as it is there or leave it empty',
+    extractingErrErpConnection:
+      'Could not reach ERPNext. Try again shortly, and tell support if it repeats',
+    // extracting-settings (2026-12-10)
+    extractingCardDesc:
+      'Read residence permit data from a photo, then save the driver here and in ERPNext',
+    extractingSelectNationality: 'Choose nationality',
+    extractingSelectEmploymentType: 'Choose employment type',
+    extractingReadValue: 'From the photo',
+    extractingInvalidNameLength: 'The name is 2 to 150 characters',
+    extractingInvalidNationality:
+      'Choose the nationality from the list; the system accepts only these',
+    extractingInvalidEmploymentType: 'Choose the employment type from the list',
+    extractingErrLocalCreateForbidden:
+      'You do not have the "Add drivers" permission, so the driver was not saved. Ask an admin for it',
+    extractingErrLocalUpdateForbidden:
+      'You do not have the "Edit drivers" permission, so the driver did not change. Ask an admin for it',
+    extractingErrLocalMobileTaken:
+      'This mobile belongs to another driver in the system. Enter another number or leave it empty',
+    extractingErrLocalIdNumberTaken:
+      'This residence number belongs to another driver in the system',
+    extractingErrErpPasswordRejected:
+      'ERPNext refused the password. Enter a stronger one mixing letters, digits and symbols',
+    extractingErrErpMobileTaken:
+      'This mobile belongs to another ERPNext account. Enter another number or leave it empty',
+    extractingErrErpEmployeeNumberTaken:
+      'This employee number belongs to another ERPNext employee. Enter another number',
+    extractingErrErpUsernameTaken:
+      'This residence number is the username of another ERPNext account. Ask an admin',
+    extractingErrErpEmailInvalid:
+      'ERPNext refused the email format. Enter a valid email',
+    extractingErrErpFieldMissing:
+      'ERPNext needs a missing field. Complete the employment data and try again',
+    extractingErrUpdateAdminOnly:
+      'Only an admin can update an existing record. Ask an admin to update it',
+    extractingDoneAll: 'Published. Each platform result is below',
+    extractingDoneDriverOnly:
+      'The driver is saved in the current system, but ERPNext was not saved. The reason is in the ERPNext card below',
+    extractingDoneErpOnly:
+      'ERPNext is saved, but the driver was not saved in the current system. The reason is in the current system card below',
+    extractingDoneNone:
+      'Nothing was saved. The reason is under each platform below; fix the marked field and try again',
+    extractingPartialUserOnly:
+      'The ERPNext login is ready, but the employee record was not created',
+    extractingErpDetails: 'ERPNext original text',
     // wave7-B
     detailSectionIdentity: 'Identity',
     detailSectionOwnership: 'Ownership',

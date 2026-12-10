@@ -117,6 +117,8 @@ const SPECS: Partial<Record<RoutePage, TrailSpec>> = {
   },
   'settings/assignments': { parents: [SETTINGS], name: 'userAssignments' },
   'settings/roles': { parents: [SETTINGS], name: 'rolesSettingsTitle' },
+  // Owner 2026-12-10: «الاعدادات › استخراج بيانات الاقامة».
+  'settings/extracting': { parents: [SETTINGS], name: 'extractingTitle' },
 }
 
 export interface PageTrailOptions {

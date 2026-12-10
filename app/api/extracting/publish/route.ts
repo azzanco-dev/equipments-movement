@@ -14,13 +14,16 @@ import {
 import {
   currentSystemDriverPayload,
   currentSystemDriverUpdatePayload,
+  driverWriteErrorCode,
   erpErrorDetails,
   erpEmployeePayload,
   erpEmployeeUpdatePayload,
   erpUserPasswordUpdate,
   erpUserPayload,
+  firstInvalidPublishField,
   missingErpFields,
   parsePublishRequest,
+  refineErpFailure,
   type ExtractionPublishData,
   type EmploymentUpdateField,
   type PublishMode,
@@ -60,12 +63,25 @@ async function publishCurrentSystem(
   if (lookupError) return { status: 'failed', error: 'local_lookup_failed' }
   if (existing?.id) {
     if (mode !== 'update') return { status: 'existing', id: existing.id }
-    const { error: updateError } = await supabase
+    const { data: updatedRows, error: updateError } = await supabase
       .from('drivers')
       .update(currentSystemDriverUpdatePayload(data, employmentEdited))
       .eq('id', existing.id)
+      .select('id')
     if (updateError)
-      return { status: 'failed', id: existing.id, error: 'local_update_failed' }
+      return {
+        status: 'failed',
+        id: existing.id,
+        error: driverWriteErrorCode(updateError, 'local_update_failed'),
+      }
+    // RLS without drivers.edit filters the row out silently: no row back
+    // means nothing changed (owner 2026-12-10: it reported «updated»).
+    if (!updatedRows?.length)
+      return {
+        status: 'failed',
+        id: existing.id,
+        error: 'local_update_forbidden',
+      }
     return { status: 'updated', id: existing.id }
   }
 
@@ -78,7 +94,10 @@ async function publishCurrentSystem(
     // A concurrent publish may have inserted the same identity first.
     const { data: concurrent } = await findDriver()
     if (concurrent?.id) return { status: 'existing', id: concurrent.id }
-    return { status: 'failed', error: 'local_create_failed' }
+    return {
+      status: 'failed',
+      error: driverWriteErrorCode(insertError, 'local_create_failed'),
+    }
   }
   return { status: 'created', id: created.id }
 }
@@ -165,10 +184,13 @@ async function ensureErpUser(
     const userId = resourceName(lookup.data) ?? data.email
     const password = erpUserPasswordUpdate(data)
     if (!password) return { userId, status: 'existing' as const }
-    const changed = await erp(`/api/resource/User/${encodeURIComponent(userId)}`, {
-      method: 'PUT',
-      body: JSON.stringify(password),
-    })
+    const changed = await erp(
+      `/api/resource/User/${encodeURIComponent(userId)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(password),
+      },
+    )
     if (!changed.ok)
       return {
         passwordFailure: erpErrorDetails(changed.data, changed.status),
@@ -203,12 +225,9 @@ async function existingEmployeeUpdate(
   employee: ErpEmployeeMatch,
   userId: string,
   employmentEdited: ReadonlySet<EmploymentUpdateField>,
-): Promise<{ update: Record<string, string> } | { error: string }> {
-  const [availableFields, invalidReference] = await Promise.all([
-    employeeFieldNames(erp),
-    invalidErpReference(erp, data),
-  ])
-  if (invalidReference) return { error: invalidReference }
+): Promise<{ update: Record<string, string> }> {
+  // The ERPNext lists were checked before the User step (publishErpNext).
+  const availableFields = await employeeFieldNames(erp)
   const update = erpEmployeeUpdatePayload(
     data,
     availableFields,
@@ -247,6 +266,18 @@ async function publishErpNext(
         employeeId: existingEmployee.name,
         steps: { user: 'skipped', employee: 'failed' },
         error: 'erp_employee_user_conflict',
+      }
+
+    // Owner 2026-12-10: the list values (gender, company, employment type,
+    // department, designation) are checked BEFORE any ERPNext write; checked
+    // after the User step, a missing one left a User without its Employee.
+    const invalidReference = await invalidErpReference(erp, data)
+    if (invalidReference)
+      return {
+        status: 'failed',
+        employeeId: existingEmployee?.name,
+        steps: { user: 'skipped', employee: 'failed' },
+        error: invalidReference,
       }
 
     const user = await ensureErpUser(erp, data, mode)
@@ -295,8 +326,6 @@ async function publishErpNext(
         userId,
         employmentEdited,
       )
-      if ('error' in prepared)
-        return employeeFailed(prepared.error, { employeeId })
       if (Object.keys(prepared.update).length) {
         const updated = await erp(
           `/api/resource/Employee/${encodeURIComponent(existingEmployee.name)}`,
@@ -310,11 +339,7 @@ async function publishErpNext(
       }
       if (mode === 'update') employeeStatus = 'updated'
     } else {
-      const [availableFields, invalidReference] = await Promise.all([
-        employeeFieldNames(erp),
-        invalidErpReference(erp, data),
-      ])
-      if (invalidReference) return employeeFailed(invalidReference)
+      const availableFields = await employeeFieldNames(erp)
       const created = await erp('/api/resource/Employee', {
         method: 'POST',
         body: JSON.stringify(erpEmployeePayload(data, availableFields)),
@@ -351,8 +376,15 @@ export async function POST(request: Request) {
   const auth = await requireExtractingAccess(request)
   if ('response' in auth) return auth.response
 
-  const parsed = parsePublishRequest(await request.json().catch(() => null))
-  if (!parsed) return apiError('invalid_payload', 400)
+  const body: unknown = await request.json().catch(() => null)
+  const parsed = parsePublishRequest(body)
+  if (!parsed) {
+    // Owner 2026-12-10: name the refused field instead of «invalid data».
+    const invalid = firstInvalidPublishField(body)
+    return invalid
+      ? apiError('invalid_field', 400, invalid)
+      : apiError('invalid_payload', 400)
+  }
   const { data, targets, mode, employmentEdited } = parsed
 
   // Update mode is the admin's alone (`public.is_admin()` with the caller's
@@ -366,7 +398,7 @@ export async function POST(request: Request) {
         ? publishCurrentSystem(auth.supabase, data, mode, employmentEdited)
         : SKIPPED,
       targets.erpnext
-        ? publishErpNext(data, mode, employmentEdited)
+        ? publishErpNext(data, mode, employmentEdited).then(refineErpFailure)
         : SKIPPED,
     ])
     return NextResponse.json({ results: { currentSystem, erpnext } })
