@@ -27,18 +27,23 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 - Sold (2026-11-02, «ابغى اضمّن البيعات والتحويلات في صفحة الاستعلام»): `status = 'sold'` reads «مباعة» on the header, «الوضع الحالي», the strip, the counts and a final tile of «الرحلة», from the last recorded movement through today (every counted day when it never moved).
 - There is NO sale date: «مو شرط تاريخ البيع، من تاريخ اخر خروج او مو شرط تحط تاريخ، تكون اخر حالة مباعة». «منتهية» is not sold and keeps its own grey badge and derived days.
 - «التحويلات» are the rows of `equipment_code_changes`: dated event tiles in time order among the stays of «الرحلة» and a thin marker on the year strip.
+- A visit the reader's access hides (2026-12-12, «نبغى يظهر لهم تفاصيل مثل المشروع والفورمين فقط لاخر حركة», then «اظهره» for the date; first need: a foreman looking up a unit recorded by another foreman saw «داخل مشروع» alone): «الوضع الحالي» names the project, the foreman and since when of the OPEN project visit, and who is responsible and since when of the open workshop visit; a workshop stay nested in a hidden project visit draws that project in the nested box with its foreman and date. Nothing more: no company, driver, «ترقيم الشركة», photos, history or link to the movement. The facts come from the `get_equipment_presence` row through `src/lib/inquiryHiddenVisit.ts` only (`tests/inquiryHiddenVisit.test.cjs`); the card never reads another field of that row. No database change was needed: 0195 already answers the names to a holder of a movement create key and the entry times to everyone it serves.
+- A unit OUTSIDE (its latest movement an exit the reader cannot read) is unchanged on his word the same day («بدونه»): the card shows the reader's own last visible exit, or «لا توجد حركات بعد» when he reads none.
 - Look: one flat light colour per state on borderless surfaces; NO gradient on the cards and NO coloured border («مو طبيعي سوء القريديانت», «الحدود مش كويسة حتى الحدود الجانبية»); only the page background has one soft wash (2026-10-27).
 
 ## Database
 
 | Object | Latest | Trap |
 | --- | --- | --- |
-| `get_equipment_presence` | 0195 | The state source of the page; gate `movements.read` or a create key; masked like `get_last_movement`. |
+| `get_equipment_presence` | 0195 | The state source of the page; gate `movements.read` or a create key; masked like `get_last_movement`. The project and foreman names of an open visit also go to a create-key holder who cannot read it: «الوضع الحالي» shows them, so keep those lines when the function is re-created. |
 | `get_last_movement` | 0158 | No longer read by the inquiry; do not switch back. |
 | `equipment_state(equipment)` | 0195 | Suggestion dots; SECURITY INVOKER, so from the movements this reader may see. |
 
 ## Not built, deferred, open
 
+- The hidden-visit facts of «الوضع الحالي» (2026-12-12) were never checked in a signed-in browser.
+- A reader with `inquiry.view` and a narrow `movements.read` but NO create key (no such role exists on 2026-12-12) still sees «داخل مشروع» alone: the database masks the names for him. Giving them by `inquiry.view` needs a migration of `get_equipment_presence`; waits for the owner.
+- A unit outside whose last exit the reader cannot read: naming that exit's project and foreman needs new columns on `get_equipment_presence` (a migration). The owner chose to leave it on 2026-12-12; «لا توجد حركات بعد» is then shown to a reader who reads none of its movements, though the unit has some.
 - Open bug: the company-number search confirms candidates with `recorded_at.gt` (`src/lib/companyNumberSearch.ts`), so a later project movement at the same `recorded_at` with a higher id is missed. This breaks the `(recorded_at, id)` ordering rule of `AGENTS.md`.
 
 ## Replaced

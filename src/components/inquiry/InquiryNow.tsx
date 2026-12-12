@@ -9,6 +9,7 @@ import { localizedName } from '@/lib/localizedName'
 import { displayCompanyNumber } from '@/lib/companyNumber'
 import { groupWorkshopStops, visitDurationMs, type EquipmentVisit } from '@/lib/visitTimeline'
 import { visitStateKey, type InquirySold, type InquiryStateKey } from '@/lib/inquiryYear'
+import { inquiryHiddenSiteVisit, inquiryHiddenWorkshopVisit } from '@/lib/inquiryHiddenVisit'
 import {
   INQUIRY_STATE_COLORS,
   INQUIRY_STATE_LABEL,
@@ -16,6 +17,16 @@ import {
   inquiryInnerFill,
   inquiryStateIcon,
 } from './inquiryStyle'
+
+type InquiryPerson = { icon: ReactNode; label: string; value: string }
+
+/** The open project visit drawn inside the workshop box. */
+type InquiryNestedSite = {
+  project: string
+  company: string | null
+  since: string | null
+  people: InquiryPerson[]
+}
 
 /** The state of `get_equipment_presence`, for a reader whose access hides the
  *  open visit itself. */
@@ -33,14 +44,19 @@ function stateKeyOf(state: EquipmentState | null): InquiryStateKey | null {
  * responsible for the movement; else «بدون تسجيل» with the last recorded
  * exit. The open visit comes from the visible movements; when the reader's
  * access hides it, the state of the latest movement (`state`) still names
- * where the unit is, without details. A sold unit (owner 2026-11-02) reads
- * «مباعة» whatever its movements say, with its last recorded exit under it.
+ * where the unit is, with the project, the foreman and since when of that
+ * visit and nothing more (owner 2026-12-12, «تفاصيل مثل المشروع والفورمين
+ * فقط»: no company, driver or «ترقيم الشركة»), read from the presence row
+ * through `inquiryHiddenSiteVisit` / `inquiryHiddenWorkshopVisit`. A sold
+ * unit (owner 2026-11-02) reads «مباعة» whatever its movements say, with its
+ * last recorded exit under it.
  *
  * Nested workshop stays (2026-11-14): a unit inside the workshop whose project
  * visit is open shows the workshop box with the project visit nested in it
  * («تابعة لمشروع»); a unit back in its project says when it came back from its
- * latest workshop stop. `presence` (`get_equipment_presence`) names the
- * project when the reader's access hides the visits.
+ * latest workshop stop. When the reader's access hides the project visit,
+ * `presence` (`get_equipment_presence`) gives that nested box its project,
+ * foreman and since when.
  */
 export function InquiryNow({
   visits,
@@ -68,25 +84,41 @@ export function InquiryNow({
   // came back from the workshop.
   const returnedStop =
     siteStops[0] && !siteStops[0].open && siteStops[0].endedAt ? siteStops[0] : null
+  // The open visits as the presence row names them, for a reader whose access
+  // hides the visit itself: the project, the foreman and since when only.
+  const hiddenSite = inquiryHiddenSiteVisit(presence)
+  const hiddenWorkshop = inquiryHiddenWorkshopVisit(presence)
   // `localizedName` answers a dash for a missing name: only name a project the
   // presence row gives.
   const presenceProject =
-    presence?.siteOpen && (presence.siteProjectNameAr || presence.siteProjectNameEn)
-      ? localizedName(lang, presence.siteProjectNameAr, presence.siteProjectNameEn)
+    hiddenSite && (hiddenSite.projectNameAr || hiddenSite.projectNameEn)
+      ? localizedName(lang, hiddenSite.projectNameAr, hiddenSite.projectNameEn)
       : null
-  let nestedSite: {
-    project: string
-    company: string | null
-    since: string | null
-    people: { icon: ReactNode; label: string; value: string }[]
-  } | null = null
-  let underProject: string | null = null
+  // The hidden project visit a workshop stay is nested in.
+  const presenceNestedSite: InquiryNestedSite | null =
+    hiddenSite && presenceProject
+      ? {
+          project: presenceProject,
+          company: null,
+          since: hiddenSite.since,
+          people: hiddenSite.foremanName
+            ? [
+                {
+                  icon: <UserCheck size={13} />,
+                  label: t('inquiryForeman'),
+                  value: hiddenSite.foremanName,
+                },
+              ]
+            : [],
+        }
+      : null
+  let nestedSite: InquiryNestedSite | null = null
 
   let key: InquiryStateKey = 'unrecorded'
   let title: ReactNode
   let place: ReactNode = null
   let since: string | null = null
-  const people: { icon: ReactNode; label: string; value: string }[] = []
+  const people: InquiryPerson[] = []
 
   const hiddenKey = open ? null : stateKeyOf(state)
   if (sold) {
@@ -150,7 +182,7 @@ export function InquiryNow({
       })
     if (openSite) {
       const entry = openSite.entry
-      const sitePeople: { icon: ReactNode; label: string; value: string }[] = []
+      const sitePeople: InquiryPerson[] = []
       if (entry?.supervisor_name)
         sitePeople.push({
           icon: <UserCheck size={13} />,
@@ -178,14 +210,22 @@ export function InquiryNow({
         since: openSite.startedAt,
         people: sitePeople,
       }
-    } else underProject = presenceProject
+    } else nestedSite = presenceNestedSite
   } else if (hiddenKey === 'site') {
     key = 'site'
     title = (
       <>
-        {t('inquiryInside')} <span className="font-bold">{t('inquiryStateSite')}</span>
+        {t('inquiryInside')}{' '}
+        <span className="font-bold">{presenceProject ?? t('inquiryStateSite')}</span>
       </>
     )
+    since = hiddenSite?.since ?? null
+    if (hiddenSite?.foremanName)
+      people.push({
+        icon: <UserCheck size={13} />,
+        label: t('inquiryForeman'),
+        value: hiddenSite.foremanName,
+      })
   } else if (hiddenKey) {
     key = hiddenKey
     title = (
@@ -194,7 +234,14 @@ export function InquiryNow({
         {t(INQUIRY_STATE_LABEL[hiddenKey])}
       </>
     )
-    underProject = presenceProject
+    since = hiddenWorkshop?.since ?? null
+    if (hiddenWorkshop?.ownerName)
+      people.push({
+        icon: <UserCheck size={13} />,
+        label: t('inquiryMovementOwner'),
+        value: hiddenWorkshop.ownerName,
+      })
+    nestedSite = presenceNestedSite
   } else if (last) {
     title = <span className="font-bold">{t('inquiryStateUnrecorded')}</span>
     since = last.endedAt
@@ -232,11 +279,6 @@ export function InquiryNow({
       <div className="mt-4 space-y-1">
         <p className="text-base leading-snug">{title}</p>
         {place && <p className="text-sm text-muted">{place}</p>}
-        {underProject && (
-          <p className="text-sm text-muted">
-            {t('inquiryNestedUnder')} <span className="font-semibold">{underProject}</span>
-          </p>
-        )}
       </div>
 
       {since && !Number.isNaN(sinceMs) && (

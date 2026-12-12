@@ -288,9 +288,10 @@ test('«الحين»: the project nested in the workshop box, and the return lin
   assert.match(now, /t\('inquiryReturnedFromWorkshop'\)/)
   assert.match(now, /text-xs font-medium/)
   assert.match(now, /<Wrench size=\{13\}/)
-  // The reader whose access hides the visits: the presence row's project.
-  assert.match(now, /presence\?\.siteOpen && \(presence\.siteProjectNameAr \|\| presence\.siteProjectNameEn\)/)
-  assert.match(now, /underProject = presenceProject/)
+  // The reader whose access hides the project visit: the presence row's
+  // project in the same nested box (tests/inquiryHiddenVisit.test.cjs).
+  assert.match(now, /hiddenSite && \(hiddenSite\.projectNameAr \|\| hiddenSite\.projectNameEn\)/)
+  assert.match(now, /\} else nestedSite = presenceNestedSite/)
 })
 
 test('«سجل الزيارات»: the stops inside the project tile, anchored for the strip', () => {
