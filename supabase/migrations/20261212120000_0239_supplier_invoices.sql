@@ -50,7 +50,7 @@
 --    supplier_invoice_clean_amount, supplier_invoice_refresh_totals,
 --    supplier_invoice_attach_months, supplier_invoice_detach_months; the
 --    number reuses 0236's internal sales_invoice_clean_number.
--- D. «No going back»: two BEFORE triggers, no existing function recreated:
+-- D. «No going back»: two BEFORE triggers and one recreated function:
 --    D1. equipment_card_months (BEFORE UPDATE OR DELETE): while a supplier
 --        invoice line holds the record, refuse its deletion, a status
 --        change to anything but ready / invoiced, and any change of its
@@ -60,15 +60,17 @@
 --        invoiced moves stay free. This covers record_equipment_card_month
 --        (0235) and so record_equipment_card_months, return_card_months,
 --        submit_card_months, approve_card_months (0225; they cannot move a
---        ready month anyway but are covered), set_project_month_standard_hours
---        (0229: a project-month whose re-stamp would touch a supplier-
---        invoiced month is refused whole), delete_equipment_card_month and
---        any cascade from a card deletion.
+--        ready month anyway but are covered), delete_equipment_card_month
+--        and any cascade from a card deletion.
 --    D2. equipment_cards (BEFORE UPDATE OF equipment_id, company_id,
 --        project_id): a card with a supplier invoice line keeps its unit,
 --        company and project — movement_invoiced (55000, DETAIL = the
 --        supplier invoice numbers), the token 0238's admin_update_movement
 --        and the movement screens already use for the sales side.
+--    D3. set_project_month_standard_hours (0229) recreated verbatim but
+--        for one NOT EXISTS: a supplier-invoiced record is SKIPPED like a
+--        client-invoiced one (keeps its stamp, not counted), so D1 never
+--        fires from it and the project-month's open records still move.
 -- E. The readers: the list view supplier_invoice_list (security_invoker),
 --    supplier_invoice_waiting(month) — one row per party — and
 --    supplier_invoice_waiting_units(month, lessor, class) — the party's
@@ -83,7 +85,8 @@
 -- supplier_po_id, supplier_line_id, supplier_po_number, owned,
 -- effective_standard_hours, display_status, the hold columns) inside
 -- plpgsql and SQL bodies: apply after 0238. Recreates no view or function of
--- 0235 / 0236 / 0237 / 0238.
+-- 0235 / 0236 / 0237 / 0238; recreates set_project_month_standard_hours of
+-- 0229 (D3, same signature, grants restated).
 --
 -- Stable tokens: purchasing_manage_required (42501, assert_purchasing_manage);
 -- invalid_party, invalid_lessor, invalid_owner_class, invalid_invoice_number,
@@ -107,6 +110,10 @@
 --   SELECT id, public FROM storage.buckets WHERE id = 'supplier-invoices';
 --   SELECT * FROM public.supplier_invoice_waiting(date '2026-11-01');
 --   SELECT max(updated_at) FROM public.equipment_card_months;  -- unchanged
+--   Rehearsal (inside BEGIN … ROLLBACK): a project-month with one record on
+--   a supplier invoice and one open → set_project_month_standard_hours
+--   returns 1, the open record carries the new stamp, the invoiced one
+--   keeps its old stamp, no error.
 -- ===========================================================================
 
 -- ===========================================================================
@@ -1007,7 +1014,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.guard_card_month_supplier_invoiced() IS
-  '0239: BEFORE UPDATE OR DELETE trigger function of equipment_card_months. While a supplier invoice line holds the record it refuses the record''s deletion, a status change to anything but ready / invoiced (back to draft or under_review) and any change of its figures (hours, days, additional_hours, additional_days, standard_hours, month, card): card_month_supplier_invoiced (55000, DETAIL = the supplier invoice number). The note, the review stamp and the client''s ready <-> invoiced moves (0236) pass. Covers every writer without recreating it: record_equipment_card_month(s), return_card_months, submit_card_months, approve_card_months, set_project_month_standard_hours (a re-stamp that would touch such a record refuses the whole call), delete_equipment_card_month and a cascade from a card. SECURITY DEFINER so a caller without purchasing.view cannot slip past the lines'' RLS. Not callable by clients.';
+  '0239: BEFORE UPDATE OR DELETE trigger function of equipment_card_months. While a supplier invoice line holds the record it refuses the record''s deletion, a status change to anything but ready / invoiced (back to draft or under_review) and any change of its figures (hours, days, additional_hours, additional_days, standard_hours, month, card): card_month_supplier_invoiced (55000, DETAIL = the supplier invoice number). The note, the review stamp and the client''s ready <-> invoiced moves (0236) pass. Covers every writer without recreating it: record_equipment_card_month(s), return_card_months, submit_card_months, approve_card_months, delete_equipment_card_month; set_project_month_standard_hours skips such a record (D3) and a cascade from a card. SECURITY DEFINER so a caller without purchasing.view cannot slip past the lines'' RLS. Not callable by clients.';
 
 REVOKE ALL ON FUNCTION public.guard_card_month_supplier_invoiced() FROM PUBLIC, anon, authenticated;
 
@@ -1054,6 +1061,122 @@ REVOKE ALL ON FUNCTION public.guard_card_supplier_invoiced() FROM PUBLIC, anon, 
 CREATE TRIGGER equipment_cards_supplier_invoice_guard
   BEFORE UPDATE OF equipment_id, company_id, project_id ON public.equipment_cards
   FOR EACH ROW EXECUTE FUNCTION public.guard_card_supplier_invoiced();
+
+-- D3. The month's standard hours of a project skip a supplier-invoiced
+--     record, as they skip a client-invoiced one (0229). Recreated from
+--     0229 verbatim but for the NOT EXISTS on supplier_invoice_lines: without
+--     it, D1 would refuse the whole call for the records still open.
+CREATE OR REPLACE FUNCTION public.set_project_month_standard_hours(
+  p_company_id uuid,
+  p_project_id uuid,
+  p_month date,
+  p_standard_hours integer
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_month date;
+  v_rec record;
+  v_new_status text;
+  v_count integer := 0;
+BEGIN
+  PERFORM public.assert_sales_manage();
+
+  IF p_company_id IS NULL
+     OR NOT EXISTS (SELECT 1 FROM public.companies c WHERE c.id = p_company_id) THEN
+    RAISE EXCEPTION 'invalid_company' USING ERRCODE = '22023';
+  END IF;
+  IF p_project_id IS NULL
+     OR NOT EXISTS (SELECT 1 FROM public.projects p WHERE p.id = p_project_id) THEN
+    RAISE EXCEPTION 'invalid_project' USING ERRCODE = '22023';
+  END IF;
+  IF p_month IS NULL THEN
+    RAISE EXCEPTION 'invalid_month' USING ERRCODE = '22023';
+  END IF;
+  v_month := date_trunc('month', p_month::timestamp)::date;
+  IF v_month > date_trunc('month', now() AT TIME ZONE 'Asia/Riyadh')::date THEN
+    RAISE EXCEPTION 'month_in_future'
+      USING ERRCODE = '55000',
+            HINT = 'Hours are recorded up to the current month only.';
+  END IF;
+  IF p_standard_hours IS NULL OR p_standard_hours < 1 OR p_standard_hours > 744 THEN
+    RAISE EXCEPTION 'invalid_standard_hours' USING ERRCODE = '22023';
+  END IF;
+
+  -- The project's cards first, in id order (the month writers' lock order).
+  PERFORM 1
+  FROM public.equipment_cards c
+  WHERE c.company_id = p_company_id
+    AND c.project_id = p_project_id
+  ORDER BY c.id
+  FOR UPDATE;
+
+  INSERT INTO public.project_month_standard_hours AS t (company_id, project_id, month, standard_hours, created_by)
+  VALUES (p_company_id, p_project_id, v_month, p_standard_hours, auth.uid())
+  ON CONFLICT (company_id, project_id, month) DO UPDATE
+    SET standard_hours = EXCLUDED.standard_hours
+    WHERE t.standard_hours IS DISTINCT FROM EXCLUDED.standard_hours;
+
+  -- Re-stamp the month's records of the project that are not invoiced
+  -- (client side, 0236) and not on a supplier invoice (0239).
+  -- 0229: every record keeps its status (0225 sent a ready record of a
+  -- month-priced card back to review; the number is typed by sales, whose
+  -- entry is ready for invoicing).
+  FOR v_rec IN
+    SELECT m.id, m.equipment_card_id, m.standard_hours, m.status, c.rate_unit
+    FROM public.equipment_card_months m
+    JOIN public.equipment_cards c ON c.id = m.equipment_card_id
+    WHERE c.company_id = p_company_id
+      AND c.project_id = p_project_id
+      AND m.month = v_month
+      AND m.status <> 'invoiced'
+      -- 0239: a record on a supplier invoice keeps its stamp too (skipped,
+      -- not refused: the other records of the project-month still move).
+      AND NOT EXISTS (
+        SELECT 1
+        FROM public.supplier_invoice_lines sl
+        WHERE sl.card_month_id = m.id
+      )
+      AND m.standard_hours IS DISTINCT FROM p_standard_hours
+    ORDER BY m.id
+    FOR UPDATE OF m
+  LOOP
+    v_new_status := v_rec.status;
+
+    UPDATE public.equipment_card_months
+    SET standard_hours = p_standard_hours,
+        status = v_new_status,
+        reviewed_at = CASE WHEN v_new_status IN ('ready', 'invoiced') THEN reviewed_at END,
+        reviewed_by = CASE WHEN v_new_status IN ('ready', 'invoiced') THEN reviewed_by END
+    WHERE id = v_rec.id;
+
+    PERFORM public.record_equipment_card_event(
+      v_rec.equipment_card_id,
+      'standard_hours_changed',
+      jsonb_build_object(
+        'month', v_month,
+        'month_id', v_rec.id,
+        'old_standard_hours', v_rec.standard_hours,
+        'new_standard_hours', p_standard_hours,
+        'old_status', v_rec.status,
+        'status', v_new_status
+      )
+    );
+    v_count := v_count + 1;
+  END LOOP;
+
+  RETURN v_count;
+END;
+$$;
+
+COMMENT ON FUNCTION public.set_project_month_standard_hours(uuid, uuid, date, integer) IS
+  '0225/0229/0239: stores «القياسية لشهر …» for one company + project + Saudi month (1 to 744: invalid_standard_hours; invalid_company, invalid_project, invalid_month, month_in_future) and re-stamps the standard_hours of that month''s records of the project''s cards that are not invoiced to the client (0236) and not on a supplier invoice (0239): those keep their stamp and are not counted (event standard_hours_changed for the others). Since 0229 every record keeps its status. Locks the project''s cards first. Returns the number of records re-stamped. Needs sales.manage.';
+
+REVOKE ALL ON FUNCTION public.set_project_month_standard_hours(uuid, uuid, date, integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.set_project_month_standard_hours(uuid, uuid, date, integer) TO authenticated;
 
 -- ===========================================================================
 -- E. The readers

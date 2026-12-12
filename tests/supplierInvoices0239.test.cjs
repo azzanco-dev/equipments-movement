@@ -39,7 +39,6 @@ test('it recreates no view or function of 0235 / 0236 / 0237 / 0238 and changes 
     'sales_hours_rows',
     'record_equipment_card_month',
     'record_equipment_card_months',
-    'set_project_month_standard_hours',
     'return_card_months',
     'submit_card_months',
     'approve_card_months',
@@ -54,7 +53,11 @@ test('it recreates no view or function of 0235 / 0236 / 0237 / 0238 and changes 
     'admin_update_movement',
   ])
     assert.doesNotMatch(SQL, new RegExp(`(CREATE|DROP)[^;]*(VIEW|FUNCTION) public\\.${name}\\b`), name)
-  assert.doesNotMatch(SQL, /CREATE OR REPLACE/)
+  // The one function recreated: set_project_month_standard_hours (D3).
+  assert.deepEqual(
+    [...SQL.matchAll(/CREATE OR REPLACE FUNCTION public\.([a-z_]+)\(/g)].map((m) => m[1]),
+    ['set_project_month_standard_hours'],
+  )
   const outside = SQL.replace(/AS \$\$[\s\S]*?\$\$;/g, '')
   assert.doesNotMatch(outside, /^\s*(UPDATE|DELETE FROM) public\./m)
   assert.equal((outside.match(/INSERT INTO /g) ?? []).length, 1)
@@ -385,4 +388,34 @@ test('every table and column of the two tables is commented', () => {
     assert.ok(cols.length > 10, t)
     for (const c of cols) assert.match(SQL, new RegExp(`COMMENT ON COLUMN public\\.${t}\\.${c} IS`), `${t}.${c}`)
   }
+})
+
+test('the month standard hours skip a supplier-invoiced record and keep 0229 otherwise', () => {
+  const M0229 = fs.readFileSync(
+    path.join(DIR, '20261208100000_0229_hours_ready_on_sales_entry.sql'),
+    'utf8',
+  )
+  const cut = (text) => {
+    const start = text.indexOf('CREATE OR REPLACE FUNCTION public.set_project_month_standard_hours(')
+    assert.ok(start >= 0)
+    return text.slice(start, text.indexOf('\n$$;\n', start) + 5)
+  }
+  const now = cut(SQL)
+  const before = cut(M0229)
+  assert.match(now, /AND NOT EXISTS \(\s*SELECT 1\s*FROM public\.supplier_invoice_lines sl\s*WHERE sl\.card_month_id = m\.id\s*\)/)
+  // Verbatim 0229 once the 0239 comment lines and the NOT EXISTS are taken out.
+  const plain = (text) =>
+    text
+      .replace(/\s*AND NOT EXISTS \(\s*SELECT 1\s*FROM public\.supplier_invoice_lines sl\s*WHERE sl\.card_month_id = m\.id\s*\)/, '')
+      .replace(/--[^\n]*/g, '')
+      .replace(/\s+/g, ' ')
+  assert.equal(plain(now), plain(before))
+  // Skipped records are not counted: the counter stays inside the loop.
+  assert.match(now, /v_count := v_count \+ 1;\n  END LOOP;/)
+  // Placed after the lines table, grants restated, never to anon / PUBLIC.
+  assert.ok(SQL.indexOf('CREATE TABLE public.supplier_invoice_lines') < SQL.indexOf('CREATE OR REPLACE FUNCTION public.set_project_month_standard_hours('))
+  const sig = 'public.set_project_month_standard_hours(uuid, uuid, date, integer)'
+  assert.ok(SQL.includes(`REVOKE ALL ON FUNCTION ${sig} FROM PUBLIC, anon;`))
+  assert.ok(SQL.includes(`GRANT EXECUTE ON FUNCTION ${sig} TO authenticated;`))
+  assert.match(SQL, /COMMENT ON FUNCTION public\.set_project_month_standard_hours\(uuid, uuid, date, integer\) IS\n  '0225\/0229\/0239:/)
 })
