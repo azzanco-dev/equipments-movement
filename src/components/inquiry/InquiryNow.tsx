@@ -9,7 +9,11 @@ import { localizedName } from '@/lib/localizedName'
 import { displayCompanyNumber } from '@/lib/companyNumber'
 import { groupWorkshopStops, visitDurationMs, type EquipmentVisit } from '@/lib/visitTimeline'
 import { visitStateKey, type InquirySold, type InquiryStateKey } from '@/lib/inquiryYear'
-import { inquiryHiddenSiteVisit, inquiryHiddenWorkshopVisit } from '@/lib/inquiryHiddenVisit'
+import {
+  inquiryHiddenSiteVisit,
+  inquiryHiddenWorkshopVisit,
+  type InquiryHiddenLastExit,
+} from '@/lib/inquiryHiddenVisit'
 import {
   INQUIRY_STATE_COLORS,
   INQUIRY_STATE_LABEL,
@@ -57,6 +61,11 @@ function stateKeyOf(state: EquipmentState | null): InquiryStateKey | null {
  * latest workshop stop. When the reader's access hides the project visit,
  * `presence` (`get_equipment_presence`) gives that nested box its project,
  * foreman and since when.
+ *
+ * A unit that is outside (owner 2026-12-12): when its latest movement is an
+ * exit the reader cannot read, `hiddenExit` names it — the project and the
+ * foreman of a project exit, who is responsible for a workshop exit, and its
+ * date — instead of «لا توجد حركات بعد» or the reader's own older exit.
  */
 export function InquiryNow({
   visits,
@@ -64,6 +73,7 @@ export function InquiryNow({
   presence = null,
   now,
   sold = null,
+  hiddenExit = null,
 }: {
   /** Newest first, as `buildEquipmentVisits` returns them. */
   visits: EquipmentVisit[]
@@ -71,6 +81,9 @@ export function InquiryNow({
   presence?: EquipmentPresence | null
   now: number
   sold?: InquirySold | null
+  /** The unit's latest movement when it is an exit this reader cannot read
+   *  (`inquiryHiddenLastExit`). */
+  hiddenExit?: InquiryHiddenLastExit | null
 }) {
   const { t, lang } = useI18n()
   const open = visits.find((visit) => visit.open && visit.startedAt) ?? null
@@ -113,6 +126,22 @@ export function InquiryNow({
         }
       : null
   let nestedSite: InquiryNestedSite | null = null
+  // The last exit the reader cannot read: where from, and the foreman of
+  // that visit. A project the database does not name reads «مشروع».
+  const hiddenExitPlace = !hiddenExit
+    ? null
+    : hiddenExit.context === 'workshop'
+      ? t('workshopLocation')
+      : hiddenExit.projectNameAr || hiddenExit.projectNameEn
+        ? localizedName(lang, hiddenExit.projectNameAr, hiddenExit.projectNameEn)
+        : t('inquiryStateSite')
+  const hiddenExitPerson: InquiryPerson | null = hiddenExit?.personName
+    ? {
+        icon: <UserCheck size={13} />,
+        label: t(hiddenExit.context === 'workshop' ? 'inquiryMovementOwner' : 'inquiryForeman'),
+        value: hiddenExit.personName,
+      }
+    : null
 
   let key: InquiryStateKey = 'unrecorded'
   let title: ReactNode
@@ -124,7 +153,11 @@ export function InquiryNow({
   if (sold) {
     key = 'sold'
     title = <span className="font-bold">{t('equipmentStatusSold')}</span>
-    if (last?.endedAt) {
+    if (hiddenExit && hiddenExitPlace) {
+      since = hiddenExit.at
+      place = t('inquiryLastRecordedExit').replace('{place}', hiddenExitPlace)
+      if (hiddenExitPerson) people.push(hiddenExitPerson)
+    } else if (last?.endedAt) {
       since = last.endedAt
       place = t('inquiryLastRecordedExit').replace(
         '{place}',
@@ -242,6 +275,11 @@ export function InquiryNow({
         value: hiddenWorkshop.ownerName,
       })
     nestedSite = presenceNestedSite
+  } else if (hiddenExit && hiddenExitPlace) {
+    title = <span className="font-bold">{t('inquiryStateUnrecorded')}</span>
+    since = hiddenExit.at
+    place = t('inquiryLastRecordedExit').replace('{place}', hiddenExitPlace)
+    if (hiddenExitPerson) people.push(hiddenExitPerson)
   } else if (last) {
     title = <span className="font-bold">{t('inquiryStateUnrecorded')}</span>
     since = last.endedAt

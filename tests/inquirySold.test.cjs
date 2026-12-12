@@ -236,7 +236,7 @@ test('the screen reads status and the last movement, and passes them on', () => 
   assert.match(screen, /markers: inquiryYearMarkers\(codeChanges, days\)/)
   assert.match(
     screen,
-    /<InquiryNow\s+visits=\{visits\}\s+state=\{state\}\s+presence=\{openPresence\}\s+now=\{now\}\s+sold=\{sold\}\s+\/>/,
+    /<InquiryNow\s+visits=\{visits\}\s+state=\{state\}\s+presence=\{openPresence\}\s+now=\{now\}\s+sold=\{sold\}\s+hiddenExit=\{hiddenExit\}\s+\/>/,
   )
   assert.match(screen, /markers=\{year\.markers\}/)
   assert.match(screen, /codeChanges=\{codeChanges\}\s+sold=\{sold\}/)

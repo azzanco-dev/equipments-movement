@@ -48,9 +48,14 @@ const EDIT = fn(CODE, 'admin_update_movement')
 test('the file sorts last after 0237, LF only, forward only, ends with its guard and NOTIFY', () => {
   const files = fs.readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort()
   assert.ok(FILE > '20261209160000_0237_supplier_additional_amount_per_unit.sql')
-  // 0239 (supplier invoices) sorts after it and recreates neither function.
+  // 0239 (supplier invoices) and 0240 (the inquiry's last exit: one new
+  // function) sort after it and recreate neither function.
   const later = files.filter((f) => f > FILE)
-  assert.ok(later.every((f) => f === '20261212120000_0239_supplier_invoices.sql'), 'only 0239 sorts after 0238')
+  const KNOWN_LATER = [
+    '20261212120000_0239_supplier_invoices.sql',
+    '20261212140000_0240_inquiry_last_exit.sql',
+  ]
+  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 and 0240 sort after 0238')
   assert.ok(!SQL.includes('\r'))
   assert.match(SQL.trimEnd(), /END;\n\$\$;\n\nNOTIFY pgrst, 'reload schema';$/)
   assert.match(CODE, /DO \$\$[\s\S]*RAISE EXCEPTION '0238:/)

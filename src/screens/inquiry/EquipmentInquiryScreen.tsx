@@ -56,6 +56,11 @@ import {
 } from '@/lib/visitTimeline'
 import { parseEquipmentPresence, type EquipmentPresence } from '@/lib/equipmentPresence'
 import {
+  inquiryHiddenLastExit,
+  inquiryLastExitIsHidden,
+  type InquiryHiddenLastExit,
+} from '@/lib/inquiryHiddenVisit'
+import {
   inquiryCountFrom,
   inquiryOpenVisitLine,
   inquirySoldOf,
@@ -220,6 +225,9 @@ type InquiryState =
       lastMovementAt: number | null
       /** The two open visits and their facts. */
       presence: EquipmentPresence
+      /** The latest movement when it is an exit this reader cannot read
+       *  (owner 2026-12-12), for «الوضع الحالي» of a unit that is outside. */
+      lastExit: InquiryHiddenLastExit | null
     }
   | 'error'
   | null
@@ -518,13 +526,29 @@ export function EquipmentInquiryScreen({
             .abortSignal(signal),
         ])
       if (signal.aborted) return
-      setDetailLoadedId(id)
       const row = equipmentResult.data as InquiryEquipmentRow | null
       // A failed or malformed presence read is the page's error state, never
       // a guessed state.
       const presence = presenceResult.error
         ? null
         : parseEquipmentPresence(presenceResult.data)
+      // A unit that is outside, its latest movement an exit this reader
+      // cannot read (owner 2026-12-12): the project and foreman of that exit
+      // from `get_equipment_last_exit` (0240), asked only then. A database
+      // without the function, or a failed read, leaves the place and date
+      // the presence row already gives — never an error of the page.
+      let lastExit: InquiryHiddenLastExit | null = null
+      if (presence && inquiryLastExitIsHidden(presence)) {
+        const lastExitResult = await supabase
+          .rpc('get_equipment_last_exit', { p_equipment_id: id })
+          .abortSignal(signal)
+        if (signal.aborted) return
+        lastExit = inquiryHiddenLastExit(
+          presence,
+          lastExitResult.error ? null : lastExitResult.data,
+        )
+      }
+      setDetailLoadedId(id)
       if (!presence) setInquiryState('error')
       else {
         // Migration 0129: «جديدة» is the row's age, not "no movement"; the
@@ -542,6 +566,7 @@ export function EquipmentInquiryScreen({
             }),
           lastMovementAt: Number.isFinite(lastAt) ? lastAt : null,
           presence,
+          lastExit,
         })
       }
       setCodeChangesError(Boolean(codeChangesResult.error))
@@ -693,6 +718,8 @@ export function EquipmentInquiryScreen({
 
   const openPresence =
     inquiryState && inquiryState !== 'error' ? inquiryState.presence : null
+  const hiddenExit =
+    inquiryState && inquiryState !== 'error' ? inquiryState.lastExit : null
   useEffect(() => {
     if (
       !equipmentId ||
@@ -1185,6 +1212,7 @@ export function EquipmentInquiryScreen({
                   presence={openPresence}
                   now={now}
                   sold={sold}
+                  hiddenExit={hiddenExit}
                 />
               </section>
 

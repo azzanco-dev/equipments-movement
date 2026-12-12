@@ -130,7 +130,7 @@ test('«الوضع الحالي» draws the hidden visit from those facts only',
   // stay is nested in.
   assert.match(
     now,
-    /since = hiddenWorkshop\?\.since \?\? null\s+if \(hiddenWorkshop\?\.ownerName\)\s+people\.push\(\{\s+icon: <UserCheck size=\{13\} \/>,\s+label: t\('inquiryMovementOwner'\),\s+value: hiddenWorkshop\.ownerName,\s+\}\)\s+nestedSite = presenceNestedSite\s+\} else if \(last\) \{/,
+    /since = hiddenWorkshop\?\.since \?\? null\s+if \(hiddenWorkshop\?\.ownerName\)\s+people\.push\(\{\s+icon: <UserCheck size=\{13\} \/>,\s+label: t\('inquiryMovementOwner'\),\s+value: hiddenWorkshop\.ownerName,\s+\}\)\s+nestedSite = presenceNestedSite\s+\} else if \(hiddenExit && hiddenExitPlace\) \{/,
   )
   // The nested project box of a hidden visit: no company, the foreman alone.
   assert.match(
@@ -153,7 +153,9 @@ test('the helper picks its fields from the presence type, with no runtime import
     /'siteOpen' \| 'siteEntryAt' \| 'siteSupervisorName' \| 'siteProjectNameAr' \| 'siteProjectNameEn'/,
   )
   assert.match(lib, /'workshopOpen' \| 'workshopEntryAt' \| 'workshopSupervisorName'/)
-  assert.doesNotMatch(lib, /Driver|Company|Contractor|EntryId|MovementId/)
+  // The latest movement's id is read only to know it is masked
+  // (tests/inquiryLastExit0240.test.cjs).
+  assert.doesNotMatch(lib, /Driver|Company|Contractor|EntryId/)
 })
 
 test('the database already answers these names: no migration belongs to this change', () => {
