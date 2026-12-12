@@ -651,6 +651,9 @@ function HoursHub() {
         selectedRow.project_name_en,
       )
     : localizedName(lang, rows[0]?.project_name_ar, rows[0]?.project_name_en)
+  const projectNameEn =
+    (selectedRow ? selectedRow.project_name_en : rows[0]?.project_name_en) ??
+    null
 
   const panel = !selected ? (
     hubState === 'loading' ? (
@@ -672,6 +675,7 @@ function HoursHub() {
     <HoursProjectPanel
       companyName={companyName}
       projectName={projectName}
+      projectNameEn={projectNameEn}
       month={month}
       rows={rows}
       loading={rowsState === 'loading' || rowsState === 'idle'}

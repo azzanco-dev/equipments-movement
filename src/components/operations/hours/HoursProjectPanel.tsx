@@ -62,6 +62,10 @@ export interface HoursSelection {
 export interface HoursProjectPanelProps {
   companyName: string
   projectName: string
+  /** The project's English name, shown beside the heading on the Arabic
+   *  page (owner 2026-12-12, «اضف جنب اسم المشروع, اسم المشروع
+   *  بالانقليزي»); null when the project has none. */
+  projectNameEn?: string | null
   month: MonthKey
   rows: readonly HoursSlotRow[]
   loading?: boolean
@@ -113,6 +117,7 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
   const {
     companyName,
     projectName,
+    projectNameEn = null,
     month,
     rows,
     loading = false,
@@ -220,12 +225,31 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
   // project or month (owner 2026-12-07, «skeleton loading»).
   if (loading) return <HoursProjectPanelSkeleton />
 
+  // The English name beside the Arabic heading; the English page already
+  // shows it as the heading.
+  const englishName = projectNameEn?.trim() ?? ''
+  const secondName =
+    lang === 'ar' && englishName && englishName !== projectName.trim()
+      ? englishName
+      : null
+
   return (
     <div className="flex flex-col gap-4 rounded-xl border bg-bg p-4 lg:max-h-full lg:min-h-0">
       {/* The head. */}
       <div className="flex flex-col items-start gap-0.5">
         <span className="text-xs text-muted">{companyName}</span>
-        <h2 className="text-lg font-bold text-fg">{projectName}</h2>
+        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <h2 className="text-lg font-bold text-fg">{projectName}</h2>
+          {secondName && (
+            <bdi
+              dir="ltr"
+              lang="en"
+              className="break-words text-sm font-medium text-muted"
+            >
+              {secondName}
+            </bdi>
+          )}
+        </div>
         <span className="text-xs text-muted">
           {t('opsHubPanelMeta')
             .replace('{units}', rentalUnitsWords(rows.length, lang))
