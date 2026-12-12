@@ -729,15 +729,17 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
         <CompanyNumberChip value={row.contractor_equipment_code} />
       </span>
       {row.equipment_type && (
-        <span className="w-full min-w-0 truncate text-xs text-fg">
+        <span className="truncate-safe w-full min-w-0 text-xs text-fg">
           {row.equipment_type}
         </span>
       )}
       {/* Owner 2026-12-12 («اضف اسم المورد تحت رقم المعدة والنوع»): the
-          supplier's name, or the owner for a unit that has no supplier. */}
+          supplier's name, or the owner for a unit that has no supplier.
+          `truncate-safe`, not `truncate`: plain truncation cut the Arabic
+          letters that hang below the line («جزء من بعض الحروف ماكول من تحت»). */}
       {ownerLine && (
         <span
-          className="w-full min-w-0 truncate text-xs text-muted"
+          className="truncate-safe w-full min-w-0 text-xs leading-5 text-muted"
           title={ownerLine}
         >
           {ownerLine}

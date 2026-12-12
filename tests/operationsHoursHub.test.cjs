@@ -746,6 +746,9 @@ test('the unit cell: the plate beside the code, the type, then the supplier', ()
     row,
     /const ownerLine =\s+row\.equipment_lessor_name\?\.trim\(\) \|\|\s+\(row\.equipment_ownership_status\s+\? t\(ownershipBadge\(row\.equipment_ownership_status\)\.key\)/,
   )
+  // Arabic letters that hang below the line are not cut: the safe truncation.
+  assert.match(cell, /className="truncate-safe w-full min-w-0 text-xs leading-5 text-muted"/)
+  assert.doesNotMatch(cell, /[" ]truncate[" ]/)
   // The name comes with the row's read: no extra query.
   const data = read('src', 'lib', 'operationsHoursData.ts')
   assert.match(data, /pending_note,entry_log_id,equipment_lessor_name'/)
