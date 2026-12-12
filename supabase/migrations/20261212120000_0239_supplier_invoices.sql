@@ -8,20 +8,28 @@
 --     party whatever the case and the spaces), its date, an optional
 --     «مبلغ الفاتورة حسب المورد» (the amount the supplier wrote, BEFORE VAT;
 --     only compared with ours, it never blocks), an optional file (PDF /
---     JPEG / PNG / WEBP up to 5 MB, private bucket supplier-invoices, path
---     <invoice id>/<file>) and the unit-months it covers.
---   - ONE party per invoice, the party of the supplier POs: a lessor row
---     (lessor_id) OR an owner class (owner_class: takween, third_party_f,
---     third_party_partnership_b) — exactly one. Owned «العزاني» units (the
---     alazani class, the internal POs) never enter a supplier invoice.
+--     JPEG / PNG / WEBP, no size limit of ours — owner 2026-12-12 «شيل قيد
+--     المساحة», as 0241 for the sales invoices —, private bucket
+--     supplier-invoices, path <invoice id>/<file>) and the unit-months it
+--     covers.
+--   - ONE party per invoice: a SUPPLIER row (lessor_id, NOT NULL). Owner
+--     2026-12-12 «ماتجي للمشتريات الا معدات الموردين فقط»: only the units of
+--     external suppliers reach purchasing — the units of an owner class
+--     (takween, third_party_f, third_party_partnership_b: a PO with
+--     owner_class and no lessor) and the owned «العزاني» units (the internal
+--     POs) never enter «بانتظار الفوترة», a statement or a supplier invoice.
 --   - A month record goes on a supplier invoice when its hours are APPROVED
 --     (status ready, or invoiced — the CLIENT side's mark of 0236; the
 --     supplier side is independent of it and never reads or changes that
---     status), its card's supplier line belongs to a PO of the invoice's
---     party, and its supplier due is computable (a supplier price, and the
---     line's additional amount when there is additional work). A month HELD
---     from client invoicing («موقوف عن الفوترة») still shows to purchasing
---     with its reason and may be put on a supplier invoice.
+--     status), its card's supplier line belongs to an APPROVED PO of the
+--     invoice's supplier (owner 2026-12-12 «تنتظر الاعتماد»: a unit on a
+--     DRAFT PO waits until the PO is approved), and its supplier due is
+--     computable (a supplier price, and the line's additional amount when
+--     there is additional work). A month HELD from client invoicing
+--     («موقوف عن الفوترة») still shows to purchasing with its reason and may
+--     be put on a supplier invoice, EXCEPT when the hold's reason is
+--     no_timesheet «لا يوجد كرت تحضير» (owner 2026-12-12 «المانع الوحيد هو
+--     عدم وجود كرت التحضير»); the reasons no_po and other do not block.
 --   - The amount is COMPUTED, never typed: the line freezes the supplier
 --     figures of sales_card_months at the moment the month is added
 --     (supplier_due_basic / supplier_due_additional / their total, the
@@ -71,13 +79,16 @@
 --        for one NOT EXISTS: a supplier-invoiced record is SKIPPED like a
 --        client-invoiced one (keeps its stamp, not counted), so D1 never
 --        fires from it and the project-month's open records still move.
--- E. The readers: the list view supplier_invoice_list (security_invoker),
---    supplier_invoice_waiting(month) — one row per party — and
---    supplier_invoice_waiting_units(month, lessor, class) — the party's
---    unit-months (both SECURITY INVOKER: the caller's RLS, purchasing.view),
---    with the shared IMMUTABLE helper supplier_invoice_blocked_reason.
--- F. The private bucket supplier-invoices (5 MB, PDF / JPEG / PNG / WEBP),
---    path <invoice id>/<file>, and its storage policies.
+-- E. The readers: the list view supplier_invoice_list (security_invoker)
+--    and supplier_invoice_waiting_units(month, supplier, company, project —
+--    the last three optional): «بانتظار الفوترة» as ONE FLAT LIST of
+--    unit-months with the supplier's columns (owner 2026-12-12 «الثاني»:
+--    the second model, the equipment list filtered by supplier, company and
+--    project), also the rows of one supplier's statement PDF (SECURITY
+--    INVOKER: the caller's RLS, purchasing.view), with the shared IMMUTABLE
+--    helper supplier_invoice_blocked_reason.
+-- F. The private bucket supplier-invoices (no size limit of its own, PDF /
+--    JPEG / PNG / WEBP), path <invoice id>/<file>, and its storage policies.
 --
 -- Reads the columns of sales_card_months (0235 / 0237: supplier_due_basic,
 -- supplier_due_additional, supplier_due_total, supplier_additional_missing,
@@ -89,16 +100,21 @@
 -- 0229 (D3, same signature, grants restated).
 --
 -- Stable tokens: purchasing_manage_required (42501, assert_purchasing_manage);
--- invalid_party, invalid_lessor, invalid_owner_class, invalid_invoice_number,
--- invalid_invoice_date, invalid_supplier_amount, invalid_items, invalid_file
--- (22023); supplier_invoice_number_taken (23505); supplier_invoice_not_found,
+-- invalid_lessor, invalid_invoice_number, invalid_invoice_date,
+-- invalid_supplier_amount, invalid_items, invalid_file (22023);
+-- supplier_invoice_number_taken (23505); supplier_invoice_not_found,
 -- card_month_not_found (P0002); supplier_invoice_internal_party,
 -- card_month_already_supplier_invoiced, card_month_not_approved,
--- card_month_owned, card_month_no_supplier_po,
+-- card_month_owned, card_month_not_supplier_unit, card_month_no_supplier_po,
+-- supplier_po_not_approved, card_month_no_timesheet,
 -- supplier_invoice_party_mismatch, card_month_supplier_unpriced,
 -- supplier_additional_amount_missing, card_month_not_on_supplier_invoice,
 -- supplier_invoice_empty, card_month_supplier_invoiced, movement_invoiced
 -- (55000). The per-month refusals carry DETAIL = the month record id.
+--
+-- Migration order: production already holds 0240 and 0241, which sort after
+-- this file, so `db push` needs --include-all for it (it touches nothing of
+-- theirs).
 --
 -- No data statement: no row of an existing table changes, no updated_at
 -- moves (the only INSERT outside a function body is the bucket row).
@@ -108,7 +124,8 @@
 -- ===========================================================================
 --   SELECT count(*) FROM public.supplier_invoices;            -- 0
 --   SELECT id, public FROM storage.buckets WHERE id = 'supplier-invoices';
---   SELECT * FROM public.supplier_invoice_waiting(date '2026-11-01');
+--   SELECT count(*), count(*) FILTER (WHERE blocked_reason IS NULL)
+--   FROM public.supplier_invoice_waiting_units(date '2026-11-01');
 --   SELECT max(updated_at) FROM public.equipment_card_months;  -- unchanged
 --   Rehearsal (inside BEGIN … ROLLBACK): a project-month with one record on
 --   a supplier invoice and one open → set_project_month_standard_hours
@@ -121,13 +138,8 @@
 -- ===========================================================================
 CREATE TABLE public.supplier_invoices (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  -- The party: a lessor row OR an owner class, exactly one (as supplier_pos).
-  lessor_id uuid REFERENCES public.lessors(id) ON DELETE RESTRICT,
-  owner_class text
-    CONSTRAINT supplier_invoices_owner_class_check
-      CHECK (owner_class IS NULL OR owner_class IN ('takween', 'third_party_f', 'third_party_partnership_b')),
-  CONSTRAINT supplier_invoices_party_check
-    CHECK ((lessor_id IS NOT NULL) <> (owner_class IS NOT NULL)),
+  -- The party: the supplier (an external supplier's lessor row).
+  lessor_id uuid NOT NULL REFERENCES public.lessors(id) ON DELETE RESTRICT,
   -- The supplier's own number.
   invoice_number text NOT NULL
     CONSTRAINT supplier_invoices_number_check
@@ -149,7 +161,7 @@ CREATE TABLE public.supplier_invoices (
   file_name text
     CONSTRAINT supplier_invoices_file_name_check CHECK (file_name IS NULL OR char_length(file_name) BETWEEN 1 AND 200),
   file_size integer
-    CONSTRAINT supplier_invoices_file_size_check CHECK (file_size IS NULL OR file_size BETWEEN 1 AND 5242880),
+    CONSTRAINT supplier_invoices_file_size_check CHECK (file_size IS NULL OR file_size >= 1),
   file_type text
     CONSTRAINT supplier_invoices_file_type_check
       CHECK (file_type IS NULL OR file_type IN ('application/pdf', 'image/jpeg', 'image/png', 'image/webp')),
@@ -161,19 +173,11 @@ CREATE TABLE public.supplier_invoices (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
--- One number once per party, whatever the case and the spaces.
+-- One number once per supplier, whatever the case and the spaces.
 CREATE UNIQUE INDEX supplier_invoices_lessor_number_unique
-  ON public.supplier_invoices (lessor_id, upper(btrim(invoice_number)))
-  WHERE lessor_id IS NOT NULL;
-CREATE UNIQUE INDEX supplier_invoices_owner_class_number_unique
-  ON public.supplier_invoices (owner_class, upper(btrim(invoice_number)))
-  WHERE owner_class IS NOT NULL;
+  ON public.supplier_invoices (lessor_id, upper(btrim(invoice_number)));
 CREATE INDEX supplier_invoices_lessor_date_idx
-  ON public.supplier_invoices (lessor_id, invoice_date DESC)
-  WHERE lessor_id IS NOT NULL;
-CREATE INDEX supplier_invoices_owner_class_date_idx
-  ON public.supplier_invoices (owner_class, invoice_date DESC)
-  WHERE owner_class IS NOT NULL;
+  ON public.supplier_invoices (lessor_id, invoice_date DESC);
 CREATE INDEX supplier_invoices_date_idx
   ON public.supplier_invoices (invoice_date DESC, created_at DESC);
 
@@ -182,14 +186,12 @@ CREATE TRIGGER supplier_invoices_updated_at
   FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
 
 COMMENT ON TABLE public.supplier_invoices IS
-  '0239: «فاتورة المورد» — an invoice issued by a supplier outside the program and recorded by purchasing: the party (a lessor or an owner class, exactly one; never the alazani class), the supplier''s own number (unique per party, case and spaces ignored), its date, the optional amount the supplier wrote before VAT (compared only), the frozen totals (subtotal = the sum of its lines, vat_amount = round(subtotal × vat_rate / 100, 2), total) and an optional file in the private bucket supplier-invoices. Read by purchasing.view; written only by the supplier invoice functions (purchasing.manage).';
+  '0239: «فاتورة المورد» — an invoice issued by a supplier outside the program and recorded by purchasing: the party (an external supplier, lessor_id; never an owner class nor the owned units), the supplier''s own number (unique per supplier, case and spaces ignored), its date, the optional amount the supplier wrote before VAT (compared only), the frozen totals (subtotal = the sum of its lines, vat_amount = round(subtotal × vat_rate / 100, 2), total) and an optional file in the private bucket supplier-invoices. Read by purchasing.view; written only by the supplier invoice functions (purchasing.manage).';
 
 COMMENT ON COLUMN public.supplier_invoices.lessor_id IS
-  '0239: the party when it is a supplier row (lessors); NULL when the party is an owner class. Exactly one of lessor_id and owner_class (supplier_invoices_party_check).';
-COMMENT ON COLUMN public.supplier_invoices.owner_class IS
-  '0239: the party when it is an owner class (takween, third_party_f, third_party_partnership_b — the classes of supplier_pos.owner_class; the alazani class never has a supplier invoice); NULL for a lessor.';
+  '0239: the party — the external supplier (lessors) whose approved POs carry every unit of the invoice. Only external suppliers'' units reach purchasing (owner 2026-12-12): no owner-class party.';
 COMMENT ON COLUMN public.supplier_invoices.invoice_number IS
-  '0239: the number the supplier printed on the invoice, trimmed, 1 to 50 characters; unique per party compared as upper(btrim()) (supplier_invoices_lessor_number_unique, supplier_invoices_owner_class_number_unique).';
+  '0239: the number the supplier printed on the invoice, trimmed, 1 to 50 characters; unique per supplier compared as upper(btrim()) (supplier_invoices_lessor_number_unique).';
 COMMENT ON COLUMN public.supplier_invoices.invoice_date IS
   '0239: the date the supplier printed on the invoice.';
 COMMENT ON COLUMN public.supplier_invoices.supplier_amount IS
@@ -207,7 +209,7 @@ COMMENT ON COLUMN public.supplier_invoices.file_path IS
 COMMENT ON COLUMN public.supplier_invoices.file_name IS
   '0239: the original file name (1 to 200 characters), set with file_path.';
 COMMENT ON COLUMN public.supplier_invoices.file_size IS
-  '0239: the file size in bytes (1 to 5 MB), set with file_path.';
+  '0239: the file size in bytes (1 or more; no ceiling of ours — the Storage service keeps its project-wide one), set with file_path.';
 COMMENT ON COLUMN public.supplier_invoices.file_type IS
   '0239: the file type (PDF, JPEG, PNG or WEBP), set with file_path.';
 COMMENT ON COLUMN public.supplier_invoices.created_by IS
@@ -341,7 +343,7 @@ ALTER TABLE public.equipment_card_events
   );
 
 COMMENT ON TABLE public.equipment_card_events IS
-  '0172 / 0174 / 0185 / 0225 / 0236 / 0239: append-only audit of an equipment card — the month records (month_recorded, month_updated, month_deleted; payload month, hours, old_hours, days, old_days, note and, since 0225, additional_hours / additional_days / standard_hours / status with their old values), the pricing (client_price_changed, pricing_approved, pricing_returned), the period (card_ended, card_reopened), since 0225 the review of a month (month_submitted, month_approved, month_returned {via: approver | figures_changed | standard_hours_changed, note}, month_held {reason_id, reason_code, note, old_reason_id, old_note}, month_released, standard_hours_changed {old_standard_hours, new_standard_hours}), since 0236 the sales invoice (month_invoiced {month, invoice_id, invoice_number, amount}, month_uninvoiced {month, invoice_id, invoice_number, via: removed | invoice_deleted}) and, since 0239, the supplier invoice (month_supplier_invoiced {month, month_id, invoice_id, invoice_number, lessor_id, owner_class, amount}, month_supplier_uninvoiced {month, month_id, invoice_id, invoice_number, amount, via: removed | invoice_deleted}) — with the actor and the actor''s name at the time. Read by sales.view or purchasing.view; written only by the card functions; no update or delete path.';
+  '0172 / 0174 / 0185 / 0225 / 0236 / 0239: append-only audit of an equipment card — the month records (month_recorded, month_updated, month_deleted; payload month, hours, old_hours, days, old_days, note and, since 0225, additional_hours / additional_days / standard_hours / status with their old values), the pricing (client_price_changed, pricing_approved, pricing_returned), the period (card_ended, card_reopened), since 0225 the review of a month (month_submitted, month_approved, month_returned {via: approver | figures_changed | standard_hours_changed, note}, month_held {reason_id, reason_code, note, old_reason_id, old_note}, month_released, standard_hours_changed {old_standard_hours, new_standard_hours}), since 0236 the sales invoice (month_invoiced {month, invoice_id, invoice_number, amount}, month_uninvoiced {month, invoice_id, invoice_number, via: removed | invoice_deleted}) and, since 0239, the supplier invoice (month_supplier_invoiced {month, month_id, invoice_id, invoice_number, lessor_id, amount}, month_supplier_uninvoiced {month, month_id, invoice_id, invoice_number, amount, via: removed | invoice_deleted}) — with the actor and the actor''s name at the time. Read by sales.view or purchasing.view; written only by the card functions; no update or delete path.';
 
 -- ===========================================================================
 -- C. The writers
@@ -487,7 +489,7 @@ BEGIN
               HINT = 'The unit is on no supplier purchase order.';
     END IF;
 
-    SELECT sp.lessor_id, sp.owner_class, sp.is_internal INTO v_po
+    SELECT sp.lessor_id, sp.owner_class, sp.is_internal, sp.approval_status INTO v_po
     FROM public.supplier_pos sp
     WHERE sp.id = v_row.supplier_po_id;
     IF v_po.is_internal OR v_po.owner_class = 'alazani' THEN
@@ -496,12 +498,34 @@ BEGIN
               DETAIL = v_month.id::text,
               HINT = 'An internal purchase order has no supplier invoice.';
     END IF;
-    IF v_po.lessor_id IS DISTINCT FROM v_invoice.lessor_id
-       OR v_po.owner_class IS DISTINCT FROM v_invoice.owner_class THEN
+    -- Owner 2026-12-12: only external suppliers' units reach purchasing; a
+    -- PO of an owner class (takween, F, B) has no lessor.
+    IF v_po.lessor_id IS NULL THEN
+      RAISE EXCEPTION 'card_month_not_supplier_unit'
+        USING ERRCODE = '55000',
+              DETAIL = v_month.id::text,
+              HINT = 'Only the units of external suppliers have a supplier invoice.';
+    END IF;
+    IF v_po.lessor_id IS DISTINCT FROM v_invoice.lessor_id THEN
       RAISE EXCEPTION 'supplier_invoice_party_mismatch'
         USING ERRCODE = '55000',
               DETAIL = v_month.id::text,
-              HINT = 'Every unit of a supplier invoice is on a purchase order of the invoice''s party.';
+              HINT = 'Every unit of a supplier invoice is on a purchase order of the invoice''s supplier.';
+    END IF;
+    -- Owner 2026-12-12 «تنتظر الاعتماد»: a unit on a draft PO waits.
+    IF v_po.approval_status IS DISTINCT FROM 'approved' THEN
+      RAISE EXCEPTION 'supplier_po_not_approved'
+        USING ERRCODE = '55000',
+              DETAIL = v_month.id::text,
+              HINT = 'The unit''s purchase order is a draft: approve it first.';
+    END IF;
+    -- Owner 2026-12-12 «المانع الوحيد هو عدم وجود كرت التحضير»: of the client
+    -- holds, only «لا يوجد كرت تحضير» blocks the supplier invoice too.
+    IF v_row.hold_reason_code = 'no_timesheet' THEN
+      RAISE EXCEPTION 'card_month_no_timesheet'
+        USING ERRCODE = '55000',
+              DETAIL = v_month.id::text,
+              HINT = 'The month is held for a missing timesheet.';
     END IF;
 
     IF v_row.supplier_due_basic IS NULL THEN
@@ -546,7 +570,6 @@ BEGIN
         'invoice_id', p_invoice_id,
         'invoice_number', v_invoice.invoice_number,
         'lessor_id', v_invoice.lessor_id,
-        'owner_class', v_invoice.owner_class,
         'amount', v_row.supplier_due_basic + v_row.supplier_due_additional
       )
     );
@@ -558,14 +581,13 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.supplier_invoice_attach_months(uuid, uuid[]) IS
-  '0239: internal — puts month records on a supplier invoice: a non-empty list of distinct ids (invalid_items), each existing (card_month_not_found), on no supplier invoice yet (card_month_already_supplier_invoiced), approved — ready, or invoiced to the client (card_month_not_approved) —, not an owned unit nor on an internal PO (card_month_owned), with a supplier line (card_month_no_supplier_po) of a PO of the invoice''s party (supplier_invoice_party_mismatch), a computable supplier due (card_month_supplier_unpriced) and its additional part covered (supplier_additional_amount_missing); every per-month refusal carries DETAIL = the record id. A client hold does not matter. Locks the cards then the months; writes the frozen line from sales_card_months (supplier_due_basic, supplier_due_additional, their total, the supplier price and unit, the effective standard hours, the additional amount, the figures) and records month_supplier_invoiced; the month''s status is not touched. Returns the count. Not callable by clients.';
+  '0239: internal — puts month records on a supplier invoice: a non-empty list of distinct ids (invalid_items), each existing (card_month_not_found), on no supplier invoice yet (card_month_already_supplier_invoiced), approved — ready, or invoiced to the client (card_month_not_approved) —, not an owned unit nor on an internal PO (card_month_owned), with a supplier line (card_month_no_supplier_po) of a PO of an external supplier (an owner-class PO: card_month_not_supplier_unit), of the invoice''s supplier (supplier_invoice_party_mismatch), APPROVED (supplier_po_not_approved), not held from client invoicing for a missing timesheet (hold reason no_timesheet: card_month_no_timesheet; the other hold reasons do not matter), with a computable supplier due (card_month_supplier_unpriced) and its additional part covered (supplier_additional_amount_missing); every per-month refusal carries DETAIL = the record id. Locks the cards then the months; writes the frozen line from sales_card_months (supplier_due_basic, supplier_due_additional, their total, the supplier price and unit, the effective standard hours, the additional amount, the figures) and records month_supplier_invoiced; the month''s status is not touched. Returns the count. Not callable by clients.';
 
 REVOKE ALL ON FUNCTION public.supplier_invoice_attach_months(uuid, uuid[]) FROM PUBLIC, anon, authenticated;
 
 -- C4. create_supplier_invoice.
 CREATE FUNCTION public.create_supplier_invoice(
   p_lessor_id uuid,
-  p_owner_class text,
   p_number text,
   p_date date,
   p_supplier_amount numeric,
@@ -583,24 +605,17 @@ DECLARE
 BEGIN
   PERFORM public.assert_purchasing_manage();
 
-  -- The party: a lessor OR an owner class, never the alazani class.
-  IF (p_lessor_id IS NULL) = (p_owner_class IS NULL) THEN
-    RAISE EXCEPTION 'invalid_party'
+  -- The party: an existing supplier, not an internal one.
+  IF p_lessor_id IS NULL
+     OR NOT EXISTS (SELECT 1 FROM public.lessors ls WHERE ls.id = p_lessor_id) THEN
+    RAISE EXCEPTION 'invalid_lessor'
       USING ERRCODE = '22023',
-            HINT = 'A supplier invoice has one party: a supplier or an owner class.';
+            HINT = 'A supplier invoice has one party: an existing supplier.';
   END IF;
-  IF p_owner_class IS NOT NULL
-     AND p_owner_class NOT IN ('alazani', 'takween', 'third_party_f', 'third_party_partnership_b') THEN
-    RAISE EXCEPTION 'invalid_owner_class' USING ERRCODE = '22023';
-  END IF;
-  IF p_owner_class = 'alazani' THEN
+  IF EXISTS (SELECT 1 FROM public.lessors ls WHERE ls.id = p_lessor_id AND ls.is_internal) THEN
     RAISE EXCEPTION 'supplier_invoice_internal_party'
       USING ERRCODE = '55000',
-            HINT = 'Owned units have no supplier invoice.';
-  END IF;
-  IF p_lessor_id IS NOT NULL
-     AND NOT EXISTS (SELECT 1 FROM public.lessors ls WHERE ls.id = p_lessor_id) THEN
-    RAISE EXCEPTION 'invalid_lessor' USING ERRCODE = '22023';
+            HINT = 'An internal supplier has no supplier invoice.';
   END IF;
 
   v_number := public.sales_invoice_clean_number(p_number);
@@ -612,8 +627,7 @@ BEGIN
   IF EXISTS (
     SELECT 1 FROM public.supplier_invoices i
     WHERE upper(btrim(i.invoice_number)) = upper(v_number)
-      AND ((p_lessor_id IS NOT NULL AND i.lessor_id = p_lessor_id)
-           OR (p_owner_class IS NOT NULL AND i.owner_class = p_owner_class))
+      AND i.lessor_id = p_lessor_id
   ) THEN
     RAISE EXCEPTION 'supplier_invoice_number_taken'
       USING ERRCODE = '23505',
@@ -622,9 +636,9 @@ BEGIN
 
   BEGIN
     INSERT INTO public.supplier_invoices (
-      lessor_id, owner_class, invoice_number, invoice_date, supplier_amount, created_by
+      lessor_id, invoice_number, invoice_date, supplier_amount, created_by
     )
-    VALUES (p_lessor_id, p_owner_class, v_number, p_date, v_amount, auth.uid())
+    VALUES (p_lessor_id, v_number, p_date, v_amount, auth.uid())
     RETURNING id INTO v_id;
   EXCEPTION WHEN unique_violation THEN
     RAISE EXCEPTION 'supplier_invoice_number_taken'
@@ -639,11 +653,11 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION public.create_supplier_invoice(uuid, text, text, date, numeric, uuid[]) IS
-  '0239: «فاتورة مورد جديدة» — records a supplier invoice issued outside the program: the party, a lessor OR an owner class (invalid_party; invalid_lessor; invalid_owner_class; the alazani class: supplier_invoice_internal_party), the supplier''s number (trimmed, 1 to 50: invalid_invoice_number; unique per party whatever the case: supplier_invoice_number_taken 23505), the date (invalid_invoice_date), the optional amount the supplier wrote before VAT (invalid_supplier_amount) and the month records it covers (supplier_invoice_attach_months: approved, of the party, priced, not on another supplier invoice). One transaction: a refused month refuses the invoice. Needs purchasing.manage. Returns the invoice id.';
+COMMENT ON FUNCTION public.create_supplier_invoice(uuid, text, date, numeric, uuid[]) IS
+  '0239: «تسجيل فاتورة المورد» — records a supplier invoice issued outside the program: the supplier (an existing lessor: invalid_lessor; an internal one: supplier_invoice_internal_party; only external suppliers reach purchasing), the supplier''s number (trimmed, 1 to 50: invalid_invoice_number; unique per supplier whatever the case: supplier_invoice_number_taken 23505), the date (invalid_invoice_date), the optional amount the supplier wrote before VAT (invalid_supplier_amount) and the month records it covers (supplier_invoice_attach_months: approved hours, an approved PO of that supplier, no missing-timesheet hold, priced, not on another supplier invoice). One transaction: a refused month refuses the invoice. Needs purchasing.manage. Returns the invoice id.';
 
-REVOKE ALL ON FUNCTION public.create_supplier_invoice(uuid, text, text, date, numeric, uuid[]) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.create_supplier_invoice(uuid, text, text, date, numeric, uuid[]) TO authenticated;
+REVOKE ALL ON FUNCTION public.create_supplier_invoice(uuid, text, date, numeric, uuid[]) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.create_supplier_invoice(uuid, text, date, numeric, uuid[]) TO authenticated;
 
 -- C5. update_supplier_invoice: the number, the date, the supplier's amount.
 CREATE FUNCTION public.update_supplier_invoice(
@@ -692,8 +706,7 @@ BEGIN
     SELECT 1 FROM public.supplier_invoices i
     WHERE upper(btrim(i.invoice_number)) = upper(v_number)
       AND i.id <> p_invoice_id
-      AND ((v_old.lessor_id IS NOT NULL AND i.lessor_id = v_old.lessor_id)
-           OR (v_old.owner_class IS NOT NULL AND i.owner_class = v_old.owner_class))
+      AND i.lessor_id = v_old.lessor_id
   ) THEN
     RAISE EXCEPTION 'supplier_invoice_number_taken'
       USING ERRCODE = '23505',
@@ -713,7 +726,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.update_supplier_invoice(uuid, text, date, numeric, boolean) IS
-  '0239: changes a supplier invoice''s number (invalid_invoice_number; supplier_invoice_number_taken within its party), date (invalid_invoice_date) and «مبلغ الفاتورة حسب المورد» (p_supplier_amount NULL keeps it, p_clear_supplier_amount true empties it; invalid_supplier_amount); the party and the months never change here. supplier_invoice_not_found. Needs purchasing.manage.';
+  '0239: changes a supplier invoice''s number (invalid_invoice_number; supplier_invoice_number_taken within its supplier), date (invalid_invoice_date) and «مبلغ الفاتورة حسب المورد» (p_supplier_amount NULL keeps it, p_clear_supplier_amount true empties it; invalid_supplier_amount); the supplier and the months never change here. supplier_invoice_not_found. Needs purchasing.manage.';
 
 REVOKE ALL ON FUNCTION public.update_supplier_invoice(uuid, text, date, numeric, boolean) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.update_supplier_invoice(uuid, text, date, numeric, boolean) TO authenticated;
@@ -943,11 +956,11 @@ BEGIN
      OR v_parts[1] <> p_invoice_id::text
      OR v_parts[2] = ''
      OR v_name IS NULL OR char_length(v_name) > 200
-     OR p_size IS NULL OR p_size < 1 OR p_size > 5242880
+     OR p_size IS NULL OR p_size < 1
      OR p_type IS NULL OR p_type NOT IN ('application/pdf', 'image/jpeg', 'image/png', 'image/webp') THEN
     RAISE EXCEPTION 'invalid_file'
       USING ERRCODE = '22023',
-            HINT = 'A file <invoice id>/<name>: PDF, JPEG, PNG or WEBP up to 5 MB.';
+            HINT = 'A file <invoice id>/<name>: a non-empty PDF, JPEG, PNG or WEBP.';
   END IF;
 
   UPDATE public.supplier_invoices
@@ -959,7 +972,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.set_supplier_invoice_file(uuid, text, text, integer, text) IS
-  '0239: stores (or with p_path NULL clears) the file of a supplier invoice after its upload to the bucket supplier-invoices at <invoice id>/<file> (invalid_file: the path shape, a name of 1 to 200, 1 byte to 5 MB, PDF / JPEG / PNG / WEBP). supplier_invoice_not_found. Needs purchasing.manage. Returns the previous path when it changed (the screen removes that object), else NULL.';
+  '0239: stores (or with p_path NULL clears) the file of a supplier invoice after its upload to the bucket supplier-invoices at <invoice id>/<file> (invalid_file: the path shape, a name of 1 to 200, at least 1 byte — no ceiling of ours, owner 2026-12-12 —, PDF / JPEG / PNG / WEBP). supplier_invoice_not_found. Needs purchasing.manage. Returns the previous path when it changed (the screen removes that object), else NULL.';
 
 REVOKE ALL ON FUNCTION public.set_supplier_invoice_file(uuid, text, text, integer, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.set_supplier_invoice_file(uuid, text, text, integer, text) TO authenticated;
@@ -1189,10 +1202,7 @@ AS
 SELECT
   i.id,
   i.lessor_id,
-  i.owner_class,
   ls.name AS lessor_name,
-  -- The lessor's name, else the owner class key (the screen names it).
-  COALESCE(ls.name, i.owner_class) AS party_name,
   i.invoice_number,
   i.invoice_date,
   i.supplier_amount,
@@ -1237,14 +1247,17 @@ LEFT JOIN LATERAL (
 LEFT JOIN public.profile_names pn ON pn.id = i.created_by;
 
 COMMENT ON VIEW public.supplier_invoice_list IS
-  '0239: one row per supplier invoice for the list «فواتير الموردين»: the header, the party (lessor_id / owner_class, lessor_name, party_name = the lessor''s name else the owner class key), the supplier''s amount, the frozen totals, amount_difference (the supplier''s amount minus the subtotal, NULL while not typed), has_file and the file, the number of units, projects and months (first and last, month_list and project_ids for the filters), the creator''s name, created_at / updated_at. security_invoker: the tables'' RLS applies (purchasing.view).';
+  '0239: one row per supplier invoice for the list «فواتير الموردين»: the header, the supplier (lessor_id, lessor_name), the supplier''s amount, the frozen totals, amount_difference (the supplier''s amount minus the subtotal, NULL while not typed), has_file and the file, the number of units, projects and months (first and last, month_list and project_ids for the filters), the creator''s name, created_at / updated_at. security_invoker: the tables'' RLS applies (purchasing.view).';
 
 REVOKE ALL ON public.supplier_invoice_list FROM PUBLIC, anon;
 GRANT SELECT ON public.supplier_invoice_list TO authenticated;
 
--- E2. Why an approved month cannot go on a supplier invoice yet.
+-- E2. Why an approved month cannot go on a supplier invoice yet (the rules
+-- of supplier_invoice_attach_months, in the order the screen names them).
 CREATE FUNCTION public.supplier_invoice_blocked_reason(
   p_status text,
+  p_po_approval_status text,
+  p_hold_reason_code text,
   p_due_basic numeric,
   p_due_additional numeric,
   p_additional_missing boolean
@@ -1256,140 +1269,37 @@ SET search_path = public, pg_temp
 AS $$
   SELECT CASE
     WHEN p_status IS NULL OR p_status NOT IN ('ready', 'invoiced') THEN 'not_approved'
+    WHEN p_po_approval_status IS DISTINCT FROM 'approved' THEN 'po_not_approved'
+    WHEN p_hold_reason_code = 'no_timesheet' THEN 'no_timesheet'
     WHEN p_due_basic IS NULL THEN 'no_supplier_price'
     WHEN p_additional_missing IS TRUE OR p_due_additional IS NULL THEN 'additional_missing'
   END
 $$;
 
-COMMENT ON FUNCTION public.supplier_invoice_blocked_reason(text, numeric, numeric, boolean) IS
-  '0239: why a month record cannot go on a supplier invoice yet — not_approved (status draft / under_review), no_supplier_price (no computable supplier_due_basic: no price, or a unit with no rule), additional_missing (additional work without the supplier line''s amount) — or NULL when it can; the rules of supplier_invoice_attach_months, from the columns of sales_card_months.';
+COMMENT ON FUNCTION public.supplier_invoice_blocked_reason(text, text, text, numeric, numeric, boolean) IS
+  '0239: why a month record cannot go on a supplier invoice yet — not_approved (hours draft / under_review), po_not_approved (the supplier PO is a draft: «تنتظر الاعتماد», owner 2026-12-12), no_timesheet (held from client invoicing for «لا يوجد كرت تحضير»; the other hold reasons do not block), no_supplier_price (no computable supplier_due_basic: no price, or a unit with no rule), additional_missing (additional work without the supplier line''s amount) — or NULL when it can; the rules of supplier_invoice_attach_months, from the columns of sales_card_months and the PO''s approval_status.';
 
-REVOKE ALL ON FUNCTION public.supplier_invoice_blocked_reason(text, numeric, numeric, boolean) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.supplier_invoice_blocked_reason(text, numeric, numeric, boolean) TO authenticated;
+REVOKE ALL ON FUNCTION public.supplier_invoice_blocked_reason(text, text, text, numeric, numeric, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.supplier_invoice_blocked_reason(text, text, text, numeric, numeric, boolean) TO authenticated;
 
--- E3. «بانتظار الفوترة»: one row per party for a work month.
-CREATE FUNCTION public.supplier_invoice_waiting(p_month date)
-RETURNS TABLE (
-  lessor_id uuid,
-  owner_class text,
-  party_name text,
-  contact_person text,
-  contact_number text,
-  recorded_units integer,
-  waiting_units integer,
-  ready_units integer,
-  blocked_units integer,
-  no_price_units integer,
-  additional_missing_units integer,
-  not_approved_units integer,
-  held_units integer,
-  invoiced_units integer,
-  waiting_hours numeric,
-  waiting_due numeric,
-  last_invoice_id uuid,
-  last_invoice_number text,
-  last_invoice_date date
-)
-LANGUAGE sql
-STABLE
-SECURITY INVOKER
-SET search_path = public, pg_temp
-AS $$
-  WITH r AS (
-    SELECT
-      sp.lessor_id,
-      sp.owner_class,
-      s.id,
-      s.status,
-      s.hours,
-      s.supplier_due_total,
-      (s.hold_id IS NOT NULL AND s.status <> 'invoiced') AS held,
-      (sil.id IS NOT NULL) AS on_invoice,
-      public.supplier_invoice_blocked_reason(
-        s.status, s.supplier_due_basic, s.supplier_due_additional, s.supplier_additional_missing
-      ) AS blocked_reason
-    FROM public.sales_card_months s
-    JOIN public.supplier_pos sp ON sp.id = s.supplier_po_id
-    LEFT JOIN public.supplier_invoice_lines sil ON sil.card_month_id = s.id
-    WHERE s.month = date_trunc('month', p_month::timestamp)::date
-      AND s.owned IS NOT TRUE
-      AND s.supplier_line_id IS NOT NULL
-      AND sp.owner_class IS DISTINCT FROM 'alazani'
-      AND NOT sp.is_internal
-  ),
-  g AS (
-    SELECT
-      r.lessor_id,
-      r.owner_class,
-      count(*)::integer AS recorded_units,
-      count(*) FILTER (WHERE NOT r.on_invoice AND r.status IN ('ready', 'invoiced'))::integer AS waiting_units,
-      count(*) FILTER (WHERE NOT r.on_invoice AND r.blocked_reason IS NULL)::integer AS ready_units,
-      count(*) FILTER (
-        WHERE NOT r.on_invoice AND r.blocked_reason IN ('no_supplier_price', 'additional_missing')
-      )::integer AS blocked_units,
-      count(*) FILTER (WHERE NOT r.on_invoice AND r.blocked_reason = 'no_supplier_price')::integer AS no_price_units,
-      count(*) FILTER (WHERE NOT r.on_invoice AND r.blocked_reason = 'additional_missing')::integer
-        AS additional_missing_units,
-      count(*) FILTER (WHERE NOT r.on_invoice AND r.blocked_reason = 'not_approved')::integer AS not_approved_units,
-      count(*) FILTER (WHERE NOT r.on_invoice AND r.held)::integer AS held_units,
-      count(*) FILTER (WHERE r.on_invoice)::integer AS invoiced_units,
-      COALESCE(sum(r.hours) FILTER (WHERE NOT r.on_invoice AND r.status IN ('ready', 'invoiced')), 0)
-        AS waiting_hours,
-      COALESCE(sum(r.supplier_due_total) FILTER (WHERE NOT r.on_invoice AND r.blocked_reason IS NULL), 0)
-        AS waiting_due
-    FROM r
-    GROUP BY r.lessor_id, r.owner_class
-  )
-  SELECT
-    g.lessor_id,
-    g.owner_class,
-    COALESCE(ls.name, g.owner_class) AS party_name,
-    ls.contact_person,
-    ls.contact_number,
-    g.recorded_units,
-    g.waiting_units,
-    g.ready_units,
-    g.blocked_units,
-    g.no_price_units,
-    g.additional_missing_units,
-    g.not_approved_units,
-    g.held_units,
-    g.invoiced_units,
-    g.waiting_hours,
-    g.waiting_due,
-    li.id,
-    li.invoice_number,
-    li.invoice_date
-  FROM g
-  LEFT JOIN public.lessors ls ON ls.id = g.lessor_id
-  LEFT JOIN LATERAL (
-    SELECT i.id, i.invoice_number, i.invoice_date
-    FROM public.supplier_invoices i
-    WHERE (g.lessor_id IS NOT NULL AND i.lessor_id = g.lessor_id)
-       OR (g.owner_class IS NOT NULL AND i.owner_class = g.owner_class)
-    ORDER BY i.invoice_date DESC, i.created_at DESC, i.id DESC
-    LIMIT 1
-  ) li ON true
-  ORDER BY COALESCE(ls.name, g.owner_class), g.lessor_id, g.owner_class
-$$;
-
-COMMENT ON FUNCTION public.supplier_invoice_waiting(date) IS
-  '0239: «بانتظار الفوترة» of the supplier invoices — ONE ROW PER PARTY (the party of the card''s supplier PO: lessor_id or owner_class; owned units and internal / alazani POs left out) for the Saudi work month of p_month (any day names it), over the RECORDED months of sales_card_months: party_name (the lessor''s name, else the owner class key), the lessor''s contact_person and contact_number, recorded_units, and among the months on no supplier invoice: waiting_units (approved: ready or invoiced to the client, blocked or not), ready_units (can go on an invoice now), blocked_units (no_price_units + additional_missing_units), not_approved_units (draft / under_review), held_units (held from client invoicing), then invoiced_units (on a supplier invoice), waiting_hours (the hours of the waiting units), waiting_due (the supplier due of the ready ones), and the party''s latest supplier invoice (id, number, date). SECURITY INVOKER: the caller''s RLS (purchasing.view for the POs and the invoices).';
-
-REVOKE ALL ON FUNCTION public.supplier_invoice_waiting(date) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.supplier_invoice_waiting(date) TO authenticated;
-
--- E4. The party's unit-months for a work month (the new-invoice page and the
--- PDF statement).
+-- E3. «بانتظار الفوترة»: the flat list of the external suppliers'
+-- unit-months of a work month (owner 2026-12-12 «الثاني»: the equipment list
+-- filtered by supplier, company and project), also the rows of one
+-- supplier's statement PDF (p_lessor_id given) and of the new-invoice page.
 CREATE FUNCTION public.supplier_invoice_waiting_units(
   p_month date,
-  p_lessor_id uuid,
-  p_owner_class text
+  p_lessor_id uuid DEFAULT NULL,
+  p_company_id uuid DEFAULT NULL,
+  p_project_id uuid DEFAULT NULL
 )
 RETURNS TABLE (
   card_month_id uuid,
   card_id uuid,
   month date,
+  lessor_id uuid,
+  lessor_name text,
+  lessor_contact_person text,
+  lessor_contact_number text,
   equipment_id uuid,
   equipment_code text,
   equipment_type text,
@@ -1404,6 +1314,7 @@ RETURNS TABLE (
   contractor_equipment_code text,
   supplier_po_id uuid,
   supplier_po_number text,
+  supplier_po_approval_status text,
   supplier_line_id uuid,
   status text,
   display_status text,
@@ -1436,6 +1347,10 @@ AS $$
     s.id,
     s.card_id,
     s.month,
+    sp.lessor_id,
+    ls.name,
+    ls.contact_person,
+    ls.contact_number,
     s.equipment_id,
     s.equipment_code,
     s.equipment_type,
@@ -1450,6 +1365,7 @@ AS $$
     s.contractor_equipment_code,
     s.supplier_po_id,
     s.supplier_po_number,
+    sp.approval_status,
     s.supplier_line_id,
     s.status,
     s.display_status,
@@ -1471,7 +1387,8 @@ AS $$
     -- A month already on a supplier invoice is done: no reason.
     CASE
       WHEN sil.id IS NULL THEN public.supplier_invoice_blocked_reason(
-        s.status, s.supplier_due_basic, s.supplier_due_additional, s.supplier_additional_missing
+        s.status, sp.approval_status, s.hold_reason_code,
+        s.supplier_due_basic, s.supplier_due_additional, s.supplier_additional_missing
       )
     END,
     si.id,
@@ -1479,25 +1396,27 @@ AS $$
     sil.amount
   FROM public.sales_card_months s
   JOIN public.supplier_pos sp ON sp.id = s.supplier_po_id
+  LEFT JOIN public.lessors ls ON ls.id = sp.lessor_id
   LEFT JOIN public.supplier_invoice_lines sil ON sil.card_month_id = s.id
   LEFT JOIN public.supplier_invoices si ON si.id = sil.invoice_id
   WHERE s.month = date_trunc('month', p_month::timestamp)::date
     AND s.owned IS NOT TRUE
     AND s.supplier_line_id IS NOT NULL
-    AND sp.owner_class IS DISTINCT FROM 'alazani'
+    -- Only external suppliers' units (owner 2026-12-12): a PO of a lessor,
+    -- never an owner class, never internal.
+    AND sp.lessor_id IS NOT NULL
     AND NOT sp.is_internal
-    AND (
-      (p_lessor_id IS NOT NULL AND p_owner_class IS NULL AND sp.lessor_id = p_lessor_id)
-      OR (p_owner_class IS NOT NULL AND p_lessor_id IS NULL AND sp.owner_class = p_owner_class)
-    )
+    AND (p_lessor_id IS NULL OR sp.lessor_id = p_lessor_id)
+    AND (p_company_id IS NULL OR s.company_id = p_company_id)
+    AND (p_project_id IS NULL OR s.project_id = p_project_id)
   ORDER BY s.equipment_code, s.id
 $$;
 
-COMMENT ON FUNCTION public.supplier_invoice_waiting_units(date, uuid, text) IS
-  '0239: the unit-months of ONE party (p_lessor_id OR p_owner_class, exactly one; else no row) for the Saudi work month of p_month, from the recorded months of sales_card_months whose card''s supplier PO belongs to that party (owned units and internal / alazani POs left out): the month record id, the card, the unit (code, type, plate, chassis), company, project, «ترقيم الشركة», the supplier PO (id, number, line), the status and display_status with the client hold''s reason (code, names) and note when held, the figures, the supplier price and unit, the effective standard hours, the supplier line''s additional amount, the supplier due (basic, additional, total), blocked_reason (NULL, not_approved, no_supplier_price or additional_missing — supplier_invoice_blocked_reason; NULL once on a supplier invoice) and the supplier invoice it is on (id, number, the frozen amount). Ordered by unit code. SECURITY INVOKER: the caller''s RLS (purchasing.view).';
+COMMENT ON FUNCTION public.supplier_invoice_waiting_units(date, uuid, uuid, uuid) IS
+  '0239: «بانتظار الفوترة» of the supplier invoices as ONE FLAT LIST (owner 2026-12-12, the second model): the unit-months of the Saudi work month of p_month whose card''s supplier PO belongs to an EXTERNAL SUPPLIER (a lessor; owner-class, internal and owned units left out), optionally of one supplier (p_lessor_id — also the rows of that supplier''s statement PDF and of the new-invoice page), one company and one project (NULL = all; PostgREST filters, order and range apply on top, e.g. the search by code or plate): the month record id, the card, the supplier (id, name, contact person and number), the unit (code, type, plate, chassis), company, project, «ترقيم الشركة», the supplier PO (id, number, approval_status, line), the status and display_status with the client hold''s reason (code, names) and note when held, the figures, the supplier price and unit, the effective standard hours, the supplier line''s additional amount, the supplier due (basic, additional, total), blocked_reason (NULL, not_approved, po_not_approved, no_timesheet, no_supplier_price or additional_missing — supplier_invoice_blocked_reason; NULL once on a supplier invoice) and the supplier invoice it is on (id, number, the frozen amount). Ordered by unit code. SECURITY INVOKER: the caller''s RLS (purchasing.view).';
 
-REVOKE ALL ON FUNCTION public.supplier_invoice_waiting_units(date, uuid, text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.supplier_invoice_waiting_units(date, uuid, text) TO authenticated;
+REVOKE ALL ON FUNCTION public.supplier_invoice_waiting_units(date, uuid, uuid, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.supplier_invoice_waiting_units(date, uuid, uuid, uuid) TO authenticated;
 
 -- ===========================================================================
 -- F. The files: the private bucket supplier-invoices
@@ -1507,7 +1426,8 @@ VALUES (
   'supplier-invoices',
   'supplier-invoices',
   false,
-  5242880,
+  -- No limit of its own (owner 2026-12-12, as 0241): the Storage ceiling.
+  NULL,
   ARRAY['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
 )
 ON CONFLICT (id) DO UPDATE

@@ -5,12 +5,13 @@ const test = require('node:test')
 
 // Migration 0239: «فواتير الموردين» — the supplier invoices of the rental
 // cycle. A supplier invoice issued outside the program and recorded by
-// purchasing: one party (a lessor or an owner class, never alazani), the
-// supplier's number unique per party, an optional supplier amount before VAT,
-// the approved unit-months with their supplier amounts frozen, VAT on top, a
-// private bucket for the file, and a month that cannot go back to hours
-// editing while it is on one. Static checks on the migration text, no
-// database.
+// purchasing: one party (an external supplier, never an owner class nor the
+// owned units — owner 2026-12-12), the supplier's number unique per supplier,
+// an optional supplier amount before VAT, the approved unit-months of
+// approved POs with their supplier amounts frozen, VAT on top, a private
+// bucket for the file (no size limit of ours), «بانتظار الفوترة» as one flat
+// list (the second model), and a month that cannot go back to hours editing
+// while it is on one. Static checks on the migration text, no database.
 const ROOT = path.join(__dirname, '..')
 const DIR = path.join(ROOT, 'supabase', 'migrations')
 const FILE = '20261212120000_0239_supplier_invoices.sql'
@@ -66,26 +67,20 @@ test('it recreates no view or function of 0235 / 0236 / 0237 / 0238 and changes 
   assert.doesNotMatch(SQL, /SET status =/)
 })
 
-test('the invoice: one party, never alazani, number unique per party, supplier amount, totals, file', () => {
+test('the invoice: one external supplier, number unique per supplier, supplier amount, totals, file', () => {
   const table = between('CREATE TABLE public.supplier_invoices (', '\n);')
-  assert.match(table, /lessor_id uuid REFERENCES public\.lessors\(id\) ON DELETE RESTRICT/)
-  assert.match(table, /owner_class IN \('takween', 'third_party_f', 'third_party_partnership_b'\)/)
-  assert.doesNotMatch(table, /'alazani'/)
-  assert.match(table, /CHECK \(\(lessor_id IS NOT NULL\) <> \(owner_class IS NOT NULL\)\)/)
+  assert.match(table, /lessor_id uuid NOT NULL REFERENCES public\.lessors\(id\) ON DELETE RESTRICT/)
+  assert.doesNotMatch(table, /owner_class|'alazani'/)
   assert.match(table, /invoice_number = btrim\(invoice_number\) AND char_length\(invoice_number\) BETWEEN 1 AND 50/)
   assert.match(table, /supplier_amount numeric\(14, 2\)\s+CONSTRAINT supplier_invoices_supplier_amount_check/)
   assert.match(table, /vat_rate numeric\(5, 2\) NOT NULL DEFAULT 15/)
   for (const col of ['subtotal', 'vat_amount', 'total'])
     assert.match(table, new RegExp(`${col} numeric\\(14, 2\\) NOT NULL DEFAULT 0`), col)
-  assert.match(table, /file_size IS NULL OR file_size BETWEEN 1 AND 5242880/)
+  assert.match(table, /CHECK \(file_size IS NULL OR file_size >= 1\)/)
   assert.match(table, /updated_at timestamptz NOT NULL DEFAULT now\(\)/)
   assert.match(
     SQL,
-    /CREATE UNIQUE INDEX supplier_invoices_lessor_number_unique\s+ON public\.supplier_invoices \(lessor_id, upper\(btrim\(invoice_number\)\)\)\s+WHERE lessor_id IS NOT NULL;/,
-  )
-  assert.match(
-    SQL,
-    /CREATE UNIQUE INDEX supplier_invoices_owner_class_number_unique\s+ON public\.supplier_invoices \(owner_class, upper\(btrim\(invoice_number\)\)\)\s+WHERE owner_class IS NOT NULL;/,
+    /CREATE UNIQUE INDEX supplier_invoices_lessor_number_unique\s+ON public\.supplier_invoices \(lessor_id, upper\(btrim\(invoice_number\)\)\);/,
   )
   assert.match(
     SQL,
@@ -151,7 +146,7 @@ test('the card events keep every earlier type and gain the supplier invoice', ()
 
 test('every callable writer: definer, fixed search_path, purchasing.manage first, granted, commented', () => {
   const callable = {
-    create_supplier_invoice: 'uuid, text, text, date, numeric, uuid[]',
+    create_supplier_invoice: 'uuid, text, date, numeric, uuid[]',
     update_supplier_invoice: 'uuid, text, date, numeric, boolean',
     add_supplier_invoice_months: 'uuid, uuid[]',
     remove_supplier_invoice_months: 'uuid, uuid[]',
@@ -195,18 +190,18 @@ test('every callable writer: definer, fixed search_path, purchasing.manage first
   for (const name of created) assert.match(SQL, new RegExp(`COMMENT ON FUNCTION public\\.${name}\\(`), name)
 })
 
-test('create: the party, the number, the date, the amount', () => {
+test('create: the supplier, the number, the date, the amount', () => {
   const body = fn('create_supplier_invoice')
   for (const token of [
-    'invalid_party',
-    'invalid_owner_class',
-    'supplier_invoice_internal_party',
     'invalid_lessor',
+    'supplier_invoice_internal_party',
     'invalid_invoice_date',
     'supplier_invoice_number_taken',
   ])
     assert.ok(body.includes(`RAISE EXCEPTION '${token}'`), token)
-  assert.match(body, /IF p_owner_class = 'alazani' THEN/)
+  assert.doesNotMatch(body, /owner_class|invalid_party/)
+  assert.match(body, /IF p_lessor_id IS NULL\s+OR NOT EXISTS \(SELECT 1 FROM public\.lessors ls WHERE ls\.id = p_lessor_id\) THEN/)
+  assert.match(body, /ls\.id = p_lessor_id AND ls\.is_internal/)
   assert.match(body, /v_number := public\.sales_invoice_clean_number\(p_number\);/)
   assert.match(body, /v_amount := public\.supplier_invoice_clean_amount\(p_supplier_amount\);/)
   assert.match(body, /EXCEPTION WHEN unique_violation THEN\s+RAISE EXCEPTION 'supplier_invoice_number_taken'\s+USING ERRCODE = '23505'/)
@@ -235,7 +230,10 @@ test('attach: the checks in order, the cards locked before the months, the froze
     'FROM public.sales_card_months s WHERE s.id = v_month.id',
     "RAISE EXCEPTION 'card_month_owned'",
     "RAISE EXCEPTION 'card_month_no_supplier_po'",
+    "RAISE EXCEPTION 'card_month_not_supplier_unit'",
     "RAISE EXCEPTION 'supplier_invoice_party_mismatch'",
+    "RAISE EXCEPTION 'supplier_po_not_approved'",
+    "RAISE EXCEPTION 'card_month_no_timesheet'",
     "RAISE EXCEPTION 'card_month_supplier_unpriced'",
     "RAISE EXCEPTION 'supplier_additional_amount_missing'",
     'INSERT INTO public.supplier_invoice_lines',
@@ -246,8 +244,13 @@ test('attach: the checks in order, the cards locked before the months, the froze
   // Approved hours: ready, or invoiced to the client; the status is read only.
   assert.match(body, /IF v_month\.status NOT IN \('ready', 'invoiced'\) THEN/)
   assert.doesNotMatch(body, /UPDATE public\.equipment_card_months/)
-  // No hold logic on the supplier side.
-  assert.doesNotMatch(body, /hold/i)
+  // Owner 2026-12-12: a draft PO waits; of the client holds only the
+  // missing timesheet blocks (no_po and other do not).
+  assert.match(body, /IF v_po\.lessor_id IS NULL THEN\s+RAISE EXCEPTION 'card_month_not_supplier_unit'/)
+  assert.match(body, /IF v_po\.approval_status IS DISTINCT FROM 'approved' THEN/)
+  assert.match(body, /IF v_row\.hold_reason_code = 'no_timesheet' THEN/)
+  assert.doesNotMatch(body, /'no_po'|'other'/)
+  assert.doesNotMatch(body, /v_invoice\.owner_class|'owner_class'/)
   // The amounts are the view's supplier dues of the moment, never typed.
   assert.match(body, /v_row\.supplier_due_basic, v_row\.supplier_due_additional,\s+v_row\.supplier_due_basic \+ v_row\.supplier_due_additional,/)
   assert.match(body, /v_row\.supplier_rate_unit, v_row\.supplier_price, v_row\.effective_standard_hours,/)
@@ -304,7 +307,7 @@ test('the readers run as the caller', () => {
   const view = between('CREATE VIEW public.supplier_invoice_list', ';')
   assert.match(view, /WITH \(security_invoker = true\)/)
   for (const col of [
-    'party_name',
+    'lessor_name',
     'supplier_amount',
     'amount_difference',
     'has_file',
@@ -316,50 +319,65 @@ test('the readers run as the caller', () => {
   ])
     assert.ok(view.includes(col), col)
   assert.match(SQL, /REVOKE ALL ON public\.supplier_invoice_list FROM PUBLIC, anon;\s+GRANT SELECT ON public\.supplier_invoice_list TO authenticated;/)
-  for (const [name, sig] of [
-    ['supplier_invoice_waiting', 'date'],
-    ['supplier_invoice_waiting_units', 'date, uuid, text'],
-  ]) {
-    const body = fn(name)
-    assert.match(body, /STABLE\s+SECURITY INVOKER\s+SET search_path = public, pg_temp/, name)
-    assert.match(body, /FROM public\.sales_card_months s/, name)
-    assert.match(body, /sp\.owner_class IS DISTINCT FROM 'alazani'/, name)
-    assert.match(body, /s\.owned IS NOT TRUE/, name)
-    assert.match(
-      SQL,
-      new RegExp(
-        `REVOKE ALL ON FUNCTION public\\.${name}\\(${sig}\\) FROM PUBLIC, anon;\\s+GRANT EXECUTE ON FUNCTION public\\.${name}\\(${sig}\\) TO authenticated;`,
-      ),
-      name,
-    )
-  }
-  const waiting = fn('supplier_invoice_waiting')
-  for (const col of [
-    'contact_person',
-    'contact_number',
-    'waiting_units',
-    'blocked_units',
-    'not_approved_units',
-    'waiting_hours',
-    'waiting_due',
-    'last_invoice_number',
-    'last_invoice_date',
-  ])
-    assert.ok(waiting.includes(col), col)
+  // Model 2 (owner 2026-12-12 «الثاني»): one flat list, no per-party reader.
+  assert.doesNotMatch(SQL, /FUNCTION public\.supplier_invoice_waiting\(/)
   const units = fn('supplier_invoice_waiting_units')
-  for (const col of ['hold_reason_name_ar', 'hold_note', 'display_status', 'blocked_reason', 'supplier_invoice_number', 'supplier_due_total'])
+  assert.match(units, /STABLE\s+SECURITY INVOKER\s+SET search_path = public, pg_temp/)
+  assert.match(units, /FROM public\.sales_card_months s/)
+  assert.match(units, /s\.owned IS NOT TRUE/)
+  // Only external suppliers' units: a lessor's PO, never internal.
+  assert.match(units, /AND sp\.lessor_id IS NOT NULL\s+AND NOT sp\.is_internal/)
+  assert.doesNotMatch(units, /owner_class/)
+  // The supplier, company and project are optional filters.
+  assert.match(units, /p_lessor_id uuid DEFAULT NULL,\s+p_company_id uuid DEFAULT NULL,\s+p_project_id uuid DEFAULT NULL/)
+  assert.match(units, /AND \(p_lessor_id IS NULL OR sp\.lessor_id = p_lessor_id\)/)
+  assert.match(units, /AND \(p_company_id IS NULL OR s\.company_id = p_company_id\)/)
+  assert.match(units, /AND \(p_project_id IS NULL OR s\.project_id = p_project_id\)/)
+  for (const col of [
+    'lessor_id uuid',
+    'lessor_name text',
+    'lessor_contact_person text',
+    'lessor_contact_number text',
+    'supplier_po_approval_status text',
+    'hold_reason_name_ar',
+    'hold_note',
+    'display_status',
+    'blocked_reason',
+    'supplier_invoice_number',
+    'supplier_due_total',
+  ])
     assert.ok(units.includes(col), col)
+  assert.match(
+    SQL,
+    /REVOKE ALL ON FUNCTION public\.supplier_invoice_waiting_units\(date, uuid, uuid, uuid\) FROM PUBLIC, anon;\s+GRANT EXECUTE ON FUNCTION public\.supplier_invoice_waiting_units\(date, uuid, uuid, uuid\) TO authenticated;/,
+  )
+  // The reasons in the order of the attach checks.
   const reason = fn('supplier_invoice_blocked_reason')
-  for (const r of ['not_approved', 'no_supplier_price', 'additional_missing']) assert.ok(reason.includes(`'${r}'`), r)
+  const order = ['not_approved', 'po_not_approved', 'no_timesheet', 'no_supplier_price', 'additional_missing'].map((r) =>
+    reason.indexOf(`THEN '${r}'`),
+  )
+  assert.ok(order.every((at) => at > 0), JSON.stringify(order))
+  assert.deepEqual([...order].sort((a, b) => a - b), order)
+  assert.match(reason, /WHEN p_po_approval_status IS DISTINCT FROM 'approved' THEN 'po_not_approved'/)
+  assert.match(reason, /WHEN p_hold_reason_code = 'no_timesheet' THEN 'no_timesheet'/)
 })
 
-test('the file: <invoice id>/<file>, PDF or image up to 5 MB, a private bucket', () => {
+test('only external suppliers: owner_class is read only to refuse it', () => {
+  const code = SQL.replace(/--[^\n]*/g, '').replace(/'(?:[^']|'')*'/g, "''")
+  const uses = [...code.matchAll(/[a-z_.]*owner_class[a-z_]*/g)].map((m) => m[0])
+  assert.deepEqual([...new Set(uses)].sort(), ['sp.owner_class', 'v_po.owner_class'])
+  assert.match(fn('supplier_invoice_attach_months'), /SELECT sp\.lessor_id, sp\.owner_class, sp\.is_internal, sp\.approval_status INTO v_po/)
+})
+
+test('the file: <invoice id>/<file>, PDF or image, no size limit of ours, a private bucket', () => {
   const body = fn('set_supplier_invoice_file')
   assert.match(body, /v_parts\[1\] <> p_invoice_id::text/)
-  assert.match(body, /p_size > 5242880/)
+  assert.match(body, /OR p_size IS NULL OR p_size < 1\n/)
+  // Owner 2026-12-12 «شيل قيد المساحة» (as 0241): no 5 MB anywhere.
+  assert.doesNotMatch(SQL, /5242880|5 MB/)
   assert.match(body, /RAISE EXCEPTION 'invalid_file'/)
   const bucket = between('INSERT INTO storage.buckets', ';')
-  assert.match(bucket, /'supplier-invoices',\s+'supplier-invoices',\s+false,\s+5242880,/)
+  assert.match(bucket, /'supplier-invoices',\s+'supplier-invoices',\s+false,\s+--[^\n]*\n\s+NULL,/)
   assert.match(bucket, /SET public = false/)
   for (const [kind, rule] of [
     ['select', 'can_read_supplier_invoice_object'],
