@@ -289,10 +289,16 @@ test('the file path has the shape the 0236 policies accept', () => {
     lib.salesInvoiceFileError({ type: 'image/gif', size: 10 }),
     'salesInvoiceErrFileType',
   )
+  // 0241 (owner 2026-12-12): no size limit of ours.
   assert.equal(
-    lib.salesInvoiceFileError({ type: 'application/pdf', size: 5 * 1024 * 1024 + 1 }),
-    'salesInvoiceErrFileSize',
+    lib.salesInvoiceFileError({ type: 'application/pdf', size: 500 * 1024 * 1024 }),
+    null,
   )
+  assert.equal(lib.salesInvoiceFileError({ type: 'application/pdf', size: 0 }), 'salesInvoiceErrFileEmpty')
+  assert.equal(lib.isStorageSizeRefusal({ statusCode: '413', message: 'x' }), true)
+  assert.equal(lib.isStorageSizeRefusal({ message: 'The object exceeded the maximum allowed size' }), true)
+  assert.equal(lib.isStorageSizeRefusal({ message: 'new row violates row-level security policy' }), false)
+  assert.equal(lib.isStorageSizeRefusal(null), false)
   assert.equal(lib.salesInvoiceFileError({ type: 'image/png', size: 1 }), null)
   assert.match(MIGRATION, /5242880,\n  ARRAY\['application\/pdf', 'image\/jpeg', 'image\/png', 'image\/webp'\]/)
 })

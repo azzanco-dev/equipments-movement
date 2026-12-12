@@ -560,9 +560,10 @@ export function recentMonthStarts(today: string, count = 24): string[] {
 
 // --- Files ----------------------------------------------------------------------------
 
-/** The bucket of 0236 and its limits: 5 MB, PDF or a JPEG / PNG / WEBP. */
+/** The bucket of 0236 and its rule: a PDF or a JPEG / PNG / WEBP image. No
+ *  size limit of ours since 0241 (owner 2026-12-12, «شيل قيد المساحة, خليه
+ *  يرفع زي مايبغى»): only the Storage service's own ceiling is left. */
 export const SALES_INVOICE_BUCKET = 'sales-invoices'
-export const SALES_INVOICE_FILE_MAX_BYTES = 5 * 1024 * 1024
 export const SALES_INVOICE_FILE_TYPES = [
   'application/pdf',
   'image/jpeg',
@@ -593,8 +594,19 @@ export function salesInvoiceFileError(file: {
 }): TranslationKey | null {
   if (!isSalesInvoiceFileType(file.type)) return 'salesInvoiceErrFileType'
   if (file.size <= 0) return 'salesInvoiceErrFileEmpty'
-  if (file.size > SALES_INVOICE_FILE_MAX_BYTES) return 'salesInvoiceErrFileSize'
   return null
+}
+
+/** Whether a failed Storage upload was refused for the file's size (the
+ *  service's own ceiling, or the bucket's 5 MB before 0241 is applied). */
+export function isStorageSizeRefusal(
+  error: { message?: string; statusCode?: string | number; status?: number } | null,
+): boolean {
+  if (!error) return false
+  if (String(error.statusCode ?? '') === '413' || error.status === 413) return true
+  return /exceeded the maximum allowed size|payload too large|entity too large/i.test(
+    error.message ?? '',
+  )
 }
 
 /**

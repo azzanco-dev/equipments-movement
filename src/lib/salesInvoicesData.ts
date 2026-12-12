@@ -6,6 +6,7 @@ import type { PostgresLikeError } from '@/lib/formValidation'
 import { localizedName } from '@/lib/localizedName'
 import {
   SALES_INVOICE_BUCKET,
+  isStorageSizeRefusal,
   salesInvoiceFileError,
   salesInvoiceFileName,
   salesInvoiceFilePath,
@@ -477,7 +478,12 @@ export async function uploadSalesInvoiceFile(
   const uploaded = await supabase.storage
     .from(SALES_INVOICE_BUCKET)
     .upload(path, file, { contentType: file.type, upsert: false })
-  if (uploaded.error) throw new SalesInvoiceFileError('salesInvoiceErrUploadFailed')
+  if (uploaded.error)
+    throw new SalesInvoiceFileError(
+      isStorageSizeRefusal(uploaded.error)
+        ? 'salesInvoiceErrFileSize'
+        : 'salesInvoiceErrUploadFailed',
+    )
   const result = asResult<string | null>(
     await supabase.rpc('set_sales_invoice_file', {
       p_invoice_id: invoiceId,

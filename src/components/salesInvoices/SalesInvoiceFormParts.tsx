@@ -13,8 +13,8 @@ import {
 
 /**
  * The file of «بيانات الفاتورة»: the picked (or stored) file's name and
- * size with a remove button, else «اختر الملف». PDF or an image, 5 MB at
- * most; the caller checks the rule when a file is picked.
+ * size with a remove button, else «اختر الملف». PDF or an image of any
+ * size (0241); the caller checks the rule when a file is picked.
  */
 export function SalesInvoiceFileField({
   id,
