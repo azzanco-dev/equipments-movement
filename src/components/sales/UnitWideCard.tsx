@@ -53,10 +53,10 @@ export interface UnitWideCardProps {
   contract: (UnitWideCardPo & { closed?: boolean }) | null
   /** Slot beside the contract line (the next stage: «ربط بعقد تاجير»). */
   contractAction?: ReactNode
-  /** A copy button after the supplier PO and the rental contract numbers
-   *  (owner 2026-12-12 on «عقود التاجير», «اضف زر النسخ لpo المورد و po
-   *  العميل لكل واحد زر»). */
-  copyPoNumbers?: boolean
+  /** A copy button after the rental contract's (client PO) number (owner
+   *  2026-12-12 on «عقود التاجير»: «اضف زر النسخ لpo المورد و po العميل»,
+   *  then «وشيل زر النسخ من po المورد في العقود» — the client PO only). */
+  copyContractNumber?: boolean
   /** Slot at the start of the card (the next stage: the selection box). */
   selection?: ReactNode
   /** The card as chosen by that selection. */
@@ -119,7 +119,7 @@ export function UnitWideCard({
   owned = false,
   contract,
   contractAction,
-  copyPoNumbers = false,
+  copyContractNumber = false,
   selection,
   selected = false,
   end,
@@ -249,19 +249,11 @@ export function UnitWideCard({
             {owned && !supplierPo ? supplierName : t('supplierPoSupplier')}
           </span>
           {supplierPo ? (
-            <span className="inline-flex shrink-0 items-center gap-0.5">
-              <PoPill
-                number={supplierPo.number}
-                href={supplierPo.href}
-                onNavigate={supplierPo.onNavigate}
-              />
-              {copyPoNumbers && (
-                <CopyButton
-                  value={supplierPo.number}
-                  what={t('copyWhatSupplierPo')}
-                />
-              )}
-            </span>
+            <PoPill
+              number={supplierPo.number}
+              href={supplierPo.href}
+              onNavigate={supplierPo.onNavigate}
+            />
           ) : (
             !owned && (
               <Badge tone="warning" size="sm">
@@ -284,7 +276,7 @@ export function UnitWideCard({
                   onNavigate={contract.onNavigate}
                   muted={contract.closed}
                 />
-                {copyPoNumbers && (
+                {copyContractNumber && (
                   <CopyButton
                     value={contract.number}
                     what={t('copyWhatClientPo')}

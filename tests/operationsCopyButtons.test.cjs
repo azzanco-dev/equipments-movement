@@ -131,20 +131,19 @@ test('the shared CopyButton: an IconButton with a name, a check, a clear failure
   assert.match(read('src/components/ui/Toast.tsx'), /export function useOptionalToast\(\)/)
 })
 
-test('«عقود التاجير»: a copy button after the supplier PO and after the client PO', () => {
+test('«عقود التاجير»: a copy button after the client PO only', () => {
   const card = read('src/components/sales/UnitWideCard.tsx')
-  assert.match(card, /copyPoNumbers = false/)
+  assert.match(card, /copyContractNumber = false/)
   assert.match(
     card,
-    /copyPoNumbers && \(\s*<CopyButton\s+value=\{supplierPo\.number\}\s+what=\{t\('copyWhatSupplierPo'\)\}/,
+    /copyContractNumber && \(\s*<CopyButton\s+value=\{contract\.number\}\s+what=\{t\('copyWhatClientPo'\)\}/,
   )
-  assert.match(
-    card,
-    /copyPoNumbers && \(\s*<CopyButton\s+value=\{contract\.number\}\s+what=\{t\('copyWhatClientPo'\)\}/,
-  )
+  // Owner 2026-12-12, «وشيل زر النسخ من po المورد في العقود».
+  assert.equal((card.match(/<CopyButton/g) ?? []).length, 1)
+  assert.doesNotMatch(card, /supplierPo\.number\}\s+what=/)
   // On the contracts page only: «كروت المعدات» was not asked for.
-  assert.match(read('src/components/sales/RentalUnitsList.tsx'), /\n\s+copyPoNumbers\n/)
-  assert.doesNotMatch(read('src/components/sales/OperationsCardsList.tsx'), /copyPoNumbers/)
+  assert.match(read('src/components/sales/RentalUnitsList.tsx'), /\n\s+copyContractNumber\n/)
+  assert.doesNotMatch(read('src/components/sales/OperationsCardsList.tsx'), /copyContractNumber/)
 })
 
 test('«ساعات التشغيل»: a copy button after the company number and after the PO', () => {
@@ -176,7 +175,6 @@ test('the copy wording: Arabic and English together, no hamza, no «تم»', () 
     'copyAction',
     'copyDone',
     'copyFailed',
-    'copyWhatSupplierPo',
     'copyWhatClientPo',
     'copyWhatCompanyNumber',
   ]
@@ -192,7 +190,7 @@ test('the copy wording: Arabic and English together, no hamza, no «تم»', () 
   assert.match(source, /copyFailed: 'تعذر نسخ \{what\}، انسخه يدويا'/)
   // The client PO is «عقد التاجير» on every screen (tests/rentalContractsLib).
   assert.match(source, /copyWhatClientPo: 'رقم عقد التاجير'/)
-  assert.match(source, /copyWhatSupplierPo: 'رقم PO المورد'/)
+  assert.doesNotMatch(source, /copyWhatSupplierPo/)
 })
 
 test('«فاتورة جديدة»: supplier, company number, contract PO with copy, and the price', () => {
