@@ -1064,7 +1064,6 @@ export const translations = {
     copyAction: 'نسخ {what}',
     copyDone: 'نُسخ {what}',
     copyFailed: 'تعذر نسخ {what}، انسخه يدويا',
-    copyWhatSupplierPo: 'رقم PO المورد',
     copyWhatClientPo: 'رقم عقد التاجير',
     copyWhatCompanyNumber: 'ترقيم الشركة',
     // party-documents (0182) — start
@@ -5664,7 +5663,6 @@ export const translations = {
     copyAction: 'Copy the {what}',
     copyDone: 'Copied: {what}',
     copyFailed: "Couldn't copy the {what}. Copy it by hand.",
-    copyWhatSupplierPo: 'supplier PO number',
     copyWhatClientPo: 'rental contract number',
     copyWhatCompanyNumber: 'company number',
     // party-documents (0182) — start

@@ -824,8 +824,8 @@ function RentalUnitCard({
             }
           : null
       }
-      // Owner 2026-12-12: a copy button for each PO number on this page.
-      copyPoNumbers
+      // Owner 2026-12-12: a copy button for the contract (client PO) number.
+      copyContractNumber
       contractAction={
         linkable ? (
           <Button
