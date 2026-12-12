@@ -194,3 +194,47 @@ test('the copy wording: Arabic and English together, no hamza, no «تم»', () 
   assert.match(source, /copyWhatClientPo: 'رقم عقد التاجير'/)
   assert.match(source, /copyWhatSupplierPo: 'رقم PO المورد'/)
 })
+
+test('«فاتورة جديدة»: supplier, company number, contract PO with copy, and the price', () => {
+  // Owner 2026-12-12: «في صفحة انشاء الفاتورة, ابغى تضيف تفاصيل, اسم المورد,
+  // ترقيم الشركة, رقم الPO وزر النسخ», then «برضه اضف سعر الساعة».
+  const select = read('src/lib/salesInvoicesData.ts')
+  const line = /INVOICEABLE_MONTH_SELECT =\s*'([^']*)'/.exec(select)[1].split(',')
+  for (const column of [
+    'client_po_number',
+    'contractor_equipment_code',
+    'equipment_lessor_name',
+    'equipment_ownership_status',
+    'effective_client_price',
+    'effective_client_price_unit',
+  ])
+    assert.ok(line.includes(column), column)
+
+  const parts = read('src/components/salesInvoices/InvoiceLineParts.tsx')
+  assert.match(parts, /displayCompanyNumber\(companyNumber\)/)
+  assert.match(
+    parts,
+    /<CopyButton\s+value=\{shownCompanyNumber\}\s+what=\{t\('copyWhatCompanyNumber'\)\}/,
+  )
+  // The contract pill is no link: it would leave the half-filled invoice.
+  assert.match(parts, /<PoPill number=\{contract\} \/>/)
+  assert.match(parts, /<CopyButton value=\{contract\} what=\{t\('copyWhatClientPo'\)\} \/>/)
+
+  const card = read('src/components/salesInvoices/InvoiceableMonthsCard.tsx')
+  assert.match(card, /companyNumber=\{row\.contractor_equipment_code\}/)
+  assert.match(card, /contractNumber=\{row\.client_po_number\}/)
+  assert.match(card, /row\.equipment_lessor_name\?\.trim\(\) \|\|/)
+  assert.match(card, /<th className=\{HEAD\}>\{t\('salesInvoicePrice'\)\}<\/th>/)
+  assert.match(
+    card,
+    /<SalePrice\s+value=\{row\.effective_client_price\}\s+unit=\{row\.effective_client_price_unit\}/,
+  )
+  // Six columns after the box: the full-width rows under a month follow.
+  assert.equal((card.match(/colSpan=\{6\}/g) ?? []).length, 2)
+  assert.doesNotMatch(card, /colSpan=\{5\}/)
+  // The invoice's own page keeps the short identity.
+  assert.doesNotMatch(
+    read('src/components/salesInvoices/SalesInvoiceLinesCard.tsx'),
+    /contractNumber=|companyNumber=/,
+  )
+})

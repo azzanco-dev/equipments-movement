@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from 'react'
 import { Lock } from 'lucide-react'
 import { Price } from '@/components/purchasing/Price'
+import { SalePrice } from '@/components/sales/SalePrice'
 import {
   InvoiceQuantity,
   InvoiceUnitIdentity,
@@ -21,6 +22,7 @@ import {
 import { cn } from '@/components/ui/cn'
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
+import { ownershipBadge } from '@/lib/equipmentForm'
 import { localizedName } from '@/lib/localizedName'
 import {
   invoiceMonthBlock,
@@ -146,7 +148,7 @@ export function InvoiceableMonthsCard({
             </p>
           )}
           <div className="overflow-x-auto rounded-lg border" data-field="rows">
-            <table className="w-full min-w-[720px] border-collapse">
+            <table className="w-full min-w-[820px] border-collapse">
               <caption className="sr-only">
                 {t('salesInvoiceReadyUnits')}
               </caption>
@@ -159,6 +161,7 @@ export function InvoiceableMonthsCard({
                   <th className={HEAD}>{t('salesInvoiceProject')}</th>
                   <th className={HEAD}>{t('salesInvoiceMonth')}</th>
                   <th className={HEAD}>{t('salesInvoiceHours')}</th>
+                  <th className={HEAD}>{t('salesInvoicePrice')}</th>
                   <th className={cn(HEAD, 'w-36 text-end')}>
                     {t('salesInvoiceAmount')}
                   </th>
@@ -217,6 +220,18 @@ export function InvoiceableMonthsCard({
                             code={row.equipment_code}
                             type={row.equipment_type}
                             noContract={!row.client_po_id}
+                            companyNumber={row.contractor_equipment_code}
+                            supplierName={
+                              row.equipment_lessor_name?.trim() ||
+                              (row.equipment_ownership_status
+                                ? t(
+                                    ownershipBadge(
+                                      row.equipment_ownership_status,
+                                    ).key,
+                                  )
+                                : null)
+                            }
+                            contractNumber={row.client_po_number}
                           />
                         </td>
                         <td className={CELL}>
@@ -240,6 +255,20 @@ export function InvoiceableMonthsCard({
                             pct={row.client_additional_pct}
                             amount={row.client_additional_amount}
                           />
+                        </td>
+                        {/* Owner 2026-12-12 («برضه اضف سعر الساعة»): the
+                            client's price with its unit («/ ساعة»). */}
+                        <td className={cn(CELL, 'whitespace-nowrap')}>
+                          {row.effective_client_price === null ||
+                          row.effective_client_price === undefined ||
+                          row.effective_client_price === '' ? (
+                            <span className="text-muted">—</span>
+                          ) : (
+                            <SalePrice
+                              value={row.effective_client_price}
+                              unit={row.effective_client_price_unit}
+                            />
+                          )}
                         </td>
                         <td className={cn(CELL, 'w-36 text-end')}>
                           {block ? (
@@ -272,7 +301,7 @@ export function InvoiceableMonthsCard({
                       {held && !isTicked && (
                         <tr className="bg-surface-hover/60">
                           <td />
-                          <td colSpan={5} className="px-3 pb-2 text-xs text-muted">
+                          <td colSpan={6} className="px-3 pb-2 text-xs text-muted">
                             {t('salesInvoiceHeldReason').replace(
                               '{reason}',
                               (lang === 'ar'
@@ -291,7 +320,7 @@ export function InvoiceableMonthsCard({
                       {needsReason && choice && (
                         <tr className="bg-surface-hover/60">
                           <td />
-                          <td colSpan={5} className="space-y-2 px-3 pb-3">
+                          <td colSpan={6} className="space-y-2 px-3 pb-3">
                             <p className="text-xs text-muted">
                               {t('salesInvoiceOutsideHint')}
                             </p>

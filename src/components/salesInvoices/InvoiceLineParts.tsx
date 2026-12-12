@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react'
 import { Info } from 'lucide-react'
 import { Price } from '@/components/purchasing/Price'
-import { Tooltip } from '@/components/ui'
+import { PoPill } from '@/components/sales/PoPill'
+import { CompanyNumberChip } from '@/components/sales/UnitIdentityCell'
+import { CopyButton, Tooltip } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
+import { displayCompanyNumber } from '@/lib/companyNumber'
 import {
   additionalWayText,
   countForm,
@@ -21,23 +24,57 @@ const DAY_KEYS: Record<CountForm, TranslationKey> = {
 }
 
 /** The unit of a row: its code in bold, its type muted under it, and an
- *  optional mark («بدون عقد تاجير»). */
+ *  optional mark («بدون عقد تاجير»). On «فاتورة جديدة» (owner 2026-12-12,
+ *  «ابغى تضيف تفاصيل, اسم المورد, ترقيم الشركة, رقم الPO وزر النسخ») it
+ *  also shows «ترقيم الشركة» beside the code, the supplier's name under the
+ *  type and the rental contract's (client PO) number, the two numbers each
+ *  with a copy button. The contract pill is no link there: it would leave
+ *  the half-filled invoice. */
 export function InvoiceUnitIdentity({
   code,
   type,
   noContract = false,
+  companyNumber,
+  supplierName,
+  contractNumber,
 }: {
   code: string | null
   type: string | null
   noContract?: boolean
+  companyNumber?: string | null
+  supplierName?: string | null
+  contractNumber?: string | null
 }) {
   const { t } = useI18n()
+  const shownCompanyNumber = displayCompanyNumber(companyNumber)
+  const contract = contractNumber?.trim()
   return (
     <span className="flex flex-col text-start">
-      <bdi dir="ltr" className="self-start font-semibold tabular-nums">
-        {code || '—'}
-      </bdi>
+      <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 self-start">
+        <bdi dir="ltr" className="font-semibold tabular-nums">
+          {code || '—'}
+        </bdi>
+        {shownCompanyNumber && (
+          <span className="inline-flex items-center gap-0.5">
+            <CompanyNumberChip value={shownCompanyNumber} />
+            <CopyButton
+              value={shownCompanyNumber}
+              what={t('copyWhatCompanyNumber')}
+              className="-my-1"
+            />
+          </span>
+        )}
+      </span>
       {type && <span className="text-xs text-muted">{type}</span>}
+      {supplierName?.trim() && (
+        <span className="text-xs text-muted">{supplierName}</span>
+      )}
+      {contract && (
+        <span className="mt-1 inline-flex items-center gap-0.5 self-start">
+          <PoPill number={contract} />
+          <CopyButton value={contract} what={t('copyWhatClientPo')} />
+        </span>
+      )}
       {noContract && (
         <Tooltip content={t('salesInvoiceNoContractHint')}>
           <span className="inline-flex items-center gap-1 self-start text-xs text-muted">
