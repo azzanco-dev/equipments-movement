@@ -120,9 +120,11 @@ test('the section «التشغيل» sits between «البيانات» and «ا�
   const app = read('src', 'App.tsx')
   assert.match(
     app,
-    /operations: \{ label: 'navOperations', icon: <Activity size=\{18\} \/> \}/,
+    /operations: \{ label: 'navOperations', icon: <Gauge size=\{18\} \/> \}/,
   )
-  assert.equal((app.match(/<Activity size=\{18\} \/>/g) ?? []).length, 1)
+  assert.equal((app.match(/<Gauge size=\{18\} \/>/g) ?? []).length, 1)
+  // Owner 2026-12-12: the heartbeat line is gone from the sidebar.
+  assert.doesNotMatch(app, /<Activity size=/)
   // The two pages' labels in the sidebar tree.
   assert.match(app, /'operations\/cards': 'operationsTabCards',/)
   assert.match(app, /'operations\/contracts': 'clientPos',/)

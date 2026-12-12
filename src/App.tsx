@@ -46,7 +46,7 @@ import {
   ShoppingCart,
   Receipt,
   CalendarClock,
-  Activity,
+  Gauge,
 } from 'lucide-react'
 import { FirstLoginPasswordDialog } from '@/components/FirstLoginPasswordDialog'
 import { RouteFallback } from '@/components/RouteFallback'
@@ -425,7 +425,9 @@ const NAV_PRESENTATION: Record<
   lessors: { label: 'lessors', icon: <Building2 size={18} /> },
   purchasing: { label: 'purchasing', icon: <ShoppingCart size={18} /> },
   sales: { label: 'sales', icon: <Receipt size={18} /> },
-  operations: { label: 'navOperations', icon: <Activity size={18} /> },
+  // Owner 2026-12-12 («غير ايقونة تخطيط القلب حق العمليات»): a gauge, not
+  // the heartbeat line.
+  operations: { label: 'navOperations', icon: <Gauge size={18} /> },
   drivers: { label: 'drivers', icon: <Contact size={18} /> },
   users: { label: 'users', icon: <Users size={18} /> },
   activity: { label: 'activityLog', icon: <History size={18} /> },
