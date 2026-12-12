@@ -7,6 +7,7 @@ import { PoPill } from '@/components/sales/PoPill'
 import {
   AppLink,
   Badge,
+  CopyButton,
   Skeleton,
   cn,
   isPlainLeftClick,
@@ -52,6 +53,10 @@ export interface UnitWideCardProps {
   contract: (UnitWideCardPo & { closed?: boolean }) | null
   /** Slot beside the contract line (the next stage: «ربط بعقد تاجير»). */
   contractAction?: ReactNode
+  /** A copy button after the supplier PO and the rental contract numbers
+   *  (owner 2026-12-12 on «عقود التاجير», «اضف زر النسخ لpo المورد و po
+   *  العميل لكل واحد زر»). */
+  copyPoNumbers?: boolean
   /** Slot at the start of the card (the next stage: the selection box). */
   selection?: ReactNode
   /** The card as chosen by that selection. */
@@ -114,6 +119,7 @@ export function UnitWideCard({
   owned = false,
   contract,
   contractAction,
+  copyPoNumbers = false,
   selection,
   selected = false,
   end,
@@ -243,11 +249,19 @@ export function UnitWideCard({
             {owned && !supplierPo ? supplierName : t('supplierPoSupplier')}
           </span>
           {supplierPo ? (
-            <PoPill
-              number={supplierPo.number}
-              href={supplierPo.href}
-              onNavigate={supplierPo.onNavigate}
-            />
+            <span className="inline-flex shrink-0 items-center gap-0.5">
+              <PoPill
+                number={supplierPo.number}
+                href={supplierPo.href}
+                onNavigate={supplierPo.onNavigate}
+              />
+              {copyPoNumbers && (
+                <CopyButton
+                  value={supplierPo.number}
+                  what={t('copyWhatSupplierPo')}
+                />
+              )}
+            </span>
           ) : (
             !owned && (
               <Badge tone="warning" size="sm">
@@ -263,12 +277,20 @@ export function UnitWideCard({
               <span className={cn('text-xs text-muted', UNIT_WIDE_CARD_LABEL)}>
                 {t('opsCardsContract')}
               </span>
-              <PoPill
-                number={contract.number}
-                href={contract.href}
-                onNavigate={contract.onNavigate}
-                muted={contract.closed}
-              />
+              <span className="inline-flex shrink-0 items-center gap-0.5">
+                <PoPill
+                  number={contract.number}
+                  href={contract.href}
+                  onNavigate={contract.onNavigate}
+                  muted={contract.closed}
+                />
+                {copyPoNumbers && (
+                  <CopyButton
+                    value={contract.number}
+                    what={t('copyWhatClientPo')}
+                  />
+                )}
+              </span>
               {contract.closed && (
                 <span className="text-xs text-muted">
                   {t('supplierPoStatusClosed')}

@@ -22,6 +22,7 @@ import {
   Badge,
   Button,
   Checkbox,
+  CopyButton,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -37,6 +38,7 @@ import {
   cn,
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
+import { displayCompanyNumber } from '@/lib/companyNumber'
 import { ownershipBadge } from '@/lib/equipmentForm'
 import { localizedName } from '@/lib/localizedName'
 import {
@@ -668,19 +670,25 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
     </DropdownMenu>
   )
 
+  // Owner 2026-12-12 («زر نسخ للترقيم, لرقم الPO»): a copy button after
+  // the company number and after the rental contract's (client PO) number.
+  const companyNumber = displayCompanyNumber(row.contractor_equipment_code)
   const contract = row.client_po_number ? (
-    row.client_po_id ? (
-      <AppLink
-        href={rentalContractHref(row.client_po_id)}
-        className="inline-flex h-7 shrink-0 items-center rounded-full bg-success-soft px-2.5 text-xs font-semibold text-success hover:underline"
-      >
-        <bdi dir="ltr">{row.client_po_number}</bdi>
-      </AppLink>
-    ) : (
-      <span className="inline-flex h-7 shrink-0 items-center rounded-full bg-success-soft px-2.5 text-xs font-semibold text-success">
-        <bdi dir="ltr">{row.client_po_number}</bdi>
-      </span>
-    )
+    <span className="inline-flex shrink-0 items-center gap-0.5">
+      {row.client_po_id ? (
+        <AppLink
+          href={rentalContractHref(row.client_po_id)}
+          className="inline-flex h-7 shrink-0 items-center rounded-full bg-success-soft px-2.5 text-xs font-semibold text-success hover:underline"
+        >
+          <bdi dir="ltr">{row.client_po_number}</bdi>
+        </AppLink>
+      ) : (
+        <span className="inline-flex h-7 shrink-0 items-center rounded-full bg-success-soft px-2.5 text-xs font-semibold text-success">
+          <bdi dir="ltr">{row.client_po_number}</bdi>
+        </span>
+      )}
+      <CopyButton value={row.client_po_number} what={t('copyWhatClientPo')} />
+    </span>
   ) : (
     <span className="inline-flex items-center gap-1 text-xs text-warning">
       <Info size={13} aria-hidden="true" />
@@ -727,6 +735,13 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
         />
         {/* 0227: «ترقيم الشركة» of the card's entry. */}
         <CompanyNumberChip value={row.contractor_equipment_code} />
+        {companyNumber && (
+          <CopyButton
+            value={companyNumber}
+            what={t('copyWhatCompanyNumber')}
+            className="-my-1"
+          />
+        )}
       </span>
       {row.equipment_type && (
         <span className="truncate-safe w-full min-w-0 text-xs text-fg">

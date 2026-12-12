@@ -162,3 +162,10 @@ export function useToast(): ToastFn {
   if (!ctx) throw new Error('useToast must be used within ToastProvider')
   return ctx
 }
+
+/** The same function, or `null` outside a `ToastProvider`: for a shared
+ *  control (the copy button) that is rendered on screens with and without
+ *  one and has its own way to show the outcome. */
+export function useOptionalToast(): ToastFn | null {
+  return useContext(ToastContext)
+}
