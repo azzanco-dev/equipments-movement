@@ -52,7 +52,7 @@ function asResult<T>(result: {
  *  note and entry, and the 0235 way and fixed amount of the contract's
  *  additional shift). */
 export const HOURS_SLOT_0225_SELECT =
-  'status,display_status,additional_hours,additional_days,record_standard_hours,month_standard_hours,proposed_standard_hours,effective_standard_hours,card_rate_unit,effective_client_price,effective_client_price_unit,client_price_source,client_additional_mode,client_additional_pct,client_additional_amount,client_due_basic,client_due_additional,client_due_total,additional_pct_missing,hold_id,hold_reason_id,hold_reason_code,hold_reason_name_ar,hold_reason_name_en,hold_note,held_at,usual_quantity,quantity_unusual,pending_note,entry_log_id'
+  'status,display_status,additional_hours,additional_days,record_standard_hours,month_standard_hours,proposed_standard_hours,effective_standard_hours,card_rate_unit,effective_client_price,effective_client_price_unit,client_price_source,client_additional_mode,client_additional_pct,client_additional_amount,client_due_basic,client_due_additional,client_due_total,additional_pct_missing,hold_id,hold_reason_id,hold_reason_code,hold_reason_name_ar,hold_reason_name_en,hold_note,held_at,usual_quantity,quantity_unusual,pending_note,entry_log_id,equipment_lessor_name'
 
 export const HOLD_REASONS_SELECT = 'id,code,name_ar,name_en,requires_note,sort'
 

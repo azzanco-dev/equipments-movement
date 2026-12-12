@@ -726,3 +726,29 @@ test('the section heads of the projects list are tinted rectangles by status', (
   assert.match(list, /rounded-md px-2.5 py-1.5 text-.13px. font-bold/)
   assert.match(list, /HOURS_STAGE_HEAD.group.stage./)
 })
+
+// Owner 2026-12-12: «اضف اسم المورد تحت رقم المعدة والنوع واللوحة خليه جنب
+// الرقم في ساعات التشغيل».
+test('the unit cell: the plate beside the code, the type, then the supplier', () => {
+  const row = component('HoursUnitRow')
+  const start = row.indexOf('const identity = (')
+  const cell = row.slice(start, row.indexOf('</div>', start))
+  // The plate sits in the code's line, before «ترقيم الشركة».
+  const firstLine = cell.slice(0, cell.indexOf('</span>\n      {row.equipment_type'))
+  assert.match(firstLine, /<PlateOrChassis\s+plate=\{row\.equipment_plate_number\}/)
+  assert.ok(firstLine.indexOf('<PlateOrChassis') < firstLine.indexOf('<CompanyNumberChip'))
+  // Then the type on its own line, then the supplier (or the owner).
+  const type = cell.indexOf('{row.equipment_type}')
+  const owner = cell.indexOf('{ownerLine}')
+  assert.ok(type > 0 && owner > type)
+  assert.equal((cell.match(/<PlateOrChassis/g) ?? []).length, 1)
+  assert.match(
+    row,
+    /const ownerLine =\s+row\.equipment_lessor_name\?\.trim\(\) \|\|\s+\(row\.equipment_ownership_status\s+\? t\(ownershipBadge\(row\.equipment_ownership_status\)\.key\)/,
+  )
+  // The name comes with the row's read: no extra query.
+  const data = read('src', 'lib', 'operationsHoursData.ts')
+  assert.match(data, /pending_note,entry_log_id,equipment_lessor_name'/)
+  const types = read('src', 'lib', 'operationsHours.ts')
+  assert.match(types, /equipment_lessor_name: string \| null/)
+})

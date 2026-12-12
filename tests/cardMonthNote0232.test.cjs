@@ -183,7 +183,7 @@ test('U097 2026-11: the 0 hours become a note alone, guarded', () => {
 
 test('the hours page reads the two columns and sends a note alone', () => {
   const data = read('src/lib/operationsHoursData.ts')
-  assert.match(data, /quantity_unusual,pending_note,entry_log_id'/)
+  assert.match(data, /quantity_unusual,pending_note,entry_log_id,equipment_lessor_name'/)
   // A note alone goes without "submit".
   assert.match(data, /\.\.\.\(item\.hours === null \? \{\} : \{ submit: item\.submit \?\? false \}\)/)
   const lib = read('src/lib/operationsHours.ts')

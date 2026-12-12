@@ -236,6 +236,8 @@ export interface HoursSlotRow extends CardMonthSlotRow {
   pending_note: string | null
   /** The card's entry movement (0232): the unit code links to it. */
   entry_log_id: string | null
+  /** The unit's supplier (an «مالك اخر» unit; null for the other owners). */
+  equipment_lessor_name: string | null
   status: HoursRecordStatus | null
   display_status: HoursDisplayStatus
   additional_hours: number | string | null

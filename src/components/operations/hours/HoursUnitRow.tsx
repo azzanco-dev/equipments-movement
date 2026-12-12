@@ -37,6 +37,7 @@ import {
   cn,
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
+import { ownershipBadge } from '@/lib/equipmentForm'
 import { localizedName } from '@/lib/localizedName'
 import {
   HOURS_ACTION_LABEL,
@@ -688,6 +689,11 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
   )
 
   const entryLabel = t('opsHubOpenEntry').replace('{code}', code)
+  const ownerLine =
+    row.equipment_lessor_name?.trim() ||
+    (row.equipment_ownership_status
+      ? t(ownershipBadge(row.equipment_ownership_status).key)
+      : '')
   const identity = (
     <div className="flex w-full min-w-0 flex-col gap-0.5 text-start">
       <span className="flex min-w-0 max-w-full items-center gap-1.5 self-start">
@@ -714,18 +720,29 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
             {code}
           </bdi>
         )}
-        {/* 0227: «ترقيم الشركة» of the card's entry. */}
-        <CompanyNumberChip value={row.contractor_equipment_code} />
-      </span>
-      <span className="flex w-full min-w-0 items-center gap-x-1.5 text-xs">
-        {row.equipment_type && (
-          <span className="min-w-0 truncate text-fg">{row.equipment_type}</span>
-        )}
+        {/* Owner 2026-12-12: the plate sits beside the code. */}
         <PlateOrChassis
           plate={row.equipment_plate_number}
           chassis={row.equipment_chassis_number}
         />
+        {/* 0227: «ترقيم الشركة» of the card's entry. */}
+        <CompanyNumberChip value={row.contractor_equipment_code} />
       </span>
+      {row.equipment_type && (
+        <span className="w-full min-w-0 truncate text-xs text-fg">
+          {row.equipment_type}
+        </span>
+      )}
+      {/* Owner 2026-12-12 («اضف اسم المورد تحت رقم المعدة والنوع»): the
+          supplier's name, or the owner for a unit that has no supplier. */}
+      {ownerLine && (
+        <span
+          className="w-full min-w-0 truncate text-xs text-muted"
+          title={ownerLine}
+        >
+          {ownerLine}
+        </span>
+      )}
     </div>
   )
 
