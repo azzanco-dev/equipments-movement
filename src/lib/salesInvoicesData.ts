@@ -67,7 +67,7 @@ export const SALES_INVOICE_LIST_SELECT =
 
 /** The columns of `sales_card_months` «فاتورة جديدة» reads. */
 export const INVOICEABLE_MONTH_SELECT =
-  'id,month,card_id,company_id,equipment_code,equipment_type,project_id,project_name_ar,project_name_en,hours,days,additional_hours,additional_days,card_rate_unit,effective_client_price,effective_client_price_unit,client_additional_mode,client_additional_pct,client_additional_amount,client_due_basic,client_due_additional,client_due_total,additional_pct_missing,display_status,hold_reason_id,hold_reason_name_ar,hold_reason_name_en,hold_note,client_po_id'
+  'id,month,card_id,company_id,equipment_code,equipment_type,project_id,project_name_ar,project_name_en,hours,days,additional_hours,additional_days,card_rate_unit,effective_client_price,effective_client_price_unit,client_additional_mode,client_additional_pct,client_additional_amount,client_due_basic,client_due_additional,client_due_total,additional_pct_missing,display_status,hold_reason_id,hold_reason_name_ar,hold_reason_name_en,hold_note,client_po_id,client_po_number,contractor_equipment_code,equipment_lessor_name,equipment_ownership_status'
 
 export const SALES_INVOICE_LINE_SELECT =
   'id,card_month_id,equipment_card_id,month,equipment_code,project_id,rate_unit,price,standard_hours,hours,days,additional_hours,additional_days,additional_mode,additional_pct,additional_amount,amount_basic,amount_additional,amount,equipment:equipment(type),project:projects(name_ar,name_en)'

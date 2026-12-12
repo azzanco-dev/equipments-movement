@@ -3,6 +3,7 @@ import type {
   DatabaseFieldRule,
   PostgresLikeError,
 } from '@/lib/formValidation'
+import type { OwnershipStatus } from '@/lib/types'
 
 /**
  * «فواتير المبيعات» (migration 0236, the Figma section the owner approved on
@@ -182,6 +183,13 @@ export interface InvoiceableMonth {
   hold_note: string | null
   /** The unit's rental contract (null = «بدون عقد تاجير»). */
   client_po_id: string | null
+  /** Owner 2026-12-12 («ابغى تضيف تفاصيل, اسم المورد, ترقيم الشركة, رقم
+   *  الPO وزر النسخ»): the contract's number to show (0227), «ترقيم
+   *  الشركة» of the card's entry (0227), the unit's supplier and owner. */
+  client_po_number: string | null
+  contractor_equipment_code: string | null
+  equipment_lessor_name: string | null
+  equipment_ownership_status: OwnershipStatus | null
 }
 
 /** Why a month cannot be invoiced now, or null: no client rent («تحتاج
