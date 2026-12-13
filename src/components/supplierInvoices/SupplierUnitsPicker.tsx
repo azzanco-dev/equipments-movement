@@ -11,13 +11,15 @@ import {
   SectionHeader,
   type DataTableColumn,
 } from '@/components/ui'
+import {
+  QuantityPhrase,
+  SupplierQuantity,
+} from '@/components/supplierInvoices/SupplierQuantity'
 import { useI18n } from '@/i18n/I18nContext'
 import { localizedName } from '@/lib/localizedName'
 import { invoiceMonthShort } from '@/lib/salesInvoices'
 import {
   canTick,
-  formatFigure,
-  quantityWords,
   rowFigures,
   rowStatus,
   shownDue,
@@ -120,22 +122,16 @@ export function SupplierUnitsPicker({
         return (
           <span className="flex flex-col items-start">
             <span>
-              {figures.supplier === null ? (
-                '—'
-              ) : figures.days ? (
-                quantityWords(figures.supplier, true, lang)
-              ) : (
-                <bdi dir="ltr" className="tabular-nums">
-                  {formatFigure(figures.supplier)}
-                </bdi>
-              )}
+              <SupplierQuantity value={figures.supplier} days={figures.days} />
             </span>
             {additional > 0 && (
               <span className="text-xs text-muted">
-                {t('supplierInvLineAdditional').replace(
-                  '{count}',
-                  formatFigure(additional),
-                )}
+                <QuantityPhrase
+                  template={t('supplierInvLineAdditional')}
+                  placeholder="{count}"
+                  value={additional}
+                  days={figures.days}
+                />
               </span>
             )}
           </span>

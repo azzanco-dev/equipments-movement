@@ -14,6 +14,10 @@ import { PoPill } from '@/components/sales/PoPill'
 import { UnitIdentityCell } from '@/components/sales/UnitIdentityCell'
 import { SupplierFiguresDialog } from '@/components/supplierInvoices/SupplierFiguresDialog'
 import { SupplierInvoicesList } from '@/components/supplierInvoices/SupplierInvoicesList'
+import {
+  QuantityPhrase,
+  SupplierQuantity,
+} from '@/components/supplierInvoices/SupplierQuantity'
 import { SupplierStatementPrintSheet } from '@/components/supplierInvoices/SupplierStatementPrintSheet'
 import {
   AppLink,
@@ -50,7 +54,6 @@ import {
 import { fetchEarliestCardDay } from '@/lib/salesData'
 import {
   canSelect,
-  formatFigure,
   markLines,
   parseSupplierInvoiceListQuery,
   parseSupplierTab,
@@ -443,27 +446,34 @@ function SupplierWaitingScreen({
               </button>
             </Tooltip>
           )}
-          <bdi dir="ltr" className="tabular-nums">
-            {formatFigure(figures.supplier)}
-          </bdi>
+          <SupplierQuantity value={figures.supplier} days={figures.days} />
         </span>
         {row.supplier_figures_differ && figures.supplier !== figures.client && (
           <span className="text-xs text-muted">
-            {t('supplierFigClientShort').replace(
-              '{value}',
-              formatFigure(figures.client),
-            )}
+            <QuantityPhrase
+              template={t('supplierFigClientShort')}
+              value={figures.client}
+              days={figures.days}
+            />
           </span>
         )}
         {(supplierAdditional > 0 || clientAdditional > 0) && (
           <span className="text-xs text-muted">
-            {t(
-              figures.days
-                ? 'supplierWaitAdditionalDays'
-                : 'supplierWaitAdditional',
-            ).replace('{value}', formatFigure(supplierAdditional))}
-            {supplierAdditional !== clientAdditional &&
-              ` · ${t('supplierFigClientShort').replace('{value}', formatFigure(clientAdditional))}`}
+            <QuantityPhrase
+              template={t('supplierWaitAdditional')}
+              value={supplierAdditional}
+              days={figures.days}
+            />
+            {supplierAdditional !== clientAdditional && (
+              <>
+                {' · '}
+                <QuantityPhrase
+                  template={t('supplierFigClientShort')}
+                  value={clientAdditional}
+                  days={figures.days}
+                />
+              </>
+            )}
           </span>
         )}
       </span>

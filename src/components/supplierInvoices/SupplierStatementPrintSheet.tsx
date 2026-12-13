@@ -8,7 +8,8 @@ import { supplierPoSupplierNames } from '@/lib/purchasing'
 import { monthLabel, monthKeyOf } from '@/lib/sales'
 import { saudiDateKey } from '@/lib/saudiTime'
 import {
-  quantityWords,
+  formatFigure,
+  quantityUnit,
   statementFileName,
   statementOf,
   SUPPLIER_VAT_RATE,
@@ -71,14 +72,20 @@ function plateOrChassis(plate: string | null, chassis: string | null): string | 
   return chassis
 }
 
-/** «200 ساعة» with «200 hours» under it (days for a day or week price). */
+/** «200 ساعة» with «hours» under it (days for a day or week price): the
+ *  figure in its own LTR node, the unit after it. */
 function Quantity({ value, days }: { value: number | null; days: boolean }) {
   if (value === null) return <span className="text-muted">—</span>
   return (
     <>
-      <bdi>{quantityWords(value, days, 'ar')}</bdi>
+      <span className="inline-flex items-baseline gap-1">
+        <bdi dir="ltr" className="tabular-nums">
+          {formatFigure(value)}
+        </bdi>
+        <span>{quantityUnit(value, days, 'ar')}</span>
+      </span>
       <br />
-      <En>{quantityWords(value, days, 'en')}</En>
+      <En>{quantityUnit(value, days, 'en')}</En>
     </>
   )
 }

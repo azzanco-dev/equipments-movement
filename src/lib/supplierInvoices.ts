@@ -562,17 +562,32 @@ export function suppliersWords(count: number, lang: Language): string {
   return `${count} مورد`
 }
 
-/** «ساعة» / «ساعات» / «يوم» / «ايام» after a figure. */
+/**
+ * The unit word after a figure (owner 2026-12-13, «عمود الساعات, اكتب جنبه
+ * ساعة او يوم او حسب الوحدة»): what the supplier price counts — hours for an
+ * hour or month price, days for a day or week price. Arabic takes the plural
+ * in the «few» range of `countForm` (src/lib/salesInvoices.ts: a whole
+ * number whose last two digits are 3–10) and the singular otherwise.
+ */
+export function quantityUnit(
+  value: number,
+  days: boolean,
+  lang: Language,
+): string {
+  if (lang === 'en')
+    return days ? (value === 1 ? 'day' : 'days') : value === 1 ? 'hour' : 'hours'
+  const lastTwo = Math.abs(value) % 100
+  const plural = Number.isInteger(value) && lastTwo >= 3 && lastTwo <= 10
+  return days ? (plural ? 'ايام' : 'يوم') : plural ? 'ساعات' : 'ساعة'
+}
+
+/** «ساعة» / «ساعات» / «يوم» / «ايام» after a figure, as one text. */
 export function quantityWords(
   value: number,
   days: boolean,
   lang: Language,
 ): string {
-  const text = formatFigure(value)
-  if (lang === 'en')
-    return `${text} ${days ? (value === 1 ? 'day' : 'days') : value === 1 ? 'hour' : 'hours'}`
-  const plural = value >= 3 && value <= 10 && Number.isInteger(value)
-  return `${text} ${days ? (plural ? 'ايام' : 'يوم') : plural ? 'ساعات' : 'ساعة'}`
+  return `${formatFigure(value)} ${quantityUnit(value, days, lang)}`
 }
 
 /** A figure as typed: up to two decimals, no trailing zeros. */

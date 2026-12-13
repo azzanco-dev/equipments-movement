@@ -6,6 +6,10 @@ import {
   SectionHeader,
   type DataTableColumn,
 } from '@/components/ui'
+import {
+  QuantityPhrase,
+  SupplierQuantity,
+} from '@/components/supplierInvoices/SupplierQuantity'
 import { useI18n } from '@/i18n/I18nContext'
 import { localizedName } from '@/lib/localizedName'
 import { invoiceMonthShort } from '@/lib/salesInvoices'
@@ -13,7 +17,6 @@ import {
   formatFigure,
   lineQuantity,
   linesHours,
-  quantityWords,
   toNumber,
   type SupplierInvoiceLine,
 } from '@/lib/supplierInvoices'
@@ -84,22 +87,16 @@ export function SupplierInvoiceLinesCard({
         return (
           <span className="flex flex-col items-start">
             <span>
-              {quantity.basic === null ? (
-                '—'
-              ) : quantity.inDays ? (
-                quantityWords(quantity.basic, true, lang)
-              ) : (
-                <bdi dir="ltr" className="tabular-nums">
-                  {formatFigure(quantity.basic)}
-                </bdi>
-              )}
+              <SupplierQuantity value={quantity.basic} days={quantity.inDays} />
             </span>
             {quantity.additional > 0 && (
               <span className="text-xs text-muted">
-                {t('supplierInvLineAdditional').replace(
-                  '{count}',
-                  formatFigure(quantity.additional),
-                )}
+                <QuantityPhrase
+                  template={t('supplierInvLineAdditional')}
+                  placeholder="{count}"
+                  value={quantity.additional}
+                  days={quantity.inDays}
+                />
               </span>
             )}
           </span>

@@ -313,3 +313,58 @@ test('the copy: both languages, his words, no hamza-alif', () => {
     for (const match of read(...parts).matchAll(/'(supplier(?:Stmt|WaitSales|WaitRegister)\w*)'/g))
       assert.ok(ar.has(match[1]), `${parts.join('/')}: ${match[1]}`)
 })
+
+// --- Owner 2026-12-13: «ناقص مبلغ الاضافي» and the unit beside the figures --------------
+
+test('the unit word follows what the supplier price counts, in the «few» form of countForm', () => {
+  const cases = [
+    [1, false, 'ساعة'],
+    [2, false, 'ساعة'],
+    [3, false, 'ساعات'],
+    [10, false, 'ساعات'],
+    [11, false, 'ساعة'],
+    [103, false, 'ساعات'],
+    [190, false, 'ساعة'],
+    [12.5, false, 'ساعة'],
+    [5, true, 'ايام'],
+    [26, true, 'يوم'],
+  ]
+  for (const [value, days, word] of cases)
+    assert.equal(lib.quantityUnit(value, days, 'ar'), word, `${value} ${days}`)
+  assert.equal(lib.quantityUnit(1, false, 'en'), 'hour')
+  assert.equal(lib.quantityUnit(26, true, 'en'), 'days')
+  assert.equal(lib.quantityWords(190, false, 'ar'), '190 ساعة')
+})
+
+test('every supplier-figure column shows the number in its own node and the unit after it', () => {
+  const piece = read('src', 'components', 'supplierInvoices', 'SupplierQuantity.tsx')
+  assert.match(
+    piece,
+    /<bdi dir="ltr" className="tabular-nums">\s+\{formatFigure\(value\)\}\s+<\/bdi>\s+<span className=\{unitClassName\}>\{quantityUnit\(value, days, lang\)\}<\/span>/,
+  )
+  const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
+  assert.match(screen, /<SupplierQuantity value=\{figures\.supplier\} days=\{figures\.days\} \/>/)
+  assert.match(screen, /template=\{t\('supplierWaitAdditional'\)\}/)
+  assert.match(screen, /template=\{t\('supplierFigClientShort'\)\}/)
+  assert.doesNotMatch(screen, /supplierWaitAdditionalDays/)
+  const picker = read('src', 'components', 'supplierInvoices', 'SupplierUnitsPicker.tsx')
+  assert.match(picker, /<SupplierQuantity value=\{figures\.supplier\} days=\{figures\.days\} \/>/)
+  const lines = read('src', 'components', 'supplierInvoices', 'SupplierInvoiceLinesCard.tsx')
+  assert.match(lines, /<SupplierQuantity value=\{quantity\.basic\} days=\{quantity\.inDays\} \/>/)
+  for (const source of [picker, lines]) {
+    assert.match(source, /template=\{t\('supplierInvLineAdditional'\)\}\s+placeholder="\{count\}"/)
+    assert.doesNotMatch(source, /quantityWords/)
+  }
+  const sheet = read('src', 'components', 'supplierInvoices', 'SupplierStatementPrintSheet.tsx')
+  assert.match(sheet, /<bdi dir="ltr" className="tabular-nums">\s+\{formatFigure\(value\)\}\s+<\/bdi>\s+<span>\{quantityUnit\(value, days, 'ar'\)\}<\/span>/)
+})
+
+test('«ناقص مبلغ الاضافي» is the one wording of the missing additional amount', () => {
+  const source = read('src', 'i18n', 'translations.ts')
+  const ar = source.slice(0, source.indexOf('\n  en: {'))
+  assert.match(ar, /supplierWaitStatusAdditionalMissing: 'ناقص مبلغ الاضافي',/)
+  assert.match(ar, /supplierInvErrAdditionalMissing: 'ناقص مبلغ الاضافي: /)
+  assert.match(ar, /supplierWaitRegisterNotReady: '[^']*«ناقص مبلغ الاضافي»/)
+  assert.doesNotMatch(ar, /ينتظر مبلغ الاضافي/)
+  assert.equal(lib.SUPPLIER_STATUS_LABEL_KEYS.additional_missing, 'supplierWaitStatusAdditionalMissing')
+})
