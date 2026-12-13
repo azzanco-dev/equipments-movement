@@ -56,8 +56,10 @@ test('the file sorts last after 0237, LF only, forward only, ends with its guard
     '20261212140000_0240_inquiry_last_exit.sql',
     // 0241: the sales invoice file loses its 5 MB ceiling.
     '20261212150000_0241_sales_invoice_file_no_size_limit.sql',
+    // 0242: «تم التسليم», a new mark table and its writer.
+    '20261213100000_0242_supplier_month_delivered.sql',
   ]
-  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239, 0240 and 0241 sort after 0238')
+  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0242 sort after 0238')
   assert.ok(!SQL.includes('\r'))
   assert.match(SQL.trimEnd(), /END;\n\$\$;\n\nNOTIFY pgrst, 'reload schema';$/)
   assert.match(CODE, /DO \$\$[\s\S]*RAISE EXCEPTION '0238:/)
