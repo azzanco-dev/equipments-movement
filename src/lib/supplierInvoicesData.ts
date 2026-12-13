@@ -243,8 +243,18 @@ export function companyOptionLoader(
   }
 }
 
-/** The project filter: the projects of the chosen company only (the frame:
- *  «المشروع يتبع الشركة»), searched by name, 20 at most. */
+/**
+ * The project filter: the projects of the chosen company only (the frame:
+ * «المشروع يتبع الشركة»), searched by name, 20 at most — the projects where
+ * that company's units actually are: a project with at least one
+ * `equipment_cards` row of the company (an inner embed through the card's
+ * one `project_id` key, one card per project, so 20 rows are 20 projects;
+ * RLS of the cards: `purchasing.view` or `sales.view`). NOT
+ * `company_projects`: company and project are independent selections at
+ * entry and that link table never restricts them (AGENTS.md); on production
+ * 30 of the 84 company / project pairs of the cards had no link row
+ * (2026-12-13), so it would hide real pairs.
+ */
 export function companyProjectOptionLoader(
   lang: Language,
   companyId: string,
@@ -253,13 +263,15 @@ export function companyProjectOptionLoader(
     if (!companyId) return []
     let request = supabase
       .from('projects')
-      .select('id,name_ar,name_en,company_projects!inner(company_id)')
-      .eq('company_projects.company_id', companyId)
+      .select('id,name_ar,name_en,equipment_cards!project_id!inner(id)')
+      .eq('equipment_cards.company_id', companyId)
+      .limit(1, { foreignTable: 'equipment_cards' })
       .order(lang === 'ar' ? 'name_ar' : 'name_en')
       .order('id')
       .limit(20)
     const searchFilter = buildSearchFilter(COMPANY_PROJECT_SEARCH_FIELDS, query)
     if (searchFilter) request = request.or(searchFilter)
+    // The map reads only the three name fields, which drops the embed.
     return unwrapRows<NamedRow>(await request).map((row) => ({
       value: row.id,
       label: localizedName(lang, row.name_ar, row.name_en),
@@ -295,6 +307,8 @@ export async function fetchFilterNames(
         names.party = (data as { name?: string } | null)?.name ?? ''
       })(),
     )
+  // A project by its id alone (never through company_projects), so a pair
+  // the cards hold without a link row is restored too.
   const named = async (table: 'companies' | 'projects', id: string) => {
     const { data } = await supabase
       .from(table)

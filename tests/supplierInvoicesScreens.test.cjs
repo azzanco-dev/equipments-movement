@@ -535,6 +535,30 @@ test('«فواتير الموردين» is the third page of «المشتريا�
   assert.match(app, /page === 'purchasing\/invoices' && \(\s+<SupplierInvoicesScreen/)
 })
 
+test('the project filter offers the projects of the company\'s cards, never company_projects', () => {
+  const data = read('src', 'lib', 'supplierInvoicesData.ts')
+  const start = data.indexOf('export function companyProjectOptionLoader(')
+  const loader = data.slice(start, data.indexOf('\n}\n', start))
+  // The cards the units are on: an inner embed through the card's project key,
+  // filtered to the chosen company, one card per project, 20 projects at most.
+  assert.match(loader, /if \(!companyId\) return \[\]/)
+  assert.match(loader, /\.select\('id,name_ar,name_en,equipment_cards!project_id!inner\(id\)'\)/)
+  assert.match(loader, /\.eq\('equipment_cards\.company_id', companyId\)/)
+  assert.match(loader, /\.limit\(1, \{ foreignTable: 'equipment_cards' \}\)/)
+  assert.match(loader, /\.limit\(20\)/)
+  // The link table never restricts company and project (AGENTS.md): no
+  // loader or name lookup of this page reads it.
+  const code = data.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')
+  assert.doesNotMatch(code, /company_projects/)
+  // A project restored from the URL is read by its id alone.
+  const names = data.slice(data.indexOf('export async function fetchFilterNames('))
+  assert.match(names, /\.from\(table\)\s+\.select\('id,name_ar,name_en'\)\s+\.eq\('id', id\)/)
+  // «المشروع يتبع الشركة»: the field opens only after a company is chosen.
+  const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
+  assert.match(screen, /companyProjectOptionLoader\(lang, query\.company\)/)
+  assert.match(screen, /disabled=\{!query\.company\}/)
+})
+
 // --- The screens -----------------------------------------------------------------------------
 
 test('the screens: server-side list, purchasing.manage pencil, shared pieces, no raw colours', () => {

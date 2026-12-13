@@ -712,4 +712,3 @@ function SupplierWaitingScreen({ onOpenPo }: SupplierInvoicesScreenProps) {
     </div>
   )
 }
-
