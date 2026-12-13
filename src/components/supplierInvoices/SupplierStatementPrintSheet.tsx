@@ -229,16 +229,12 @@ function StatementTable({
               <tr key={line.key} className={line.number % 2 === 0 ? 'bg-surface' : undefined}>
                 <td className={`${cell} px-1.5 tabular-nums text-muted`}>{line.number}</td>
                 <td className={cell}>
-                  <span className="flex items-center justify-center gap-2">
-                    <bdi dir="ltr" className="font-semibold">
-                      {line.code ?? '—'}
-                    </bdi>
-                    {line.additional && (
-                      <span className="text-[9px] font-medium text-muted">
-                        {ar('supplierStmtExtraShift')}
-                      </span>
-                    )}
-                  </span>
+                  {/* The additional row carries no mark (owner 2026-12-13,
+                      «شيل كلمة دوام اضافي»): it follows its unit's row with
+                      the same unit data and differs only by its figures. */}
+                  <bdi dir="ltr" className="block font-semibold">
+                    {line.code ?? '—'}
+                  </bdi>
                   {(line.type || identifier) && (
                     <span className="flex flex-wrap items-center justify-center gap-x-1.5 text-[9px] leading-[13px] text-muted">
                       {line.type && <bdi>{line.type}</bdi>}

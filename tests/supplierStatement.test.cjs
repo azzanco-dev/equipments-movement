@@ -417,8 +417,9 @@ test('the eight columns, the numbered additional row and the riyal in «الاج
   )
   assert.match(head, />\s+#\s+<\/th>/)
   assert.match(sheet, /const COLUMN_WIDTHS = \[24, 198, 52, 60, 96, 96, 96, 96\] as const/)
-  // «دوام اضافي» beside the unit number of the additional row.
-  assert.match(sheet, /\{line\.additional && \(\s+<span className="text-\[9px\] font-medium text-muted">\s+\{ar\('supplierStmtExtraShift'\)\}/)
+  // The additional row carries no mark («شيل كلمة دوام اضافي»): the same
+  // unit data, its own figures.
+  assert.doesNotMatch(sheet, /supplierStmtExtraShift|line\.additional/)
   assert.match(sheet, /<td className=\{`\$\{cell\} px-1\.5 tabular-nums text-muted`\}>\{line\.number\}<\/td>/)
   // The riyal: the row total, and the box's last line only (the two lines
   // above keep its room, invisible, so the figures line up).
@@ -511,7 +512,7 @@ test('the copy: both languages, his words, no hamza-alif', () => {
   for (const [key, value] of ar)
     assert.doesNotMatch(value, /(^|\s)تم(\s|$)|بنجاح|يرجى|حدث خط|لم يتم|اضغط|انقر/, key)
   assert.equal(ar.get('supplierStmtDescription'), 'البيان')
-  assert.equal(ar.get('supplierStmtExtraShift'), 'دوام اضافي')
+  assert.equal(ar.has('supplierStmtExtraShift'), false)
   assert.equal(ar.get('supplierStmtIban'), 'الايبان')
   assert.equal(ar.get('supplierStmtPrint'), 'طباعة مستخلص')
   assert.equal(ar.get('supplierStmtTitle'), 'مستخلص')

@@ -3752,7 +3752,6 @@ export const translations = {
     supplierStmtVat: 'الضريبة',
     supplierStmtHour: 'ساعة',
     supplierStmtDay: 'يوم',
-    supplierStmtExtraShift: 'دوام اضافي',
     supplierStmtIban: 'الايبان',
     // end supplier invoices (0239)
     // installments (0203)
@@ -8631,7 +8630,6 @@ export const translations = {
     supplierStmtVat: 'VAT {rate}%',
     supplierStmtHour: 'hour',
     supplierStmtDay: 'day',
-    supplierStmtExtraShift: 'Additional shift',
     supplierStmtIban: 'IBAN',
     // end supplier invoices (0239)
     // installments (0203)

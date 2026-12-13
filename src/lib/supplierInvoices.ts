@@ -484,7 +484,8 @@ export function statementRowVat(
 }
 
 /** One numbered row of the statement: a unit's basic work, or its additional
- *  work («دوام اضافي») on a row of its own with the same unit data. */
+ *  work on a row of its own right after it, with the same unit data and no
+ *  mark (owner 2026-12-13, «شيل كلمة دوام اضافي»). */
 export interface StatementLine {
   key: string
   /** The unit's month record: its basic and additional rows share it, and
