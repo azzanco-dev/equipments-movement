@@ -312,6 +312,10 @@ const MOVEMENT_ADMIN_ERROR_KEYS: Record<string, TranslationKey> = {
   movement_contract_shared: 'movementEditContractShared',
   movement_po_other_supplier: 'movementEditPoOtherSupplier',
   movement_card_months_outside: 'movementEditCardMonthsOutside',
+  // 0239: a card month on a supplier invoice, or in «تعويض معدة اخرى».
+  card_month_supplier_invoiced: 'movementEditSupplierInvoiced',
+  card_month_transfer_target: 'movementEditTransferTarget',
+  card_month_transfer_source: 'movementEditTransferSource',
   movement_update_failed: 'movementEditFailed',
   movement_delete_failed: 'movementDeleteFailed',
 }
@@ -378,13 +382,13 @@ export function movementAdminErrorText(
   const pattern =
     code === 'movement_on_po'
       ? /^[A-Z]+-[0-9]+$/
-      : /^[A-Za-z0-9][A-Za-z0-9-]{0,49}$/
+      : code === 'card_month_supplier_invoiced'
+        ? /^[\p{L}\p{N}][\p{L}\p{N} ._/-]{0,49}$/u
+        : /^[A-Za-z0-9][A-Za-z0-9-]{0,49}$/
   const numbers = (poNumbers ?? []).filter(
-    (value): value is string => typeof value === 'string' && pattern.test(value),
+    (value): value is string =>
+      typeof value === 'string' && pattern.test(value),
   )
   if (!numbers.length) return text.replace(' ({numbers})', '')
-  return text.replace(
-    '{numbers}',
-    '⁦' + numbers.join('⁩، ⁦') + '⁩',
-  )
+  return text.replace('{numbers}', '⁦' + numbers.join('⁩، ⁦') + '⁩')
 }

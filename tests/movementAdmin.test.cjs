@@ -420,6 +420,11 @@ test('every API code has a safe translation key, per operation', () => {
     movement_contract_shared: 'movementEditContractShared',
     movement_po_other_supplier: 'movementEditPoOtherSupplier',
     movement_card_months_outside: 'movementEditCardMonthsOutside',
+    // 0239: the guards of a card month on a supplier invoice or in «تعويض
+    // معدة اخرى».
+    card_month_supplier_invoiced: 'movementEditSupplierInvoiced',
+    card_month_transfer_target: 'movementEditTransferTarget',
+    card_month_transfer_source: 'movementEditTransferSource',
     movement_update_failed: 'movementEditFailed',
     movement_delete_failed: 'movementDeleteFailed',
   }

@@ -1569,6 +1569,11 @@ export const CARD_MONTH_FORM_MESSAGES: Readonly<
   month_outside_card: 'cardMonthErrorOutsideCard',
   month_in_future: 'cardMonthErrorInFuture',
   card_month_not_found: 'cardMonthErrorNotFound',
+  // 0239: deleting or moving a month on a supplier invoice, or one in
+  // «تعويض معدة اخرى» (DETAIL = the invoice number / the units' codes).
+  card_month_supplier_invoiced: 'cardMonthErrSupplierInvoiced',
+  card_month_transfer_target: 'cardMonthErrTransferTarget',
+  card_month_transfer_source: 'cardMonthErrTransferSource',
 }
 
 /** Every stable token of migration 0172 the client maps, for the tests. */
@@ -1584,6 +1589,45 @@ export const CARD_MONTH_ERROR_TOKENS: readonly string[] = [
   'month_in_future',
   'card_month_not_found',
 ]
+
+/** 0239: the guards whose message names what DETAIL carries. */
+const CARD_MONTH_DETAIL_PATTERNS: Readonly<Record<string, RegExp>> = {
+  // A supplier's own number: free text, one value.
+  card_month_supplier_invoiced: /^[\p{L}\p{N}][\p{L}\p{N} ._/-]{0,49}$/u,
+  // Unit codes, comma separated.
+  card_month_transfer_target: /^[A-Za-z0-9][A-Za-z0-9-]{0,49}$/,
+  card_month_transfer_source: /^[A-Za-z0-9][A-Za-z0-9-]{0,49}$/,
+}
+
+/**
+ * The message of a rejected month write as text: the key's message, and for
+ * the 0239 guards the invoice number or the unit codes of DETAIL in its
+ * `{detail}` place (LTR-isolated; a value that does not look like one is
+ * dropped, and with none the parenthesis goes too).
+ */
+export function cardMonthErrorText(
+  t: (key: TranslationKey) => string,
+  error: PostgresLikeError | null | undefined,
+): string {
+  const key = cardMonthFormMessage(error)
+  const text = t(key)
+  if (!error || !text.includes('{detail}')) return text
+  const token = Object.keys(CARD_MONTH_DETAIL_PATTERNS).find((name) =>
+    errorText(error).includes(name),
+  )
+  const pattern = token ? CARD_MONTH_DETAIL_PATTERNS[token] : null
+  const details = (error.details ?? '').trim()
+  const parts =
+    token === 'card_month_supplier_invoiced' ? [details] : details.split(',')
+  const values: string[] = []
+  for (const part of parts) {
+    const value = part.trim()
+    if (pattern?.test(value) && !values.includes(value)) values.push(value)
+    if (values.length >= 5) break
+  }
+  if (!values.length) return text.replace(' ({detail})', '')
+  return text.replace('{detail}', '⁦' + values.join('⁩، ⁦') + '⁩')
+}
 
 /** The safe message for a rejected month write; never the raw text. */
 export function cardMonthFormMessage(

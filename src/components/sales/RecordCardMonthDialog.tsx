@@ -11,7 +11,6 @@ import {
   Textarea,
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
-import type { TranslationKey } from '@/i18n/translations'
 import {
   cardMonthFormSchema,
   clearFieldErrors,
@@ -26,7 +25,7 @@ import {
   CARD_MONTH_FIELD_RULES,
   cardMonthErrorOutcome,
   cardMonthFigures,
-  cardMonthFormMessage,
+  cardMonthErrorText,
   formatDaysText,
   isDaysRateUnit,
   monthLabel,
@@ -116,7 +115,7 @@ export function RecordCardMonthDialog({
   const { t, lang } = useI18n()
   const [form, setForm] = useState<CardMonthFormValues>(EMPTY_FORM)
   const [errors, setErrors] = useState<FieldErrors<CardMonthFormValues>>({})
-  const [message, setMessage] = useState<TranslationKey | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -241,7 +240,7 @@ export function RecordCardMonthDialog({
       focusFirstError(outcome.fieldErrors, CARD_MONTH_FIELD_ORDER, {
         root: bodyRef.current,
       })
-    } else setMessage(outcome.message)
+    } else setMessage(t(outcome.message))
   }
 
   const remove = async () => {
@@ -258,7 +257,9 @@ export function RecordCardMonthDialog({
       return
     }
     setConfirmDelete(false)
-    setMessage(cardMonthFormMessage(result.error))
+    // 0239: a month on a supplier invoice or in «تعويض معدة اخرى» names
+    // the invoice or the units.
+    setMessage(cardMonthErrorText(t, result.error))
   }
 
   const monthOptions = editing
@@ -342,7 +343,7 @@ export function RecordCardMonthDialog({
       <div ref={bodyRef} className="space-y-4">
         {message && (
           <Notice tone="danger" size="compact">
-            {t(message)}
+            {message}
           </Notice>
         )}
         <Field

@@ -3,7 +3,7 @@ import {
   movementAdminErrorCode,
   movementAdminErrorStatus,
   isMovementDocumentRefusal,
-  movementDocumentNumbers,
+  movementRefusalNumbers,
   movementOnPoNumbers,
 } from '@/lib/movementErrors'
 import { requirePermission } from '@/lib/server/adminRequest'
@@ -97,7 +97,7 @@ export async function PATCH(request: Request, context: RouteContext) {
             ? { po_numbers: movementOnPoNumbers(error.details) }
             : // 0238: the refusals that remain name their documents.
               isMovementDocumentRefusal(code)
-              ? { po_numbers: movementDocumentNumbers(error.details) }
+              ? { po_numbers: movementRefusalNumbers(code, error.details) }
               : {}),
         },
         { status: movementAdminErrorStatus(code) },
@@ -150,7 +150,10 @@ export async function DELETE(request: Request, context: RouteContext) {
           error: code,
           ...(code === 'movement_on_po'
             ? { po_numbers: movementOnPoNumbers(error.details) }
-            : {}),
+            : // 0239: the card month guards name an invoice or units.
+              isMovementDocumentRefusal(code)
+              ? { po_numbers: movementRefusalNumbers(code, error.details) }
+              : {}),
         },
         { status: movementAdminErrorStatus(code) },
       )

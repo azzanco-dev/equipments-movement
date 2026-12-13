@@ -3720,12 +3720,19 @@ export const translations = {
     supplierInvErrNoPo: 'المعدة بدون PO مورد.',
     supplierInvErrPartyMismatch: 'المعدة لمورد غير مورد الفاتورة.',
     supplierInvErrPoDraft: 'PO المورد للمعدة مسودة، اعتمده اولا.',
-    supplierInvErrNoTimesheet: 'المعدة بدون ساعات مسجلة لهذا الشهر.',
+    supplierInvErrNoTimesheet: 'المعدة موقوفة: لا يوجد كرت تحضير.',
     supplierInvErrUnpriced: 'المعدة بدون سعر مورد.',
     supplierInvErrAdditionalMissing: 'للمعدة ساعات اضافية بدون سعر اضافي من المورد.',
     supplierInvErrNotOnInvoice: 'المعدة ليست على هذه الفاتورة. حدث الصفحة.',
     supplierInvErrEmpty: 'الفاتورة تبقى فيها معدة واحدة على الاقل. لشيل كل المعدات احذف الفاتورة.',
     supplierInvErrFile: 'تعذر حفظ الملف. اختر ملف PDF او صورة وحاول مرة اخرى.',
+    // 0239 guards on the other screens
+    cardMonthErrSupplierInvoiced: 'لا يمكن حذف الشهر او نقله: هو على فاتورة المورد ({detail}). شيله من فاتورة المورد اولا.',
+    cardMonthErrTransferTarget: 'لا يمكن حذف الشهر او نقله: جاته ساعات تعويض من معدات ثانية ({detail}). الغ التعويض من ساعات المورد عندها اولا.',
+    cardMonthErrTransferSource: 'لا يمكن نقل الشهر: ساعاته المخصومة راحت تعويضا للمعدة ({detail}). الغ التعويض من ساعات المورد اولا.',
+    movementEditSupplierInvoiced: 'لا يمكن تعديل الحركة او حذفها: للكرت شهر على فاتورة المورد ({numbers}). شيله من فاتورة المورد اولا، ثم ارجع للحركة.',
+    movementEditTransferTarget: 'لا يمكن تعديل الحركة او حذفها: للكرت شهر جاته ساعات تعويض من معدات ثانية ({numbers}). الغ التعويض من ساعات المورد عندها اولا.',
+    movementEditTransferSource: 'لا يمكن تعديل الحركة او حذفها: للكرت شهر راحت ساعاته المخصومة تعويضا للمعدة ({numbers}). الغ التعويض من ساعات المورد اولا.',
     // end supplier invoices (0239)
     // installments (0203)
     instFrequencyMonthly: 'كل شهر',
@@ -8571,12 +8578,19 @@ export const translations = {
     supplierInvErrNoPo: 'The unit has no supplier PO.',
     supplierInvErrPartyMismatch: 'The unit belongs to another supplier than the invoice’s.',
     supplierInvErrPoDraft: 'The unit’s supplier PO is a draft; approve it first.',
-    supplierInvErrNoTimesheet: 'The unit has no recorded hours for this month.',
+    supplierInvErrNoTimesheet: 'The unit is held: no timesheet.',
     supplierInvErrUnpriced: 'The unit has no supplier price.',
     supplierInvErrAdditionalMissing: 'The unit has additional hours without a supplier additional price.',
     supplierInvErrNotOnInvoice: 'The unit is not on this invoice. Refresh the page.',
     supplierInvErrEmpty: 'An invoice keeps at least one unit. To remove them all, delete the invoice.',
     supplierInvErrFile: 'Could not save the file. Choose a PDF or an image and try again.',
+    // 0239 guards on the other screens
+    cardMonthErrSupplierInvoiced: 'The month cannot be deleted or moved: it is on supplier invoice ({detail}). Take it off the supplier invoice first.',
+    cardMonthErrTransferTarget: 'The month cannot be deleted or moved: other units gave it compensation hours ({detail}). Cancel the compensation in their supplier hours first.',
+    cardMonthErrTransferSource: 'The month cannot be moved: its deducted hours went as compensation to unit ({detail}). Cancel the compensation in the supplier hours first.',
+    movementEditSupplierInvoiced: 'The movement cannot be edited or deleted: the card has a month on supplier invoice ({numbers}). Take it off the supplier invoice first, then come back to the movement.',
+    movementEditTransferTarget: 'The movement cannot be edited or deleted: a month of the card received compensation hours from other units ({numbers}). Cancel the compensation in their supplier hours first.',
+    movementEditTransferSource: 'The movement cannot be edited or deleted: a month of the card gave its deducted hours as compensation to unit ({numbers}). Cancel the compensation in the supplier hours first.',
     // end supplier invoices (0239)
     // installments (0203)
     instFrequencyMonthly: 'Every month',

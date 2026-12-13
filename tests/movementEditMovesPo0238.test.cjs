@@ -188,7 +188,7 @@ test('the API passes the numbers of the new refusals, validated', () => {
   }
   assert.match(errors, /MOVEMENT_DOCUMENT_NUMBER_PATTERN = \/\^\[A-Za-z0-9\]\[A-Za-z0-9-\]\{0,49\}\$\//)
   const route = readSrc('app', 'api', 'movements', '[id]', 'route.ts')
-  assert.match(route, /isMovementDocumentRefusal\(code\)\s+\? \{ po_numbers: movementDocumentNumbers\(error\.details\) \}/)
+  assert.match(route, /isMovementDocumentRefusal\(code\)\s+\? \{ po_numbers: movementRefusalNumbers\(code, error\.details\) \}/)
   assert.match(route, /code === 'movement_on_po'\s+\? \{ po_numbers: movementOnPoNumbers\(error\.details\) \}/)
 })
 

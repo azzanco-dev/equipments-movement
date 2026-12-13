@@ -122,6 +122,11 @@ export const MOVEMENT_ADMIN_ERROR_CODES = [
   'movement_contract_shared',
   'movement_po_other_supplier',
   'movement_card_months_outside',
+  // 0239: the guards of a month on a supplier invoice or in «تعويض معدة
+  // اخرى», when the edit or the delete moves or removes a card month.
+  'card_month_supplier_invoiced',
+  'card_month_transfer_target',
+  'card_month_transfer_source',
   'movement_update_failed',
   'movement_delete_failed',
 ] as const
@@ -162,6 +167,12 @@ export function movementAdminErrorCode(
     return 'movement_po_other_supplier'
   if (message.includes('movement_card_months_outside'))
     return 'movement_card_months_outside'
+  if (message.includes('card_month_supplier_invoiced'))
+    return 'card_month_supplier_invoiced'
+  if (message.includes('card_month_transfer_target'))
+    return 'card_month_transfer_target'
+  if (message.includes('card_month_transfer_source'))
+    return 'card_month_transfer_source'
   return fallback
 }
 
@@ -197,6 +208,9 @@ export const MOVEMENT_DOCUMENT_REFUSALS = [
   'movement_contract_shared',
   'movement_po_other_supplier',
   'movement_card_months_outside',
+  'card_month_supplier_invoiced',
+  'card_month_transfer_target',
+  'card_month_transfer_source',
 ] as const satisfies readonly MovementAdminErrorCode[]
 
 export function isMovementDocumentRefusal(
@@ -227,6 +241,37 @@ export function movementDocumentNumbers(
     if (numbers.length >= PO_NUMBERS_LIMIT) break
   }
   return numbers
+}
+
+/** 0239: a supplier's own invoice number is free text: letters (any
+ *  script), digits, spaces and . _ / -, starting with a letter or digit, 50 at
+ *  most. Unit codes and the other documents keep the pattern above. */
+export const SUPPLIER_INVOICE_NUMBER_PATTERN =
+  /^[\p{L}\p{N}][\p{L}\p{N} ._/-]{0,49}$/u
+
+/** The pattern a refusal's DETAIL parts are checked against. */
+export function movementRefusalPattern(
+  code: string | null | undefined,
+): RegExp {
+  return code === 'card_month_supplier_invoiced'
+    ? SUPPLIER_INVOICE_NUMBER_PATTERN
+    : MOVEMENT_DOCUMENT_NUMBER_PATTERN
+}
+
+/**
+ * The numbers or codes a document refusal names, from its `details`: a
+ * supplier invoice number is one value (it may hold a comma-free free text),
+ * the others are comma separated; each checked, duplicates dropped, five at
+ * most.
+ */
+export function movementRefusalNumbers(
+  code: string | null | undefined,
+  details: string | null | undefined,
+): string[] {
+  if (code !== 'card_month_supplier_invoiced')
+    return movementDocumentNumbers(details)
+  const value = (details ?? '').trim()
+  return SUPPLIER_INVOICE_NUMBER_PATTERN.test(value) ? [value] : []
 }
 
 // A missing movement is 404; a refused role is 403; malformed input is 400;
