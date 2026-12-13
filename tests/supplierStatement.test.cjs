@@ -454,6 +454,17 @@ test('the footer: the company name and numbers from the profile, no phone, email
   // The gold rule and the charcoal of the brand tokens.
   assert.match(sheet, /bg-\[var\(--brand-amber\)\]/)
   assert.match(sheet, /text-\[var\(--brand-charcoal\)\]/)
+  // The order of the frame 483:45248 as the owner left it (reading from the
+  // start): the name, a rule, the two numbers, the address, a closing rule.
+  const footer = sheet.slice(sheet.indexOf('function CompanyFooter'), sheet.indexOf('</footer>'))
+  const order = ['{company.nameAr}', '{separator}', '<FooterFact key={item.key}', '{address && <FooterFact', '{separator}']
+  let at = -1
+  for (const part of order) {
+    const next = footer.indexOf(part, at + 1)
+    assert.ok(next > at, `footer order: ${part}`)
+    at = next
+  }
+  assert.equal(footer.split('{separator}').length - 1, 2)
   // Pinned: the last page box ends with a filler, then the footer.
   assert.match(
     sheet,
