@@ -11,8 +11,9 @@ const test = require('node:test')
 // frozen, VAT on top, a private bucket for the file (no size limit of ours),
 // «بانتظار الفوترة» as one flat list (the second model, owner 2026-12-12),
 // and «ساعات المورد» (owner 2026-12-13): purchasing's own figures of a
-// unit-month, typed through one narrow writer with a note, read by the
-// supplier side only (the hours views' supplier dues, the waiting list, the
+// unit-month, lower than the client's with «سبب الخصم» (a fine, or another
+// unit of the same company, project and month that receives the deduction),
+// typed through one narrow writer, read by the supplier side only (the hours views' supplier dues, the waiting list, the
 // frozen line); a supplier invoice freezes the supplier side, the client's
 // figures stay free. Static checks on the migration text, no database.
 const ROOT = path.join(__dirname, '..')
@@ -155,6 +156,7 @@ test('the card events keep every earlier type and gain the supplier invoice', ()
     'month_invoiced', 'month_uninvoiced',
     'month_supplier_invoiced', 'month_supplier_uninvoiced',
     'month_supplier_figures_set', 'month_supplier_figures_cleared',
+    'month_supplier_hours_received', 'month_supplier_hours_withdrawn',
   ])
     assert.ok(check.includes(`'${type}'`), type)
 })
@@ -167,7 +169,7 @@ test('every callable writer: definer, fixed search_path, purchasing.manage first
     remove_supplier_invoice_months: 'uuid, uuid[]',
     delete_supplier_invoice: 'uuid',
     set_supplier_invoice_file: 'uuid, text, text, integer, text',
-    set_card_month_supplier_figures: 'uuid, numeric, numeric, numeric, numeric, text',
+    set_card_month_supplier_figures: 'uuid, numeric, numeric, numeric, numeric, text, uuid, text',
   }
   for (const [name, args] of Object.entries(callable)) {
     const body = fn(name)
@@ -192,11 +194,14 @@ test('every callable writer: definer, fixed search_path, purchasing.manage first
     'supplier_invoice_detach_months(uuid, uuid[], text)',
     'guard_card_month_supplier_invoiced()',
     'guard_card_supplier_invoiced()',
+    'guard_card_month_supplier_transfer()',
+    'card_month_supplier_invoice_number(uuid)',
+    'card_month_equipment_code(uuid)',
   ])
     assert.ok(SQL.includes(`REVOKE ALL ON FUNCTION public.${sig} FROM PUBLIC, anon, authenticated;`), sig)
   assert.doesNotMatch(
     SQL,
-    /GRANT EXECUTE ON FUNCTION public\.(supplier_invoice_(clean_amount|refresh_totals|attach_months|detach_months)|guard_card)/,
+    /GRANT EXECUTE ON FUNCTION public\.(supplier_invoice_(clean_amount|refresh_totals|attach_months|detach_months)|guard_card|card_month_(supplier_invoice_number|equipment_code))/,
   )
   // Every SECURITY DEFINER function has a fixed search_path.
   const definers = SQL.match(/SECURITY DEFINER\n(?!SET search_path = public, pg_temp)/g) ?? []
@@ -388,6 +393,14 @@ test('the readers run as the caller', () => {
     'supplier_figures_note text',
     'supplier_figures_updated_at timestamptz',
     'supplier_figures_updated_by_name text',
+    'supplier_figures_reason text',
+    'supplier_transfer_target_month_id uuid',
+    'supplier_transfer_target_code text',
+    'supplier_received_hours numeric',
+    'supplier_received_days numeric',
+    'supplier_received_additional_hours numeric',
+    'supplier_received_additional_days numeric',
+    'supplier_received_from text',
   ])
     assert.ok(units.includes(col), col)
   assert.match(units, /LEFT JOIN public\.profile_names sfn ON sfn\.id = s\.supplier_figures_updated_by/)
@@ -455,33 +468,67 @@ test('the hours views: 0235 verbatim but for «ساعات المورد» on the 
   }
   // The edits, one by one: the supplier figures sq joined after the record,
   // the supplier dues and «الاضافي ينتظر المبلغ» from them (the line's frozen
-  // amounts once on a supplier invoice), ten trailing columns.
+  // amounts once on a supplier invoice) plus what other units moved to the
+  // month, eighteen trailing columns.
 const replaceOnce = (text, a, b, label) => {
   const at = text.indexOf(a)
   if (at < 0 || text.indexOf(a, at + 1) >= 0) throw new Error('not unique: ' + label)
   return text.slice(0, at) + b + text.slice(at + a.length)
 }
 
-const SQ = `-- 0239: «ساعات المورد» — purchasing's own figures of the month, and the
--- supplier invoice line that froze the supplier side. sq = the figures the
--- supplier side reads: the line's once the month is on a supplier invoice,
--- else purchasing's, else the client's (column by column).
+const SQ = `-- 0239: «ساعات المورد» — purchasing's own figures of the month, what
+-- other units moved to it («تعويض معدة اخرى», rcv), the unit its own
+-- deduction went to, and the supplier invoice line that froze the supplier
+-- side. sq = the figures the supplier side reads: the line's once the month
+-- is on a supplier invoice, else purchasing's (else the client's) plus what
+-- other units moved to it, column by column.
 LEFT JOIN public.card_month_supplier_figures sf ON sf.card_month_id = m.id
+LEFT JOIN public.equipment_card_months sftm ON sftm.id = sf.target_card_month_id
+LEFT JOIN public.equipment_cards sftc ON sftc.id = sftm.equipment_card_id
+LEFT JOIN public.equipment sfte ON sfte.id = sftc.equipment_id
 LEFT JOIN public.supplier_invoice_lines sil ON sil.card_month_id = m.id
 CROSS JOIN LATERAL (
   SELECT
-    CASE WHEN sil.id IS NOT NULL THEN sil.hours ELSE COALESCE(sf.hours, m.hours) END AS hours,
-    CASE WHEN sil.id IS NOT NULL THEN sil.days ELSE COALESCE(sf.days, m.days) END AS days,
-    CASE WHEN sil.id IS NOT NULL THEN sil.additional_hours ELSE COALESCE(sf.additional_hours, m.additional_hours) END
-      AS additional_hours,
-    CASE WHEN sil.id IS NOT NULL THEN sil.additional_days ELSE COALESCE(sf.additional_days, m.additional_days) END
-      AS additional_days
+    sum(r.deducted_hours) FILTER (WHERE r.deducted_hours > 0) AS hours,
+    sum(r.deducted_days) FILTER (WHERE r.deducted_days > 0) AS days,
+    sum(r.deducted_additional_hours) FILTER (WHERE r.deducted_additional_hours > 0) AS additional_hours,
+    sum(r.deducted_additional_days) FILTER (WHERE r.deducted_additional_days > 0) AS additional_days,
+    string_agg(re.code, ', ' ORDER BY re.code) AS from_codes
+  FROM public.card_month_supplier_figures r
+  LEFT JOIN public.equipment_card_months rm ON rm.id = r.card_month_id
+  LEFT JOIN public.equipment_cards rc ON rc.id = rm.equipment_card_id
+  LEFT JOIN public.equipment re ON re.id = rc.equipment_id
+  WHERE r.target_card_month_id = m.id
+) rcv
+CROSS JOIN LATERAL (
+  SELECT
+    CASE
+      WHEN sil.id IS NOT NULL THEN sil.hours
+      WHEN rcv.hours IS NULL THEN COALESCE(sf.hours, m.hours)
+      ELSE COALESCE(sf.hours, m.hours, 0) + rcv.hours
+    END AS hours,
+    CASE
+      WHEN sil.id IS NOT NULL THEN sil.days
+      WHEN rcv.days IS NULL THEN COALESCE(sf.days, m.days)
+      ELSE COALESCE(sf.days, m.days, 0) + rcv.days
+    END AS days,
+    CASE
+      WHEN sil.id IS NOT NULL THEN sil.additional_hours
+      WHEN rcv.additional_hours IS NULL THEN COALESCE(sf.additional_hours, m.additional_hours)
+      ELSE COALESCE(sf.additional_hours, m.additional_hours, 0) + rcv.additional_hours
+    END AS additional_hours,
+    CASE
+      WHEN sil.id IS NOT NULL THEN sil.additional_days
+      WHEN rcv.additional_days IS NULL THEN COALESCE(sf.additional_days, m.additional_days)
+      ELSE COALESCE(sf.additional_days, m.additional_days, 0) + rcv.additional_days
+    END AS additional_days
 ) sq
 `
 
 const TRAIL = `,
   -- 0239: «ساعات المورد» at the END — the figures the supplier side reads
-  -- (the supplier invoice line's, else purchasing's, else the client's),
+  -- (the supplier invoice line's, else purchasing's or the client's plus
+  -- what other units moved to it),
   -- whether purchasing typed its own, whether they differ from the client's,
   -- purchasing's note, who and when, and whether the month is on a supplier
   -- invoice (its supplier dues are then the line's frozen amounts).
@@ -498,7 +545,19 @@ const TRAIL = `,
   sf.note AS supplier_figures_note,
   sf.updated_by AS supplier_figures_updated_by,
   sf.updated_at AS supplier_figures_updated_at,
-  (sil.id IS NOT NULL) AS supplier_invoiced`
+  (sil.id IS NOT NULL) AS supplier_invoiced,
+  -- «سبب الخصم» (fine «تعويض مخالفة» | other_unit «تعويض معدة اخرى»), the
+  -- month record and unit code that received this month's deduction, and
+  -- what this month received from other units (each NULL when nothing) with
+  -- their codes.
+  sf.reason AS supplier_figures_reason,
+  sf.target_card_month_id AS supplier_transfer_target_month_id,
+  sfte.code AS supplier_transfer_target_code,
+  rcv.hours AS supplier_received_hours,
+  rcv.days AS supplier_received_days,
+  rcv.additional_hours AS supplier_received_additional_hours,
+  rcv.additional_days AS supplier_received_additional_days,
+  rcv.from_codes AS supplier_received_from`
 
 function edit(text, slots) {
   // The supplier figures and the frozen line, joined right after the record.
@@ -582,7 +641,7 @@ function edit(text, slots) {
   for (const head of ['CREATE OR REPLACE VIEW public.sales_card_months\n', 'CREATE OR REPLACE VIEW public.sales_card_month_slots\n']) {
     const view = cut(SQL, head)
     for (const client of ['AS client_due,', 'AS client_due_basic,', 'AS client_due_additional'])
-      assert.doesNotMatch(view.slice(view.lastIndexOf('CROSS JOIN LATERAL', view.indexOf(client)), view.indexOf(client)), /sq\.|sf\.|sil\./, client)
+      assert.doesNotMatch(view.slice(view.lastIndexOf('CROSS JOIN LATERAL', view.indexOf(client)), view.indexOf(client)), /sq\.|sf\.|sil\.|rcv\./, client)
   }
   for (const name of ['sales_card_months', 'sales_card_month_slots']) {
     assert.match(SQL, new RegExp(`COMMENT ON VIEW public\\.${name} IS\\s+'0172\\/0185\\/0189\\/0225\\/0227\\/(0232\\/)?0235\\/0237\\/0239:`), name)
@@ -595,13 +654,28 @@ function edit(text, slots) {
   assert.ok(at < SQL.indexOf('CREATE FUNCTION public.supplier_invoice_waiting_units('))
 })
 
-test('«ساعات المورد»: one row per month at most, NULL follows the client, a note always', () => {
+test('«ساعات المورد»: one row per month at most, NULL follows the client, «سبب الخصم» and the receiving unit', () => {
   const table = between('CREATE TABLE public.card_month_supplier_figures (', '\n);')
   assert.match(table, /card_month_id uuid PRIMARY KEY REFERENCES public\.equipment_card_months\(id\) ON DELETE CASCADE/)
   assert.match(table, /hours numeric\(8, 2\)\s+CONSTRAINT card_month_supplier_figures_hours_check\s+CHECK \(hours IS NULL OR \(hours >= 0 AND hours <= 9999\)\)/)
   assert.match(table, /days numeric\(5, 2\)\s+CONSTRAINT card_month_supplier_figures_days_check\s+CHECK \(days IS NULL OR \(days >= 0 AND days <= 31\)\)/)
   assert.match(table, /CHECK \(hours IS NOT NULL OR days IS NOT NULL OR additional_hours IS NOT NULL OR additional_days IS NOT NULL\)/)
-  assert.match(table, /note text NOT NULL\s+CONSTRAINT card_month_supplier_figures_note_check\s+CHECK \(note = btrim\(note\) AND char_length\(note\) BETWEEN 1 AND 500\)/)
+  // Owner 2026-12-13: «اسباب الخصم - تعويض مخالفة, تعويض معدة اخرى».
+  assert.match(table, /reason text NOT NULL\s+CONSTRAINT card_month_supplier_figures_reason_check\s+CHECK \(reason IN \('fine', 'other_unit'\)\)/)
+  assert.match(table, /target_card_month_id uuid REFERENCES public\.equipment_card_months\(id\),/)
+  assert.match(
+    table,
+    /CHECK \(\(reason = 'other_unit'\) = \(target_card_month_id IS NOT NULL\)\s+AND target_card_month_id IS DISTINCT FROM card_month_id\)/,
+  )
+  for (const col of ['deducted_hours numeric(8, 2)', 'deducted_days numeric(5, 2)', 'deducted_additional_hours numeric(8, 2)', 'deducted_additional_days numeric(5, 2)'])
+    assert.ok(table.includes(`${col} NOT NULL DEFAULT 0`), col)
+  assert.match(table, /CHECK \(deducted_hours \+ deducted_days \+ deducted_additional_hours \+ deducted_additional_days > 0\)/)
+  // The note is optional now (the reason is the dropdown).
+  assert.match(table, /note text\s+CONSTRAINT card_month_supplier_figures_note_check\s+CHECK \(note IS NULL OR \(note = btrim\(note\) AND char_length\(note\) BETWEEN 1 AND 500\)\)/)
+  assert.match(
+    SQL,
+    /CREATE INDEX card_month_supplier_figures_target_idx\s+ON public\.card_month_supplier_figures \(target_card_month_id\)\s+WHERE target_card_month_id IS NOT NULL;/,
+  )
   assert.match(table, /updated_at timestamptz NOT NULL DEFAULT now\(\)/)
   assert.match(
     SQL,
@@ -611,35 +685,120 @@ test('«ساعات المورد»: one row per month at most, NULL follows the c
   assert.doesNotMatch(SQL, /GRANT (INSERT|UPDATE|DELETE|ALL)[^;]*card_month_supplier_figures/)
 })
 
-test('«ساعات المورد»: purchasing only, the checks in order, a note every time, every change an event', () => {
+test('«ساعات المورد»: purchasing only, the checks in order, a deduction with its reason, events on both units', () => {
   const body = fn('set_card_month_supplier_figures')
   const order = [
     'PERFORM public.assert_purchasing_manage();',
     "RAISE EXCEPTION 'card_month_not_found'",
-    'FROM public.equipment_cards c WHERE c.id = v_card_id FOR UPDATE',
-    'FROM public.equipment_card_months m WHERE m.id = p_month_id FOR UPDATE',
+    "RAISE EXCEPTION 'supplier_figures_reason_required'",
+    "RAISE EXCEPTION 'invalid_supplier_figures_reason'",
+    "RAISE EXCEPTION 'transfer_target_required'",
+    "RAISE EXCEPTION 'invalid_transfer_target'",
+    "RAISE EXCEPTION 'transfer_target_not_found'",
+    'FROM public.equipment_cards c\n  WHERE c.id IN (',
+    '  ORDER BY c.id\n  FOR UPDATE;',
+    '  ORDER BY m.id\n  FOR UPDATE;',
+    "RAISE EXCEPTION 'supplier_figures_busy'",
     "RAISE EXCEPTION 'card_month_owned'",
     "RAISE EXCEPTION 'card_month_no_supplier_po'",
     "RAISE EXCEPTION 'supplier_figures_invoiced'",
-    "RAISE EXCEPTION 'invalid_supplier_figures'",
-    "RAISE EXCEPTION 'supplier_figures_note_required'",
     "RAISE EXCEPTION 'invalid_note'",
-    'FROM public.card_month_supplier_figures f',
     'DELETE FROM public.card_month_supplier_figures f',
     "'month_supplier_figures_cleared'",
+    "RAISE EXCEPTION 'invalid_supplier_figures'",
+    "RAISE EXCEPTION 'supplier_figures_above_client'",
+    "RAISE EXCEPTION 'supplier_figures_not_lower'",
+    "RAISE EXCEPTION 'transfer_target_mismatch'",
+    "RAISE EXCEPTION 'transfer_target_price_kind'",
     'INSERT INTO public.card_month_supplier_figures',
     "'month_supplier_figures_set'",
+    "'month_supplier_hours_received'",
   ].map((part) => body.indexOf(part))
   assert.ok(order.every((at) => at > 0), JSON.stringify(order))
   assert.deepEqual([...order].sort((a, b) => a - b), order)
   // The purchasing key that gates the supplier invoices; no sales key.
   assert.doesNotMatch(body, /assert_sales_manage|'sales\.manage'/)
+  // Lock order: the cards of all three months by id, then the months by id.
+  assert.match(body, /WHERE m\.id IN \(p_month_id, v_target, v_old_target\)\s+\)\s+ORDER BY c\.id\s+FOR UPDATE;/)
+  assert.match(body, /WHERE m\.id IN \(p_month_id, v_target, v_old_target\)\s+ORDER BY m\.id\s+FOR UPDATE;/)
+  assert.match(body, /RAISE EXCEPTION 'supplier_figures_busy'\s+USING ERRCODE = '40001'/)
+  // Frozen on a supplier invoice: the month itself, and the unit that
+  // receives (so far or now), named by the invoice number.
   assert.match(body, /RAISE EXCEPTION 'supplier_figures_invoiced'\s+USING ERRCODE = '55000',\s+DETAIL = v_number/)
+  assert.equal((body.match(/RAISE EXCEPTION 'transfer_target_invoiced'\s+USING ERRCODE = '55000',\s+DETAIL = v_number/g) ?? []).length, 3)
+  assert.match(body, /v_number := public\.card_month_supplier_invoice_number\(v_target\);/)
+  assert.match(body, /v_number := public\.card_month_supplier_invoice_number\(v_old\.target_card_month_id\);/)
+  // A deduction only: at most the client's figure, at least one lower.
+  assert.match(body, /IF v_hours > v_month\.hours\s+OR v_days > COALESCE\(v_month\.days, 0\)/)
+  assert.match(body, /v_d_hours := v_month\.hours - v_hours;/)
+  assert.match(body, /IF v_d_hours \+ v_d_days \+ v_d_additional_hours \+ v_d_additional_days = 0 THEN\s+RAISE EXCEPTION 'supplier_figures_not_lower'/)
+  // The receiving unit: another unit, the same company, project and month,
+  // the same kind of quantity unless owned.
+  assert.match(body, /IF v_target_card\.equipment_id = v_source_card\.equipment_id THEN\s+RAISE EXCEPTION 'invalid_transfer_target'/)
+  assert.match(
+    body,
+    /IF v_target_month\.month <> v_month\.month\s+OR v_target_card\.company_id IS DISTINCT FROM v_source_card\.company_id\s+OR v_target_card\.project_id IS DISTINCT FROM v_source_card\.project_id THEN/,
+  )
+  assert.match(body, /IF v_target_row\.owned IS NOT TRUE\s+AND v_row\.supplier_rate_unit IS NOT NULL/)
   assert.match(body, /v_note text := NULLIF\(btrim\(p_note\), ''\);/)
-  // Above the client's figure is allowed (a compensation): no comparison with it.
-  assert.doesNotMatch(body, /p_hours > v_month\.hours|p_hours <= v_month/)
+  assert.match(body, /v_reason text := NULLIF\(btrim\(p_reason\), ''\);/)
   // The client's record is never written.
   assert.doesNotMatch(body, /UPDATE public\.equipment_card_months/)
-  for (const key of ["'client_hours', v_month.hours", "'old_note', v_old.note", "'note', v_note"])
+  for (const key of [
+    "'client_hours', v_month.hours",
+    "'old_note', v_old.note",
+    "'note', v_note",
+    "'reason', v_reason",
+    "'target_equipment_code', public.card_month_equipment_code(v_target)",
+    "'from_equipment_code', v_source_code",
+    "'via', 'cleared'",
+    "'via', 'changed'",
+  ])
     assert.ok(body.includes(key), key)
+  assert.equal((body.match(/'month_supplier_hours_withdrawn'/g) ?? []).length, 2)
+})
+
+test('«تعويض معدة اخرى»: a month that received is kept, one that gave is not moved, its deletion tells the other unit', () => {
+  const guard = fn('guard_card_month_supplier_transfer')
+  assert.match(guard, /SECURITY DEFINER\s+SET search_path = public, pg_temp/)
+  assert.match(guard, /WHERE f\.target_card_month_id = OLD\.id/)
+  assert.match(guard, /RAISE EXCEPTION 'card_month_transfer_target'\s+USING ERRCODE = '55000',\s+DETAIL = v_codes/)
+  assert.match(guard, /IF TG_OP = 'UPDATE' THEN\s+RAISE EXCEPTION 'card_month_transfer_source'\s+USING ERRCODE = '55000'/)
+  assert.match(guard, /'month_supplier_hours_withdrawn'/)
+  assert.match(guard, /'via', 'source_deleted'/)
+  assert.match(
+    SQL,
+    /CREATE TRIGGER equipment_card_months_supplier_transfer_guard\s+BEFORE UPDATE OF month, equipment_card_id OR DELETE ON public\.equipment_card_months\s+FOR EACH ROW EXECUTE FUNCTION public\.guard_card_month_supplier_transfer\(\);/,
+  )
+  // The figures row of a deleted month goes with it.
+  assert.match(SQL, /card_month_id uuid PRIMARY KEY REFERENCES public\.equipment_card_months\(id\) ON DELETE CASCADE/)
+})
+
+test('«تعويض معدة اخرى»: the units offered, as the caller, never the unit itself', () => {
+  const body = fn('supplier_transfer_candidates')
+  assert.match(body, /LANGUAGE sql\s+STABLE\s+SECURITY INVOKER\s+SET search_path = public, pg_temp/)
+  assert.match(body, /JOIN public\.sales_card_month_slots t\s+ON t\.company_id = src\.company_id\s+AND t\.project_id = src\.project_id\s+AND t\.month = src\.month\s+AND t\.equipment_id <> src\.equipment_id/)
+  for (const col of [
+    'card_month_id uuid',
+    'equipment_code text',
+    'equipment_plate_number text',
+    'contractor_equipment_code text',
+    'party_name text',
+    'hours numeric',
+    'supplier_hours numeric',
+    'is_current_target boolean',
+    'can_receive boolean',
+    'blocked_reason text',
+    'supplier_invoice_number text',
+  ])
+    assert.ok(body.includes(col), col)
+  const order = ["THEN 'no_month_record'", "THEN 'supplier_invoiced'", "THEN 'price_kind'"].map((r) => body.indexOf(r))
+  assert.ok(order.every((at) => at > 0), JSON.stringify(order))
+  assert.deepEqual([...order].sort((x, y) => x - y), order)
+  assert.match(body, /ORDER BY \(x\.reason IS NULL\) DESC, t\.equipment_code, t\.card_id/)
+  assert.match(
+    SQL,
+    /REVOKE ALL ON FUNCTION public\.supplier_transfer_candidates\(uuid\) FROM PUBLIC, anon;\s+GRANT EXECUTE ON FUNCTION public\.supplier_transfer_candidates\(uuid\) TO authenticated;/,
+  )
+  assert.match(SQL, /COMMENT ON FUNCTION public\.supplier_transfer_candidates\(uuid\) IS\s+'0239:/)
 })

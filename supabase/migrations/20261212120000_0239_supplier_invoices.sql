@@ -45,13 +45,27 @@
 --     so the margin), «الاضافي ينتظر المبلغ» of the supplier, the waiting
 --     list, the statement rows and the frozen invoice line. The client side
 --     (the client dues, the sales invoices, the hours page's figures) never
---     reads them. A compensation is typed by hand as the other unit's supplier
---     figure (above its client figure is allowed); a fine is a lower figure
---     credited to nobody; nothing moves between units by itself. Written only
---     by set_card_month_supplier_figures (purchasing.manage), with a note
---     every time (the change, its note, who and when are kept as a card
---     event); clearing (back to the client's figures) is the same function
---     with every figure NULL, noted and recorded too.
+--     reads them. A supplier figure is LOWER than the client's (more is never
+--     typed), with «سبب الخصم» chosen from two (owner 2026-12-13, after
+--     seeing the dialog: «اسباب الخصم - تعويض مخالفة, تعويض معدة اخرى, هذي
+--     نبغاها منسدلة, واذا كانت تعويض معدة اخرى يختار من المعدات الي في نفس
+--     الشركة والمشروع, واذا اختار المعدة خلاص تروح للمعدة الثانية»): fine
+--     «تعويض مخالفة» — credited to nobody — or other_unit «تعويض معدة اخرى»
+--     with the month record of another unit of the same company, project and
+--     work month, which RECEIVES the deducted figures (the client's minus
+--     purchasing's, per column, stored when saved): its supplier figures are
+--     its own (or the client's) plus what other units moved to it, computed
+--     by the hours views; several units may give to one. One reason and one
+--     receiving unit per unit-month (a deduction split between a fine and a
+--     unit is not supported). The receiving unit is priced in the same kind
+--     of quantity (hours for an hour or month price, days for a day or week
+--     price) unless it is owned (then nothing is due to anyone: the link and
+--     the events are kept). An optional note beside the reason. Written only
+--     by set_card_month_supplier_figures (purchasing.manage), every change a
+--     card event on BOTH units; clearing (back to the client's figures, the
+--     other unit gives back what it received) is the same function with every
+--     figure NULL. supplier_transfer_candidates lists the units the dialog
+--     offers and why one cannot receive.
 --   - The amount is COMPUTED, never typed: the line freezes the supplier
 --     figures of sales_card_months at the moment the month is added
 --     (supplier_due_basic / supplier_due_additional / their total, the
@@ -70,7 +84,12 @@
 --     (supplier_figures_invoiced). The client's figures, status and standard
 --     hours stay free: only the sales invoice freezes them (0236). The month
 --     record cannot be deleted nor moved to another month or card, and the
---     card keeps its unit, company and project (D below).
+--     card keeps its unit, company and project (D below). A change of what a
+--     unit RECEIVES from another is refused while the receiving unit is on a
+--     supplier invoice (transfer_target_invoiced). A month that received
+--     figures is neither deleted nor moved; one that gave its deduction is not
+--     moved, and its deletion takes the gift back (an event on the other
+--     unit).
 --   - Read: purchasing.view (the invoices); the supplier figures and the
 --     lines are also read by sales.view, the readers of the hours views.
 --     Write: purchasing.manage. No new permission key.
@@ -78,19 +97,23 @@
 -- A. Tables supplier_invoices (header, frozen totals, file),
 --    supplier_invoice_lines (one per month record, UNIQUE card_month_id; the
 --    frozen snapshot) and card_month_supplier_figures («ساعات المورد», one
---    row per month record at most). RLS: SELECT for purchasing.view (the
+--    row per month record at most: the figures, «سبب الخصم», the receiving
+--    month record and the deducted figures). RLS: SELECT for purchasing.view (the
 --    invoices) or sales.view OR purchasing.view (the lines and the supplier
 --    figures, as equipment_card_months); no client write. Lines are never
 --    updated (added or removed only), so they keep created_at; every writer
 --    recomputes the header totals, which moves the header's updated_at.
--- B. The card events gain month_supplier_invoiced / month_supplier_uninvoiced
---    and month_supplier_figures_set / month_supplier_figures_cleared.
+-- B. The card events gain month_supplier_invoiced / month_supplier_uninvoiced,
+--    month_supplier_figures_set / month_supplier_figures_cleared and, on the
+--    receiving unit, month_supplier_hours_received /
+--    month_supplier_hours_withdrawn.
 -- C. The writers (purchasing.manage): create_supplier_invoice,
 --    update_supplier_invoice, add_supplier_invoice_months,
 --    remove_supplier_invoice_months, delete_supplier_invoice,
 --    set_supplier_invoice_file, set_card_month_supplier_figures; internal
 --    helpers supplier_invoice_clean_amount, supplier_invoice_refresh_totals,
---    supplier_invoice_attach_months, supplier_invoice_detach_months; the
+--    supplier_invoice_attach_months, supplier_invoice_detach_months,
+--    card_month_supplier_invoice_number, card_month_equipment_code; the
 --    number reuses 0236's internal sales_invoice_clean_number.
 -- D. What stays fixed while a month is on a supplier invoice:
 --    D1. equipment_card_months (BEFORE UPDATE OR DELETE): while a supplier
@@ -105,19 +128,29 @@
 --        company and project — movement_invoiced (55000, DETAIL = the
 --        supplier invoice numbers), the token 0238's admin_update_movement
 --        and the movement screens already use for the sales side.
+--    D3. equipment_card_months (BEFORE UPDATE OF month, equipment_card_id OR
+--        DELETE), «تعويض معدة اخرى»: a month that received figures is neither
+--        deleted nor moved (card_month_transfer_target, DETAIL = the giving
+--        units' codes), one that gave them is not moved
+--        (card_month_transfer_source); deleting it tells the receiving unit.
 --    set_card_month_supplier_figures refuses a month on a supplier invoice
---    (supplier_figures_invoiced) by itself.
+--    (supplier_figures_invoiced) by itself, and a receiving unit on one
+--    (transfer_target_invoiced).
 -- E. The hours views read «ساعات المورد»: sales_card_months and
 --    sales_card_month_slots recreated (CREATE OR REPLACE VIEW) from 0235
 --    verbatim but for the supplier side — the figures sq (the line's, else
---    purchasing's, else the client's), the supplier dues from them (from the
---    line's frozen amounts once on a supplier invoice), the supplier's
---    «الاضافي ينتظر المبلغ» from them — and ten trailing columns
---    supplier_hours, supplier_days, supplier_additional_hours,
---    supplier_additional_days, supplier_figures_set,
---    supplier_figures_differ, supplier_figures_note,
+--    purchasing's or the client's plus what other units moved to the month),
+--    the supplier dues from them (from the line's frozen amounts once on a
+--    supplier invoice), the supplier's «الاضافي ينتظر المبلغ» from them —
+--    and eighteen trailing columns supplier_hours, supplier_days,
+--    supplier_additional_hours, supplier_additional_days,
+--    supplier_figures_set, supplier_figures_differ, supplier_figures_note,
 --    supplier_figures_updated_by, supplier_figures_updated_at,
---    supplier_invoiced. Every existing column keeps its name, type and place;
+--    supplier_invoiced, supplier_figures_reason,
+--    supplier_transfer_target_month_id, supplier_transfer_target_code,
+--    supplier_received_hours, supplier_received_days,
+--    supplier_received_additional_hours, supplier_received_additional_days,
+--    supplier_received_from. Every existing column keeps its name, type and place;
 --    the client columns are unchanged.
 -- F. The readers: the list view supplier_invoice_list (security_invoker)
 --    and supplier_invoice_waiting_units(month, lessor, class, company,
@@ -127,7 +160,8 @@
 --    project), the client's and the supplier's figures with purchasing's
 --    note, also the rows of one party's statement PDF (SECURITY INVOKER: the
 --    caller's RLS, purchasing.view), with the shared IMMUTABLE helper
---    supplier_invoice_blocked_reason.
+--    supplier_invoice_blocked_reason; and supplier_transfer_candidates(month)
+--    (SECURITY INVOKER), the units of «تعويض معدة اخرى».
 -- G. The private bucket supplier-invoices (no size limit of its own, PDF /
 --    JPEG / PNG / WEBP), path <invoice id>/<file>, and its storage policies.
 --
@@ -146,18 +180,28 @@
 -- Stable tokens: purchasing_manage_required (42501, assert_purchasing_manage);
 -- invalid_party, invalid_lessor, invalid_owner_class, invalid_invoice_number,
 -- invalid_invoice_date, invalid_supplier_amount, invalid_items, invalid_file,
--- invalid_supplier_figures, supplier_figures_note_required, invalid_note
--- (22023); supplier_invoice_number_taken (23505); supplier_invoice_not_found,
--- card_month_not_found (P0002); supplier_invoice_internal_party,
+-- invalid_supplier_figures, supplier_figures_above_client,
+-- supplier_figures_not_lower, supplier_figures_reason_required,
+-- invalid_supplier_figures_reason, transfer_target_required,
+-- invalid_transfer_target, invalid_note (22023);
+-- supplier_invoice_number_taken (23505); supplier_invoice_not_found,
+-- card_month_not_found, transfer_target_not_found (P0002);
+-- supplier_figures_busy (40001); supplier_invoice_internal_party,
 -- card_month_already_supplier_invoiced, card_month_not_approved,
 -- card_month_owned, card_month_no_supplier_po,
 -- supplier_invoice_party_mismatch, supplier_po_not_approved,
 -- card_month_no_timesheet, card_month_supplier_unpriced,
 -- supplier_additional_amount_missing, card_month_not_on_supplier_invoice,
 -- supplier_invoice_empty, card_month_supplier_invoiced, movement_invoiced,
--- supplier_figures_invoiced (55000). The per-month refusals of the attach
--- carry DETAIL = the month record id; supplier_figures_invoiced and
--- card_month_supplier_invoiced carry the supplier invoice number.
+-- supplier_figures_invoiced, transfer_target_invoiced,
+-- transfer_target_mismatch, transfer_target_price_kind,
+-- card_month_transfer_target, card_month_transfer_source (55000). The
+-- per-month refusals of the attach carry DETAIL = the month record id;
+-- supplier_figures_invoiced, transfer_target_invoiced and
+-- card_month_supplier_invoiced carry the supplier invoice number,
+-- transfer_target_mismatch / transfer_target_price_kind the receiving month
+-- record id, card_month_transfer_target / card_month_transfer_source the
+-- other units' codes.
 --
 -- Migration order: production already holds 0240 and 0241, which sort after
 -- this file, so `db push` needs --include-all for it (it touches nothing of
@@ -391,7 +435,9 @@ REVOKE ALL ON public.supplier_invoice_lines FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.supplier_invoices TO authenticated;
 GRANT SELECT ON public.supplier_invoice_lines TO authenticated;
 
--- «ساعات المورد»: purchasing's own figures of a month record.
+-- «ساعات المورد»: purchasing's own figures of a month record, lower than the
+-- client's, with «سبب الخصم» and, for «تعويض معدة اخرى», the month record
+-- of the unit that receives the deducted figures.
 CREATE TABLE public.card_month_supplier_figures (
   -- The month record; one row at most (none = the client's figures).
   card_month_id uuid PRIMARY KEY REFERENCES public.equipment_card_months(id) ON DELETE CASCADE,
@@ -411,35 +457,78 @@ CREATE TABLE public.card_month_supplier_figures (
   -- A row with no figure is no row: clearing deletes it.
   CONSTRAINT card_month_supplier_figures_any_check
     CHECK (hours IS NOT NULL OR days IS NOT NULL OR additional_hours IS NOT NULL OR additional_days IS NOT NULL),
-  -- Why purchasing's figure differs, always given.
-  note text NOT NULL
+  -- «سبب الخصم»: «تعويض مخالفة» or «تعويض معدة اخرى».
+  reason text NOT NULL
+    CONSTRAINT card_month_supplier_figures_reason_check
+      CHECK (reason IN ('fine', 'other_unit')),
+  -- «تعويض معدة اخرى»: the month record that receives the deducted figures.
+  target_card_month_id uuid REFERENCES public.equipment_card_months(id),
+  CONSTRAINT card_month_supplier_figures_target_check
+    CHECK ((reason = 'other_unit') = (target_card_month_id IS NOT NULL)
+           AND target_card_month_id IS DISTINCT FROM card_month_id),
+  -- The client's figure minus purchasing's, per column, when saved (0 for a
+  -- figure that follows the client's); what the other unit receives.
+  deducted_hours numeric(8, 2) NOT NULL DEFAULT 0
+    CONSTRAINT card_month_supplier_figures_deducted_hours_check
+      CHECK (deducted_hours >= 0 AND deducted_hours <= 9999),
+  deducted_days numeric(5, 2) NOT NULL DEFAULT 0
+    CONSTRAINT card_month_supplier_figures_deducted_days_check
+      CHECK (deducted_days >= 0 AND deducted_days <= 31),
+  deducted_additional_hours numeric(8, 2) NOT NULL DEFAULT 0
+    CONSTRAINT card_month_supplier_figures_deducted_additional_hours_check
+      CHECK (deducted_additional_hours >= 0 AND deducted_additional_hours <= 9999),
+  deducted_additional_days numeric(5, 2) NOT NULL DEFAULT 0
+    CONSTRAINT card_month_supplier_figures_deducted_additional_days_check
+      CHECK (deducted_additional_days >= 0 AND deducted_additional_days <= 31),
+  -- A deduction always: some figure lower than the client's.
+  CONSTRAINT card_month_supplier_figures_deducted_check
+    CHECK (deducted_hours + deducted_days + deducted_additional_hours + deducted_additional_days > 0),
+  -- An optional note beside the reason.
+  note text
     CONSTRAINT card_month_supplier_figures_note_check
-      CHECK (note = btrim(note) AND char_length(note) BETWEEN 1 AND 500),
+      CHECK (note IS NULL OR (note = btrim(note) AND char_length(note) BETWEEN 1 AND 500)),
   created_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
   updated_by uuid REFERENCES public.profiles(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- What a month received: the hours views sum the rows pointing at it.
+CREATE INDEX card_month_supplier_figures_target_idx
+  ON public.card_month_supplier_figures (target_card_month_id)
+  WHERE target_card_month_id IS NOT NULL;
+
 CREATE TRIGGER card_month_supplier_figures_updated_at
   BEFORE UPDATE ON public.card_month_supplier_figures
   FOR EACH ROW EXECUTE FUNCTION public.update_updated_at();
 
 COMMENT ON TABLE public.card_month_supplier_figures IS
-  '0239: «ساعات المورد» — purchasing''s own figures of a unit-month when the supplier is not paid on the client''s (owner 2026-12-13: hours the client''s engineer added as compensation for another unit or for a fine). One row per month record at most; no row, or a NULL column, = the client''s figure. Read by the supplier side only: the supplier dues of sales_card_months / sales_card_month_slots, the supplier''s «الاضافي ينتظر المبلغ», supplier_invoice_waiting_units and the frozen supplier invoice line; the client side never reads it. Written only by set_card_month_supplier_figures (purchasing.manage, a note every time, a card event every change; clearing deletes the row); refused while the month is on a supplier invoice. Follows its month record''s deletion. Read by sales.view or purchasing.view.';
+  '0239: «ساعات المورد» — purchasing''s own figures of a unit-month when the supplier is not paid on the client''s (owner 2026-12-13: hours the client''s engineer added as compensation). A figure is LOWER than the client''s, with «سبب الخصم» (owner 2026-12-13 «اسباب الخصم - تعويض مخالفة, تعويض معدة اخرى, هذي نبغاها منسدلة»): fine «تعويض مخالفة» (credited to nobody) or other_unit «تعويض معدة اخرى» with the month record of another unit of the same company, project and work month that RECEIVES the deducted figures («واذا اختار المعدة خلاص تروح للمعدة الثانية»): the deducted_* columns, fixed when saved, are added to that unit''s supplier figures by the hours views. One row per month record at most; no row, or a NULL column, = the client''s figure. Read by the supplier side only: the supplier dues of sales_card_months / sales_card_month_slots, the supplier''s «الاضافي ينتظر المبلغ», supplier_invoice_waiting_units, supplier_transfer_candidates and the frozen supplier invoice line; the client side never reads it. Written only by set_card_month_supplier_figures (purchasing.manage, a card event on both units every change; clearing deletes the row); refused while the month, or the unit its figures go to, is on a supplier invoice. Follows its month record''s deletion (the receiving unit is told by a card event); a month that received figures cannot be deleted nor moved (guard_card_month_supplier_transfer). Read by sales.view or purchasing.view.';
 
 COMMENT ON COLUMN public.card_month_supplier_figures.card_month_id IS
   '0239: the month record (equipment_card_months) these supplier figures belong to; the row goes with the record.';
 COMMENT ON COLUMN public.card_month_supplier_figures.hours IS
-  '0239: the supplier''s hours of the month (0 to 9999; above the client''s is allowed: a compensation for another unit); NULL = the client''s hours.';
+  '0239: the supplier''s own hours of the month (0 up to the client''s hours: a deduction; more comes only from another unit''s «تعويض معدة اخرى»); NULL = the client''s hours.';
 COMMENT ON COLUMN public.card_month_supplier_figures.days IS
-  '0239: the supplier''s days of the month (0 to 31); NULL = the client''s days.';
+  '0239: the supplier''s own days of the month (0 up to the client''s days); NULL = the client''s days.';
 COMMENT ON COLUMN public.card_month_supplier_figures.additional_hours IS
-  '0239: the supplier''s additional hours of the month (0 to 9999); NULL = the client''s additional hours.';
+  '0239: the supplier''s own additional hours of the month (0 up to the client''s); NULL = the client''s additional hours.';
 COMMENT ON COLUMN public.card_month_supplier_figures.additional_days IS
-  '0239: the supplier''s additional days of the month (0 to 31); NULL = the client''s additional days.';
+  '0239: the supplier''s own additional days of the month (0 up to the client''s); NULL = the client''s additional days.';
+COMMENT ON COLUMN public.card_month_supplier_figures.reason IS
+  '0239: «سبب الخصم», required: fine («تعويض مخالفة», credited to nobody) or other_unit («تعويض معدة اخرى», target_card_month_id receives the deducted figures).';
+COMMENT ON COLUMN public.card_month_supplier_figures.target_card_month_id IS
+  '0239: for other_unit only (CHECK), the month record of another unit of the same company, project and work month that receives deducted_*; never the month itself.';
+COMMENT ON COLUMN public.card_month_supplier_figures.deducted_hours IS
+  '0239: the client''s hours minus purchasing''s when saved (0 when the hours follow the client''s); added to the receiving unit''s supplier hours for other_unit. A later change of the client''s hours does not move it: purchasing saves the dialog again.';
+COMMENT ON COLUMN public.card_month_supplier_figures.deducted_days IS
+  '0239: the client''s days minus purchasing''s when saved (0 when following); added to the receiving unit''s supplier days for other_unit.';
+COMMENT ON COLUMN public.card_month_supplier_figures.deducted_additional_hours IS
+  '0239: the client''s additional hours minus purchasing''s when saved (0 when following); added to the receiving unit''s for other_unit.';
+COMMENT ON COLUMN public.card_month_supplier_figures.deducted_additional_days IS
+  '0239: the client''s additional days minus purchasing''s when saved (0 when following); added to the receiving unit''s for other_unit.';
 COMMENT ON COLUMN public.card_month_supplier_figures.note IS
-  '0239: why the supplier''s figures differ (trimmed, 1 to 500), required with every change; each change and its note are also kept as the card event month_supplier_figures_set.';
+  '0239: an optional note beside «سبب الخصم» (trimmed, 1 to 500); each change and its note are also kept as the card event month_supplier_figures_set.';
 COMMENT ON COLUMN public.card_month_supplier_figures.created_by IS
   '0239: the user who first typed supplier figures for the month.';
 COMMENT ON COLUMN public.card_month_supplier_figures.updated_by IS
@@ -447,7 +536,7 @@ COMMENT ON COLUMN public.card_month_supplier_figures.updated_by IS
 COMMENT ON COLUMN public.card_month_supplier_figures.created_at IS
   '0239: when supplier figures were first typed for the month.';
 COMMENT ON COLUMN public.card_month_supplier_figures.updated_at IS
-  '0239: the last change of the figures or the note.';
+  '0239: the last change of the figures, the reason, the receiving unit or the note.';
 
 ALTER TABLE public.card_month_supplier_figures ENABLE ROW LEVEL SECURITY;
 
@@ -473,12 +562,13 @@ ALTER TABLE public.equipment_card_events
       'month_held', 'month_released', 'standard_hours_changed',
       'month_invoiced', 'month_uninvoiced',
       'month_supplier_invoiced', 'month_supplier_uninvoiced',
-      'month_supplier_figures_set', 'month_supplier_figures_cleared'
+      'month_supplier_figures_set', 'month_supplier_figures_cleared',
+      'month_supplier_hours_received', 'month_supplier_hours_withdrawn'
     )
   );
 
 COMMENT ON TABLE public.equipment_card_events IS
-  '0172 / 0174 / 0185 / 0225 / 0236 / 0239: append-only audit of an equipment card — the month records (month_recorded, month_updated, month_deleted; payload month, hours, old_hours, days, old_days, note and, since 0225, additional_hours / additional_days / standard_hours / status with their old values), the pricing (client_price_changed, pricing_approved, pricing_returned), the period (card_ended, card_reopened), since 0225 the review of a month (month_submitted, month_approved, month_returned {via: approver | figures_changed | standard_hours_changed, note}, month_held {reason_id, reason_code, note, old_reason_id, old_note}, month_released, standard_hours_changed {old_standard_hours, new_standard_hours}), since 0236 the sales invoice (month_invoiced {month, invoice_id, invoice_number, amount}, month_uninvoiced {month, invoice_id, invoice_number, via: removed | invoice_deleted}) and, since 0239, the supplier invoice (month_supplier_invoiced {month, month_id, invoice_id, invoice_number, lessor_id, owner_class, amount}, month_supplier_uninvoiced {month, month_id, invoice_id, invoice_number, amount, via: removed | invoice_deleted}) and «ساعات المورد» (month_supplier_figures_set {month, month_id, hours, days, additional_hours, additional_days, their old_ values, old_note, the client_ figures, note}, month_supplier_figures_cleared {month, month_id, the old_ figures, old_note, the client_ figures, note}) — with the actor and the actor''s name at the time. Read by sales.view or purchasing.view; written only by the card functions; no update or delete path.';
+  '0172 / 0174 / 0185 / 0225 / 0236 / 0239: append-only audit of an equipment card — the month records (month_recorded, month_updated, month_deleted; payload month, hours, old_hours, days, old_days, note and, since 0225, additional_hours / additional_days / standard_hours / status with their old values), the pricing (client_price_changed, pricing_approved, pricing_returned), the period (card_ended, card_reopened), since 0225 the review of a month (month_submitted, month_approved, month_returned {via: approver | figures_changed | standard_hours_changed, note}, month_held {reason_id, reason_code, note, old_reason_id, old_note}, month_released, standard_hours_changed {old_standard_hours, new_standard_hours}), since 0236 the sales invoice (month_invoiced {month, invoice_id, invoice_number, amount}, month_uninvoiced {month, invoice_id, invoice_number, via: removed | invoice_deleted}) and, since 0239, the supplier invoice (month_supplier_invoiced {month, month_id, invoice_id, invoice_number, lessor_id, owner_class, amount}, month_supplier_uninvoiced {month, month_id, invoice_id, invoice_number, amount, via: removed | invoice_deleted}) and «ساعات المورد» (month_supplier_figures_set {month, month_id, hours, days, additional_hours, additional_days, reason, target_month_id, target_equipment_code, the four deducted_, their old_ values, old_reason, old_target_month_id, old_note, the client_ figures, note}, month_supplier_figures_cleared {month, month_id, the old_ figures, old_reason, old_target_month_id, old_target_equipment_code, old_note, the client_ figures, note}; on the unit that receives a «تعويض معدة اخرى»: month_supplier_hours_received {month, month_id, from_month_id, from_equipment_code, hours, days, additional_hours, additional_days, their old_ values, note} and month_supplier_hours_withdrawn {month, month_id, from_month_id, from_equipment_code, the four, via: changed | cleared | source_deleted}) — with the actor and the actor''s name at the time. Read by sales.view or purchasing.view; written only by the card functions; no update or delete path.';
 
 -- ===========================================================================
 -- C. The writers
@@ -682,7 +772,8 @@ BEGIN
       v_row.equipment_id, v_row.equipment_code, v_row.company_id, v_row.project_id,
       v_row.supplier_po_id, v_row.supplier_line_id, v_row.supplier_po_number,
       v_row.supplier_rate_unit, v_row.supplier_price, v_row.effective_standard_hours,
-      -- «ساعات المورد»: the supplier's figures (purchasing's, else the client's).
+      -- «ساعات المورد»: the supplier's figures (purchasing's or the client's
+      -- plus what other units moved to the month).
       v_row.supplier_hours, v_row.supplier_days, v_row.supplier_additional_hours, v_row.supplier_additional_days,
       v_row.supplier_additional_amount,
       v_row.supplier_due_basic, v_row.supplier_due_additional,
@@ -1125,14 +1216,56 @@ COMMENT ON FUNCTION public.set_supplier_invoice_file(uuid, text, text, integer, 
 REVOKE ALL ON FUNCTION public.set_supplier_invoice_file(uuid, text, text, integer, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.set_supplier_invoice_file(uuid, text, text, integer, text) TO authenticated;
 
--- C11. set_card_month_supplier_figures: «ساعات المورد», purchasing only, a
--- note every time. Every figure NULL clears them (back to the client's).
+-- C11. Two internal readers of a month record: the supplier invoice it is on
+-- (its number, else NULL) and its unit's code.
+CREATE FUNCTION public.card_month_supplier_invoice_number(p_month_id uuid)
+RETURNS text
+LANGUAGE sql
+STABLE
+SET search_path = public, pg_temp
+AS $$
+  SELECT i.invoice_number
+  FROM public.supplier_invoice_lines l
+  JOIN public.supplier_invoices i ON i.id = l.invoice_id
+  WHERE l.card_month_id = p_month_id
+$$;
+
+COMMENT ON FUNCTION public.card_month_supplier_invoice_number(uuid) IS
+  '0239: the number of the supplier invoice a month record is on, else NULL. Internal to the «ساعات المورد» functions; not callable by clients.';
+
+REVOKE ALL ON FUNCTION public.card_month_supplier_invoice_number(uuid) FROM PUBLIC, anon, authenticated;
+
+CREATE FUNCTION public.card_month_equipment_code(p_month_id uuid)
+RETURNS text
+LANGUAGE sql
+STABLE
+SET search_path = public, pg_temp
+AS $$
+  SELECT e.code
+  FROM public.equipment_card_months m
+  JOIN public.equipment_cards c ON c.id = m.equipment_card_id
+  JOIN public.equipment e ON e.id = c.equipment_id
+  WHERE m.id = p_month_id
+$$;
+
+COMMENT ON FUNCTION public.card_month_equipment_code(uuid) IS
+  '0239: the code of a month record''s unit, for the «ساعات المورد» card events and refusals. Internal; not callable by clients.';
+
+REVOKE ALL ON FUNCTION public.card_month_equipment_code(uuid) FROM PUBLIC, anon, authenticated;
+
+-- C12. set_card_month_supplier_figures: «ساعات المورد», purchasing only. A
+-- figure lower than the client's with «سبب الخصم» — fine «تعويض مخالفة» or
+-- other_unit «تعويض معدة اخرى» with the month record of the unit that
+-- receives the deducted figures —; every figure NULL clears them (back to the
+-- client's, and the other unit gives back what it received).
 CREATE FUNCTION public.set_card_month_supplier_figures(
   p_month_id uuid,
   p_hours numeric,
   p_days numeric,
   p_additional_hours numeric,
   p_additional_days numeric,
+  p_reason text,
+  p_target_month_id uuid,
   p_note text
 )
 RETURNS boolean
@@ -1143,16 +1276,31 @@ AS $$
 DECLARE
   v_card_id uuid;
   v_month public.equipment_card_months%ROWTYPE;
+  v_target_month public.equipment_card_months%ROWTYPE;
   v_row record;
+  v_target_row record;
   v_po record;
+  v_source_card record;
+  v_target_card record;
   v_number text;
   v_old public.card_month_supplier_figures%ROWTYPE;
   v_has_old boolean;
+  v_old_target uuid;
+  v_clear boolean;
+  v_reason text := NULLIF(btrim(p_reason), '');
+  v_target uuid;
   v_note text := NULLIF(btrim(p_note), '');
   v_hours numeric(8, 2);
   v_days numeric(5, 2);
   v_additional_hours numeric(8, 2);
   v_additional_days numeric(5, 2);
+  v_d_hours numeric(8, 2) := 0;
+  v_d_days numeric(5, 2) := 0;
+  v_d_additional_hours numeric(8, 2) := 0;
+  v_d_additional_days numeric(5, 2) := 0;
+  v_old_moved boolean;
+  v_moves_changed boolean;
+  v_source_code text;
 BEGIN
   PERFORM public.assert_purchasing_manage();
 
@@ -1163,16 +1311,93 @@ BEGIN
     RAISE EXCEPTION 'card_month_not_found' USING ERRCODE = 'P0002';
   END IF;
 
-  -- The card first, then the month (the hours writers' and the supplier
-  -- invoice's lock order), then purchasing's row.
-  PERFORM 1 FROM public.equipment_cards c WHERE c.id = v_card_id FOR UPDATE;
-  SELECT * INTO v_month FROM public.equipment_card_months m WHERE m.id = p_month_id FOR UPDATE;
+  v_clear := p_hours IS NULL AND p_days IS NULL AND p_additional_hours IS NULL AND p_additional_days IS NULL;
+
+  -- «سبب الخصم» (owner 2026-12-13, a dropdown of two), and for «تعويض معدة
+  -- اخرى» the unit that receives the deduction. Clearing needs neither.
+  IF NOT v_clear THEN
+    IF v_reason IS NULL THEN
+      RAISE EXCEPTION 'supplier_figures_reason_required'
+        USING ERRCODE = '22023',
+              HINT = 'Choose «سبب الخصم»: fine or other_unit.';
+    END IF;
+    IF v_reason NOT IN ('fine', 'other_unit') THEN
+      RAISE EXCEPTION 'invalid_supplier_figures_reason'
+        USING ERRCODE = '22023',
+              HINT = 'The reason is fine or other_unit.';
+    END IF;
+    IF v_reason = 'other_unit' THEN
+      IF p_target_month_id IS NULL THEN
+        RAISE EXCEPTION 'transfer_target_required'
+          USING ERRCODE = '22023',
+                HINT = 'Choose the unit that receives the deducted figures.';
+      END IF;
+      v_target := p_target_month_id;
+    ELSIF p_target_month_id IS NOT NULL THEN
+      RAISE EXCEPTION 'invalid_transfer_target'
+        USING ERRCODE = '22023',
+              HINT = 'A fine moves nothing to another unit.';
+    END IF;
+    IF v_target = p_month_id THEN
+      RAISE EXCEPTION 'invalid_transfer_target'
+        USING ERRCODE = '22023',
+              HINT = 'A month cannot receive its own deduction.';
+    END IF;
+    IF v_target IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM public.equipment_card_months m WHERE m.id = v_target) THEN
+      RAISE EXCEPTION 'transfer_target_not_found' USING ERRCODE = 'P0002';
+    END IF;
+  END IF;
+
+  -- The unit the deduction went to so far (read again under the locks).
+  SELECT f.target_card_month_id INTO v_old_target
+  FROM public.card_month_supplier_figures f
+  WHERE f.card_month_id = p_month_id;
+
+  -- Lock order: the cards of this month, of the unit that receives and of
+  -- the one that received so far, by id; then those month records, by id
+  -- (card before month, as the hours writers and the supplier invoice), so
+  -- two crossing moves cannot deadlock; then purchasing's row.
+  PERFORM 1
+  FROM public.equipment_cards c
+  WHERE c.id IN (
+    SELECT m.equipment_card_id
+    FROM public.equipment_card_months m
+    WHERE m.id IN (p_month_id, v_target, v_old_target)
+  )
+  ORDER BY c.id
+  FOR UPDATE;
+  PERFORM 1
+  FROM public.equipment_card_months m
+  WHERE m.id IN (p_month_id, v_target, v_old_target)
+  ORDER BY m.id
+  FOR UPDATE;
+
+  SELECT * INTO v_month FROM public.equipment_card_months m WHERE m.id = p_month_id;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'card_month_not_found' USING ERRCODE = 'P0002';
   END IF;
+  IF v_target IS NOT NULL THEN
+    SELECT * INTO v_target_month FROM public.equipment_card_months m WHERE m.id = v_target;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'transfer_target_not_found' USING ERRCODE = 'P0002';
+    END IF;
+  END IF;
+
+  SELECT * INTO v_old
+  FROM public.card_month_supplier_figures f
+  WHERE f.card_month_id = p_month_id
+  FOR UPDATE;
+  v_has_old := FOUND;
+  IF (CASE WHEN v_has_old THEN v_old.target_card_month_id END) IS DISTINCT FROM v_old_target THEN
+    RAISE EXCEPTION 'supplier_figures_busy'
+      USING ERRCODE = '40001',
+            HINT = 'The supplier figures changed meanwhile: try again.';
+  END IF;
+  v_old_moved := v_has_old AND v_old.target_card_month_id IS NOT NULL;
 
   -- Only a supplier's unit has supplier figures.
-  SELECT s.owned, s.supplier_po_id, s.supplier_line_id INTO v_row
+  SELECT s.owned, s.supplier_po_id, s.supplier_line_id, s.supplier_rate_unit INTO v_row
   FROM public.sales_card_months s
   WHERE s.id = p_month_id;
   IF v_row.owned IS TRUE THEN
@@ -1198,15 +1423,74 @@ BEGIN
   END IF;
 
   -- Frozen once the month is on a supplier invoice.
-  SELECT i.invoice_number INTO v_number
-  FROM public.supplier_invoice_lines l
-  JOIN public.supplier_invoices i ON i.id = l.invoice_id
-  WHERE l.card_month_id = p_month_id;
-  IF FOUND THEN
+  v_number := public.card_month_supplier_invoice_number(p_month_id);
+  IF v_number IS NOT NULL THEN
     RAISE EXCEPTION 'supplier_figures_invoiced'
       USING ERRCODE = '55000',
             DETAIL = v_number,
             HINT = 'This month is on a supplier invoice: take it off the invoice first.';
+  END IF;
+
+  IF char_length(v_note) > 500 THEN
+    RAISE EXCEPTION 'invalid_note' USING ERRCODE = '22023';
+  END IF;
+  v_source_code := public.card_month_equipment_code(p_month_id);
+
+  IF v_clear THEN
+    -- Back to the client's figures; the other unit gives back what it
+    -- received, refused while that unit is on a supplier invoice.
+    IF NOT v_has_old THEN
+      RETURN false;
+    END IF;
+    IF v_old_moved THEN
+      v_number := public.card_month_supplier_invoice_number(v_old.target_card_month_id);
+      IF v_number IS NOT NULL THEN
+        RAISE EXCEPTION 'transfer_target_invoiced'
+          USING ERRCODE = '55000',
+                DETAIL = v_number,
+                HINT = 'The unit that received these figures is on a supplier invoice: take it off the invoice first.';
+      END IF;
+    END IF;
+    DELETE FROM public.card_month_supplier_figures f WHERE f.card_month_id = p_month_id;
+    PERFORM public.record_equipment_card_event(
+      v_month.equipment_card_id,
+      'month_supplier_figures_cleared',
+      jsonb_build_object(
+        'month', v_month.month,
+        'month_id', v_month.id,
+        'old_hours', v_old.hours,
+        'old_days', v_old.days,
+        'old_additional_hours', v_old.additional_hours,
+        'old_additional_days', v_old.additional_days,
+        'old_reason', v_old.reason,
+        'old_target_month_id', v_old.target_card_month_id,
+        'old_target_equipment_code', public.card_month_equipment_code(v_old.target_card_month_id),
+        'old_note', v_old.note,
+        'client_hours', v_month.hours,
+        'client_days', v_month.days,
+        'client_additional_hours', v_month.additional_hours,
+        'client_additional_days', v_month.additional_days,
+        'note', v_note
+      )
+    );
+    IF v_old_moved THEN
+      PERFORM public.record_equipment_card_event(
+        (SELECT m.equipment_card_id FROM public.equipment_card_months m WHERE m.id = v_old.target_card_month_id),
+        'month_supplier_hours_withdrawn',
+        jsonb_build_object(
+          'month', v_month.month,
+          'month_id', v_old.target_card_month_id,
+          'from_month_id', v_month.id,
+          'from_equipment_code', v_source_code,
+          'hours', v_old.deducted_hours,
+          'days', v_old.deducted_days,
+          'additional_hours', v_old.deducted_additional_hours,
+          'additional_days', v_old.deducted_additional_days,
+          'via', 'cleared'
+        )
+      );
+    END IF;
+    RETURN true;
   END IF;
 
   -- The figures: NULL follows the client's, else 0 to 9999 hours / 0 to 31
@@ -1226,47 +1510,98 @@ BEGIN
   v_additional_hours := round(p_additional_hours, 2);
   v_additional_days := round(p_additional_days, 2);
 
-  -- Owner 2026-12-13: a note with every change, clearing included.
-  IF v_note IS NULL THEN
-    RAISE EXCEPTION 'supplier_figures_note_required'
+  -- A deduction only (owner 2026-12-13): more than the client's figure
+  -- comes only from another unit's «تعويض معدة اخرى».
+  IF v_hours > v_month.hours
+     OR v_days > COALESCE(v_month.days, 0)
+     OR v_additional_hours > COALESCE(v_month.additional_hours, 0)
+     OR v_additional_days > COALESCE(v_month.additional_days, 0) THEN
+    RAISE EXCEPTION 'supplier_figures_above_client'
       USING ERRCODE = '22023',
-            HINT = 'Say why the supplier''s figures differ.';
+            HINT = 'The supplier''s figure is at most the client''s; more comes only from another unit.';
   END IF;
-  IF char_length(v_note) > 500 THEN
-    RAISE EXCEPTION 'invalid_note' USING ERRCODE = '22023';
+  IF v_hours IS NOT NULL THEN
+    v_d_hours := v_month.hours - v_hours;
+  END IF;
+  IF v_days IS NOT NULL THEN
+    v_d_days := COALESCE(v_month.days, 0) - v_days;
+  END IF;
+  IF v_additional_hours IS NOT NULL THEN
+    v_d_additional_hours := COALESCE(v_month.additional_hours, 0) - v_additional_hours;
+  END IF;
+  IF v_additional_days IS NOT NULL THEN
+    v_d_additional_days := COALESCE(v_month.additional_days, 0) - v_additional_days;
+  END IF;
+  IF v_d_hours + v_d_days + v_d_additional_hours + v_d_additional_days = 0 THEN
+    RAISE EXCEPTION 'supplier_figures_not_lower'
+      USING ERRCODE = '22023',
+            HINT = 'Lower at least one figure below the client''s, or leave them all empty.';
   END IF;
 
-  SELECT * INTO v_old
-  FROM public.card_month_supplier_figures f
-  WHERE f.card_month_id = p_month_id
-  FOR UPDATE;
-  v_has_old := FOUND;
-
-  IF v_hours IS NULL AND v_days IS NULL AND v_additional_hours IS NULL AND v_additional_days IS NULL THEN
-    -- Back to the client's figures.
-    IF NOT v_has_old THEN
-      RETURN false;
+  -- «تعويض معدة اخرى»: another unit of the same company and project, the same
+  -- work month, priced in the same kind of quantity (hours for an hour or
+  -- month price, days for a day or week price) unless it is owned.
+  IF v_target IS NOT NULL THEN
+    SELECT c.equipment_id, c.company_id, c.project_id INTO v_source_card
+    FROM public.equipment_cards c
+    WHERE c.id = v_month.equipment_card_id;
+    SELECT c.equipment_id, c.company_id, c.project_id INTO v_target_card
+    FROM public.equipment_cards c
+    WHERE c.id = v_target_month.equipment_card_id;
+    IF v_target_card.equipment_id = v_source_card.equipment_id THEN
+      RAISE EXCEPTION 'invalid_transfer_target'
+        USING ERRCODE = '22023',
+              HINT = 'A unit cannot receive its own deduction.';
     END IF;
-    DELETE FROM public.card_month_supplier_figures f WHERE f.card_month_id = p_month_id;
-    PERFORM public.record_equipment_card_event(
-      v_month.equipment_card_id,
-      'month_supplier_figures_cleared',
-      jsonb_build_object(
-        'month', v_month.month,
-        'month_id', v_month.id,
-        'old_hours', v_old.hours,
-        'old_days', v_old.days,
-        'old_additional_hours', v_old.additional_hours,
-        'old_additional_days', v_old.additional_days,
-        'old_note', v_old.note,
-        'client_hours', v_month.hours,
-        'client_days', v_month.days,
-        'client_additional_hours', v_month.additional_hours,
-        'client_additional_days', v_month.additional_days,
-        'note', v_note
-      )
-    );
-    RETURN true;
+    IF v_target_month.month <> v_month.month
+       OR v_target_card.company_id IS DISTINCT FROM v_source_card.company_id
+       OR v_target_card.project_id IS DISTINCT FROM v_source_card.project_id THEN
+      RAISE EXCEPTION 'transfer_target_mismatch'
+        USING ERRCODE = '55000',
+              DETAIL = v_target::text,
+              HINT = 'The other unit must be of the same company, project and work month.';
+    END IF;
+    SELECT s.owned, s.supplier_rate_unit INTO v_target_row
+    FROM public.sales_card_months s
+    WHERE s.id = v_target;
+    IF v_target_row.owned IS NOT TRUE
+       AND v_row.supplier_rate_unit IS NOT NULL
+       AND v_target_row.supplier_rate_unit IS NOT NULL
+       AND (v_row.supplier_rate_unit IN ('day', 'week')) <> (v_target_row.supplier_rate_unit IN ('day', 'week')) THEN
+      RAISE EXCEPTION 'transfer_target_price_kind'
+        USING ERRCODE = '55000',
+              DETAIL = v_target::text,
+              HINT = 'One unit is priced by hours and the other by days.';
+    END IF;
+  END IF;
+
+  -- What the other units receive changes: refused while the unit that
+  -- received so far, or the one that receives now, is on a supplier invoice.
+  v_moves_changed := CASE
+    WHEN NOT v_old_moved THEN v_target IS NOT NULL
+    ELSE v_old.target_card_month_id IS DISTINCT FROM v_target
+      OR v_old.deducted_hours <> v_d_hours
+      OR v_old.deducted_days <> v_d_days
+      OR v_old.deducted_additional_hours <> v_d_additional_hours
+      OR v_old.deducted_additional_days <> v_d_additional_days
+  END;
+  IF v_old_moved AND v_moves_changed THEN
+    v_number := public.card_month_supplier_invoice_number(v_old.target_card_month_id);
+    IF v_number IS NOT NULL THEN
+      RAISE EXCEPTION 'transfer_target_invoiced'
+        USING ERRCODE = '55000',
+              DETAIL = v_number,
+              HINT = 'The unit that received these figures is on a supplier invoice: take it off the invoice first.';
+    END IF;
+  END IF;
+  IF v_target IS NOT NULL AND v_moves_changed THEN
+    v_number := public.card_month_supplier_invoice_number(v_target);
+    IF v_number IS NOT NULL THEN
+      RAISE EXCEPTION 'transfer_target_invoiced'
+        USING ERRCODE = '55000',
+              DETAIL = v_number,
+              HINT = 'The unit that would receive these figures is on a supplier invoice: take it off the invoice first.';
+    END IF;
   END IF;
 
   IF v_has_old
@@ -1274,21 +1609,37 @@ BEGIN
      AND v_old.days IS NOT DISTINCT FROM v_days
      AND v_old.additional_hours IS NOT DISTINCT FROM v_additional_hours
      AND v_old.additional_days IS NOT DISTINCT FROM v_additional_days
-     AND v_old.note = v_note THEN
+     AND v_old.reason = v_reason
+     AND v_old.target_card_month_id IS NOT DISTINCT FROM v_target
+     AND v_old.deducted_hours = v_d_hours
+     AND v_old.deducted_days = v_d_days
+     AND v_old.deducted_additional_hours = v_d_additional_hours
+     AND v_old.deducted_additional_days = v_d_additional_days
+     AND v_old.note IS NOT DISTINCT FROM v_note THEN
     RETURN false;
   END IF;
 
   INSERT INTO public.card_month_supplier_figures AS t (
-    card_month_id, hours, days, additional_hours, additional_days, note, created_by, updated_by
+    card_month_id, hours, days, additional_hours, additional_days, reason, target_card_month_id,
+    deducted_hours, deducted_days, deducted_additional_hours, deducted_additional_days,
+    note, created_by, updated_by
   )
   VALUES (
-    p_month_id, v_hours, v_days, v_additional_hours, v_additional_days, v_note, auth.uid(), auth.uid()
+    p_month_id, v_hours, v_days, v_additional_hours, v_additional_days, v_reason, v_target,
+    v_d_hours, v_d_days, v_d_additional_hours, v_d_additional_days,
+    v_note, auth.uid(), auth.uid()
   )
   ON CONFLICT (card_month_id) DO UPDATE
     SET hours = EXCLUDED.hours,
         days = EXCLUDED.days,
         additional_hours = EXCLUDED.additional_hours,
         additional_days = EXCLUDED.additional_days,
+        reason = EXCLUDED.reason,
+        target_card_month_id = EXCLUDED.target_card_month_id,
+        deducted_hours = EXCLUDED.deducted_hours,
+        deducted_days = EXCLUDED.deducted_days,
+        deducted_additional_hours = EXCLUDED.deducted_additional_hours,
+        deducted_additional_days = EXCLUDED.deducted_additional_days,
         note = EXCLUDED.note,
         updated_by = EXCLUDED.updated_by;
 
@@ -1302,10 +1653,19 @@ BEGIN
       'days', v_days,
       'additional_hours', v_additional_hours,
       'additional_days', v_additional_days,
+      'reason', v_reason,
+      'target_month_id', v_target,
+      'target_equipment_code', public.card_month_equipment_code(v_target),
+      'deducted_hours', v_d_hours,
+      'deducted_days', v_d_days,
+      'deducted_additional_hours', v_d_additional_hours,
+      'deducted_additional_days', v_d_additional_days,
       'old_hours', v_old.hours,
       'old_days', v_old.days,
       'old_additional_hours', v_old.additional_hours,
       'old_additional_days', v_old.additional_days,
+      'old_reason', v_old.reason,
+      'old_target_month_id', v_old.target_card_month_id,
       'old_note', v_old.note,
       'client_hours', v_month.hours,
       'client_days', v_month.days,
@@ -1314,15 +1674,58 @@ BEGIN
       'note', v_note
     )
   );
+
+  -- The other units: the one that received so far gives it back, the one
+  -- chosen receives (one event with the old amounts when it is the same).
+  IF v_moves_changed THEN
+    IF v_old_moved AND v_old.target_card_month_id IS DISTINCT FROM v_target THEN
+      PERFORM public.record_equipment_card_event(
+        (SELECT m.equipment_card_id FROM public.equipment_card_months m WHERE m.id = v_old.target_card_month_id),
+        'month_supplier_hours_withdrawn',
+        jsonb_build_object(
+          'month', v_month.month,
+          'month_id', v_old.target_card_month_id,
+          'from_month_id', v_month.id,
+          'from_equipment_code', v_source_code,
+          'hours', v_old.deducted_hours,
+          'days', v_old.deducted_days,
+          'additional_hours', v_old.deducted_additional_hours,
+          'additional_days', v_old.deducted_additional_days,
+          'via', 'changed'
+        )
+      );
+    END IF;
+    IF v_target IS NOT NULL THEN
+      PERFORM public.record_equipment_card_event(
+        v_target_month.equipment_card_id,
+        'month_supplier_hours_received',
+        jsonb_build_object(
+          'month', v_month.month,
+          'month_id', v_target,
+          'from_month_id', v_month.id,
+          'from_equipment_code', v_source_code,
+          'hours', v_d_hours,
+          'days', v_d_days,
+          'additional_hours', v_d_additional_hours,
+          'additional_days', v_d_additional_days,
+          'old_hours', CASE WHEN v_old.target_card_month_id = v_target THEN v_old.deducted_hours END,
+          'old_days', CASE WHEN v_old.target_card_month_id = v_target THEN v_old.deducted_days END,
+          'old_additional_hours', CASE WHEN v_old.target_card_month_id = v_target THEN v_old.deducted_additional_hours END,
+          'old_additional_days', CASE WHEN v_old.target_card_month_id = v_target THEN v_old.deducted_additional_days END,
+          'note', v_note
+        )
+      );
+    END IF;
+  END IF;
   RETURN true;
 END;
 $$;
 
-COMMENT ON FUNCTION public.set_card_month_supplier_figures(uuid, numeric, numeric, numeric, numeric, text) IS
-  '0239: «ساعات المورد» — sets purchasing''s own figures of a month record (owner 2026-12-13: through a dialog, purchasing only): hours, days, additional hours, additional days, each NULL = follows the client''s (0 to 9999 hours, 0 to 31 days, above the client''s allowed: invalid_supplier_figures), with a note every time (supplier_figures_note_required; over 500: invalid_note); every figure NULL clears them (back to the client''s; nothing to clear: no change). Refuses an unknown record (card_month_not_found), an owned unit or an internal PO (card_month_owned), a unit with no supplier line (card_month_no_supplier_po) and a month on a supplier invoice (supplier_figures_invoiced, 55000, DETAIL = the invoice number). Locks the card, then the month, then its row. Records month_supplier_figures_set {month, month_id, the four figures, their old values and old note, the client''s four figures, note} or month_supplier_figures_cleared {month, month_id, the old figures and note, the client''s, note}. The client''s figures, status and updated_at are not touched. Needs purchasing.manage. Returns whether anything changed.';
+COMMENT ON FUNCTION public.set_card_month_supplier_figures(uuid, numeric, numeric, numeric, numeric, text, uuid, text) IS
+  '0239: «ساعات المورد» — sets purchasing''s own figures of a month record (owner 2026-12-13: through a dialog, purchasing only): hours, days, additional hours, additional days, each NULL = follows the client''s, each at most the client''s (supplier_figures_above_client; out of 0 to 9999 hours / 0 to 31 days: invalid_supplier_figures) and at least one lower (supplier_figures_not_lower), with «سبب الخصم» p_reason (supplier_figures_reason_required, invalid_supplier_figures_reason): fine «تعويض مخالفة» (no p_target_month_id: invalid_transfer_target) or other_unit «تعويض معدة اخرى» with p_target_month_id (transfer_target_required; unknown: transfer_target_not_found; itself or the same unit: invalid_transfer_target), the month record of another unit of the same company, project and work month (transfer_target_mismatch) priced in the same kind of quantity unless owned (transfer_target_price_kind), which RECEIVES the deducted figures (client''s minus purchasing''s per column, stored when saved); an optional note (over 500: invalid_note). Every figure NULL clears them (nothing to clear: no change) and the other unit gives back what it received. Refuses an unknown record (card_month_not_found), an owned unit or an internal PO (card_month_owned), a unit with no supplier line (card_month_no_supplier_po), a month on a supplier invoice (supplier_figures_invoiced) and a change of what another unit receives while that unit (the one so far or the one chosen) is on a supplier invoice (transfer_target_invoiced, 55000, DETAIL = the invoice number). Locks the cards of the month and of both other units by id, then those month records by id, then the row (supplier_figures_busy, 40001, if it changed meanwhile). Records month_supplier_figures_set {month, month_id, the four figures, reason, target_month_id, target_equipment_code, the four deducted_, their old values, old_reason, old_target_month_id, old_note, the client''s four figures, note} or month_supplier_figures_cleared {month, month_id, the old figures, old_reason, old_target_month_id, old_target_equipment_code, old_note, the client''s, note} on the unit''s card, and month_supplier_hours_received {month, month_id, from_month_id, from_equipment_code, the four received, their old values when the same unit received before, note} / month_supplier_hours_withdrawn {…, via: changed | cleared} on the other unit''s card. The client''s figures, status and updated_at are not touched. Needs purchasing.manage. Returns whether anything changed.';
 
-REVOKE ALL ON FUNCTION public.set_card_month_supplier_figures(uuid, numeric, numeric, numeric, numeric, text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.set_card_month_supplier_figures(uuid, numeric, numeric, numeric, numeric, text) TO authenticated;
+REVOKE ALL ON FUNCTION public.set_card_month_supplier_figures(uuid, numeric, numeric, numeric, numeric, text, uuid, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.set_card_month_supplier_figures(uuid, numeric, numeric, numeric, numeric, text, uuid, text) TO authenticated;
 
 -- ===========================================================================
 -- D. What stays fixed while a month is on a supplier invoice
@@ -1414,13 +1817,91 @@ CREATE TRIGGER equipment_cards_supplier_invoice_guard
   BEFORE UPDATE OF equipment_id, company_id, project_id ON public.equipment_cards
   FOR EACH ROW EXECUTE FUNCTION public.guard_card_supplier_invoiced();
 
+-- D3. «تعويض معدة اخرى» keeps both month records in place: a month that
+-- received figures from other units is neither deleted nor moved, a month
+-- that gave its deduction to another unit is not moved; deleting it takes
+-- its figures row with it (ON DELETE CASCADE) and tells the other unit.
+CREATE FUNCTION public.guard_card_month_supplier_transfer()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_codes text;
+  v_gave public.card_month_supplier_figures%ROWTYPE;
+BEGIN
+  IF TG_OP = 'UPDATE'
+     AND NEW.month IS NOT DISTINCT FROM OLD.month
+     AND NEW.equipment_card_id IS NOT DISTINCT FROM OLD.equipment_card_id THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT string_agg(x.code, ', ' ORDER BY x.code) INTO v_codes
+  FROM (
+    SELECT COALESCE(public.card_month_equipment_code(f.card_month_id), f.card_month_id::text) AS code
+    FROM public.card_month_supplier_figures f
+    WHERE f.target_card_month_id = OLD.id
+  ) x;
+  IF v_codes IS NOT NULL THEN
+    RAISE EXCEPTION 'card_month_transfer_target'
+      USING ERRCODE = '55000',
+            DETAIL = v_codes,
+            HINT = 'Other units gave their deducted supplier figures to this month: clear them there first.';
+  END IF;
+
+  SELECT * INTO v_gave
+  FROM public.card_month_supplier_figures f
+  WHERE f.card_month_id = OLD.id
+    AND f.target_card_month_id IS NOT NULL;
+  IF FOUND THEN
+    IF TG_OP = 'UPDATE' THEN
+      RAISE EXCEPTION 'card_month_transfer_source'
+        USING ERRCODE = '55000',
+              DETAIL = COALESCE(public.card_month_equipment_code(v_gave.target_card_month_id), v_gave.target_card_month_id::text),
+              HINT = 'This month gave its deducted supplier figures to another unit: clear them first.';
+    END IF;
+    PERFORM public.record_equipment_card_event(
+      (SELECT m.equipment_card_id FROM public.equipment_card_months m WHERE m.id = v_gave.target_card_month_id),
+      'month_supplier_hours_withdrawn',
+      jsonb_build_object(
+        'month', OLD.month,
+        'month_id', v_gave.target_card_month_id,
+        'from_month_id', OLD.id,
+        'from_equipment_code', public.card_month_equipment_code(OLD.id),
+        'hours', v_gave.deducted_hours,
+        'days', v_gave.deducted_days,
+        'additional_hours', v_gave.deducted_additional_hours,
+        'additional_days', v_gave.deducted_additional_days,
+        'via', 'source_deleted'
+      )
+    );
+  END IF;
+
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+COMMENT ON FUNCTION public.guard_card_month_supplier_transfer() IS
+  '0239: BEFORE UPDATE OF month, equipment_card_id OR DELETE trigger function of equipment_card_months for «تعويض معدة اخرى»: a month record that RECEIVED supplier figures from other units cannot be deleted nor moved to another month or card — card_month_transfer_target (55000, DETAIL = the giving units'' codes); one that GAVE its deduction cannot be moved — card_month_transfer_source (55000, DETAIL = the receiving unit''s code) — and when deleted its figures row goes with it (ON DELETE CASCADE) and the receiving unit''s card gets month_supplier_hours_withdrawn {…, via: source_deleted}. Covers delete_equipment_card_month. SECURITY DEFINER so a caller without the figures'' read permission cannot slip past their RLS. Not callable by clients.';
+
+REVOKE ALL ON FUNCTION public.guard_card_month_supplier_transfer() FROM PUBLIC, anon, authenticated;
+
+CREATE TRIGGER equipment_card_months_supplier_transfer_guard
+  BEFORE UPDATE OF month, equipment_card_id OR DELETE ON public.equipment_card_months
+  FOR EACH ROW EXECUTE FUNCTION public.guard_card_month_supplier_transfer();
+
 -- ===========================================================================
 -- E. The hours views read «ساعات المورد»
 -- ===========================================================================
 
 -- E1. sales_card_months: 0235 verbatim but for the supplier side (the
 -- figures sq, the supplier dues and «الاضافي ينتظر المبلغ» from them, the
--- line's frozen amounts once on a supplier invoice) and ten trailing columns.
+-- line's frozen amounts once on a supplier invoice, what other units moved
+-- to the month) and eighteen trailing columns.
 CREATE OR REPLACE VIEW public.sales_card_months
 WITH (security_invoker = true)
 AS
@@ -1555,7 +2036,8 @@ SELECT
          0
        ) > 0) AS supplier_additional_missing,
   -- 0239: «ساعات المورد» at the END — the figures the supplier side reads
-  -- (the supplier invoice line's, else purchasing's, else the client's),
+  -- (the supplier invoice line's, else purchasing's or the client's plus
+  -- what other units moved to it),
   -- whether purchasing typed its own, whether they differ from the client's,
   -- purchasing's note, who and when, and whether the month is on a supplier
   -- invoice (its supplier dues are then the line's frozen amounts).
@@ -1572,23 +2054,67 @@ SELECT
   sf.note AS supplier_figures_note,
   sf.updated_by AS supplier_figures_updated_by,
   sf.updated_at AS supplier_figures_updated_at,
-  (sil.id IS NOT NULL) AS supplier_invoiced
+  (sil.id IS NOT NULL) AS supplier_invoiced,
+  -- «سبب الخصم» (fine «تعويض مخالفة» | other_unit «تعويض معدة اخرى»), the
+  -- month record and unit code that received this month's deduction, and
+  -- what this month received from other units (each NULL when nothing) with
+  -- their codes.
+  sf.reason AS supplier_figures_reason,
+  sf.target_card_month_id AS supplier_transfer_target_month_id,
+  sfte.code AS supplier_transfer_target_code,
+  rcv.hours AS supplier_received_hours,
+  rcv.days AS supplier_received_days,
+  rcv.additional_hours AS supplier_received_additional_hours,
+  rcv.additional_days AS supplier_received_additional_days,
+  rcv.from_codes AS supplier_received_from
 FROM public.equipment_card_months m
 JOIN public.sales_equipment_cards sc ON sc.card_id = m.equipment_card_id
--- 0239: «ساعات المورد» — purchasing's own figures of the month, and the
--- supplier invoice line that froze the supplier side. sq = the figures the
--- supplier side reads: the line's once the month is on a supplier invoice,
--- else purchasing's, else the client's (column by column).
+-- 0239: «ساعات المورد» — purchasing's own figures of the month, what
+-- other units moved to it («تعويض معدة اخرى», rcv), the unit its own
+-- deduction went to, and the supplier invoice line that froze the supplier
+-- side. sq = the figures the supplier side reads: the line's once the month
+-- is on a supplier invoice, else purchasing's (else the client's) plus what
+-- other units moved to it, column by column.
 LEFT JOIN public.card_month_supplier_figures sf ON sf.card_month_id = m.id
+LEFT JOIN public.equipment_card_months sftm ON sftm.id = sf.target_card_month_id
+LEFT JOIN public.equipment_cards sftc ON sftc.id = sftm.equipment_card_id
+LEFT JOIN public.equipment sfte ON sfte.id = sftc.equipment_id
 LEFT JOIN public.supplier_invoice_lines sil ON sil.card_month_id = m.id
 CROSS JOIN LATERAL (
   SELECT
-    CASE WHEN sil.id IS NOT NULL THEN sil.hours ELSE COALESCE(sf.hours, m.hours) END AS hours,
-    CASE WHEN sil.id IS NOT NULL THEN sil.days ELSE COALESCE(sf.days, m.days) END AS days,
-    CASE WHEN sil.id IS NOT NULL THEN sil.additional_hours ELSE COALESCE(sf.additional_hours, m.additional_hours) END
-      AS additional_hours,
-    CASE WHEN sil.id IS NOT NULL THEN sil.additional_days ELSE COALESCE(sf.additional_days, m.additional_days) END
-      AS additional_days
+    sum(r.deducted_hours) FILTER (WHERE r.deducted_hours > 0) AS hours,
+    sum(r.deducted_days) FILTER (WHERE r.deducted_days > 0) AS days,
+    sum(r.deducted_additional_hours) FILTER (WHERE r.deducted_additional_hours > 0) AS additional_hours,
+    sum(r.deducted_additional_days) FILTER (WHERE r.deducted_additional_days > 0) AS additional_days,
+    string_agg(re.code, ', ' ORDER BY re.code) AS from_codes
+  FROM public.card_month_supplier_figures r
+  LEFT JOIN public.equipment_card_months rm ON rm.id = r.card_month_id
+  LEFT JOIN public.equipment_cards rc ON rc.id = rm.equipment_card_id
+  LEFT JOIN public.equipment re ON re.id = rc.equipment_id
+  WHERE r.target_card_month_id = m.id
+) rcv
+CROSS JOIN LATERAL (
+  SELECT
+    CASE
+      WHEN sil.id IS NOT NULL THEN sil.hours
+      WHEN rcv.hours IS NULL THEN COALESCE(sf.hours, m.hours)
+      ELSE COALESCE(sf.hours, m.hours, 0) + rcv.hours
+    END AS hours,
+    CASE
+      WHEN sil.id IS NOT NULL THEN sil.days
+      WHEN rcv.days IS NULL THEN COALESCE(sf.days, m.days)
+      ELSE COALESCE(sf.days, m.days, 0) + rcv.days
+    END AS days,
+    CASE
+      WHEN sil.id IS NOT NULL THEN sil.additional_hours
+      WHEN rcv.additional_hours IS NULL THEN COALESCE(sf.additional_hours, m.additional_hours)
+      ELSE COALESCE(sf.additional_hours, m.additional_hours, 0) + rcv.additional_hours
+    END AS additional_hours,
+    CASE
+      WHEN sil.id IS NOT NULL THEN sil.additional_days
+      WHEN rcv.additional_days IS NULL THEN COALESCE(sf.additional_days, m.additional_days)
+      ELSE COALESCE(sf.additional_days, m.additional_days, 0) + rcv.additional_days
+    END AS additional_days
 ) sq
 CROSS JOIN LATERAL (
   SELECT
@@ -1694,13 +2220,13 @@ LEFT JOIN LATERAL (
 ) u ON true;
 
 COMMENT ON VIEW public.sales_card_months IS
-  '0172/0185/0189/0225/0227/0235/0237/0239: one row per RECORDED month of an equipment card with the card''s facts (sales_equipment_cards), the hours, the note and the LEGACY amounts (client_due / supplier_due / margin / due_standard_hours: the client line''s price and standard hours, unchanged since 0189 for the first hours screen), days and presence_days and, since 0225, at the end: status, display_status (draft, under_review, ready, invoiced or held — a hold overlays any status but invoiced), additional_hours / additional_days, record_standard_hours, month_standard_hours (project_month_standard_hours), proposed_standard_hours (month_days_standard_hours), effective_standard_hours (record, else month, else proposed), card_rate_unit, the effective client price (contract line first, else the legacy card price) with its unit and source, client_additional_pct (the rental contract''s percentage) / supplier_additional_pct, client_due_basic / client_due_additional / client_due_total and the supplier ones (NULL for an owned unit) computed through card_month_due and card_month_additional_due over the effective standard hours, additional_pct_missing («الاضافي ينتظر النسبة»), reviewed_at / reviewed_by, the hold (id, reason id / code / names, note, held_at), usual_quantity (average basic figure of the unit''s up to three previous recorded months) with quantity_unusual (above 1.5 × usual), has_client_po; since 0227 client_po_number reads the card view''s number to show (reference, else internal number) and two trailing columns client_po_internal_number and contractor_equipment_code («ترقيم الشركة»). Since 0235 «ايجار الدوام الاضافي» follows the rental contract''s way: client_due_additional = the percentage of the effective price (mode pct, card_month_additional_due) or the contract''s fixed amount read in the unit''s price unit (mode amount, card_month_additional_amount_due), with the same unit, figures and standard hours; supplier_due_additional = the supplier line''s fixed amount only (since 0237 the line''s own, sales_equipment_cards.supplier_additional_shift_amount; 0235 read the PO''s), read in that line''s price unit (card_month_additional_amount_due; supplier_pos.additional_shift_pct is retired, so it reads NULL while that amount is not typed and there is an additional figure); additional_pct_missing is true when the contract''s figure of its way is missing; four trailing columns client_additional_mode, client_additional_amount, supplier_additional_amount and supplier_additional_missing (additional work recorded, a supplier line with no amount, not an owned unit). Since 0239 the SUPPLIER side reads «ساعات المورد»: supplier_due, supplier_due_basic, supplier_due_additional (and so margin and supplier_due_total) and supplier_additional_missing use the supplier figures — the month''s supplier invoice line''s once it is on one (and then its frozen amount_basic / amount_additional, supplier_additional_missing false), else purchasing''s card_month_supplier_figures, else the client''s, column by column; the client columns are unchanged; ten trailing columns supplier_hours, supplier_days, supplier_additional_hours, supplier_additional_days (those figures), supplier_figures_set (purchasing typed its own), supplier_figures_differ (any of the four differs from the client''s), supplier_figures_note, supplier_figures_updated_by, supplier_figures_updated_at and supplier_invoiced (on a supplier invoice). Nothing is stored. security_invoker.';
+  '0172/0185/0189/0225/0227/0235/0237/0239: one row per RECORDED month of an equipment card with the card''s facts (sales_equipment_cards), the hours, the note and the LEGACY amounts (client_due / supplier_due / margin / due_standard_hours: the client line''s price and standard hours, unchanged since 0189 for the first hours screen), days and presence_days and, since 0225, at the end: status, display_status (draft, under_review, ready, invoiced or held — a hold overlays any status but invoiced), additional_hours / additional_days, record_standard_hours, month_standard_hours (project_month_standard_hours), proposed_standard_hours (month_days_standard_hours), effective_standard_hours (record, else month, else proposed), card_rate_unit, the effective client price (contract line first, else the legacy card price) with its unit and source, client_additional_pct (the rental contract''s percentage) / supplier_additional_pct, client_due_basic / client_due_additional / client_due_total and the supplier ones (NULL for an owned unit) computed through card_month_due and card_month_additional_due over the effective standard hours, additional_pct_missing («الاضافي ينتظر النسبة»), reviewed_at / reviewed_by, the hold (id, reason id / code / names, note, held_at), usual_quantity (average basic figure of the unit''s up to three previous recorded months) with quantity_unusual (above 1.5 × usual), has_client_po; since 0227 client_po_number reads the card view''s number to show (reference, else internal number) and two trailing columns client_po_internal_number and contractor_equipment_code («ترقيم الشركة»). Since 0235 «ايجار الدوام الاضافي» follows the rental contract''s way: client_due_additional = the percentage of the effective price (mode pct, card_month_additional_due) or the contract''s fixed amount read in the unit''s price unit (mode amount, card_month_additional_amount_due), with the same unit, figures and standard hours; supplier_due_additional = the supplier line''s fixed amount only (since 0237 the line''s own, sales_equipment_cards.supplier_additional_shift_amount; 0235 read the PO''s), read in that line''s price unit (card_month_additional_amount_due; supplier_pos.additional_shift_pct is retired, so it reads NULL while that amount is not typed and there is an additional figure); additional_pct_missing is true when the contract''s figure of its way is missing; four trailing columns client_additional_mode, client_additional_amount, supplier_additional_amount and supplier_additional_missing (additional work recorded, a supplier line with no amount, not an owned unit). Since 0239 the SUPPLIER side reads «ساعات المورد»: supplier_due, supplier_due_basic, supplier_due_additional (and so margin and supplier_due_total) and supplier_additional_missing use the supplier figures — the month''s supplier invoice line''s once it is on one (and then its frozen amount_basic / amount_additional, supplier_additional_missing false), else purchasing''s card_month_supplier_figures or the client''s plus what other units moved to the month («تعويض معدة اخرى»: the deducted_ figures of the rows whose target_card_month_id is the month), column by column; the client columns are unchanged; eighteen trailing columns supplier_hours, supplier_days, supplier_additional_hours, supplier_additional_days (those figures), supplier_figures_set (purchasing typed its own), supplier_figures_differ (any of the four differs from the client''s), supplier_figures_note, supplier_figures_updated_by, supplier_figures_updated_at, supplier_invoiced (on a supplier invoice), supplier_figures_reason («سبب الخصم»: fine | other_unit), supplier_transfer_target_month_id and supplier_transfer_target_code (the unit the deduction went to), supplier_received_hours, supplier_received_days, supplier_received_additional_hours, supplier_received_additional_days (what other units moved to it, NULL when nothing) and supplier_received_from (their codes). Nothing is stored. security_invoker.';
 
 REVOKE ALL ON public.sales_card_months FROM PUBLIC, anon;
 GRANT SELECT ON public.sales_card_months TO authenticated;
 
 -- E2. sales_card_month_slots: 0235 verbatim but for the same supplier side
--- and the same ten trailing columns.
+-- and the same eighteen trailing columns.
 CREATE OR REPLACE VIEW public.sales_card_month_slots
 WITH (security_invoker = true)
 AS
@@ -1843,7 +2369,8 @@ SELECT
          0
        ) > 0) AS supplier_additional_missing,
   -- 0239: «ساعات المورد» at the END — the figures the supplier side reads
-  -- (the supplier invoice line's, else purchasing's, else the client's),
+  -- (the supplier invoice line's, else purchasing's or the client's plus
+  -- what other units moved to it),
   -- whether purchasing typed its own, whether they differ from the client's,
   -- purchasing's note, who and when, and whether the month is on a supplier
   -- invoice (its supplier dues are then the line's frozen amounts).
@@ -1860,7 +2387,19 @@ SELECT
   sf.note AS supplier_figures_note,
   sf.updated_by AS supplier_figures_updated_by,
   sf.updated_at AS supplier_figures_updated_at,
-  (sil.id IS NOT NULL) AS supplier_invoiced
+  (sil.id IS NOT NULL) AS supplier_invoiced,
+  -- «سبب الخصم» (fine «تعويض مخالفة» | other_unit «تعويض معدة اخرى»), the
+  -- month record and unit code that received this month's deduction, and
+  -- what this month received from other units (each NULL when nothing) with
+  -- their codes.
+  sf.reason AS supplier_figures_reason,
+  sf.target_card_month_id AS supplier_transfer_target_month_id,
+  sfte.code AS supplier_transfer_target_code,
+  rcv.hours AS supplier_received_hours,
+  rcv.days AS supplier_received_days,
+  rcv.additional_hours AS supplier_received_additional_hours,
+  rcv.additional_days AS supplier_received_additional_days,
+  rcv.from_codes AS supplier_received_from
 FROM public.sales_equipment_cards sc
 CROSS JOIN LATERAL (
   SELECT s::date AS month
@@ -1879,20 +2418,52 @@ CROSS JOIN LATERAL (
 LEFT JOIN public.equipment_card_months m
   ON m.equipment_card_id = sc.card_id
  AND m.month = g.month
--- 0239: «ساعات المورد» — purchasing's own figures of the month, and the
--- supplier invoice line that froze the supplier side. sq = the figures the
--- supplier side reads: the line's once the month is on a supplier invoice,
--- else purchasing's, else the client's (column by column).
+-- 0239: «ساعات المورد» — purchasing's own figures of the month, what
+-- other units moved to it («تعويض معدة اخرى», rcv), the unit its own
+-- deduction went to, and the supplier invoice line that froze the supplier
+-- side. sq = the figures the supplier side reads: the line's once the month
+-- is on a supplier invoice, else purchasing's (else the client's) plus what
+-- other units moved to it, column by column.
 LEFT JOIN public.card_month_supplier_figures sf ON sf.card_month_id = m.id
+LEFT JOIN public.equipment_card_months sftm ON sftm.id = sf.target_card_month_id
+LEFT JOIN public.equipment_cards sftc ON sftc.id = sftm.equipment_card_id
+LEFT JOIN public.equipment sfte ON sfte.id = sftc.equipment_id
 LEFT JOIN public.supplier_invoice_lines sil ON sil.card_month_id = m.id
 CROSS JOIN LATERAL (
   SELECT
-    CASE WHEN sil.id IS NOT NULL THEN sil.hours ELSE COALESCE(sf.hours, m.hours) END AS hours,
-    CASE WHEN sil.id IS NOT NULL THEN sil.days ELSE COALESCE(sf.days, m.days) END AS days,
-    CASE WHEN sil.id IS NOT NULL THEN sil.additional_hours ELSE COALESCE(sf.additional_hours, m.additional_hours) END
-      AS additional_hours,
-    CASE WHEN sil.id IS NOT NULL THEN sil.additional_days ELSE COALESCE(sf.additional_days, m.additional_days) END
-      AS additional_days
+    sum(r.deducted_hours) FILTER (WHERE r.deducted_hours > 0) AS hours,
+    sum(r.deducted_days) FILTER (WHERE r.deducted_days > 0) AS days,
+    sum(r.deducted_additional_hours) FILTER (WHERE r.deducted_additional_hours > 0) AS additional_hours,
+    sum(r.deducted_additional_days) FILTER (WHERE r.deducted_additional_days > 0) AS additional_days,
+    string_agg(re.code, ', ' ORDER BY re.code) AS from_codes
+  FROM public.card_month_supplier_figures r
+  LEFT JOIN public.equipment_card_months rm ON rm.id = r.card_month_id
+  LEFT JOIN public.equipment_cards rc ON rc.id = rm.equipment_card_id
+  LEFT JOIN public.equipment re ON re.id = rc.equipment_id
+  WHERE r.target_card_month_id = m.id
+) rcv
+CROSS JOIN LATERAL (
+  SELECT
+    CASE
+      WHEN sil.id IS NOT NULL THEN sil.hours
+      WHEN rcv.hours IS NULL THEN COALESCE(sf.hours, m.hours)
+      ELSE COALESCE(sf.hours, m.hours, 0) + rcv.hours
+    END AS hours,
+    CASE
+      WHEN sil.id IS NOT NULL THEN sil.days
+      WHEN rcv.days IS NULL THEN COALESCE(sf.days, m.days)
+      ELSE COALESCE(sf.days, m.days, 0) + rcv.days
+    END AS days,
+    CASE
+      WHEN sil.id IS NOT NULL THEN sil.additional_hours
+      WHEN rcv.additional_hours IS NULL THEN COALESCE(sf.additional_hours, m.additional_hours)
+      ELSE COALESCE(sf.additional_hours, m.additional_hours, 0) + rcv.additional_hours
+    END AS additional_hours,
+    CASE
+      WHEN sil.id IS NOT NULL THEN sil.additional_days
+      WHEN rcv.additional_days IS NULL THEN COALESCE(sf.additional_days, m.additional_days)
+      ELSE COALESCE(sf.additional_days, m.additional_days, 0) + rcv.additional_days
+    END AS additional_days
 ) sq
 CROSS JOIN LATERAL (
   SELECT
@@ -2003,7 +2574,7 @@ LEFT JOIN LATERAL (
 ) u ON true;
 
 COMMENT ON VIEW public.sales_card_month_slots IS
-  '0172/0185/0189/0225/0227/0232/0235/0237/0239: every equipment card × every Saudi month of its VISIT (computed on read — always filter by company + project + month), LEFT JOINed to the recorded hours: the columns of sales_card_months (the legacy amounts unchanged) plus slot_id, recorded and month_id; since 0225 the same trailing review columns as sales_card_months, display_status pending for a month with no record (held when a hold exists without hours); since 0227 the same two trailing columns client_po_internal_number and contractor_equipment_code («ترقيم الشركة»); since 0232 two more trailing columns: pending_note, the note of a month that has no hours record (equipment_card_month_notes; NULL once hours are recorded, the record''s own note stays in note; a pending note changes neither recorded nor display_status), and entry_log_id, the card''s entry movement (the hours page links the unit code to it); since 0235 the additional dues and additional_pct_missing by the rental contract''s way and the supplier line''s fixed amount (0237; the PO''s in 0235), as in sales_card_months, and the same four trailing columns client_additional_mode, client_additional_amount, supplier_additional_amount and supplier_additional_missing after entry_log_id; since 0239 the supplier side reads «ساعات المورد» as in sales_card_months, with the same ten trailing columns supplier_hours … supplier_invoiced after supplier_additional_missing (NULL figures and false marks while not recorded). Feeds the hours page''s project panel. security_invoker as sales_card_months.';
+  '0172/0185/0189/0225/0227/0232/0235/0237/0239: every equipment card × every Saudi month of its VISIT (computed on read — always filter by company + project + month), LEFT JOINed to the recorded hours: the columns of sales_card_months (the legacy amounts unchanged) plus slot_id, recorded and month_id; since 0225 the same trailing review columns as sales_card_months, display_status pending for a month with no record (held when a hold exists without hours); since 0227 the same two trailing columns client_po_internal_number and contractor_equipment_code («ترقيم الشركة»); since 0232 two more trailing columns: pending_note, the note of a month that has no hours record (equipment_card_month_notes; NULL once hours are recorded, the record''s own note stays in note; a pending note changes neither recorded nor display_status), and entry_log_id, the card''s entry movement (the hours page links the unit code to it); since 0235 the additional dues and additional_pct_missing by the rental contract''s way and the supplier line''s fixed amount (0237; the PO''s in 0235), as in sales_card_months, and the same four trailing columns client_additional_mode, client_additional_amount, supplier_additional_amount and supplier_additional_missing after entry_log_id; since 0239 the supplier side reads «ساعات المورد» as in sales_card_months, with the same eighteen trailing columns supplier_hours … supplier_received_from after supplier_additional_missing (NULL figures and false marks while not recorded). Feeds the hours page''s project panel. security_invoker as sales_card_months.';
 
 REVOKE ALL ON public.sales_card_month_slots FROM PUBLIC, anon;
 GRANT SELECT ON public.sales_card_month_slots TO authenticated;
@@ -2158,6 +2729,14 @@ RETURNS TABLE (
   supplier_figures_note text,
   supplier_figures_updated_at timestamptz,
   supplier_figures_updated_by_name text,
+  supplier_figures_reason text,
+  supplier_transfer_target_month_id uuid,
+  supplier_transfer_target_code text,
+  supplier_received_hours numeric,
+  supplier_received_days numeric,
+  supplier_received_additional_hours numeric,
+  supplier_received_additional_days numeric,
+  supplier_received_from text,
   supplier_price numeric,
   supplier_rate_unit text,
   standard_hours integer,
@@ -2207,8 +2786,9 @@ AS $$
     s.hold_reason_name_ar,
     s.hold_reason_name_en,
     s.hold_note,
-    -- The client's figures, then the supplier's («ساعات المورد») with
-    -- purchasing's note, for the mark on a unit whose figures differ.
+    -- The client's figures, then the supplier's («ساعات المورد», with what
+    -- other units moved to it) and purchasing's note, for the mark on a unit
+    -- whose figures differ.
     s.hours,
     s.days,
     s.additional_hours,
@@ -2222,6 +2802,16 @@ AS $$
     s.supplier_figures_note,
     s.supplier_figures_updated_at,
     sfn.full_name,
+    -- «سبب الخصم», the unit this month's deduction went to, and what it
+    -- received from other units («تعويض معدة اخرى»), for the hover text.
+    s.supplier_figures_reason,
+    s.supplier_transfer_target_month_id,
+    s.supplier_transfer_target_code,
+    s.supplier_received_hours,
+    s.supplier_received_days,
+    s.supplier_received_additional_hours,
+    s.supplier_received_additional_days,
+    s.supplier_received_from,
     s.supplier_price,
     s.supplier_rate_unit,
     s.effective_standard_hours,
@@ -2258,10 +2848,110 @@ AS $$
 $$;
 
 COMMENT ON FUNCTION public.supplier_invoice_waiting_units(date, uuid, text, uuid, uuid) IS
-  '0239: «بانتظار الفوترة» of the supplier invoices as ONE FLAT LIST (owner 2026-12-12, the second model): the unit-months of the Saudi work month of p_month whose card''s supplier PO belongs to a party — a lessor or an owner class (takween, third_party_f, third_party_partnership_b: «معدات تكوين و F و B تدخل»); owned units and internal / alazani POs left out —, optionally of one party (p_lessor_id or p_owner_class — also the rows of that party''s statement PDF and of the new-invoice page), one company and one project (NULL = all; PostgREST filters, order and range apply on top, e.g. the search by code or plate): the month record id, the card, the party (lessor_id, owner_class, party_name = the lessor''s name else the owner class key, the lessor''s contact person and number), the unit (code, type, plate, chassis), company, project, «ترقيم الشركة», the supplier PO (id, number, approval_status, line), the status and display_status with the client hold''s reason (code, names) and note when held, the CLIENT''s figures (hours, days, additional_hours, additional_days) and the SUPPLIER''s («ساعات المورد»: supplier_hours … supplier_additional_days — the supplier invoice line''s once on one, else purchasing''s, else the client''s) with supplier_figures_set, supplier_figures_differ (the mark), purchasing''s note, when and by whom, the supplier price and unit, the effective standard hours, the supplier line''s additional amount, the supplier due (basic, additional, total), blocked_reason (NULL, not_approved, po_not_approved, no_timesheet, no_supplier_price or additional_missing — supplier_invoice_blocked_reason; NULL once on a supplier invoice) and the supplier invoice it is on (id, number, the frozen amount). Ordered by unit code. SECURITY INVOKER: the caller''s RLS (purchasing.view).';
+  '0239: «بانتظار الفوترة» of the supplier invoices as ONE FLAT LIST (owner 2026-12-12, the second model): the unit-months of the Saudi work month of p_month whose card''s supplier PO belongs to a party — a lessor or an owner class (takween, third_party_f, third_party_partnership_b: «معدات تكوين و F و B تدخل»); owned units and internal / alazani POs left out —, optionally of one party (p_lessor_id or p_owner_class — also the rows of that party''s statement PDF and of the new-invoice page), one company and one project (NULL = all; PostgREST filters, order and range apply on top, e.g. the search by code or plate): the month record id, the card, the party (lessor_id, owner_class, party_name = the lessor''s name else the owner class key, the lessor''s contact person and number), the unit (code, type, plate, chassis), company, project, «ترقيم الشركة», the supplier PO (id, number, approval_status, line), the status and display_status with the client hold''s reason (code, names) and note when held, the CLIENT''s figures (hours, days, additional_hours, additional_days) and the SUPPLIER''s («ساعات المورد»: supplier_hours … supplier_additional_days — the supplier invoice line''s once on one, else purchasing''s or the client''s plus what other units moved to it) with supplier_figures_set, supplier_figures_differ (the mark), purchasing''s note, when and by whom, «سبب الخصم» (supplier_figures_reason: fine | other_unit), the unit the deduction went to (supplier_transfer_target_month_id, supplier_transfer_target_code) and what the month received from other units (supplier_received_hours … supplier_received_additional_days, supplier_received_from: their codes), the supplier price and unit, the effective standard hours, the supplier line''s additional amount, the supplier due (basic, additional, total), blocked_reason (NULL, not_approved, po_not_approved, no_timesheet, no_supplier_price or additional_missing — supplier_invoice_blocked_reason; NULL once on a supplier invoice) and the supplier invoice it is on (id, number, the frozen amount). Ordered by unit code. SECURITY INVOKER: the caller''s RLS (purchasing.view).';
 
 REVOKE ALL ON FUNCTION public.supplier_invoice_waiting_units(date, uuid, text, uuid, uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.supplier_invoice_waiting_units(date, uuid, text, uuid, uuid) TO authenticated;
+
+-- F4. «تعويض معدة اخرى»: the units the dialog offers for a month record —
+-- every other unit of the same company and project in the same work month
+-- (the slots of their cards' visits, recorded or not), whether each can
+-- receive the deduction and why not.
+CREATE FUNCTION public.supplier_transfer_candidates(p_month_id uuid)
+RETURNS TABLE (
+  card_month_id uuid,
+  card_id uuid,
+  month date,
+  equipment_id uuid,
+  equipment_code text,
+  equipment_type text,
+  equipment_plate_number text,
+  contractor_equipment_code text,
+  owned boolean,
+  party_name text,
+  hours numeric,
+  days numeric,
+  additional_hours numeric,
+  additional_days numeric,
+  supplier_hours numeric,
+  supplier_days numeric,
+  supplier_additional_hours numeric,
+  supplier_additional_days numeric,
+  supplier_rate_unit text,
+  is_current_target boolean,
+  can_receive boolean,
+  blocked_reason text,
+  supplier_invoice_number text
+)
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = public, pg_temp
+AS $$
+  WITH src AS (
+    SELECT s.id, s.month, s.equipment_id, s.company_id, s.project_id, s.supplier_rate_unit,
+           sf.target_card_month_id
+    FROM public.sales_card_months s
+    LEFT JOIN public.card_month_supplier_figures sf ON sf.card_month_id = s.id
+    WHERE s.id = p_month_id
+  )
+  SELECT
+    t.month_id,
+    t.card_id,
+    t.month,
+    t.equipment_id,
+    t.equipment_code,
+    t.equipment_type,
+    t.equipment_plate_number,
+    t.contractor_equipment_code,
+    t.owned,
+    -- The supplier: the PO's lessor, else its owner class key, else the
+    -- unit's lessor; none for an owned unit.
+    CASE WHEN t.owned IS NOT TRUE THEN COALESCE(ls.name, sp.owner_class, t.equipment_lessor_name) END,
+    t.hours,
+    t.days,
+    t.additional_hours,
+    t.additional_days,
+    t.supplier_hours,
+    t.supplier_days,
+    t.supplier_additional_hours,
+    t.supplier_additional_days,
+    t.supplier_rate_unit,
+    (t.month_id IS NOT DISTINCT FROM src.target_card_month_id AND t.month_id IS NOT NULL),
+    (x.reason IS NULL),
+    x.reason,
+    si.invoice_number
+  FROM src
+  JOIN public.sales_card_month_slots t
+    ON t.company_id = src.company_id
+   AND t.project_id = src.project_id
+   AND t.month = src.month
+   AND t.equipment_id <> src.equipment_id
+  LEFT JOIN public.supplier_pos sp ON sp.id = t.supplier_po_id
+  LEFT JOIN public.lessors ls ON ls.id = sp.lessor_id
+  LEFT JOIN public.supplier_invoice_lines sil ON sil.card_month_id = t.month_id
+  LEFT JOIN public.supplier_invoices si ON si.id = sil.invoice_id
+  CROSS JOIN LATERAL (
+    -- The writer's refusals, in its order: no hours record that month, on
+    -- a supplier invoice, priced in the other kind of quantity.
+    SELECT CASE
+      WHEN t.month_id IS NULL THEN 'no_month_record'
+      WHEN sil.id IS NOT NULL THEN 'supplier_invoiced'
+      WHEN t.owned IS NOT TRUE
+           AND src.supplier_rate_unit IS NOT NULL
+           AND t.supplier_rate_unit IS NOT NULL
+           AND (src.supplier_rate_unit IN ('day', 'week')) <> (t.supplier_rate_unit IN ('day', 'week'))
+        THEN 'price_kind'
+    END AS reason
+  ) x
+  ORDER BY (x.reason IS NULL) DESC, t.equipment_code, t.card_id
+$$;
+
+COMMENT ON FUNCTION public.supplier_transfer_candidates(uuid) IS
+  '0239: «تعويض معدة اخرى» (owner 2026-12-13 «يختار من المعدات الي في نفس الشركة والمشروع»): for a month record, every OTHER unit (never the same unit) of the same company and project in the same work month — the slots of sales_card_month_slots, recorded or not —: the month record id (NULL when no hours are recorded), card, month, unit (code, type, plate, «ترقيم الشركة»), owned, the supplier''s name (the PO''s lessor, else its owner class key, else the unit''s lessor; NULL when owned), the client''s four figures and the supplier''s (sales_card_month_slots.supplier_*), the supplier price unit, is_current_target (the unit this month''s deduction goes to now), can_receive and blocked_reason (no_month_record, supplier_invoiced, price_kind — the refusals of set_card_month_supplier_figures: transfer_target_not_found, transfer_target_invoiced, transfer_target_price_kind) with the supplier invoice number. Ordered with the units that can receive first, then by code. SECURITY INVOKER: the caller''s RLS (sales.view or purchasing.view on the hours views); an unknown or hidden month gives no row.';
+
+REVOKE ALL ON FUNCTION public.supplier_transfer_candidates(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.supplier_transfer_candidates(uuid) TO authenticated;
 
 -- ===========================================================================
 -- G. The files: the private bucket supplier-invoices
