@@ -251,6 +251,11 @@ export interface SupplierWaitingRow {
   /** The invoice's uploaded file (owner 2026-12-13, «واذا ضغط عليها يعرض
    *  الملف»); NULL when the invoice has none. */
   sales_invoice_file_path?: string | null
+  /** «تم التسليم» (0242; owner 2026-12-13, «اخر عمود يكون تم التسليم»): when
+   *  the mark was pressed and by whom, read after the page from
+   *  `card_month_supplier_deliveries` (NULL = not marked); absent until then. */
+  delivered_at?: string | null
+  delivered_by_name?: string | null
 }
 
 /** The columns of `supplier_transfer_candidates`. */
@@ -436,6 +441,18 @@ export function selectionActions(rows: readonly SupplierWaitingRow[]): {
     register: mixed ? 'mixed' : rows.every(canTick) ? 'ok' : 'not_ready',
     print: mixed ? 'mixed' : 'ok',
   }
+}
+
+/** «تم التسليم» (0242): the button shows on a row the «مستخلص» prints (the
+ *  ticking rule) that is not marked yet; the writer refuses the others
+ *  (`card_month_not_deliverable`). */
+export function canDeliver(row: SupplierWaitingRow): boolean {
+  return canSelect(row) && !row.delivered_at
+}
+
+/** The ticked rows the bar's «تم التسليم» marks: the ones not marked yet. */
+export function deliveryTargets(rows: readonly SupplierWaitingRow[]): string[] {
+  return rows.filter(canDeliver).map((row) => row.card_month_id)
 }
 
 /** The sales invoice page of the number in the column. */
@@ -1494,6 +1511,39 @@ export function supplierInvoiceErrorToken(
   for (const [token] of INVOICE_TOKENS_LONGEST_FIRST)
     if (text.includes(token)) return token
   return null
+}
+
+/**
+ * Every stable token `set_card_month_supplier_delivered` (0242) raises (and
+ * `assert_purchasing_manage`'s) → its safe message.
+ */
+export const SUPPLIER_DELIVERED_ERROR_MESSAGES: Readonly<
+  Record<string, TranslationKey>
+> = {
+  purchasing_manage_required: 'supplierDelivErrManage',
+  invalid_delivered: 'supplierDelivErrItems',
+  invalid_items: 'supplierDelivErrItems',
+  card_month_not_found: 'supplierDelivErrMonthGone',
+  card_month_supplier_invoiced: 'supplierDelivErrInvoiced',
+  card_month_owned: 'supplierDelivErrOwned',
+  card_month_no_supplier_po: 'supplierDelivErrNoPo',
+  card_month_not_deliverable: 'supplierDelivErrNotDeliverable',
+}
+
+const DELIVERED_TOKENS_LONGEST_FIRST = Object.entries(
+  SUPPLIER_DELIVERED_ERROR_MESSAGES,
+).sort(([a], [b]) => b.length - a.length)
+
+/** The safe message of a refused «تم التسليم»: the token's, else the fallback. */
+export function supplierDeliveredErrorMessage(
+  error: PostgresLikeError | null | undefined,
+): TranslationKey {
+  if (!error) return 'supplierDelivFailed'
+  const text = errorText(error)
+  for (const [token, key] of DELIVERED_TOKENS_LONGEST_FIRST)
+    if (text.includes(token)) return key
+  if (error.code === '42501') return 'supplierDelivErrManage'
+  return 'supplierDelivFailed'
 }
 
 /** The safe message of a refused write: the token's, else the fallback. */

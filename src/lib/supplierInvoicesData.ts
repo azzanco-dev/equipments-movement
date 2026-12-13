@@ -135,6 +135,8 @@ export async function fetchSupplierWaitingPage(
   count: number
   /** The sales invoice numbers could not be read (the column says so). */
   salesInvoicesFailed: boolean
+  /** The «تم التسليم» marks could not be read (the column says so). */
+  deliveriesFailed: boolean
 }> {
   const party = partyFilterArgs(request.party)
   let filters = supabase
@@ -175,7 +177,80 @@ export async function fetchSupplierWaitingPage(
     if (signal?.aborted) throw new Error('aborted')
     salesInvoicesFailed = true
   }
-  return { rows, count: count ?? 0, salesInvoicesFailed }
+  let deliveriesFailed = false
+  try {
+    await attachDeliveries(rows, signal)
+  } catch {
+    if (signal?.aborted) throw new Error('aborted')
+    deliveriesFailed = true
+  }
+  return { rows, count: count ?? 0, salesInvoicesFailed, deliveriesFailed }
+}
+
+/**
+ * «تم التسليم» (0242; owner 2026-12-13): the marks of the page's months, read
+ * beside the list from `card_month_supplier_deliveries` (RLS:
+ * `purchasing.view`), then the pressers' names from `profile_names`. A failed
+ * name read leaves the name out; a failed mark read throws.
+ */
+export async function attachDeliveries(
+  rows: SupplierWaitingRow[],
+  signal?: AbortSignal,
+): Promise<void> {
+  for (const row of rows) {
+    row.delivered_at = null
+    row.delivered_by_name = null
+  }
+  if (!rows.length) return
+  let query = supabase
+    .from('card_month_supplier_deliveries')
+    .select('card_month_id,created_by,created_at')
+    .in(
+      'card_month_id',
+      rows.map((row) => row.card_month_id),
+    )
+  if (signal) query = query.abortSignal(signal)
+  const marks = unwrapRows<{
+    card_month_id: string
+    created_by: string | null
+    created_at: string
+  }>(
+    (await query) as unknown as {
+      data: { card_month_id: string; created_by: string | null; created_at: string }[] | null
+      error: unknown
+    },
+  )
+  if (!marks.length) return
+  const names = new Map<string, string>()
+  const people = [...new Set(marks.map((mark) => mark.created_by).filter(Boolean))] as string[]
+  if (people.length) {
+    let who = supabase.from('profile_names').select('id,full_name').in('id', people)
+    if (signal) who = who.abortSignal(signal)
+    const { data } = await who
+    for (const person of (data ?? []) as { id: string; full_name: string | null }[])
+      if (person.full_name) names.set(person.id, person.full_name)
+  }
+  const byMonth = new Map(marks.map((mark) => [mark.card_month_id, mark]))
+  for (const row of rows) {
+    const mark = byMonth.get(row.card_month_id)
+    if (!mark) continue
+    row.delivered_at = mark.created_at
+    row.delivered_by_name = mark.created_by ? (names.get(mark.created_by) ?? null) : null
+  }
+}
+
+/** `set_card_month_supplier_delivered` (0242): sets (true) or removes
+ *  (false) «تم التسليم» of the months; how many changed (a repeat is 0). */
+export async function setSupplierDelivered(
+  monthIds: readonly string[],
+  delivered: boolean,
+): Promise<RpcResult<number>> {
+  return asResult<number>(
+    await supabase.rpc('set_card_month_supplier_delivered', {
+      p_month_ids: [...monthIds],
+      p_delivered: delivered,
+    }),
+  )
 }
 
 /**

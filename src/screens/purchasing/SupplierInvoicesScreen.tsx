@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { Pencil, Plus, Printer, ReceiptText } from 'lucide-react'
+import { Check, Pencil, Plus, Printer, ReceiptText } from 'lucide-react'
 import { usePermissions } from '@/auth/PermissionsContext'
 import { AsyncSearchSelect } from '@/components/AsyncSearchSelect'
 import { DataListPagination } from '@/components/data-list/DataListPagination'
@@ -20,11 +20,13 @@ import {
 } from '@/components/supplierInvoices/SupplierQuantity'
 import { SupplierStatementPrintSheet } from '@/components/supplierInvoices/SupplierStatementPrintSheet'
 import { WaitingSalesInvoiceCell } from '@/components/supplierInvoices/WaitingSalesInvoiceCell'
+import { DeliveredCell } from '@/components/supplierInvoices/DeliveredCell'
 import {
   AppLink,
   Badge,
   Button,
   Checkbox,
+  ConfirmDialog,
   DataTable,
   EmptyState,
   ErrorState,
@@ -55,11 +57,13 @@ import {
 import { fetchEarliestCardDay } from '@/lib/salesData'
 import {
   canSelect,
+  deliveryTargets,
   markLines,
   parseSupplierInvoiceListQuery,
   parseSupplierTab,
   parseSupplierWaitingQuery,
   partyNameOf,
+  refusedMonthId,
   rowFigures,
   rowStatus,
   selectionActions,
@@ -72,6 +76,7 @@ import {
   SUPPLIER_TAB_SCOPED_PARAMS,
   SUPPLIER_WAITING_PARAMS,
   supplierInvoiceNewHref,
+  supplierDeliveredErrorMessage,
   suppliersWords,
   unitsWords,
   type SupplierWaitingRow,
@@ -84,6 +89,7 @@ import {
   fetchPartyWaitingRows,
   fetchStatementSupplier,
   fetchSupplierWaitingPage,
+  setSupplierDelivered,
   type StatementSupplier,
   supplierPartyOptionLoader,
 } from '@/lib/supplierInvoicesData'
@@ -235,6 +241,7 @@ function SupplierWaitingScreen({
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [salesInvoicesFailed, setSalesInvoicesFailed] = useState(false)
+  const [deliveriesFailed, setDeliveriesFailed] = useState(false)
   const startRequest = useListRequest()
   const fetchRows = useCallback(async () => {
     const signal = startRequest()
@@ -259,6 +266,7 @@ function SupplierWaitingScreen({
       setRows(page.rows)
       setTotal(page.count)
       setSalesInvoicesFailed(page.salesInvoicesFailed)
+      setDeliveriesFailed(page.deliveriesFailed)
     } catch {
       if (signal.aborted) return
       setLoadError(true)
@@ -355,6 +363,66 @@ function SupplierWaitingScreen({
   const mixed = summary.parties.length > 1
   const firstSelected = [...selected.values()][0]
   const actions = selectionActions([...selected.values()])
+
+  // --- «تم التسليم» (owner 2026-12-13, «اخر عمود يكون تم التسليم, بحيث
+  // الموظف اذا ارسل يحط تم التسليم»; 0242): a row's button, the bar's button
+  // for the ticked rows not marked yet, and the undo through the mark's menu
+  // after a confirm. Every write reads the list again.
+  const [delivering, setDelivering] = useState<Set<string>>(() => new Set())
+  const [undoRow, setUndoRow] = useState<SupplierWaitingRow | null>(null)
+  const [undoing, setUndoing] = useState(false)
+  const toDeliver = deliveryTargets([...selected.values()])
+  const codeOf = (id: string | null) =>
+    id
+      ? (rows.find((row) => row.card_month_id === id)?.equipment_code ??
+        selected.get(id)?.equipment_code ??
+        null)
+      : null
+  const deliveryRefused = (error: Parameters<typeof refusedMonthId>[0]) => {
+    const code = codeOf(refusedMonthId(error))
+    toast({
+      title: t(supplierDeliveredErrorMessage(error)),
+      description: code ?? undefined,
+      tone: 'danger',
+    })
+  }
+  const deliver = async (ids: string[]) => {
+    if (!ids.length) return
+    setDelivering((current) => new Set([...current, ...ids]))
+    const result = await setSupplierDelivered(ids, true)
+    setDelivering((current) => {
+      const next = new Set(current)
+      for (const id of ids) next.delete(id)
+      return next
+    })
+    if (result.error) deliveryRefused(result.error)
+    else
+      toast({
+        title: t('supplierDelivDone').replace(
+          '{units}',
+          unitsWords(ids.length, lang),
+        ),
+        tone: 'success',
+      })
+    void fetchRows()
+  }
+  const undoDelivered = async () => {
+    if (!undoRow) return
+    setUndoing(true)
+    const result = await setSupplierDelivered([undoRow.card_month_id], false)
+    setUndoing(false)
+    if (result.error) deliveryRefused(result.error)
+    else
+      toast({
+        title: t('supplierDelivUndone').replace(
+          '{code}',
+          undoRow.equipment_code ?? '',
+        ),
+        tone: 'success',
+      })
+    setUndoRow(null)
+    void fetchRows()
+  }
 
   // --- «طباعة مستخلص» (owner 2026-12-13): the ticked units of one supplier,
   // read again (their figures may have changed since the page loaded) with
@@ -656,6 +724,22 @@ function SupplierWaitingScreen({
         )
       },
     },
+    // «تم التسليم», the last column (0242; the drawing 487:46209).
+    {
+      key: 'delivered',
+      header: t('supplierWaitDelivered'),
+      width: '8.5rem',
+      cell: (row) => (
+        <DeliveredCell
+          row={row}
+          canManage={canManage}
+          failed={deliveriesFailed}
+          busy={delivering.has(row.card_month_id)}
+          onDeliver={(target) => void deliver([target.card_month_id])}
+          onUndo={setUndoRow}
+        />
+      ),
+    },
   ]
 
   const monthBar = (
@@ -925,6 +1009,29 @@ function SupplierWaitingScreen({
               >
                 {t('supplierWaitClearSelection')}
               </Button>
+              {canManage &&
+                (toDeliver.length ? (
+                  <Button
+                    variant="outline"
+                    icon={<Check className="h-4 w-4" aria-hidden="true" />}
+                    loading={toDeliver.some((id) => delivering.has(id))}
+                    onClick={() => void deliver(toDeliver)}
+                  >
+                    {t('supplierWaitDelivered')}
+                  </Button>
+                ) : (
+                  <Tooltip content={t('supplierDelivNothing')}>
+                    <span tabIndex={0}>
+                      <Button
+                        variant="outline"
+                        icon={<Check className="h-4 w-4" aria-hidden="true" />}
+                        disabled
+                      >
+                        {t('supplierWaitDelivered')}
+                      </Button>
+                    </span>
+                  </Tooltip>
+                ))}
               <Button
                 variant="outline"
                 disabled={actions.print !== 'ok' || preparing}
@@ -967,6 +1074,20 @@ function SupplierWaitingScreen({
         </div>
       )}
 
+      <ConfirmDialog
+        open={undoRow !== null}
+        onOpenChange={(open) => {
+          if (!open) setUndoRow(null)
+        }}
+        title={t('supplierDelivUndoTitle')}
+        description={t('supplierDelivUndoBody').replace(
+          '{code}',
+          undoRow?.equipment_code ?? '',
+        )}
+        confirmLabel={t('supplierDelivUndoConfirm')}
+        loading={undoing}
+        onConfirm={() => void undoDelivered()}
+      />
       {statement && (
         <SupplierStatementPrintSheet
           rows={statement.rows}

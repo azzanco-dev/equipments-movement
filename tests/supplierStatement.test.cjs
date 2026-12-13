@@ -561,8 +561,11 @@ test('the copy: both languages, his words, no hamza-alif', () => {
   assert.deepEqual([...ar.keys()], [...en.keys()])
   for (const [key, value] of ar) assert.doesNotMatch(value, /[أإآ]/, key)
   // No «تم», «بنجاح», «يرجى», «حدث خطا», «لم يتم» or «اضغط / انقر».
+  // «تم التسليم» is his own wording (owner 2026-12-13), the one exception.
+  const HIS_TAMM = new Set(['supplierWaitDelivered', 'supplierDelivPressFor'])
   for (const [key, value] of ar)
-    assert.doesNotMatch(value, /(^|\s)تم(\s|$)|بنجاح|يرجى|حدث خط|لم يتم|اضغط|انقر/, key)
+    if (HIS_TAMM.has(key)) assert.match(value, /^تم التسليم/, key)
+    else assert.doesNotMatch(value, /(^|\s)تم(\s|$)|بنجاح|يرجى|حدث خط|لم يتم|اضغط|انقر/, key)
   assert.equal(ar.get('supplierStmtDescription'), 'البيان')
   assert.equal(ar.has('supplierStmtExtraShift'), false)
   assert.equal(ar.get('supplierStmtIban'), 'الايبان')
