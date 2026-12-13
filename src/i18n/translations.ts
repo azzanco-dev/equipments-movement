@@ -5193,12 +5193,12 @@ export const translations = {
     opsHubSelectAll: 'Select all',
     opsHubSelectUnit: 'Select {code}',
     opsHubSelected: 'Selected: {units}',
-    navInvoices: 'Invoices',
     opsHubClearSelection: 'Clear selection',
     opsHubReturnManyTitle: 'Send {units} back to review?',
     // end operations-hours-hub
     // sidebar-clients-users (2026-12-05)
     navClients: 'Clients',
+    navInvoices: 'Invoices',
     usersCardDesc: 'User accounts and their roles.',
     reports: 'Reports',
     entryReports: 'Entry Reports',
