@@ -941,6 +941,7 @@ function AppContent() {
             {page === 'purchasing/invoices' && (
               <SupplierInvoicesScreen
                 canCreate={shell.pages.has('purchasing/invoices/new')}
+                canOpenSalesInvoice={shell.pages.has('sales/invoices/:id')}
                 onOpenInvoice={
                   shell.pages.has('purchasing/invoices/:id')
                     ? (id) => router.push(`/purchasing/invoices/${id}`)

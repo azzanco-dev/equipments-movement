@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { Pencil, Plus, ReceiptText } from 'lucide-react'
+import { Pencil, Plus, Printer, ReceiptText } from 'lucide-react'
 import { usePermissions } from '@/auth/PermissionsContext'
 import { AsyncSearchSelect } from '@/components/AsyncSearchSelect'
 import { DataListPagination } from '@/components/data-list/DataListPagination'
@@ -14,6 +14,7 @@ import { PoPill } from '@/components/sales/PoPill'
 import { UnitIdentityCell } from '@/components/sales/UnitIdentityCell'
 import { SupplierFiguresDialog } from '@/components/supplierInvoices/SupplierFiguresDialog'
 import { SupplierInvoicesList } from '@/components/supplierInvoices/SupplierInvoicesList'
+import { SupplierStatementPrintSheet } from '@/components/supplierInvoices/SupplierStatementPrintSheet'
 import {
   AppLink,
   Badge,
@@ -48,7 +49,7 @@ import {
 } from '@/lib/sales'
 import { fetchEarliestCardDay } from '@/lib/salesData'
 import {
-  canTick,
+  canSelect,
   formatFigure,
   markLines,
   parseSupplierInvoiceListQuery,
@@ -57,6 +58,8 @@ import {
   partyNameOf,
   rowFigures,
   rowStatus,
+  salesInvoicePagePath,
+  selectionActions,
   selectionSummary,
   shownDue,
   SUPPLIER_STATUS_LABEL_KEYS,
@@ -75,7 +78,10 @@ import {
   companyProjectOptionLoader,
   countSupplierInvoices,
   fetchFilterNames,
+  fetchPartyWaitingRows,
+  fetchStatementSupplier,
   fetchSupplierWaitingPage,
+  type StatementSupplier,
   supplierPartyOptionLoader,
 } from '@/lib/supplierInvoicesData'
 
@@ -87,6 +93,9 @@ export interface SupplierInvoicesScreenProps {
   /** «فاتورة مورد جديدة» / «تسجيل فاتورة المورد»: the shell opens the new
    *  invoice page (`purchasing.manage`). */
   canCreate?: boolean
+  /** The column «فاتورة المبيعات» links to the sales invoice page when the
+   *  shell opens it (`sales.view`); else the number is plain text. */
+  canOpenSalesInvoice?: boolean
 }
 
 /**
@@ -120,6 +129,7 @@ function SupplierWaitingScreen({
   onOpenPo,
   onOpenInvoice,
   canCreate = false,
+  canOpenSalesInvoice = false,
 }: SupplierInvoicesScreenProps) {
   const { t, lang } = useI18n()
   const { can } = usePermissions()
@@ -221,6 +231,7 @@ function SupplierWaitingScreen({
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
+  const [salesInvoicesFailed, setSalesInvoicesFailed] = useState(false)
   const startRequest = useListRequest()
   const fetchRows = useCallback(async () => {
     const signal = startRequest()
@@ -244,6 +255,7 @@ function SupplierWaitingScreen({
       if (signal.aborted) return
       setRows(page.rows)
       setTotal(page.count)
+      setSalesInvoicesFailed(page.salesInvoicesFailed)
     } catch {
       if (signal.aborted) return
       setLoadError(true)
@@ -322,7 +334,7 @@ function SupplierWaitingScreen({
       const next = new Map(current)
       for (const row of rows)
         if (next.has(row.card_month_id)) {
-          if (!canTick(row)) next.delete(row.card_month_id)
+          if (!canSelect(row)) next.delete(row.card_month_id)
           else next.set(row.card_month_id, row)
           changed = true
         }
@@ -339,6 +351,45 @@ function SupplierWaitingScreen({
   const summary = selectionSummary([...selected.values()])
   const mixed = summary.parties.length > 1
   const firstSelected = [...selected.values()][0]
+  const actions = selectionActions([...selected.values()])
+
+  // --- «طباعة مستخلص» (owner 2026-12-13): the ticked units of one supplier,
+  // read again (their figures may have changed since the page loaded) with
+  // the supplier's VAT and CR numbers, then printed through the browser.
+  // Reads only; nothing is written.
+  const [statement, setStatement] = useState<{
+    rows: SupplierWaitingRow[]
+    supplier: StatementSupplier | null
+  } | null>(null)
+  const [preparing, setPreparing] = useState(false)
+  const printStatement = async () => {
+    const picked = [...selected.values()]
+    const first = picked[0]
+    if (!first || actions.print !== 'ok') return
+    setPreparing(true)
+    try {
+      const [fresh, supplier] = await Promise.all([
+        fetchPartyWaitingRows(summary.parties[0], monthStartOf(month)),
+        first.lessor_id
+          ? fetchStatementSupplier(first.lessor_id)
+          : Promise.resolve(null),
+      ])
+      const rows = fresh.filter(
+        (row) => selected.has(row.card_month_id) && canSelect(row),
+      )
+      if (!rows.length) {
+        toast({ title: t('supplierStmtNothing'), tone: 'warning' })
+        return
+      }
+      if (rows.length < picked.length)
+        toast({ title: t('supplierStmtSomeLeft'), tone: 'warning' })
+      setStatement({ rows, supplier })
+    } catch {
+      toast({ title: t('supplierStmtFailed'), tone: 'danger' })
+    } finally {
+      setPreparing(false)
+    }
+  }
 
   // --- «تعديل ساعات المورد».
   const [editing, setEditing] = useState<SupplierWaitingRow | null>(null)
@@ -427,7 +478,7 @@ function SupplierWaitingScreen({
       cell: (row) => (
         <Checkbox
           checked={selected.has(row.card_month_id)}
-          disabled={!canTick(row)}
+          disabled={!canSelect(row)}
           onCheckedChange={(on) => toggle(row, on === true)}
           aria-label={t('supplierWaitSelectUnit').replace(
             '{code}',
@@ -449,7 +500,7 @@ function SupplierWaitingScreen({
             chassis={row.equipment_chassis_number}
             companyNumber={row.contractor_equipment_code}
           />
-          <span className="truncate-safe max-w-[14rem] text-xs text-muted">
+          <span className="truncate-safe max-w-[12rem] text-xs text-muted">
             {partyNameOf(row, t)}
           </span>
         </span>
@@ -491,6 +542,36 @@ function SupplierWaitingScreen({
           />
         ) : (
           '—'
+        ),
+    },
+    // Owner 2026-12-13 («اضف عمود رقم فاتورة المبيعات, وقابل للضغط view»):
+    // the client's invoice (0236) the month is on; a link to its page for a
+    // user the shell lets open it, else the number alone.
+    {
+      key: 'sales_invoice',
+      header: t('supplierWaitSalesInvoice'),
+      hideBelow: 'lg',
+      width: '7.5rem',
+      cell: (row) =>
+        row.sales_invoice_id && row.sales_invoice_number ? (
+          canOpenSalesInvoice ? (
+            <AppLink
+              href={salesInvoicePagePath(row.sales_invoice_id)}
+              className="font-medium underline underline-offset-2"
+              aria-label={t('supplierWaitSalesInvoiceOpen').replace(
+                '{number}',
+                row.sales_invoice_number,
+              )}
+            >
+              <bdi dir="ltr">{row.sales_invoice_number}</bdi>
+            </AppLink>
+          ) : (
+            <bdi dir="ltr">{row.sales_invoice_number}</bdi>
+          )
+        ) : (
+          <span className="text-muted">
+            {salesInvoicesFailed && row.status === 'invoiced' ? '؟' : '—'}
+          </span>
         ),
     },
     {
@@ -840,11 +921,30 @@ function SupplierWaitingScreen({
               >
                 {t('supplierWaitClearSelection')}
               </Button>
+              <Button
+                variant="outline"
+                disabled={actions.print !== 'ok' || preparing}
+                loading={preparing}
+                onClick={() => void printStatement()}
+              >
+                <Printer className="h-4 w-4" aria-hidden="true" />
+                {t('supplierStmtPrint')}
+              </Button>
               {canCreate &&
-                (mixed ? (
-                  <Button variant="primary" disabled>
-                    {t('supplierInvRegister')}
-                  </Button>
+                (actions.register !== 'ok' ? (
+                  <Tooltip
+                    content={
+                      actions.register === 'mixed'
+                        ? t('supplierWaitMixed')
+                        : t('supplierWaitRegisterNotReady')
+                    }
+                  >
+                    <span tabIndex={0}>
+                      <Button variant="primary" disabled>
+                        {t('supplierInvRegister')}
+                      </Button>
+                    </span>
+                  </Tooltip>
                 ) : (
                   <Button variant="primary" asChild>
                     <AppLink
@@ -861,6 +961,15 @@ function SupplierWaitingScreen({
             </div>
           </div>
         </div>
+      )}
+
+      {statement && (
+        <SupplierStatementPrintSheet
+          rows={statement.rows}
+          monthStart={monthStartOf(month)}
+          supplier={statement.supplier}
+          onDone={() => setStatement(null)}
+        />
       )}
 
       <SupplierFiguresDialog

@@ -129,7 +129,12 @@ export interface SupplierWaitingRequest {
 export async function fetchSupplierWaitingPage(
   request: SupplierWaitingRequest,
   signal?: AbortSignal,
-): Promise<{ rows: SupplierWaitingRow[]; count: number }> {
+): Promise<{
+  rows: SupplierWaitingRow[]
+  count: number
+  /** The sales invoice numbers could not be read (the column says so). */
+  salesInvoicesFailed: boolean
+}> {
   const party = partyFilterArgs(request.party)
   let filters = supabase
     .rpc(
@@ -161,10 +166,83 @@ export async function fetchSupplierWaitingPage(
   if (signal) query = query.abortSignal(signal)
   const { data, error, count } = await query
   if (error) throw error
-  return {
-    rows: (data ?? []) as unknown as SupplierWaitingRow[],
-    count: count ?? 0,
+  const rows = (data ?? []) as unknown as SupplierWaitingRow[]
+  let salesInvoicesFailed = false
+  try {
+    await attachSalesInvoices(rows, signal)
+  } catch {
+    if (signal?.aborted) throw new Error('aborted')
+    salesInvoicesFailed = true
   }
+  return { rows, count: count ?? 0, salesInvoicesFailed }
+}
+
+/**
+ * «فاتورة المبيعات» (owner 2026-12-13, «اضف عمود رقم فاتورة المبيعات»): the
+ * sales invoice (0236) each month of the page is on, read in one query from
+ * `sales_invoice_lines` with its invoice — RLS lets `sales.view` OR
+ * `purchasing.view` read both tables, so a purchasing user sees the number.
+ * Only the months invoiced to the client are asked for. Sets the two fields
+ * on the rows in place; throws when the read fails.
+ */
+export async function attachSalesInvoices(
+  rows: SupplierWaitingRow[],
+  signal?: AbortSignal,
+): Promise<void> {
+  const ids = rows
+    .filter((row) => row.status === 'invoiced')
+    .map((row) => row.card_month_id)
+  for (const row of rows) {
+    row.sales_invoice_id = null
+    row.sales_invoice_number = null
+  }
+  if (!ids.length) return
+  let query = supabase
+    .from('sales_invoice_lines')
+    .select('card_month_id,invoice:invoice_id(id,invoice_number)')
+    .in('card_month_id', ids)
+  if (signal) query = query.abortSignal(signal)
+  const lines = unwrapRows<{
+    card_month_id: string
+    invoice: { id: string; invoice_number: string } | null
+  }>(
+    (await query) as unknown as {
+      data:
+        | {
+            card_month_id: string
+            invoice: { id: string; invoice_number: string } | null
+          }[]
+        | null
+      error: unknown
+    },
+  )
+  const byMonth = new Map(lines.map((line) => [line.card_month_id, line.invoice]))
+  for (const row of rows) {
+    const invoice = byMonth.get(row.card_month_id)
+    if (!invoice) continue
+    row.sales_invoice_id = invoice.id
+    row.sales_invoice_number = invoice.invoice_number
+  }
+}
+
+/** The supplier's identity on the «مستخلص»: the name, the VAT and CR
+ *  numbers (printed only when present, as the PO PDF does). */
+export interface StatementSupplier {
+  name: string | null
+  tax_number: string | null
+  commercial_register: string | null
+}
+
+export async function fetchStatementSupplier(
+  lessorId: string,
+): Promise<StatementSupplier | null> {
+  const { data, error } = await supabase
+    .from('lessors')
+    .select('name,tax_number,commercial_register')
+    .eq('id', lessorId)
+    .maybeSingle()
+  if (error) throw error
+  return (data as StatementSupplier | null) ?? null
 }
 
 /** The units the dialog offers for «تعويض معدة اخرى». */

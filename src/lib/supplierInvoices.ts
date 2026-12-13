@@ -240,6 +240,11 @@ export interface SupplierWaitingRow {
   blocked_reason: SupplierBlockedReason | null
   supplier_invoice_id: string | null
   supplier_invoice_number: string | null
+  /** The SALES invoice the month is on (0236; owner 2026-12-13, «اضف عمود
+   *  رقم فاتورة المبيعات»): read after the page from `sales_invoice_lines`,
+   *  which `purchasing.view` reads too; absent until then. */
+  sales_invoice_id?: string | null
+  sales_invoice_number?: string | null
 }
 
 /** The columns of `supplier_transfer_candidates`. */
@@ -400,6 +405,103 @@ export function canTick(row: SupplierWaitingRow): boolean {
   return rowStatus(row) === 'ready'
 }
 
+/**
+ * A row can be ticked on «بانتظار الفوترة» (owner 2026-12-13, «طباعة
+ * مستخلص»): a ready one, or one that waits only for the additional amount —
+ * its «مستخلص» prints the basic row alone («مايظهر الاضافي اذا مافيه»). A
+ * unit on a draft PO, with unapproved hours, held for a missing timesheet or
+ * without a supplier price is not ticked. «تسجيل فاتورة المورد» still takes
+ * the ready ones only (`canTick`).
+ */
+export function canSelect(row: SupplierWaitingRow): boolean {
+  const status = rowStatus(row)
+  return status === 'ready' || status === 'additional_missing'
+}
+
+/** The selection bar's two actions: «تسجيل فاتورة المورد» needs one
+ *  supplier and every ticked row ready; «طباعة مستخلص» one supplier. */
+export function selectionActions(rows: readonly SupplierWaitingRow[]): {
+  register: 'ok' | 'mixed' | 'not_ready'
+  print: 'ok' | 'mixed'
+} {
+  const parties = new Set(rows.map(partyKeyOf))
+  const mixed = parties.size > 1
+  return {
+    register: mixed ? 'mixed' : rows.every(canTick) ? 'ok' : 'not_ready',
+    print: mixed ? 'mixed' : 'ok',
+  }
+}
+
+/** The sales invoice page of the number in the column. */
+export function salesInvoicePagePath(id: string): string {
+  return `/sales/invoices/${id}`
+}
+
+// --- «مستخلص» (owner 2026-12-13) ---------------------------------------------------
+
+/** One unit of the statement: its basic row and, when it has additional
+ *  work with an amount, the second row with the additional figure. */
+export interface StatementUnit {
+  key: string
+  code: string | null
+  type: string | null
+  plate: string | null
+  chassis: string | null
+  /** A day or week price: the figures are days. */
+  days: boolean
+  quantity: number | null
+  due: number
+  additional: { quantity: number; due: number } | null
+}
+
+/**
+ * The statement of the ticked rows, what the supplier sees (his list: the
+ * unit number, type, plate or chassis, the SUPPLIER's hours — days for a day
+ * or week price —, a second row for the additional figure, the due of each
+ * row, then before VAT, VAT 15% and the total). A unit that waits for the
+ * additional amount prints its basic row only. The client's figures, prices,
+ * the deduction reasons and notes are never part of it.
+ */
+export function statementOf(rows: readonly SupplierWaitingRow[]): {
+  units: StatementUnit[]
+  subtotal: number
+  vat: number
+  total: number
+} {
+  const units: StatementUnit[] = []
+  const amounts: number[] = []
+  for (const row of rows) {
+    if (!canSelect(row)) continue
+    const figures = rowFigures(row)
+    const due = toNumber(row.supplier_due_basic) ?? 0
+    amounts.push(due)
+    const extraQuantity = figures.supplierAdditional ?? 0
+    const extraDue = toNumber(row.supplier_due_additional)
+    const additional =
+      rowStatus(row) === 'ready' && extraQuantity > 0 && extraDue !== null
+        ? { quantity: extraQuantity, due: extraDue }
+        : null
+    if (additional) amounts.push(additional.due)
+    units.push({
+      key: row.card_month_id,
+      code: row.equipment_code,
+      type: row.equipment_type,
+      plate: row.equipment_plate_number?.trim() || null,
+      chassis: row.equipment_chassis_number?.trim() || null,
+      days: figures.days,
+      quantity: figures.supplier,
+      due,
+      additional,
+    })
+  }
+  return { units, ...invoiceTotals(amounts) }
+}
+
+/** The PDF's suggested file name: «مستخلص <supplier> <month>». */
+export function statementFileName(party: string, month: string): string {
+  return ['مستخلص', party.trim(), month].filter(Boolean).join(' ')
+}
+
 /** The due a row shows: the total, else the basic alone while the
  *  additional amount is missing («من غير الاضافي» under it). */
 export function shownDue(row: SupplierWaitingRow): {
@@ -433,7 +535,8 @@ export function selectionSummary(
   let cents = 0
   const parties: string[] = []
   for (const row of rows) {
-    const amount = toNumber(row.supplier_due_total) ?? 0
+    // A row waiting for its additional amount counts its basic due.
+    const amount = shownDue(row).value ?? 0
     cents += Math.sign(amount) * Math.round(Math.abs(amount) * 100)
     const key = partyKeyOf(row)
     if (!parties.includes(key)) parties.push(key)

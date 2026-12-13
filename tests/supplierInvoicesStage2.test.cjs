@@ -315,8 +315,12 @@ test('the screens: server-side list, real links, gated writes, shared pieces, no
   assert.match(screen, /<SupplierInvoicesList/)
   assert.match(screen, /<AppLink href=\{SUPPLIER_INVOICE_NEW_PATH\}>/)
   assert.match(screen, /supplierInvoiceNewHref\(\{/)
-  // Mixed suppliers: the register button is there but off.
-  assert.match(screen, /mixed \? \(\s+<Button variant="primary" disabled>/)
+  // Mixed suppliers (or, since 2026-12-13, a ticked row waiting for its
+  // additional amount): the register button is there but off.
+  assert.match(
+    screen,
+    /actions\.register !== 'ok' \? \([\s\S]{0,400}?<Button variant="primary" disabled>/,
+  )
 
   const created = read('src', 'screens', 'purchasing', 'SupplierInvoiceNewScreen.tsx')
   assert.match(created, /can\('purchasing\.manage'\)/)
