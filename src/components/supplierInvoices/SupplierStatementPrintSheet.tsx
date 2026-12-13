@@ -147,21 +147,12 @@ function Money({
   )
 }
 
-/** The figure with the riyal at its end (the left on this sheet); `hidden`
- *  keeps the room so the figures above line up with the last one. */
-function WithRiyal({
-  value,
-  className,
-  hidden = false,
-}: {
-  value: number
-  className: string
-  hidden?: boolean
-}) {
+/** The figure with the riyal at its end (the left on this sheet). */
+function WithRiyal({ value, className }: { value: number; className: string }) {
   return (
     <span className="inline-flex items-center gap-1">
       <Money value={value} className={className} />
-      <RiyalSign size="9px" className={hidden ? 'invisible' : undefined} />
+      <RiyalSign size="9px" />
     </span>
   )
 }
@@ -297,11 +288,9 @@ function Totals({ statement, measuring = false }: { statement: Statement; measur
       </dt>
       <span aria-hidden="true" className="min-w-3 flex-1 border-b" />
       <dd className="m-0">
-        <WithRiyal
-          value={value}
-          className={final ? 'font-bold' : 'font-semibold'}
-          hidden={!final}
-        />
+        {/* The symbol on all three lines (owner 2026-12-13, «اضفت رمز
+            الريال في مربع الاجمالي برضه اضفه»: he put it in the frame). */}
+        <WithRiyal value={value} className={final ? 'font-bold' : 'font-semibold'} />
       </dd>
     </div>
   )
@@ -338,8 +327,10 @@ function FooterFact({ fact }: { fact: CompanyProfileFact }) {
       <bdi dir="ltr" className="text-[9px] text-muted">
         {en(fact.label)}
       </bdi>
-      <bdi dir="ltr" className="text-[8.5px] font-medium">
-        {fact.key === 'address' ? fact.valueEn : fact.value}
+      {/* The address in Arabic, right to left (owner 2026-12-13, «خلي
+          العنوان بالعربي»); the numbers stay left to right. */}
+      <bdi dir={fact.key === 'address' ? 'rtl' : 'ltr'} className="text-[8.5px] font-medium">
+        {fact.value}
       </bdi>
     </span>
   )
@@ -376,8 +367,11 @@ function CompanyFooter({ company, measuring = false }: { company: CompanyProfile
             <FooterFact key={item.key} fact={item} />
           ))}
         </div>
-        {address && <FooterFact fact={address} />}
+        {/* Owner 2026-12-13, «فيه خط فاليسار اخر شي مفروض يكون قبل
+            العنوان»: the second separator sits before the address, nothing
+            at the left edge. */}
         {separator}
+        {address && <FooterFact fact={address} />}
       </div>
     </footer>
   )

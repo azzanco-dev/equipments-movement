@@ -421,11 +421,15 @@ test('the eight columns, the numbered additional row and the riyal in «الاج
   // unit data, its own figures.
   assert.doesNotMatch(sheet, /supplierStmtExtraShift|line\.additional/)
   assert.match(sheet, /<td className=\{`\$\{cell\} px-1\.5 tabular-nums text-muted`\}>\{line\.number\}<\/td>/)
-  // The riyal: the row total, and the box's last line only (the two lines
-  // above keep its room, invisible, so the figures line up).
+  // The riyal: in the table only the «الاجمالي» column (the row total); in
+  // the box on all three lines (owner 2026-12-13, «اضفت رمز الريال في مربع
+  // الاجمالي برضه اضفه»), no line hides it.
   assert.equal((sheet.match(/<WithRiyal\b/g) ?? []).length, 2)
   assert.match(sheet, /<WithRiyal value=\{line\.total\} className="font-semibold" \/>/)
-  assert.match(sheet, /hidden=\{!final\}/)
+  assert.match(sheet, /<WithRiyal value=\{value\} className=\{final \? 'font-bold' : 'font-semibold'\} \/>/)
+  const totals = sheet.slice(sheet.indexOf('function Totals'), sheet.indexOf('function FooterFact'))
+  assert.equal((totals.match(/\{row\(/g) ?? []).length, 3)
+  assert.doesNotMatch(sheet, /[^-]hidden=|invisible/)
   assert.equal((sheet.match(/<RiyalSign\b/g) ?? []).length, 1)
   // Cells centred both ways.
   assert.match(sheet, /const cell = 'border px-2 py-1\.5 text-center align-middle'/)
@@ -454,10 +458,11 @@ test('the footer: the company name and numbers from the profile, no phone, email
   // The gold rule and the charcoal of the brand tokens.
   assert.match(sheet, /bg-\[var\(--brand-amber\)\]/)
   assert.match(sheet, /text-\[var\(--brand-charcoal\)\]/)
-  // The order of the frame 483:45248 as the owner left it (reading from the
-  // start): the name, a rule, the two numbers, the address, a closing rule.
+  // The order of the frame 483:45248 (reading from the start; owner
+  // 2026-12-13, «فيه خط فاليسار اخر شي مفروض يكون قبل العنوان»): the name, a
+  // rule, the two numbers, a rule, the address, nothing at the left edge.
   const footer = sheet.slice(sheet.indexOf('function CompanyFooter'), sheet.indexOf('</footer>'))
-  const order = ['{company.nameAr}', '{separator}', '<FooterFact key={item.key}', '{address && <FooterFact', '{separator}']
+  const order = ['{company.nameAr}', '{separator}', '<FooterFact key={item.key}', '{separator}', '{address && <FooterFact']
   let at = -1
   for (const part of order) {
     const next = footer.indexOf(part, at + 1)
@@ -465,6 +470,16 @@ test('the footer: the company name and numbers from the profile, no phone, email
     at = next
   }
   assert.equal(footer.split('{separator}').length - 1, 2)
+  assert.match(footer, /\{address && <FooterFact fact=\{address\} \/>\}\s+<\/div>/)
+  // The address in Arabic, right to left (owner 2026-12-13, «خلي العنوان
+  // بالعربي»): the profile's Arabic value, never valueEn; the numbers stay LTR.
+  const fact = sheet.slice(sheet.indexOf('function FooterFact'), sheet.indexOf('function CompanyFooter'))
+  assert.match(fact, /<bdi dir=\{fact\.key === 'address' \? 'rtl' : 'ltr'\} className="text-\[8\.5px\] font-medium">\s+\{fact\.value\}\s+<\/bdi>/)
+  assert.doesNotMatch(sheet, /valueEn/)
+  // The label keeps both languages and its icon.
+  assert.match(fact, /\{ar\(fact\.label\)\}/)
+  assert.match(fact, /\{en\(fact\.label\)\}/)
+  assert.match(sheet, /address: MapPin,/)
   // Pinned: the last page box ends with a filler, then the footer.
   assert.match(
     sheet,
