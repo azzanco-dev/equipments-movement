@@ -6,8 +6,21 @@ import { buildSearchFilter, COMPANY_PROJECT_SEARCH_FIELDS } from '@/lib/search'
 import { supabase } from '@/lib/supabase'
 import { unwrapRows } from '@/lib/supabaseResult'
 import {
+  isSalesInvoiceFileType,
+  isStorageSizeRefusal,
+  salesInvoiceFileError,
+  salesInvoiceFileName,
+  salesInvoiceFilePath,
+} from '@/lib/salesInvoices'
+import {
   PARTY_CLASS_PREFIX,
   partyFilterArgs,
+  SUPPLIER_PICK_MAX,
+  type CreateSupplierInvoiceCall,
+  type SupplierInvoiceLine,
+  type SupplierInvoiceRow,
+  type SupplierInvoiceSort,
+  type UpdateSupplierInvoiceCall,
   SUPPLIER_OWNER_CLASSES,
   SUPPLIER_OWNER_CLASS_LABEL_KEYS,
   type SupplierFiguresCall,
@@ -332,4 +345,379 @@ export async function fetchFilterNames(
     )
   await Promise.all(tasks)
   return names
+}
+
+// =======================================================================================
+// Stage 2: «الفواتير», «فاتورة مورد جديدة», the invoice page.
+// =======================================================================================
+
+function asResult<T>(result: {
+  data: unknown
+  error: { code?: string; message: string; details?: string; hint?: string } | null
+}): RpcResult<T> {
+  if (result.error)
+    return {
+      data: null,
+      error: {
+        code: result.error.code,
+        message: result.error.message,
+        details: result.error.details,
+        hint: result.error.hint,
+      },
+    }
+  return { data: result.data as T, error: null }
+}
+
+/** The view's columns «الفواتير» and the invoice page read. */
+const INVOICE_SELECT = [
+  'id',
+  'lessor_id',
+  'owner_class',
+  'lessor_name',
+  'party_name',
+  'invoice_number',
+  'invoice_date',
+  'supplier_amount',
+  'vat_rate',
+  'subtotal',
+  'vat_amount',
+  'total',
+  'amount_difference',
+  'has_file',
+  'file_path',
+  'file_name',
+  'file_size',
+  'file_type',
+  'units',
+  'projects',
+  'month_from',
+  'month_to',
+  'months',
+  'created_by',
+  'created_by_name',
+  'created_at',
+  'updated_at',
+].join(',')
+
+/** The search of «الفواتير»: the supplier's number or the supplier. */
+export const SUPPLIER_INVOICE_SEARCH_FIELDS = [
+  'invoice_number',
+  'party_name',
+] as const
+
+export interface SupplierInvoiceListRequest {
+  /** The first day of the work month the invoices cover, `YYYY-MM-01`. */
+  monthStart: string
+  search: string
+  party: string
+  sort: SupplierInvoiceSort
+  direction: 'asc' | 'desc'
+  page: number
+  pageSize: number
+}
+
+/**
+ * One page of «الفواتير» over the view `supplier_invoice_list` (RLS:
+ * `purchasing.view`): the invoices with a unit of the month (`month_list`
+ * contains it), of one supplier if chosen, searched, sorted and paged by
+ * PostgREST, with the exact count.
+ */
+export async function fetchSupplierInvoicePage(
+  request: SupplierInvoiceListRequest,
+  signal?: AbortSignal,
+): Promise<{ rows: SupplierInvoiceRow[]; count: number }> {
+  let query = supabase
+    .from('supplier_invoice_list')
+    .select(INVOICE_SELECT, { count: 'exact' })
+    .contains('month_list', [request.monthStart])
+  const party = partyFilterArgs(request.party)
+  if (party.p_lessor_id) query = query.eq('lessor_id', party.p_lessor_id)
+  else if (party.p_owner_class)
+    query = query.eq('owner_class', party.p_owner_class)
+  const searchFilter = buildSearchFilter(
+    SUPPLIER_INVOICE_SEARCH_FIELDS,
+    request.search,
+  )
+  if (searchFilter) query = query.or(searchFilter)
+  const ascending = request.direction === 'asc'
+  query = query
+    .order(request.sort, { ascending, nullsFirst: false })
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: true })
+  const from = (request.page - 1) * request.pageSize
+  query = query.range(from, from + request.pageSize - 1)
+  if (signal) query = query.abortSignal(signal)
+  const { data, error, count } = await query
+  if (error) throw error
+  return {
+    rows: (data ?? []) as unknown as SupplierInvoiceRow[],
+    count: count ?? 0,
+  }
+}
+
+/** How many invoices the month has (the other tab's count). */
+export async function countSupplierInvoices(
+  monthStart: string,
+  signal?: AbortSignal,
+): Promise<number> {
+  let query = supabase
+    .from('supplier_invoice_list')
+    .select('id', { count: 'exact', head: true })
+    .contains('month_list', [monthStart])
+  if (signal) query = query.abortSignal(signal)
+  const { error, count } = await query
+  if (error) throw error
+  return count ?? 0
+}
+
+const LINE_SELECT = [
+  'id',
+  'card_month_id',
+  'equipment_card_id',
+  'month',
+  'equipment_code',
+  'company_id',
+  'project_id',
+  'supplier_po_id',
+  'supplier_po_number',
+  'rate_unit',
+  'price',
+  'standard_hours',
+  'hours',
+  'days',
+  'additional_hours',
+  'additional_days',
+  'additional_amount',
+  'amount_basic',
+  'amount_additional',
+  'amount',
+  'equipment:equipment_id(type,plate_number)',
+  'project:project_id(name_ar,name_en)',
+].join(',')
+
+export interface SupplierInvoiceDetailData {
+  invoice: SupplierInvoiceRow
+  lines: SupplierInvoiceLine[]
+}
+
+/** The invoice page: its header (null when it does not exist or is not
+ *  readable) and its frozen lines. Throws on a failed read. */
+export async function fetchSupplierInvoice(
+  id: string,
+  signal?: AbortSignal,
+): Promise<SupplierInvoiceDetailData | null> {
+  let head = supabase
+    .from('supplier_invoice_list')
+    .select(INVOICE_SELECT)
+    .eq('id', id)
+  let lines = supabase
+    .from('supplier_invoice_lines')
+    .select(LINE_SELECT)
+    .eq('invoice_id', id)
+    .order('equipment_code', { ascending: true, nullsFirst: false })
+    .order('month', { ascending: true })
+    .order('id', { ascending: true })
+  if (signal) {
+    head = head.abortSignal(signal)
+    lines = lines.abortSignal(signal)
+  }
+  const [headResult, lineRows] = await Promise.all([
+    head.maybeSingle(),
+    lines.then((result) =>
+      unwrapRows<SupplierInvoiceLine>(
+        result as unknown as { data: SupplierInvoiceLine[] | null; error: unknown },
+      ),
+    ),
+  ])
+  if (headResult.error) throw headResult.error
+  if (!headResult.data) return null
+  return {
+    invoice: headResult.data as unknown as SupplierInvoiceRow,
+    lines: lineRows,
+  }
+}
+
+/**
+ * The unit-months of one supplier and one month that are on no supplier
+ * invoice («فاتورة مورد جديدة», «اضافة معدات»): every one, ready or not, so
+ * the page names why a unit waits; at most `SUPPLIER_PICK_MAX` rows.
+ */
+export async function fetchPartyWaitingRows(
+  party: string,
+  monthStart: string,
+  signal?: AbortSignal,
+): Promise<SupplierWaitingRow[]> {
+  const args = partyFilterArgs(party)
+  let query = supabase
+    .rpc('supplier_invoice_waiting_units', {
+      p_month: monthStart,
+      p_lessor_id: args.p_lessor_id,
+      p_owner_class: args.p_owner_class,
+      p_company_id: null,
+      p_project_id: null,
+    })
+    .is('supplier_invoice_id', null)
+    .select(WAITING_SELECT)
+    .order('equipment_code', { ascending: true, nullsFirst: false })
+    .order('card_month_id', { ascending: true })
+    .limit(SUPPLIER_PICK_MAX)
+  if (signal) query = query.abortSignal(signal)
+  return unwrapRows<SupplierWaitingRow>(
+    (await query) as unknown as { data: SupplierWaitingRow[] | null; error: unknown },
+  )
+}
+
+/** `create_supplier_invoice`: the new invoice's id. */
+export async function createSupplierInvoice(
+  call: CreateSupplierInvoiceCall,
+): Promise<RpcResult<string>> {
+  return asResult<string>(await supabase.rpc('create_supplier_invoice', call))
+}
+
+/** `update_supplier_invoice`: the number, the date, the supplier's amount. */
+export async function updateSupplierInvoice(
+  call: UpdateSupplierInvoiceCall,
+): Promise<RpcResult<null>> {
+  return asResult<null>(await supabase.rpc('update_supplier_invoice', call))
+}
+
+/** `add_supplier_invoice_months`: how many months went on the invoice. */
+export async function addSupplierInvoiceMonths(
+  invoiceId: string,
+  monthIds: readonly string[],
+): Promise<RpcResult<number>> {
+  return asResult<number>(
+    await supabase.rpc('add_supplier_invoice_months', {
+      p_invoice_id: invoiceId,
+      p_month_ids: [...monthIds],
+    }),
+  )
+}
+
+/** `remove_supplier_invoice_months`: the months wait again. */
+export async function removeSupplierInvoiceMonths(
+  invoiceId: string,
+  monthIds: readonly string[],
+): Promise<RpcResult<number>> {
+  return asResult<number>(
+    await supabase.rpc('remove_supplier_invoice_months', {
+      p_invoice_id: invoiceId,
+      p_month_ids: [...monthIds],
+    }),
+  )
+}
+
+export const SUPPLIER_INVOICE_BUCKET = 'supplier-invoices'
+
+/** Best effort: an object no row stores any more is harmless if left. */
+async function removeObject(path: string | null | undefined) {
+  if (!path) return
+  try {
+    await supabase.storage.from(SUPPLIER_INVOICE_BUCKET).remove([path])
+  } catch {
+    // Left behind: unreferenced.
+  }
+}
+
+/** `delete_supplier_invoice` (its months wait again), then its file. */
+export async function deleteSupplierInvoice(
+  id: string,
+): Promise<RpcResult<null>> {
+  const result = asResult<string | null>(
+    await supabase.rpc('delete_supplier_invoice', { p_invoice_id: id }),
+  )
+  if (result.error) return result
+  await removeObject(result.data)
+  return { data: null, error: null }
+}
+
+/** Why a file could not be stored: its own rule, or the refusal to map. */
+export class SupplierInvoiceFileError extends Error {
+  constructor(
+    readonly key: TranslationKey,
+    readonly error: PostgresLikeError | null = null,
+  ) {
+    super(key)
+    this.name = 'SupplierInvoiceFileError'
+  }
+}
+
+/**
+ * Stores a picked file on an invoice that exists: uploads it to
+ * `<invoice id>/<file>` (the 0239 storage rule), records it through
+ * `set_supplier_invoice_file`, then removes the file it replaced. A refused
+ * record removes the upload again; the Storage service's size refusal has
+ * its own message (as the sales invoices). Throws `SupplierInvoiceFileError`.
+ */
+export async function uploadSupplierInvoiceFile(
+  invoiceId: string,
+  file: File,
+): Promise<void> {
+  const ruleError = salesInvoiceFileError(file)
+  if (ruleError) throw new SupplierInvoiceFileError(ruleError)
+  const path = salesInvoiceFilePath(invoiceId, file, Date.now().toString(36))
+  const uploaded = await supabase.storage
+    .from(SUPPLIER_INVOICE_BUCKET)
+    .upload(path, file, { contentType: file.type, upsert: false })
+  if (uploaded.error)
+    throw new SupplierInvoiceFileError(
+      isStorageSizeRefusal(uploaded.error)
+        ? 'salesInvoiceErrFileSize'
+        : 'salesInvoiceErrUploadFailed',
+    )
+  const result = asResult<string | null>(
+    await supabase.rpc('set_supplier_invoice_file', {
+      p_invoice_id: invoiceId,
+      p_path: path,
+      p_name: salesInvoiceFileName(file.name),
+      p_size: file.size,
+      p_type: isSalesInvoiceFileType(file.type) ? file.type : null,
+    }),
+  )
+  if (result.error) {
+    await removeObject(path)
+    throw new SupplierInvoiceFileError(
+      'salesInvoiceErrUploadFailed',
+      result.error,
+    )
+  }
+  await removeObject(result.data)
+}
+
+/** Takes the file off an invoice, then removes its object. */
+export async function clearSupplierInvoiceFile(
+  invoiceId: string,
+): Promise<RpcResult<null>> {
+  const result = asResult<string | null>(
+    await supabase.rpc('set_supplier_invoice_file', {
+      p_invoice_id: invoiceId,
+      p_path: null,
+    }),
+  )
+  if (result.error) return result
+  await removeObject(result.data)
+  return { data: null, error: null }
+}
+
+/**
+ * Opens the invoice's private file in a new tab through a five-minute link.
+ * The tab is opened by the click itself, so no pop-up blocker stops it.
+ * Returns false when the link could not be made.
+ */
+export async function openSupplierInvoiceFile(path: string): Promise<boolean> {
+  const tab = typeof window === 'undefined' ? null : window.open('', '_blank')
+  try {
+    const { data, error } = await supabase.storage
+      .from(SUPPLIER_INVOICE_BUCKET)
+      .createSignedUrl(path, 300)
+    if (error || !data?.signedUrl) throw new Error('supplier_invoice_file_url')
+    if (tab) {
+      tab.opener = null
+      tab.location.href = data.signedUrl
+    } else window.open(data.signedUrl, '_blank', 'noopener')
+    return true
+  } catch {
+    tab?.close()
+    return false
+  }
 }

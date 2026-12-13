@@ -739,7 +739,7 @@ test('the purchasing section, routes and page gates are keyed on purchasing.view
   assert.match(nav, /'purchasing\/:id': \[\{ key: 'purchasing\.view' \}\]/)
   assert.match(
     nav.replace(/\s+/g, ' '),
-    /if \(!second \|\| second === 'orders'\) return 'purchasing\/orders' if \(second === 'units'\) return 'purchasing\/units' if \(second === 'invoices'\) return 'purchasing\/invoices' return 'purchasing\/:id'/,
+    /if \(!second \|\| second === 'orders'\) return 'purchasing\/orders' if \(second === 'units'\) return 'purchasing\/units' if \(second === 'invoices'\) \{ if \(!third\) return 'purchasing\/invoices' return third === 'new' \? 'purchasing\/invoices\/new' : 'purchasing\/invoices\/:id' \} return 'purchasing\/:id'/,
   )
   const shellPages = nav.slice(
     nav.indexOf('const ADMIN_SHELL_PAGES'),
@@ -747,7 +747,7 @@ test('the purchasing section, routes and page gates are keyed on purchasing.view
   )
   assert.match(
     shellPages,
-    /'purchasing',\s+'purchasing\/orders',\s+'purchasing\/units',\s+'purchasing\/invoices',\s+'purchasing\/:id',/,
+    /'purchasing',\s+'purchasing\/orders',\s+'purchasing\/units',\s+'purchasing\/invoices',\s+'purchasing\/invoices\/new',\s+'purchasing\/invoices\/:id',\s+'purchasing\/:id',/,
   )
   // Only the admin shell: the field homes never list it.
   const fieldPages = nav.slice(

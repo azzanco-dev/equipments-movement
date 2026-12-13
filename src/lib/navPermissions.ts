@@ -381,6 +381,8 @@ export type RoutePage =
   | 'drivers/:id'
   | 'users/:id'
   | 'purchasing/:id'
+  | 'purchasing/invoices/new'
+  | 'purchasing/invoices/:id'
   | 'sales/:id'
   | 'sales/cards/:id'
   | 'sales/quotations/:id'
@@ -428,6 +430,12 @@ const PAGE_GATES: Readonly<Record<ExtraPage, readonly NavGate[]>> = {
   'drivers/:id': [{ key: 'drivers.read' }],
   'users/:id': [{ key: 'users.manage' }],
   'purchasing/:id': [{ key: 'purchasing.view' }],
+  // 0239: the supplier invoice page; «فاتورة مورد جديدة» for readers who may
+  // also write (create_supplier_invoice checks purchasing.manage again).
+  'purchasing/invoices/:id': [{ key: 'purchasing.view' }],
+  'purchasing/invoices/new': [
+    { key: 'purchasing.manage', with: [{ key: 'purchasing.view' }] },
+  ],
   // Sales phase 1 (0169): the client PO page and the equipment card page.
   'sales/:id': [{ key: 'sales.view' }],
   'sales/cards/:id': [{ key: 'sales.view' }],
@@ -512,7 +520,10 @@ export function routePageOf(segments: readonly string[]): RoutePage {
     // segment is a PO id.
     if (!second || second === 'orders') return 'purchasing/orders'
     if (second === 'units') return 'purchasing/units'
-    if (second === 'invoices') return 'purchasing/invoices'
+    if (second === 'invoices') {
+      if (!third) return 'purchasing/invoices'
+      return third === 'new' ? 'purchasing/invoices/new' : 'purchasing/invoices/:id'
+    }
     return 'purchasing/:id'
   }
   if (first === 'sales') {
@@ -651,6 +662,8 @@ const ADMIN_SHELL_PAGES: readonly RoutePage[] = [
   'purchasing/orders',
   'purchasing/units',
   'purchasing/invoices',
+  'purchasing/invoices/new',
+  'purchasing/invoices/:id',
   'purchasing/:id',
   'sales',
   'sales/timesheets',

@@ -78,6 +78,12 @@ const PAGE_TITLES: Readonly<
   'sales/quotations': { kind: 'sub', name: 'quotations', section: 'sales' },
   // 0236: «فواتير المبيعات · المبيعات», «فاتورة جديدة · فواتير المبيعات».
   'sales/invoices': { kind: 'sub', name: 'salesInvoices', section: 'sales' },
+  // 0239: «فاتورة مورد جديدة · فواتير الموردين».
+  'purchasing/invoices/new': {
+    kind: 'sub',
+    name: 'supplierInvNew',
+    section: 'supplierInvoices',
+  },
   'sales/invoices/new': {
     kind: 'sub',
     name: 'salesInvoiceNew',
@@ -142,6 +148,8 @@ const PAGE_TITLES: Readonly<
   'sales/quotations/:id': { kind: 'detail', section: 'quotations' },
   // 0236: «INV-1042 · فواتير المبيعات».
   'sales/invoices/:id': { kind: 'detail', section: 'salesInvoices' },
+  // 0239: «1198 · فواتير الموردين».
+  'purchasing/invoices/:id': { kind: 'detail', section: 'supplierInvoices' },
   // 0203: «INS-0003 · الاقساط».
   'installments/:id': { kind: 'detail', section: 'installments' },
   // 0209: «عقد جديد · الاقساط», «INS-0003 · الاقساط» while editing.

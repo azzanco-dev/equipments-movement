@@ -84,11 +84,14 @@ import {
   type SalesInvoiceFormValues,
 } from '@/lib/salesInvoices'
 import {
+  parseAmount,
   parseFigure,
+  SUPPLIER_AMOUNT_MAX,
   SUPPLIER_DAYS_MAX,
   SUPPLIER_FIGURES_NOTE_MAX,
   SUPPLIER_FIGURES_REASONS,
   SUPPLIER_HOURS_MAX,
+  SUPPLIER_INVOICE_NUMBER_MAX,
 } from '@/lib/supplierInvoices'
 
 /**
@@ -2046,4 +2049,31 @@ export const supplierFiguresFormSchema = z
         issue('target', form.target_blocked as TranslationKey)
     }
   })
+
+/** The supplier's own amount: empty (not typed), or 0 or more with up to two
+ *  decimals, before VAT. */
+const supplierAmountText = z.string().refine(
+  (text) => {
+    const value = parseAmount(text)
+    return value === null || (!Number.isNaN(value) && value <= SUPPLIER_AMOUNT_MAX)
+  },
+  message('supplierInvErrAmount'),
+)
+
+/** «تعديل الفاتورة»: the supplier's number, its date, the supplier's amount. */
+export const supplierInvoiceEditSchema = z.object({
+  invoice_number: requiredText('supplierInvErrNumberRequired', {
+    max: SUPPLIER_INVOICE_NUMBER_MAX,
+    lengthKey: 'supplierInvErrNumber',
+  }),
+  invoice_date: selected('supplierInvErrDate'),
+  supplier_amount: supplierAmountText,
+})
+
+/** «فاتورة مورد جديدة»: the supplier and the month too (the units are the
+ *  page's own check). */
+export const supplierInvoiceFormSchema = supplierInvoiceEditSchema.extend({
+  party: selected('supplierInvErrPartyRequired'),
+  month: selected('supplierInvErrMonthRequired'),
+})
 // supplier-invoices (0239) — end

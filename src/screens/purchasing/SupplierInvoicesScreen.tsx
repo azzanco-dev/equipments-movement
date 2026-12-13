@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { Pencil, ReceiptText } from 'lucide-react'
+import { Pencil, Plus, ReceiptText } from 'lucide-react'
 import { usePermissions } from '@/auth/PermissionsContext'
 import { AsyncSearchSelect } from '@/components/AsyncSearchSelect'
 import { DataListPagination } from '@/components/data-list/DataListPagination'
@@ -13,7 +13,9 @@ import {
 import { PoPill } from '@/components/sales/PoPill'
 import { UnitIdentityCell } from '@/components/sales/UnitIdentityCell'
 import { SupplierFiguresDialog } from '@/components/supplierInvoices/SupplierFiguresDialog'
+import { SupplierInvoicesList } from '@/components/supplierInvoices/SupplierInvoicesList'
 import {
+  AppLink,
   Badge,
   Button,
   Checkbox,
@@ -49,6 +51,8 @@ import {
   canTick,
   formatFigure,
   markLines,
+  parseSupplierInvoiceListQuery,
+  parseSupplierTab,
   parseSupplierWaitingQuery,
   partyNameOf,
   rowFigures,
@@ -56,8 +60,12 @@ import {
   selectionSummary,
   shownDue,
   SUPPLIER_STATUS_LABEL_KEYS,
+  SUPPLIER_INVOICE_NEW_PATH,
   SUPPLIER_STATUS_TONES,
+  SUPPLIER_TAB_PARAM,
+  SUPPLIER_TAB_SCOPED_PARAMS,
   SUPPLIER_WAITING_PARAMS,
+  supplierInvoiceNewHref,
   suppliersWords,
   unitsWords,
   type SupplierWaitingRow,
@@ -65,6 +73,7 @@ import {
 import {
   companyOptionLoader,
   companyProjectOptionLoader,
+  countSupplierInvoices,
   fetchFilterNames,
   fetchSupplierWaitingPage,
   supplierPartyOptionLoader,
@@ -73,6 +82,11 @@ import {
 export interface SupplierInvoicesScreenProps {
   /** Opens a supplier PO page; absent when the shell does not open it. */
   onOpenPo?: (id: string) => void
+  /** Opens a supplier invoice page (stage 2). */
+  onOpenInvoice?: (id: string) => void
+  /** «فاتورة مورد جديدة» / «تسجيل فاتورة المورد»: the shell opens the new
+   *  invoice page (`purchasing.manage`). */
+  canCreate?: boolean
 }
 
 /**
@@ -102,7 +116,11 @@ export function SupplierInvoicesScreen(props: SupplierInvoicesScreenProps) {
 
 const P = SUPPLIER_WAITING_PARAMS
 
-function SupplierWaitingScreen({ onOpenPo }: SupplierInvoicesScreenProps) {
+function SupplierWaitingScreen({
+  onOpenPo,
+  onOpenInvoice,
+  canCreate = false,
+}: SupplierInvoicesScreenProps) {
   const { t, lang } = useI18n()
   const { can } = usePermissions()
   const canManage = can('purchasing.manage')
@@ -110,6 +128,12 @@ function SupplierWaitingScreen({ onOpenPo }: SupplierInvoicesScreenProps) {
   const pathname = usePathname()
   const params = useSearchParams()
   const query = useMemo(() => parseSupplierWaitingQuery(params), [params])
+  // Stage 2: the tab «الفواتير» (`?tab=invoices`), its own sorts.
+  const tab = parseSupplierTab(params)
+  const invoiceQuery = useMemo(
+    () => parseSupplierInvoiceListQuery(params),
+    [params],
+  )
 
   const currentMonth = currentSaudiMonthKey()
   const presets = useMemo(() => presetMonthKeys(currentMonth), [currentMonth])
@@ -124,7 +148,11 @@ function SupplierWaitingScreen({ onOpenPo }: SupplierInvoicesScreenProps) {
         else next.set(key, String(value))
       const text = next.toString()
       if (text !== params.toString())
-        window.history.replaceState(null, '', text ? `${pathname}?${text}` : pathname)
+        window.history.replaceState(
+          null,
+          '',
+          text ? `${pathname}?${text}` : pathname,
+        )
     },
     [params, pathname],
   )
@@ -165,7 +193,11 @@ function SupplierWaitingScreen({ onOpenPo }: SupplierInvoicesScreenProps) {
   useEffect(() => {
     let live = true
     fetchFilterNames(
-      { party: query.party, companyId: query.company, projectId: query.project },
+      {
+        party: query.party,
+        companyId: query.company,
+        projectId: query.project,
+      },
       lang,
       t,
     )
@@ -222,8 +254,58 @@ function SupplierWaitingScreen({ onOpenPo }: SupplierInvoicesScreenProps) {
   }, [month, query, startRequest])
 
   useEffect(() => {
-    void fetchRows()
-  }, [fetchRows])
+    if (tab === 'waiting') void fetchRows()
+  }, [fetchRows, tab])
+
+  // --- The tabs' counts: the waiting units of the month (known once its tab
+  // read them unfiltered), the month's invoices (a head count).
+  const [waitingCount, setWaitingCount] = useState<{
+    month: string
+    count: number
+  } | null>(null)
+  useEffect(() => {
+    if (tab !== 'waiting' || loading || loadError) return
+    if (!query.search && !query.party && !query.company && !query.project)
+      setWaitingCount({ month, count: total })
+  }, [
+    tab,
+    loading,
+    loadError,
+    total,
+    month,
+    query.search,
+    query.party,
+    query.company,
+    query.project,
+  ])
+  const [invoiceCount, setInvoiceCount] = useState<{
+    month: string
+    count: number
+  } | null>(null)
+  useEffect(() => {
+    let live = true
+    countSupplierInvoices(monthStartOf(month))
+      .then((count) => {
+        if (live) setInvoiceCount({ month, count })
+      })
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [month])
+  const onInvoiceCount = useCallback(
+    (count: number | null) => {
+      if (count !== null) setInvoiceCount({ month, count })
+    },
+    [month],
+  )
+  const changeTab = (next: string) =>
+    setParams({
+      [SUPPLIER_TAB_PARAM]: next === 'invoices' ? 'invoices' : null,
+      ...Object.fromEntries(
+        SUPPLIER_TAB_SCOPED_PARAMS.map((key) => [key, null]),
+      ),
+    })
 
   // --- The selection: kept across pages and filters, cleared with the month.
   const [selected, setSelected] = useState<Map<string, SupplierWaitingRow>>(
@@ -324,10 +406,11 @@ function SupplierWaitingScreen({ onOpenPo }: SupplierInvoicesScreenProps) {
         )}
         {(supplierAdditional > 0 || clientAdditional > 0) && (
           <span className="text-xs text-muted">
-            {t(figures.days ? 'supplierWaitAdditionalDays' : 'supplierWaitAdditional').replace(
-              '{value}',
-              formatFigure(supplierAdditional),
-            )}
+            {t(
+              figures.days
+                ? 'supplierWaitAdditionalDays'
+                : 'supplierWaitAdditional',
+            ).replace('{value}', formatFigure(supplierAdditional))}
             {supplierAdditional !== clientAdditional &&
               ` · ${t('supplierFigClientShort').replace('{value}', formatFigure(clientAdditional))}`}
           </span>
@@ -504,7 +587,11 @@ function SupplierWaitingScreen({ onOpenPo }: SupplierInvoicesScreenProps) {
       >
         <TabsList variant="segmented" aria-label={t('supplierWaitMonth')}>
           {presets.map((key) => (
-            <TabsTrigger key={key} value={key} className={PRIMARY_ACTIVE_TRIGGER}>
+            <TabsTrigger
+              key={key}
+              value={key}
+              className={PRIMARY_ACTIVE_TRIGGER}
+            >
               <span className="whitespace-nowrap">
                 {monthShortLabel(key, lang)}
               </span>
@@ -538,16 +625,38 @@ function SupplierWaitingScreen({ onOpenPo }: SupplierInvoicesScreenProps) {
       <PageHeader
         title={t('supplierInvoices')}
         description={t('supplierInvoicesDesc')}
+        actions={
+          canCreate ? (
+            <Button variant="primary" asChild>
+              <AppLink href={SUPPLIER_INVOICE_NEW_PATH}>
+                <Plus size={16} aria-hidden="true" />
+                {t('supplierInvNew')}
+              </AppLink>
+            </Button>
+          ) : undefined
+        }
       />
 
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <Tabs value="waiting">
+        <Tabs value={tab} onValueChange={changeTab}>
           <TabsList variant="underline" aria-label={t('supplierInvoices')}>
             <TabsTrigger value="waiting">
               <span className="inline-flex items-center gap-2">
                 {t('supplierWaitTab')}
-                {!loadError && !loading && (
-                  <span className="text-xs tabular-nums text-muted">{total}</span>
+                {waitingCount?.month === month && (
+                  <span className="text-xs tabular-nums text-muted">
+                    {waitingCount.count}
+                  </span>
+                )}
+              </span>
+            </TabsTrigger>
+            <TabsTrigger value="invoices">
+              <span className="inline-flex items-center gap-2">
+                {t('supplierInvTab')}
+                {invoiceCount?.month === month && (
+                  <span className="text-xs tabular-nums text-muted">
+                    {invoiceCount.count}
+                  </span>
                 )}
               </span>
             </TabsTrigger>
@@ -556,15 +665,25 @@ function SupplierWaitingScreen({ onOpenPo }: SupplierInvoicesScreenProps) {
         {monthBar}
       </div>
 
-      <div className="grid gap-3 md:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))]">
+      <div
+        className={
+          tab === 'waiting'
+            ? 'grid gap-3 md:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))]'
+            : 'grid gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]'
+        }
+      >
         <SearchInput
           value={searchInput}
           onValueChange={(value) => {
             typing.current = true
             setSearchInput(value)
           }}
-          placeholder={t('supplierWaitSearch')}
-          aria-label={t('supplierWaitSearch')}
+          placeholder={t(
+            tab === 'waiting' ? 'supplierWaitSearch' : 'supplierInvSearch',
+          )}
+          aria-label={t(
+            tab === 'waiting' ? 'supplierWaitSearch' : 'supplierInvSearch',
+          )}
         />
         <AsyncSearchSelect
           value={query.party}
@@ -581,46 +700,62 @@ function SupplierWaitingScreen({ onOpenPo }: SupplierInvoicesScreenProps) {
           loadOptions={loadParties}
           placeholder={t('supplierWaitSupplier')}
         />
-        <AsyncSearchSelect
-          value={query.company}
-          selectedOption={
-            query.company ? { value: query.company, label: names.company } : null
-          }
-          onChange={(value, option) => {
-            setNames((current) => ({
-              ...current,
-              company: String(option?.label ?? ''),
-              project: '',
-            }))
-            setParams({
-              [P.company]: value || null,
-              [P.project]: null,
-              [P.page]: null,
-            })
-          }}
-          loadOptions={loadCompanies}
-          placeholder={t('supplierWaitCompany')}
-        />
-        <AsyncSearchSelect
-          key={query.company || 'none'}
-          value={query.project}
-          selectedOption={
-            query.project ? { value: query.project, label: names.project } : null
-          }
-          onChange={(value, option) => {
-            setNames((current) => ({
-              ...current,
-              project: String(option?.label ?? ''),
-            }))
-            setParams({ [P.project]: value || null, [P.page]: null })
-          }}
-          loadOptions={loadProjects}
-          placeholder={t('supplierWaitProjectFilter')}
-          disabled={!query.company}
-        />
+        {tab === 'waiting' && (
+          <>
+            <AsyncSearchSelect
+              value={query.company}
+              selectedOption={
+                query.company
+                  ? { value: query.company, label: names.company }
+                  : null
+              }
+              onChange={(value, option) => {
+                setNames((current) => ({
+                  ...current,
+                  company: String(option?.label ?? ''),
+                  project: '',
+                }))
+                setParams({
+                  [P.company]: value || null,
+                  [P.project]: null,
+                  [P.page]: null,
+                })
+              }}
+              loadOptions={loadCompanies}
+              placeholder={t('supplierWaitCompany')}
+            />
+            <AsyncSearchSelect
+              key={query.company || 'none'}
+              value={query.project}
+              selectedOption={
+                query.project
+                  ? { value: query.project, label: names.project }
+                  : null
+              }
+              onChange={(value, option) => {
+                setNames((current) => ({
+                  ...current,
+                  project: String(option?.label ?? ''),
+                }))
+                setParams({ [P.project]: value || null, [P.page]: null })
+              }}
+              loadOptions={loadProjects}
+              placeholder={t('supplierWaitProjectFilter')}
+              disabled={!query.company}
+            />
+          </>
+        )}
       </div>
 
-      {loadError ? (
+      {tab === 'invoices' ? (
+        <SupplierInvoicesList
+          monthStart={monthStartOf(month)}
+          query={invoiceQuery}
+          setParams={setParams}
+          onOpenInvoice={onOpenInvoice}
+          onCount={onInvoiceCount}
+        />
+      ) : loadError ? (
         <ErrorState
           description={t('supplierWaitLoadError')}
           onRetry={() => void fetchRows()}
@@ -628,7 +763,9 @@ function SupplierWaitingScreen({ onOpenPo }: SupplierInvoicesScreenProps) {
       ) : !loading && rows.length === 0 ? (
         <EmptyState
           icon={<ReceiptText size={28} aria-hidden="true" />}
-          title={t(filtered ? 'supplierWaitEmptyFiltered' : 'supplierWaitEmpty')}
+          title={t(
+            filtered ? 'supplierWaitEmptyFiltered' : 'supplierWaitEmpty',
+          )}
         />
       ) : (
         <DataTable
@@ -651,19 +788,22 @@ function SupplierWaitingScreen({ onOpenPo }: SupplierInvoicesScreenProps) {
           cellClassName="py-2"
         />
       )}
-      {!loadError && total > 0 && (
+      {tab === 'waiting' && !loadError && total > 0 && (
         <DataListPagination
           page={query.page}
           pageSize={query.pageSize}
           total={total}
           onPage={(page) => setParams({ [P.page]: page === 1 ? null : page })}
           onPageSize={(size) =>
-            setParams({ [P.pageSize]: size === 20 ? null : size, [P.page]: null })
+            setParams({
+              [P.pageSize]: size === 20 ? null : size,
+              [P.page]: null,
+            })
           }
         />
       )}
 
-      {summary.count > 0 && (
+      {tab === 'waiting' && summary.count > 0 && (
         <div className="sticky bottom-4 z-10 space-y-2 rounded-xl border bg-bg p-3 shadow-lg">
           {mixed && (
             <Notice tone="warning" size="compact">
@@ -686,12 +826,39 @@ function SupplierWaitingScreen({ onOpenPo }: SupplierInvoicesScreenProps) {
               </span>
               <span className="inline-flex items-baseline gap-2 text-xs text-muted">
                 {t('supplierWaitSelectedTotal')}
-                <Price value={summary.total} className="text-sm font-semibold text-fg" />
+                <Price
+                  value={summary.total}
+                  className="text-sm font-semibold text-fg"
+                />
               </span>
             </div>
-            <Button variant="ghost" size="sm" onClick={() => setSelected(new Map())}>
-              {t('supplierWaitClearSelection')}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setSelected(new Map())}
+              >
+                {t('supplierWaitClearSelection')}
+              </Button>
+              {canCreate &&
+                (mixed ? (
+                  <Button variant="primary" disabled>
+                    {t('supplierInvRegister')}
+                  </Button>
+                ) : (
+                  <Button variant="primary" asChild>
+                    <AppLink
+                      href={supplierInvoiceNewHref({
+                        party: summary.parties[0],
+                        month,
+                        pick: [...selected.keys()],
+                      })}
+                    >
+                      {t('supplierInvRegister')}
+                    </AppLink>
+                  </Button>
+                ))}
+            </div>
           </div>
         </div>
       )}
@@ -704,8 +871,7 @@ function SupplierWaitingScreen({ onOpenPo }: SupplierInvoicesScreenProps) {
         }}
         onSaved={(changed) => {
           setEditing(null)
-          if (changed)
-            toast({ title: t('supplierFigSaved'), tone: 'success' })
+          if (changed) toast({ title: t('supplierFigSaved'), tone: 'success' })
           void fetchRows()
         }}
       />

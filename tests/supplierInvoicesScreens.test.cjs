@@ -633,7 +633,7 @@ test('one Arabic and one English block, the same keys, his words, no hamza-alif'
   // Every key the new files use is in the block (or an older shared key).
   const used = new Set()
   for (const parts of NEW_FILES)
-    for (const match of read(...parts).matchAll(/'(supplier(?:Fig|Wait|Invoices)\w*)'/g))
+    for (const match of read(...parts).matchAll(/'(supplier(?:Fig|Wait|Inv)\w*)'/g))
       used.add(match[1])
   for (const key of used) assert.ok(ar.has(key), key)
 })

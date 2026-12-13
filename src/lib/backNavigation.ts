@@ -67,6 +67,8 @@ const TRANSIENT_PATHS: readonly string[] = [
   // 0236: «فاتورة جديدة» opens the saved invoice (or returns to the hours
   // page that opened it).
   '/sales/invoices/new',
+  // 0239: «فاتورة مورد جديدة» opens the saved supplier invoice.
+  '/purchasing/invoices/new',
 ]
 /** The edit page of a contract leads back to the contract (0209). */
 const TRANSIENT_PATTERN = /^\/(installments|equipment)\/[^/]+\/edit$/

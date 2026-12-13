@@ -1,0 +1,516 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
+import {
+  Building2,
+  Calendar,
+  FileText,
+  Hash,
+  ListMinus,
+  ListPlus,
+  Pencil,
+  ReceiptText,
+  SlidersHorizontal,
+  Trash2,
+  UserRound,
+  Wallet,
+} from 'lucide-react'
+import { usePermissions } from '@/auth/PermissionsContext'
+import { useListRequest } from '@/components/data-list/useListRequest'
+import { Price } from '@/components/purchasing/Price'
+import { useTabTitle } from '@/components/TabTitle'
+import {
+  SupplierAmountNotice,
+  supplierAmountHintKey,
+} from '@/components/supplierInvoices/SupplierAmountNotice'
+import {
+  AddSupplierInvoiceMonthsDialog,
+  DeleteSupplierInvoiceDialog,
+  EditSupplierInvoiceDialog,
+  RemoveSupplierInvoiceMonthsDialog,
+} from '@/components/supplierInvoices/SupplierInvoiceDialogs'
+import { SupplierInvoiceFileButton } from '@/components/supplierInvoices/SupplierInvoiceFileButton'
+import { SupplierInvoiceLinesCard } from '@/components/supplierInvoices/SupplierInvoiceLinesCard'
+import {
+  Badge,
+  Button,
+  Card,
+  DescriptionList,
+  DetailHeader,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  EmptyState,
+  ErrorState,
+  Notice,
+  PageTrailBar,
+  SectionHeader,
+  Skeleton,
+  StatCard,
+  ToastProvider,
+  useToast,
+} from '@/components/ui'
+import { useI18n } from '@/i18n/I18nContext'
+import type { TranslationKey } from '@/i18n/translations'
+import { formatDate } from '@/lib/dateFormat'
+import { formatFileSize, invoiceMonthsRange } from '@/lib/salesInvoices'
+import {
+  compareSupplierAmount,
+  formatAmount,
+  partyNameOf,
+  toNumber,
+} from '@/lib/supplierInvoices'
+import {
+  fetchSupplierInvoice,
+  type SupplierInvoiceDetailData,
+} from '@/lib/supplierInvoicesData'
+
+export interface SupplierInvoiceDetailProps {
+  invoiceId: string
+  onBack: () => void
+  /** After the invoice was deleted: the app opens the list. */
+  onDeleted: () => void
+}
+
+type DialogKind = 'edit' | 'add' | 'remove' | 'delete'
+
+function PageSkeleton({ label }: { label: string }) {
+  return (
+    <div className="space-y-4" aria-busy="true">
+      <span className="sr-only" role="status">
+        {label}
+      </span>
+      <Skeleton className="h-7 w-40" />
+      <div className="card space-y-4 p-4">
+        <Skeleton className="h-7 w-36" />
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {[0, 1, 2, 3].map((index) => (
+            <Skeleton key={index} className="h-20 w-full" />
+          ))}
+        </div>
+      </div>
+      <div className="card space-y-3 p-4">
+        {[0, 1, 2].map((index) => (
+          <Skeleton key={index} className="h-10 w-full" />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * The supplier invoice page (/purchasing/invoices/:id, the frame
+ * `462:9435`, built like «فاتورة المبيعات»): a header card (the supplier's
+ * own number, «مسجلة», the supplier, «عرض الملف» and «خيارات» = تعديل /
+ * اضافة معدات / شيل معدات / حذف الفاتورة for `purchasing.manage`) with four
+ * figures (units, the computed amount before VAT, the supplier's amount and
+ * its difference, the total with VAT 15%), then the frozen lines beside
+ * «بيانات الفاتورة». Reads through RLS (`purchasing.view`); every write
+ * through the 0239 functions, which check `purchasing.manage` again. A unit
+ * taken off, or the deleted invoice's units, wait again on «بانتظار
+ * الفوترة».
+ */
+export function SupplierInvoiceDetail(props: SupplierInvoiceDetailProps) {
+  return (
+    <ToastProvider>
+      <SupplierInvoiceDetailInner {...props} />
+    </ToastProvider>
+  )
+}
+
+function SupplierInvoiceDetailInner({
+  invoiceId,
+  onBack,
+  onDeleted,
+}: SupplierInvoiceDetailProps) {
+  const { t, lang } = useI18n()
+  const toast = useToast()
+  const searchParams = useSearchParams()
+  const uploadFailed = searchParams.get('upload') === 'failed'
+  const justSaved = searchParams.get('saved') === '1'
+  const { can } = usePermissions()
+  const canManage = can('purchasing.manage')
+  const [data, setData] = useState<SupplierInvoiceDetailData | null>(null)
+  useTabTitle(data?.invoice.invoice_number)
+  const [loading, setLoading] = useState(true)
+  const [loadedId, setLoadedId] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState(false)
+  const [dialog, setDialog] = useState<DialogKind | null>(null)
+  const [actionError, setActionError] = useState<TranslationKey | null>(null)
+  const startRequest = useListRequest()
+
+  const reload = useCallback(async () => {
+    setLoading(true)
+    setLoadError(false)
+    const signal = startRequest()
+    try {
+      const result = await fetchSupplierInvoice(invoiceId, signal)
+      if (signal.aborted) return
+      setData(result)
+    } catch {
+      if (signal.aborted) return
+      setLoadError(true)
+    }
+    setLoadedId(invoiceId)
+    setLoading(false)
+  }, [invoiceId, startRequest])
+
+  useEffect(() => {
+    void reload()
+  }, [reload])
+
+  // «حُفظت فاتورة المورد» once, when «فاتورة مورد جديدة» opened this page.
+  const announced = useRef(false)
+  useEffect(() => {
+    if (!justSaved || announced.current) return
+    announced.current = true
+    toast({ title: t('supplierInvSaved'), tone: 'success' })
+  }, [justSaved, t, toast])
+
+  useEffect(() => {
+    if (dialog && !canManage) setDialog(null)
+  }, [dialog, canManage])
+
+  if (loading && (loadedId !== invoiceId || !data))
+    return <PageSkeleton label={t('loading')} />
+  if (!data)
+    return (
+      <div className="space-y-4">
+        <PageTrailBar onBack={onBack} fallbackLabel={t('supplierInvoices')} />
+        {loadError ? (
+          <ErrorState
+            description={t('supplierInvLoadError')}
+            onRetry={() => void reload()}
+          />
+        ) : (
+          <EmptyState
+            icon={<ReceiptText size={28} aria-hidden="true" />}
+            title={t('supplierInvNotFound')}
+          />
+        )}
+      </div>
+    )
+
+  const { invoice, lines } = data
+  const partyName = partyNameOf(invoice, t)
+  const months = invoiceMonthsRange(invoice.month_from, invoice.month_to, lang)
+  const vatRate = toNumber(invoice.vat_rate) ?? 15
+  const difference = compareSupplierAmount(
+    invoice.supplier_amount,
+    invoice.subtotal,
+  )
+  const amountHint = supplierAmountHintKey(
+    invoice.supplier_amount,
+    invoice.subtotal,
+  )
+
+  const done = (title: string) => {
+    setDialog(null)
+    void reload()
+    toast({ title, tone: 'success' })
+  }
+  const open = (kind: DialogKind) => {
+    setActionError(null)
+    setDialog(kind)
+  }
+
+  const optionsMenu = canManage ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="outline"
+          size="sm"
+          icon={<SlidersHorizontal size={14} aria-hidden="true" />}
+          aria-label={t('supplierInvActions')}
+        >
+          {t('options')}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <DropdownMenuItem
+          icon={<Pencil size={15} />}
+          onSelect={() => open('edit')}
+        >
+          {t('supplierInvEdit')}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          icon={<ListPlus size={15} />}
+          onSelect={() => open('add')}
+        >
+          {t('supplierInvAddUnits')}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          icon={<ListMinus size={15} />}
+          disabled={lines.length < 2}
+          onSelect={() => open('remove')}
+        >
+          {t('supplierInvRemoveUnits')}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          icon={<Trash2 size={15} />}
+          tone="danger"
+          onSelect={() => open('delete')}
+        >
+          {t('supplierInvDelete')}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : null
+
+  return (
+    <div className="space-y-4">
+      <PageTrailBar onBack={onBack} fallbackLabel={t('supplierInvoices')} />
+
+      {uploadFailed && !invoice.file_path && (
+        <Notice tone="warning" size="compact">
+          {t('supplierInvSavedFileFailed')}
+        </Notice>
+      )}
+      {loadError && (
+        <Notice tone="danger" size="compact">
+          {t('supplierInvLoadError')}
+        </Notice>
+      )}
+      {actionError && (
+        <Notice
+          tone="danger"
+          size="compact"
+          onDismiss={() => setActionError(null)}
+        >
+          {t(actionError)}
+        </Notice>
+      )}
+
+      {/* 1. The header card and its four figures. */}
+      <Card className="space-y-4 p-4">
+        <DetailHeader
+          as="h1"
+          identifier={
+            <span>
+              {t('supplierInvTitle')}{' '}
+              <bdi dir="ltr">{invoice.invoice_number}</bdi>
+            </span>
+          }
+          badges={
+            <Badge tone="success" size="sm">
+              {t('supplierInvRecorded')}
+            </Badge>
+          }
+          subtitle={partyName}
+          actions={
+            <div className="flex flex-wrap items-center gap-2">
+              {invoice.file_path && (
+                <SupplierInvoiceFileButton invoice={invoice} variant="button" />
+              )}
+              {optionsMenu}
+            </div>
+          }
+        />
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <StatCard
+            size="sm"
+            label={t('supplierInvUnitsCount')}
+            value={<span className="tabular-nums">{invoice.units}</span>}
+            hint={months}
+          />
+          <StatCard
+            size="sm"
+            label={t('supplierInvComputed')}
+            value={<Price value={invoice.subtotal} />}
+            hint={t('supplierInvComputedHint')}
+          />
+          <StatCard
+            size="sm"
+            label={t('supplierInvAmountShort')}
+            tone={
+              difference.kind === 'more' || difference.kind === 'less'
+                ? 'warning'
+                : 'neutral'
+            }
+            value={
+              invoice.supplier_amount === null ? (
+                <span className="text-muted">—</span>
+              ) : (
+                <Price value={invoice.supplier_amount} />
+              )
+            }
+            hint={t(amountHint.key).replace('{amount}', amountHint.amount)}
+          />
+          <StatCard
+            size="sm"
+            label={t('supplierInvWithVat')}
+            value={<Price value={invoice.total} />}
+            hint={t('supplierInvVatHint')
+              .replace('{rate}', String(vatRate))
+              .replace(
+                '{amount}',
+                formatAmount(toNumber(invoice.vat_amount) ?? 0),
+              )}
+          />
+        </div>
+      </Card>
+
+      {/* 2. The lines beside the facts. */}
+      <div className="grid gap-4 xl:grid-cols-3 xl:items-start">
+        <div className="min-w-0 xl:col-span-2">
+          <SupplierInvoiceLinesCard lines={lines} subtotal={invoice.subtotal} />
+        </div>
+        <Card className="space-y-3 p-4" as="section">
+          <SectionHeader title={t('supplierInvFactsCard')} />
+          <DescriptionList
+            items={[
+              {
+                key: 'number',
+                icon: <Hash size={16} aria-hidden="true" />,
+                label: t('supplierInvNumber'),
+                value: <bdi dir="ltr">{invoice.invoice_number}</bdi>,
+              },
+              {
+                key: 'date',
+                icon: <Calendar size={16} aria-hidden="true" />,
+                label: t('salesInvoiceDate'),
+                value: (
+                  <bdi dir="ltr" className="tabular-nums">
+                    {formatDate(invoice.invoice_date)}
+                  </bdi>
+                ),
+              },
+              {
+                key: 'party',
+                icon: <Building2 size={16} aria-hidden="true" />,
+                label: t('supplierWaitSupplier'),
+                value: partyName,
+              },
+              {
+                key: 'amount',
+                icon: <Wallet size={16} aria-hidden="true" />,
+                label: t('supplierInvAmount'),
+                value:
+                  invoice.supplier_amount === null ? (
+                    <span className="text-muted">
+                      {t('supplierInvAmountNotTyped')}
+                    </span>
+                  ) : (
+                    <span className="inline-flex flex-wrap items-baseline gap-1">
+                      <Price value={invoice.supplier_amount} />
+                      <span className="text-xs text-muted">
+                        {t('supplierInvBeforeVatShort')}
+                      </span>
+                    </span>
+                  ),
+              },
+              {
+                key: 'created',
+                icon: <UserRound size={16} aria-hidden="true" />,
+                label: t('supplierInvCreatedBy'),
+                value: (
+                  <span>
+                    {invoice.created_by_name || '—'}
+                    {' · '}
+                    <bdi dir="ltr" className="tabular-nums">
+                      {formatDate(invoice.created_at)}
+                    </bdi>
+                  </span>
+                ),
+              },
+              {
+                key: 'file',
+                icon: <FileText size={16} aria-hidden="true" />,
+                label: t('salesInvoiceFile'),
+                value: invoice.file_name ? (
+                  <span className="flex flex-wrap items-baseline gap-x-2">
+                    <bdi dir="auto" className="break-all">
+                      {invoice.file_name}
+                    </bdi>
+                    <bdi dir="ltr" className="text-xs text-muted tabular-nums">
+                      {formatFileSize(invoice.file_size)}
+                    </bdi>
+                  </span>
+                ) : (
+                  <span className="text-muted">{t('salesInvoiceNoFile')}</span>
+                ),
+              },
+            ]}
+          />
+          <SupplierAmountNotice
+            supplierAmount={invoice.supplier_amount}
+            subtotal={invoice.subtotal}
+          />
+        </Card>
+      </div>
+
+      {/* On a phone the actions sit at the bottom. */}
+      {(invoice.file_path || canManage) && (
+        <div
+          className="sticky bottom-0 z-10 -mx-4 flex gap-2 border-t bg-bg p-3 sm:hidden"
+          style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+        >
+          {invoice.file_path && (
+            <SupplierInvoiceFileButton
+              invoice={invoice}
+              variant="button"
+              size="md"
+            />
+          )}
+          {canManage && (
+            <Button
+              variant="outline"
+              className="h-11"
+              icon={<Pencil size={16} aria-hidden="true" />}
+              onClick={() => open('edit')}
+            >
+              {t('supplierInvEdit')}
+            </Button>
+          )}
+        </div>
+      )}
+
+      {canManage && (
+        <>
+          <EditSupplierInvoiceDialog
+            invoice={invoice}
+            open={dialog === 'edit'}
+            onOpenChange={(next) => setDialog(next ? 'edit' : null)}
+            onSaved={() => done(t('supplierInvUpdated'))}
+            onChanged={() => void reload()}
+          />
+          <AddSupplierInvoiceMonthsDialog
+            invoice={invoice}
+            open={dialog === 'add'}
+            onOpenChange={(next) => setDialog(next ? 'add' : null)}
+            onAdded={(count) =>
+              done(t('supplierInvUnitsAdded').replace('{count}', String(count)))
+            }
+          />
+          <RemoveSupplierInvoiceMonthsDialog
+            invoiceId={invoice.id}
+            lines={lines}
+            open={dialog === 'remove'}
+            onOpenChange={(next) => setDialog(next ? 'remove' : null)}
+            onRemoved={(count) =>
+              done(
+                t('supplierInvUnitsRemoved').replace('{count}', String(count)),
+              )
+            }
+          />
+          <DeleteSupplierInvoiceDialog
+            invoice={invoice}
+            open={dialog === 'delete'}
+            onOpenChange={(next) => setDialog(next ? 'delete' : null)}
+            onDeleted={() => {
+              setDialog(null)
+              onDeleted()
+            }}
+            onRefused={(key) => {
+              if (key === 'supplierInvErrNotFound') {
+                setDialog(null)
+                setActionError(key)
+              }
+              void reload()
+            }}
+          />
+        </>
+      )}
+    </div>
+  )
+}

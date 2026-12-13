@@ -767,3 +767,485 @@ export const SUPPLIER_FIGURES_FIELD_RULES: readonly DatabaseFieldRule<SupplierFi
     { on: 'raised', match: 'invalid_transfer_target', field: 'target', key: 'supplierFigErrTargetInvalid' },
     { on: 'raised', match: 'invalid_note', field: 'note', key: 'supplierFigErrNoteTooLong' },
   ]
+
+// =======================================================================================
+// Stage 2 (owner «كمل», 2026-12-13): «الفواتير», «فاتورة مورد جديدة» and the
+// invoice page — the frames `365:52233`, `365:54075` and `462:9435`.
+// =======================================================================================
+
+// --- URLs and tabs ---------------------------------------------------------------------
+
+export const SUPPLIER_INVOICE_NEW_PATH = `${SUPPLIER_INVOICES_PATH}/new`
+
+export function supplierInvoicePath(id: string): string {
+  return `${SUPPLIER_INVOICES_PATH}/${encodeURIComponent(id)}`
+}
+
+/** The two tabs of the page; «بانتظار الفوترة» is the default (no param). */
+export type SupplierInvoicesTab = 'waiting' | 'invoices'
+export const SUPPLIER_TAB_PARAM = 'tab'
+
+export function parseSupplierTab(params: {
+  get(name: string): string | null
+}): SupplierInvoicesTab {
+  return params.get(SUPPLIER_TAB_PARAM) === 'invoices' ? 'invoices' : 'waiting'
+}
+
+/** The parameters only «بانتظار الفوترة» reads; a tab change drops them with
+ *  the search, the order and the page (the month and the supplier stay). */
+export const SUPPLIER_TAB_SCOPED_PARAMS: readonly string[] = [
+  SUPPLIER_WAITING_PARAMS.search,
+  SUPPLIER_WAITING_PARAMS.company,
+  SUPPLIER_WAITING_PARAMS.project,
+  SUPPLIER_WAITING_PARAMS.sort,
+  SUPPLIER_WAITING_PARAMS.direction,
+  SUPPLIER_WAITING_PARAMS.page,
+]
+
+// --- «الفواتير» --------------------------------------------------------------------------
+
+/** One row of the view `supplier_invoice_list`. */
+export interface SupplierInvoiceRow {
+  id: string
+  lessor_id: string | null
+  owner_class: string | null
+  lessor_name: string | null
+  party_name: string | null
+  invoice_number: string
+  invoice_date: string
+  supplier_amount: Amount
+  vat_rate: Amount
+  subtotal: Amount
+  vat_amount: Amount
+  total: Amount
+  amount_difference: Amount
+  has_file: boolean
+  file_path: string | null
+  file_name: string | null
+  file_size: number | null
+  file_type: string | null
+  units: number
+  projects: number
+  month_from: string | null
+  month_to: string | null
+  months: number
+  created_by: string | null
+  created_by_name: string | null
+  created_at: string
+  updated_at: string
+}
+
+/** The sorts of «الفواتير» (the frame: the invoice date, newest first). */
+export type SupplierInvoiceSort =
+  | 'invoice_date'
+  | 'invoice_number'
+  | 'party_name'
+  | 'month_from'
+  | 'units'
+  | 'subtotal'
+  | 'total'
+  | 'updated_at'
+export const SUPPLIER_INVOICE_SORTS: readonly SupplierInvoiceSort[] = [
+  'invoice_date',
+  'invoice_number',
+  'party_name',
+  'month_from',
+  'units',
+  'subtotal',
+  'total',
+  'updated_at',
+]
+
+export interface SupplierInvoiceListQuery {
+  month: string | null
+  search: string
+  party: string
+  sort: SupplierInvoiceSort
+  direction: 'asc' | 'desc'
+  page: number
+  pageSize: number
+}
+
+/** «الفواتير» reads the same parameter names as the waiting tab (the tab
+ *  change drops the scoped ones), with its own sorts; the invoice date,
+ *  newest first, by default. */
+export function parseSupplierInvoiceListQuery(params: {
+  get(name: string): string | null
+}): SupplierInvoiceListQuery {
+  const P = SUPPLIER_WAITING_PARAMS
+  const waiting = parseSupplierWaitingQuery(params)
+  const sort = params.get(P.sort) ?? ''
+  const known = (SUPPLIER_INVOICE_SORTS as readonly string[]).includes(sort)
+  return {
+    month: waiting.month,
+    search: waiting.search,
+    party: waiting.party,
+    sort: known ? (sort as SupplierInvoiceSort) : 'invoice_date',
+    direction: known
+      ? params.get(P.direction) === 'asc'
+        ? 'asc'
+        : 'desc'
+      : 'desc',
+    page: waiting.page,
+    pageSize: waiting.pageSize,
+  }
+}
+
+// --- «فاتورة مورد جديدة» --------------------------------------------------------------
+
+/** The new-invoice page's parameters: the supplier, the month, and the
+ *  units ticked on «بانتظار الفوترة» (comma-separated month record ids). */
+export const SUPPLIER_NEW_PARAMS = {
+  party: 'party',
+  month: 'month',
+  pick: 'pick',
+} as const
+
+/** At most this many picked ids travel in the URL (a page of 500). */
+export const SUPPLIER_PICK_MAX = 500
+
+export interface SupplierInvoiceNewQuery {
+  party: string
+  month: string | null
+  pick: string[]
+}
+
+export function parseSupplierInvoiceNewQuery(params: {
+  get(name: string): string | null
+}): SupplierInvoiceNewQuery {
+  const N = SUPPLIER_NEW_PARAMS
+  const party = params.get(N.party) ?? ''
+  const month = params.get(N.month) ?? ''
+  const pick: string[] = []
+  for (const id of (params.get(N.pick) ?? '').split(','))
+    if (isUuid(id) && !pick.includes(id) && pick.length < SUPPLIER_PICK_MAX)
+      pick.push(id)
+  return {
+    party:
+      isUuid(party) || isSupplierOwnerClass(classOfPartyValue(party))
+        ? party
+        : '',
+    month: MONTH_KEY.test(month) ? month : null,
+    pick,
+  }
+}
+
+/** «تسجيل فاتورة المورد» from the selection bar: the page of the one
+ *  supplier of the ticked rows, their month and the rows themselves. */
+export function supplierInvoiceNewHref(input: {
+  party?: string
+  month?: string | null
+  pick?: readonly string[]
+}): string {
+  const N = SUPPLIER_NEW_PARAMS
+  const params = new URLSearchParams()
+  if (input.party) params.set(N.party, input.party)
+  if (input.month) params.set(N.month, input.month)
+  const pick = (input.pick ?? []).filter(isUuid).slice(0, SUPPLIER_PICK_MAX)
+  if (pick.length) params.set(N.pick, pick.join(','))
+  const text = params.toString()
+  return text ? `${SUPPLIER_INVOICE_NEW_PATH}?${text}` : SUPPLIER_INVOICE_NEW_PATH
+}
+
+// --- Amounts -----------------------------------------------------------------------------
+
+/** The VAT rate a new invoice gets (the column's default, 15). */
+export const SUPPLIER_VAT_RATE = 15
+export const SUPPLIER_INVOICE_NUMBER_MAX = 50
+export const SUPPLIER_AMOUNT_MAX = 999999999999.99
+
+/** The totals the database freezes: the sum of the amounts (in halalas),
+ *  the VAT rounded to two decimals, both. */
+export function invoiceTotals(
+  amounts: readonly Amount[],
+  rate: number = SUPPLIER_VAT_RATE,
+): { subtotal: number; vat: number; total: number } {
+  let cents = 0
+  for (const amount of amounts) {
+    const value = toNumber(amount) ?? 0
+    cents += Math.sign(value) * Math.round(Math.abs(value) * 100)
+  }
+  const subtotal = cents / 100
+  const vat = round2((subtotal * rate) / 100)
+  return { subtotal, vat, total: round2(subtotal + vat) }
+}
+
+/** An amount as typed: empty → null; Arabic digits and thousands commas are
+ *  read; a negative, a third decimal or text → NaN. */
+export function parseAmount(text: string): number | null {
+  const plain = text
+    .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+    .replace(/٫/g, '.')
+    .replace(/[,٬\s]/g, '')
+  if (!plain) return null
+  if (!/^\d+(\.\d{1,2})?$/.test(plain)) return Number.NaN
+  return Number(plain)
+}
+
+/** The supplier's amount against the computed one (both before VAT). */
+export type SupplierAmountComparison =
+  | { kind: 'none' }
+  | { kind: 'equal' }
+  | { kind: 'more' | 'less'; value: number }
+
+export function compareSupplierAmount(
+  supplierAmount: Amount,
+  subtotal: Amount,
+): SupplierAmountComparison {
+  const supplier = toNumber(supplierAmount)
+  if (supplier === null || Number.isNaN(supplier)) return { kind: 'none' }
+  const difference = round2(supplier - (toNumber(subtotal) ?? 0))
+  if (difference === 0) return { kind: 'equal' }
+  return difference > 0
+    ? { kind: 'more', value: difference }
+    : { kind: 'less', value: -difference }
+}
+
+/** «186,123.09»: two decimals, thousands commas, Latin digits. */
+export function formatAmount(value: number): string {
+  const sign = value < 0 ? '-' : ''
+  const [whole, fraction] = Math.abs(value).toFixed(2).split('.')
+  return `${sign}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${fraction}`
+}
+
+// --- The form and the calls ----------------------------------------------------------
+
+export interface SupplierInvoiceFormValues {
+  party: string
+  month: string
+  invoice_number: string
+  invoice_date: string
+  supplier_amount: string
+  /** The ticked unit-months (the list's own error). */
+  rows: string
+  file: string
+}
+
+export interface CreateSupplierInvoiceCall {
+  p_lessor_id: string | null
+  p_owner_class: string | null
+  p_number: string
+  p_date: string
+  p_supplier_amount: number | null
+  p_month_ids: string[]
+}
+
+export function createSupplierInvoiceCall(
+  values: Pick<
+    SupplierInvoiceFormValues,
+    'party' | 'invoice_number' | 'invoice_date' | 'supplier_amount'
+  >,
+  monthIds: readonly string[],
+): CreateSupplierInvoiceCall {
+  const party = partyFilterArgs(values.party)
+  const amount = parseAmount(values.supplier_amount)
+  return {
+    p_lessor_id: party.p_lessor_id,
+    p_owner_class: party.p_owner_class,
+    p_number: values.invoice_number.trim(),
+    p_date: values.invoice_date,
+    p_supplier_amount: amount === null || Number.isNaN(amount) ? null : amount,
+    p_month_ids: [...monthIds],
+  }
+}
+
+export interface UpdateSupplierInvoiceCall {
+  p_invoice_id: string
+  p_number: string
+  p_date: string
+  p_supplier_amount: number | null
+  p_clear_supplier_amount: boolean
+}
+
+/** The edit: an emptied amount is cleared (`p_clear_supplier_amount`), a
+ *  typed one sent, an amount never typed stays empty. */
+export function updateSupplierInvoiceCall(
+  invoiceId: string,
+  values: Pick<
+    SupplierInvoiceFormValues,
+    'invoice_number' | 'invoice_date' | 'supplier_amount'
+  >,
+): UpdateSupplierInvoiceCall {
+  const amount = parseAmount(values.supplier_amount)
+  const typed = amount !== null && !Number.isNaN(amount)
+  return {
+    p_invoice_id: invoiceId,
+    p_number: values.invoice_number.trim(),
+    p_date: values.invoice_date,
+    p_supplier_amount: typed ? amount : null,
+    p_clear_supplier_amount: !typed,
+  }
+}
+
+/** Whether the edit changes the header at all. */
+export function headerChanged(
+  invoice: Pick<SupplierInvoiceRow, 'invoice_number' | 'invoice_date' | 'supplier_amount'>,
+  values: Pick<
+    SupplierInvoiceFormValues,
+    'invoice_number' | 'invoice_date' | 'supplier_amount'
+  >,
+): boolean {
+  const amount = parseAmount(values.supplier_amount)
+  const stored = toNumber(invoice.supplier_amount)
+  return (
+    values.invoice_number.trim() !== invoice.invoice_number ||
+    values.invoice_date !== invoice.invoice_date ||
+    (amount === null ? null : amount) !== stored
+  )
+}
+
+/** The typed text of a stored amount (the edit dialog's start). */
+export function amountText(value: Amount): string {
+  const number = toNumber(value)
+  return number === null ? '' : String(number)
+}
+
+// --- The lines of an invoice ---------------------------------------------------------
+
+/** One frozen line of `supplier_invoice_lines` with its unit and project. */
+export interface SupplierInvoiceLine {
+  id: string
+  card_month_id: string
+  equipment_card_id: string
+  month: string
+  equipment_code: string | null
+  company_id: string
+  project_id: string
+  supplier_po_id: string | null
+  supplier_po_number: string | null
+  rate_unit: SupplierRateUnit | null
+  price: Amount
+  standard_hours: number | null
+  hours: Amount
+  days: Amount
+  additional_hours: Amount
+  additional_days: Amount
+  additional_amount: Amount
+  amount_basic: Amount
+  amount_additional: Amount
+  amount: Amount
+  equipment: { type: string | null; plate_number: string | null } | null
+  project: { name_ar: string | null; name_en: string | null } | null
+}
+
+/** The basic figure of a line (days for a day or week price). */
+export function lineQuantity(line: Pick<SupplierInvoiceLine, 'rate_unit' | 'hours' | 'days' | 'additional_hours' | 'additional_days'>): {
+  basic: number | null
+  additional: number
+  inDays: boolean
+} {
+  const inDays = takesDays(line.rate_unit)
+  return {
+    basic: toNumber(inDays ? line.days : line.hours),
+    additional: toNumber(inDays ? line.additional_days : line.additional_hours) ?? 0,
+    inDays,
+  }
+}
+
+/** The total hours of the lines priced by hours (a day price counts days). */
+export function linesHours(lines: readonly SupplierInvoiceLine[]): number {
+  let cents = 0
+  for (const line of lines)
+    if (!takesDays(line.rate_unit))
+      cents += Math.round((toNumber(line.hours) ?? 0) * 100)
+  return cents / 100
+}
+
+// --- Error tokens of the invoice writers ----------------------------------------------
+
+/**
+ * Every stable token `create_supplier_invoice`, `update_supplier_invoice`,
+ * `add_supplier_invoice_months`, `remove_supplier_invoice_months`,
+ * `delete_supplier_invoice` and `set_supplier_invoice_file` raise (with
+ * their internal helpers and `assert_purchasing_manage`) → its safe message.
+ */
+export const SUPPLIER_INVOICE_ERROR_MESSAGES: Readonly<
+  Record<string, TranslationKey>
+> = {
+  purchasing_manage_required: 'supplierInvErrManage',
+  invalid_party: 'supplierInvErrParty',
+  invalid_owner_class: 'supplierInvErrParty',
+  invalid_lessor: 'supplierInvErrParty',
+  supplier_invoice_internal_party: 'supplierInvErrInternal',
+  invalid_invoice_number: 'supplierInvErrNumber',
+  supplier_invoice_number_taken: 'supplierInvErrNumberTaken',
+  invalid_invoice_date: 'supplierInvErrDate',
+  invalid_supplier_amount: 'supplierInvErrAmount',
+  supplier_invoice_not_found: 'supplierInvErrNotFound',
+  invalid_items: 'supplierInvErrNoUnits',
+  card_month_not_found: 'supplierInvErrMonthGone',
+  card_month_already_supplier_invoiced: 'supplierInvErrAlreadyInvoiced',
+  card_month_not_approved: 'supplierInvErrNotApproved',
+  card_month_owned: 'supplierInvErrOwned',
+  card_month_no_supplier_po: 'supplierInvErrNoPo',
+  supplier_invoice_party_mismatch: 'supplierInvErrPartyMismatch',
+  supplier_po_not_approved: 'supplierInvErrPoDraft',
+  card_month_no_timesheet: 'supplierInvErrNoTimesheet',
+  card_month_supplier_unpriced: 'supplierInvErrUnpriced',
+  supplier_additional_amount_missing: 'supplierInvErrAdditionalMissing',
+  card_month_not_on_supplier_invoice: 'supplierInvErrNotOnInvoice',
+  supplier_invoice_empty: 'supplierInvErrEmpty',
+  invalid_file: 'supplierInvErrFile',
+}
+
+/** The refusals after which the list of units is read again (another user
+ *  changed a month meanwhile). */
+export const SUPPLIER_INVOICE_STALE_TOKENS: readonly string[] = [
+  'card_month_not_found',
+  'card_month_already_supplier_invoiced',
+  'card_month_not_approved',
+  'supplier_po_not_approved',
+  'card_month_no_timesheet',
+  'card_month_supplier_unpriced',
+  'supplier_additional_amount_missing',
+  'card_month_not_on_supplier_invoice',
+]
+
+const INVOICE_TOKENS_LONGEST_FIRST = Object.entries(
+  SUPPLIER_INVOICE_ERROR_MESSAGES,
+).sort(([a], [b]) => b.length - a.length)
+
+/** The token a refusal carries, or null. */
+export function supplierInvoiceErrorToken(
+  error: PostgresLikeError | null | undefined,
+): string | null {
+  if (!error) return null
+  const text = errorText(error)
+  for (const [token] of INVOICE_TOKENS_LONGEST_FIRST)
+    if (text.includes(token)) return token
+  return null
+}
+
+/** The safe message of a refused write: the token's, else the fallback. */
+export function supplierInvoiceErrorMessage(
+  error: PostgresLikeError | null | undefined,
+  fallback: TranslationKey = 'supplierInvSaveFailed',
+): TranslationKey {
+  const token = supplierInvoiceErrorToken(error)
+  if (token) return SUPPLIER_INVOICE_ERROR_MESSAGES[token]
+  if (error?.code === '42501') return 'supplierInvErrManage'
+  return fallback
+}
+
+/** The month record a refusal names in its DETAIL (the unit it is about). */
+export function refusedMonthId(
+  error: PostgresLikeError | null | undefined,
+): string | null {
+  const detail = (error?.details ?? '').trim()
+  return isUuid(detail) ? detail : null
+}
+
+/** The tokens a form shows under one of its fields (the longest first). */
+export const SUPPLIER_INVOICE_FIELD_RULES: readonly DatabaseFieldRule<SupplierInvoiceFormValues>[] =
+  [
+    { on: 'raised', match: 'supplier_invoice_internal_party', field: 'party', key: 'supplierInvErrInternal' },
+    { on: 'raised', match: 'supplier_invoice_number_taken', field: 'invoice_number', key: 'supplierInvErrNumberTaken' },
+    { on: 'raised', match: 'invalid_supplier_amount', field: 'supplier_amount', key: 'supplierInvErrAmount' },
+    { on: 'raised', match: 'invalid_invoice_number', field: 'invoice_number', key: 'supplierInvErrNumber' },
+    { on: 'raised', match: 'invalid_invoice_date', field: 'invoice_date', key: 'supplierInvErrDate' },
+    { on: 'raised', match: 'invalid_owner_class', field: 'party', key: 'supplierInvErrParty' },
+    { on: 'raised', match: 'invalid_lessor', field: 'party', key: 'supplierInvErrParty' },
+    { on: 'raised', match: 'invalid_party', field: 'party', key: 'supplierInvErrParty' },
+    { on: 'raised', match: 'invalid_items', field: 'rows', key: 'supplierInvErrNoUnits' },
+    { on: 'raised', match: 'invalid_file', field: 'file', key: 'supplierInvErrFile' },
+  ]

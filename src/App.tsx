@@ -318,6 +318,22 @@ const SalesInvoicesListScreen = dynamic(
     ),
   { loading: listLoading },
 )
+// Stage 2 of «فواتير الموردين» (0239): «فاتورة مورد جديدة» and the invoice
+// page, behind `purchasing.manage` / `purchasing.view`.
+const SupplierInvoiceNewScreen = dynamic(
+  () =>
+    import('@/screens/purchasing/SupplierInvoiceNewScreen').then(
+      (module) => module.SupplierInvoiceNewScreen,
+    ),
+  { loading: screenLoading },
+)
+const SupplierInvoiceDetail = dynamic(
+  () =>
+    import('@/screens/purchasing/SupplierInvoiceDetail').then(
+      (module) => module.SupplierInvoiceDetail,
+    ),
+  { loading: screenLoading },
+)
 const SalesInvoiceNewScreen = dynamic(
   () =>
     import('@/screens/sales/SalesInvoiceNewScreen').then(
@@ -801,6 +817,17 @@ function AppContent() {
             onDeleted={() => router.replace('/sales/quotations')}
             onOpenQuotation={(id) => router.push(`/sales/quotations/${id}`)}
           />
+        ) : page === 'purchasing/invoices/new' ? (
+          <SupplierInvoiceNewScreen
+            onBack={goBackTo('/purchasing/invoices')}
+            onSaved={(target) => router.replace(target)}
+          />
+        ) : page === 'purchasing/invoices/:id' ? (
+          <SupplierInvoiceDetail
+            invoiceId={segments[2] ?? ''}
+            onBack={goBackTo('/purchasing/invoices')}
+            onDeleted={() => router.replace('/purchasing/invoices?tab=invoices')}
+          />
         ) : page === 'sales/invoices/new' ? (
           <SalesInvoiceNewScreen
             onBack={goBackTo('/sales/invoices')}
@@ -913,6 +940,12 @@ function AppContent() {
             )}
             {page === 'purchasing/invoices' && (
               <SupplierInvoicesScreen
+                canCreate={shell.pages.has('purchasing/invoices/new')}
+                onOpenInvoice={
+                  shell.pages.has('purchasing/invoices/:id')
+                    ? (id) => router.push(`/purchasing/invoices/${id}`)
+                    : undefined
+                }
                 onOpenPo={
                   shell.pages.has('purchasing/:id')
                     ? (id) => router.push(`/purchasing/${id}`)
