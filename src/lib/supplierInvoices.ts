@@ -248,6 +248,9 @@ export interface SupplierWaitingRow {
    *  which `purchasing.view` reads too; absent until then. */
   sales_invoice_id?: string | null
   sales_invoice_number?: string | null
+  /** The invoice's uploaded file (owner 2026-12-13, «واذا ضغط عليها يعرض
+   *  الملف»); NULL when the invoice has none. */
+  sales_invoice_file_path?: string | null
 }
 
 /** The columns of `supplier_transfer_candidates`. */

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useId, type KeyboardEvent, type ReactNode } from 'react'
 import { SalePrice } from '@/components/sales/SalePrice'
+import { SalesInvoiceNumberBadge } from '@/components/salesInvoices/SalesInvoiceNumberBadge'
 import {
   CompanyNumberChip,
   PlateOrChassis,
@@ -456,13 +457,7 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
         )}
         className="inline-flex rounded hover:underline"
       >
-        <Badge
-          size="sm"
-          tone="success"
-          icon={<Receipt size={12} aria-hidden="true" />}
-        >
-          <bdi dir="ltr">{invoice.number}</bdi>
-        </Badge>
+        <SalesInvoiceNumberBadge number={invoice.number} />
       </AppLink>
     ) : (
       <Badge size="sm" tone={HOURS_STATUS_BADGE[status].tone}>

@@ -183,8 +183,9 @@ export async function fetchSupplierWaitingPage(
  * sales invoice (0236) each month of the page is on, read in one query from
  * `sales_invoice_lines` with its invoice — RLS lets `sales.view` OR
  * `purchasing.view` read both tables, so a purchasing user sees the number.
- * Only the months invoiced to the client are asked for. Sets the two fields
- * on the rows in place; throws when the read fails.
+ * Only the months invoiced to the client are asked for. Sets the three
+ * fields (id, number, the file path) on the rows in place; throws when the
+ * read fails.
  */
 export async function attachSalesInvoices(
   rows: SupplierWaitingRow[],
@@ -196,22 +197,23 @@ export async function attachSalesInvoices(
   for (const row of rows) {
     row.sales_invoice_id = null
     row.sales_invoice_number = null
+    row.sales_invoice_file_path = null
   }
   if (!ids.length) return
   let query = supabase
     .from('sales_invoice_lines')
-    .select('card_month_id,invoice:invoice_id(id,invoice_number)')
+    .select('card_month_id,invoice:invoice_id(id,invoice_number,file_path)')
     .in('card_month_id', ids)
   if (signal) query = query.abortSignal(signal)
   const lines = unwrapRows<{
     card_month_id: string
-    invoice: { id: string; invoice_number: string } | null
+    invoice: { id: string; invoice_number: string; file_path: string | null } | null
   }>(
     (await query) as unknown as {
       data:
         | {
             card_month_id: string
-            invoice: { id: string; invoice_number: string } | null
+            invoice: { id: string; invoice_number: string; file_path: string | null } | null
           }[]
         | null
       error: unknown
@@ -223,6 +225,7 @@ export async function attachSalesInvoices(
     if (!invoice) continue
     row.sales_invoice_id = invoice.id
     row.sales_invoice_number = invoice.invoice_number
+    row.sales_invoice_file_path = invoice.file_path
   }
 }
 

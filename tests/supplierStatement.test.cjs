@@ -340,7 +340,9 @@ test('the data layer only reads: the sales invoice numbers and the supplier iden
     source.indexOf('export interface StatementSupplier'),
   )
   assert.match(attach, /\.from\('sales_invoice_lines'\)/)
-  assert.match(attach, /invoice:invoice_id\(id,invoice_number\)/)
+  // The file path too (owner 2026-12-13, «واذا ضغط عليها يعرض الملف»).
+  assert.match(attach, /invoice:invoice_id\(id,invoice_number,file_path\)/)
+  assert.match(attach, /row\.sales_invoice_file_path = invoice\.file_path/)
   assert.match(attach, /\.in\('card_month_id', ids\)/)
   // Only the months invoiced to the client are asked for.
   assert.match(attach, /row\.status === 'invoiced'/)
@@ -371,6 +373,13 @@ test('the 0236 policies let purchasing.view read the sales invoices', () => {
         `CREATE POLICY select_${table} ON public\\.${table}\\s+FOR SELECT TO authenticated\\s+USING \\(\\(SELECT public\\.has_permission\\('sales\\.view'\\)\\) OR \\(SELECT public\\.has_permission\\('purchasing\\.view'\\)\\)\\);`,
       ),
     )
+  // The file too: the bucket's read rule names purchasing.view, so the
+  // five-minute link works for a purchasing user without sales.view.
+  assert.match(
+    migration,
+    /CREATE FUNCTION public\.can_read_sales_invoice_object\(p_name text\)[\s\S]*?\(public\.has_permission\('sales\.view'\) OR public\.has_permission\('purchasing\.view'\)\)\s+AND EXISTS \(SELECT 1 FROM public\.sales_invoices i WHERE i\.file_path = p_name\)/,
+  )
+  assert.match(migration, /bucket_id = 'sales-invoices'\s+AND public\.can_read_sales_invoice_object\(name\)/)
 })
 
 // --- The sheet -------------------------------------------------------------------------
@@ -491,14 +500,31 @@ test('the footer: the company name and numbers from the profile, no phone, email
 
 // --- The screen ------------------------------------------------------------------------
 
-test('the column links to the sales invoice only for whoever opens it', () => {
+test('the column: the hours page\'s green box; a press opens the file, else the page for whoever opens it', () => {
   const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
   assert.match(screen, /key: 'sales_invoice',\s+header: t\('supplierWaitSalesInvoice'\)/)
   assert.match(
     screen,
-    /canOpenSalesInvoice \? \(\s+<AppLink\s+href=\{salesInvoicePagePath\(row\.sales_invoice_id\)\}/,
+    /<WaitingSalesInvoiceCell\s+id=\{row\.sales_invoice_id\}\s+number=\{row\.sales_invoice_number\}\s+filePath=\{row\.sales_invoice_file_path \?\? null\}\s+canOpenPage=\{canOpenSalesInvoice\}/,
   )
   assert.match(screen, /canOpenSalesInvoice = false,/)
+  // One box for both pages («نفس الي في ساعاات التشغيل»).
+  const badge = read('src', 'components', 'salesInvoices', 'SalesInvoiceNumberBadge.tsx')
+  assert.match(badge, /<Badge size="sm" tone="success" icon=\{<Receipt size=\{12\} aria-hidden="true" \/>\}>\s+<bdi dir="ltr">\{number\}<\/bdi>/)
+  const hours = read('src', 'components', 'operations', 'hours', 'HoursUnitRow.tsx')
+  assert.match(hours, /<SalesInvoiceNumberBadge number=\{invoice\.number\} \/>/)
+  const cell = read('src', 'components', 'supplierInvoices', 'WaitingSalesInvoiceCell.tsx')
+  assert.match(cell, /<SalesInvoiceNumberBadge number=\{number\} \/>/)
+  // The file in a new tab through the five-minute link, as «عرض الملف»; a
+  // failed link in a Toast.
+  assert.match(cell, /if \(filePath\) \{/)
+  assert.match(cell, /await openSalesInvoiceFile\(filePath\)/)
+  assert.match(cell, /t\('salesInvoiceFileOpenFailed'\)/)
+  assert.match(cell, /t\('salesInvoiceOpenFileOf'\)/)
+  // No file: the invoice page for whoever opens it, else the box alone.
+  assert.match(cell, /if \(canOpenPage\)\s+return \(\s+<AppLink\s+href=\{salesInvoicePagePath\(id\)\}/)
+  assert.match(cell, /return badge\n\}/)
+  assert.doesNotMatch(cell, /\.(insert|update|upsert|delete|rpc)\(/)
   const app = read('src', 'App.tsx')
   assert.match(app, /canOpenSalesInvoice=\{shell\.pages\.has\('sales\/invoices\/:id'\)\}/)
 })

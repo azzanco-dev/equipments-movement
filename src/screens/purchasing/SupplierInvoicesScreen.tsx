@@ -19,6 +19,7 @@ import {
   SupplierQuantity,
 } from '@/components/supplierInvoices/SupplierQuantity'
 import { SupplierStatementPrintSheet } from '@/components/supplierInvoices/SupplierStatementPrintSheet'
+import { WaitingSalesInvoiceCell } from '@/components/supplierInvoices/WaitingSalesInvoiceCell'
 import {
   AppLink,
   Badge,
@@ -61,7 +62,6 @@ import {
   partyNameOf,
   rowFigures,
   rowStatus,
-  salesInvoicePagePath,
   selectionActions,
   selectionSummary,
   shownDue,
@@ -554,30 +554,24 @@ function SupplierWaitingScreen({
           '—'
         ),
     },
-    // Owner 2026-12-13 («اضف عمود رقم فاتورة المبيعات, وقابل للضغط view»):
-    // the client's invoice (0236) the month is on; a link to its page for a
-    // user the shell lets open it, else the number alone.
+    // Owner 2026-12-13 («اضف عمود رقم فاتورة المبيعات, وقابل للضغط view»,
+    // then «خلي رقم فاتورة المبيعات في مربع اخضر بالايقونة نفس الي في ساعاات
+    // التشغيل» / «واذا ضغط عليها يعرض الملف»): the client's invoice (0236)
+    // the month is on, in the hours page's green box; a press opens its file
+    // (its page when it has none).
     {
       key: 'sales_invoice',
       header: t('supplierWaitSalesInvoice'),
       hideBelow: 'lg',
-      width: '7.5rem',
+      width: '8.5rem',
       cell: (row) =>
         row.sales_invoice_id && row.sales_invoice_number ? (
-          canOpenSalesInvoice ? (
-            <AppLink
-              href={salesInvoicePagePath(row.sales_invoice_id)}
-              className="font-medium underline underline-offset-2"
-              aria-label={t('supplierWaitSalesInvoiceOpen').replace(
-                '{number}',
-                row.sales_invoice_number,
-              )}
-            >
-              <bdi dir="ltr">{row.sales_invoice_number}</bdi>
-            </AppLink>
-          ) : (
-            <bdi dir="ltr">{row.sales_invoice_number}</bdi>
-          )
+          <WaitingSalesInvoiceCell
+            id={row.sales_invoice_id}
+            number={row.sales_invoice_number}
+            filePath={row.sales_invoice_file_path ?? null}
+            canOpenPage={canOpenSalesInvoice}
+          />
         ) : (
           <span className="text-muted">
             {salesInvoicesFailed && row.status === 'invoiced' ? '؟' : '—'}
