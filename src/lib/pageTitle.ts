@@ -34,6 +34,8 @@ const PAGE_TITLES: Readonly<
   sales: { kind: 'top', name: 'sales' },
   // 2026-12-05: «العمليات والتشغيل · حركة المعدات».
   operations: { kind: 'top', name: 'navOperations' },
+  // 2026-12-13: «الفواتير», the parent of the two invoice lists.
+  invoices: { kind: 'top', name: 'navInvoices' },
   // 2026-12-06: its pages, «كروت المعدات · العمليات والتشغيل»; 2026-12-07:
   // «عقود التاجير · العمليات والتشغيل» (it was «· المبيعات» for a day).
   'operations/cards': {
@@ -65,11 +67,11 @@ const PAGE_TITLES: Readonly<
     section: 'purchasing',
   },
   'purchasing/units': { kind: 'sub', name: 'siteUnits', section: 'purchasing' },
-  // 0239: «فواتير الموردين · المشتريات».
+  // 0239: «فواتير الموردين · الفواتير» (2026-12-13; «… · المشتريات» before).
   'purchasing/invoices': {
     kind: 'sub',
     name: 'supplierInvoices',
-    section: 'purchasing',
+    section: 'navInvoices',
   },
   // Sales phase 2 (migration 0172): «كروت التشغيل» and «الشهور».
   'sales/timesheets': { kind: 'sub', name: 'cardTimesheets', section: 'sales' },
@@ -77,7 +79,11 @@ const PAGE_TITLES: Readonly<
   // 0199: «عروض الاسعار · المبيعات».
   'sales/quotations': { kind: 'sub', name: 'quotations', section: 'sales' },
   // 0236: «فواتير المبيعات · المبيعات», «فاتورة جديدة · فواتير المبيعات».
-  'sales/invoices': { kind: 'sub', name: 'salesInvoices', section: 'sales' },
+  'sales/invoices': {
+    kind: 'sub',
+    name: 'salesInvoices',
+    section: 'navInvoices',
+  },
   // 0239: «فاتورة مورد جديدة · فواتير الموردين».
   'purchasing/invoices/new': {
     kind: 'sub',

@@ -116,10 +116,11 @@ const CAPTURED = {
     // purchasing.view in the frozen legacy mapping too, so «المشتريات» is in
     // the admin menu; no other legacy role has it.
     // 2026-10-24: «المعدات في المشاريع» joins the purchasing section.
-    {
-      key: 'purchasing',
-      children: ['purchasing/orders', 'purchasing/units', 'purchasing/invoices'],
-    },
+    { key: 'purchasing', children: ['purchasing/orders', 'purchasing/units'] },
+    // 2026-12-13 (owner «سوي تاب جديدة, الفواتير, وتحتها فواتير المبيعات
+    // وفواتير الموردين»): «فواتير الموردين» is a page of «الفواتير»; the
+    // admin holds no sales.view in the legacy mapping, so it has one child.
+    { key: 'invoices', children: ['purchasing/invoices'] },
     { key: 'drivers' },
     // 2026-12-05 (owner «والمستخدمون داخل صفحة الاعدادات»): «المستخدمون» is
     // a hidden entry too, a card of the Settings hub.
@@ -294,14 +295,8 @@ test('a field home lists every section its permissions pass', () => {
       { key: 'logs' },
       { key: 'inquiry' },
       { key: 'equipment' },
-      {
-        key: 'purchasing',
-        children: [
-          'purchasing/orders',
-          'purchasing/units',
-          'purchasing/invoices',
-        ],
-      },
+      { key: 'purchasing', children: ['purchasing/orders', 'purchasing/units'] },
+      { key: 'invoices', children: ['purchasing/invoices'] },
     ]
     assert.deepEqual(shownMenu(state), expected)
     // The same menu the permissions give without a shell limit: the field

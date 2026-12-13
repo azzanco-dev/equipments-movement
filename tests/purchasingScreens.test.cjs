@@ -707,7 +707,7 @@ test('the purchasing section, routes and page gates are keyed on purchasing.view
   // in the sidebar since 2026-10-20 («اظهر التبويب»).
   assert.match(
     nav.replace(/\s+/g, ' '),
-    /\{ key: 'purchasing', requires: \[\{ key: 'purchasing\.view' \}\], children: \[ \{ key: 'purchasing\/orders', requires: \[\{ key: 'purchasing\.view' \}\] \}, \/\/[^\n]*?\{ key: 'purchasing\/units', requires: \[\{ key: 'purchasing\.view' \}\] \}, \/\/[^\n]*?\{ key: 'purchasing\/invoices', requires: \[\{ key: 'purchasing\.view' \}\] \}, \], \}/,
+    /\{ key: 'purchasing', requires: \[\{ key: 'purchasing\.view' \}\], children: \[ \{ key: 'purchasing\/orders', requires: \[\{ key: 'purchasing\.view' \}\] \}, \/\/[^\n]*?\{ key: 'purchasing\/units', requires: \[\{ key: 'purchasing\.view' \}\] \}, (\/\/[^\n]*?)?\], \}/,
   )
   // The pages open for purchasing.view, the menu lists the parent with its
   // section, and a purchasing-only user lands on the PO list.
@@ -718,11 +718,10 @@ test('the purchasing section, routes and page gates are keyed on purchasing.view
   }
   assert.ok(navLib.canOpenPage(state.permissions, 'purchasing/orders'))
   assert.ok(navLib.canOpenPage(state.permissions, 'purchasing/:id'))
+  // 2026-12-13: «فواتير الموردين» is listed under «الفواتير», not here.
   assert.deepEqual(plain(navLib.visibleNavItems(state)), [
-    {
-      key: 'purchasing',
-      children: ['purchasing/orders', 'purchasing/units', 'purchasing/invoices'],
-    },
+    { key: 'purchasing', children: ['purchasing/orders', 'purchasing/units'] },
+    { key: 'invoices', children: ['purchasing/invoices'] },
   ])
   const plan = navLib.planShell(state)
   assert.equal(plan.kind, 'admin')

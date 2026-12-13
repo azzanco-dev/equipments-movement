@@ -134,11 +134,9 @@ test('the section «التشغيل» sits between «البيانات» and «ا�
 test('the menu of a sales.view reader: «العمليات والتشغيل» listed, «كروت المعدات» gone from «المبيعات»', () => {
   const state = ready([['sales.view', 'all']])
   assert.deepEqual(plain(nav.visibleNavItems(state)), [
-    {
-      key: 'sales',
-      // 0236: «فواتير المبيعات» before «عروض الاسعار».
-      children: ['sales/invoices', 'sales/quotations'],
-    },
+    // 2026-12-13: «فواتير المبيعات» left «المبيعات» for «الفواتير».
+    { key: 'invoices', children: ['sales/invoices'] },
+    { key: 'sales', children: ['sales/quotations'] },
     {
       key: 'operations',
       children: ['operations/cards', 'operations/contracts', 'operations/hours'],
@@ -153,15 +151,15 @@ test('the menu of a sales.view reader: «العمليات والتشغيل» lis
     ),
     [
       ['operations', ['operations']],
-      ['finance', ['sales']],
+      ['finance', ['sales', 'invoices']],
     ],
   )
   const sales = nav.NAV_ENTRIES.find((item) => item.key === 'sales')
   assert.deepEqual(
     plain(sales.children.map((child) => [child.key, Boolean(child.hidden)])),
     [
-      // 0236: «فواتير المبيعات» first.
-      ['sales/invoices', false],
+      // 0236 put «فواتير المبيعات» first; it moved to «الفواتير» on
+      // 2026-12-13.
       ['sales/quotations', false],
       // The old hours screens stay hidden, URL only.
       ['sales/timesheets', true],

@@ -33,6 +33,7 @@ import {
 import { AuthScreen } from '@/screens/AuthScreen'
 import {
   LayoutDashboard,
+  FileStack,
   FileText,
   Truck,
   Building2,
@@ -453,6 +454,9 @@ const NAV_PRESENTATION: Record<
   // Owner 2026-12-12 («غير ايقونة تخطيط القلب حق العمليات»): a gauge, not
   // the heartbeat line.
   operations: { label: 'navOperations', icon: <Gauge size={18} /> },
+  // «الفواتير» (2026-12-13): a stack of documents, the invoices of both
+  // sides (the sales already have the single receipt).
+  invoices: { label: 'navInvoices', icon: <FileStack size={18} /> },
   drivers: { label: 'drivers', icon: <Contact size={18} /> },
   users: { label: 'users', icon: <Users size={18} /> },
   activity: { label: 'activityLog', icon: <History size={18} /> },

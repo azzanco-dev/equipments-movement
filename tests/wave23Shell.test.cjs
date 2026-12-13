@@ -678,6 +678,10 @@ test('the landing is the first passing section in menu order', () => {
     'companies',
     'lessors',
     'purchasing/orders',
+    // «الفواتير» (2026-12-13) sits between `purchasing` and `sales`: its
+    // first child is on sales.view, so its key lands on «فواتير المبيعات»,
+    // the landing of sales.view since 0236 (no landing changed).
+    'sales/invoices',
     // Sales (0169; since 2026-12-07 «عروض الاسعار» is its one listed page
     // and the landing, «عقود التاجير» being under «العمليات والتشغيل»;
     // since 0236 «فواتير المبيعات» is listed first and lands).

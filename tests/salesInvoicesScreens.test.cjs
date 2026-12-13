@@ -344,14 +344,20 @@ test('the routes resolve, before the client PO id fallback', () => {
   assert.equal(nav.routePageOf(['sales', 'invoices', 'abc']), 'sales/invoices/:id')
   assert.equal(nav.routePageOf(['sales', 'quotations']), 'sales/quotations')
   assert.equal(nav.routePageOf(['sales', 'abc']), 'sales/:id')
-  assert.equal(nav.navKeyOfPage('sales/invoices/:id'), 'sales')
+  // 2026-12-13: the pages hang under «الفواتير»; /invoices opens this list.
+  assert.equal(nav.navKeyOfPage('sales/invoices'), 'invoices')
+  assert.equal(nav.navKeyOfPage('sales/invoices/new'), 'invoices')
+  assert.equal(nav.navKeyOfPage('sales/invoices/:id'), 'invoices')
+  assert.equal(nav.routePageOf(['invoices']), 'sales/invoices')
 })
 
-test('«فواتير المبيعات» is the first child of «المبيعات», gated like the section', () => {
+test('«فواتير المبيعات» is the first child of «الفواتير», gated on sales.view', () => {
+  // 2026-12-13 (owner «سوي تاب جديدة, الفواتير, وتحتها فواتير المبيعات
+  // وفواتير الموردين»): it left «المبيعات», where 0236 had listed it first.
+  const invoices = nav.NAV_ENTRIES.find((entry) => entry.key === 'invoices')
+  assert.equal(invoices.children[0].key, 'sales/invoices')
   const sales = nav.NAV_ENTRIES.find((entry) => entry.key === 'sales')
-  const keys = sales.children.map((child) => child.key)
-  assert.ok(keys.indexOf('sales/invoices') < keys.indexOf('sales/quotations'))
-  assert.equal(keys[0], 'sales/invoices')
+  assert.ok(!sales.children.some((child) => child.key === 'sales/invoices'))
   assert.deepEqual(plain(nav.pageGate('sales/invoices')), [{ key: 'sales.view' }])
   assert.deepEqual(plain(nav.pageGate('sales/invoices/:id')), [{ key: 'sales.view' }])
 
@@ -381,7 +387,7 @@ test('the tab titles and the trail', () => {
   const t = (key) => `[${key}]`
   assert.equal(
     titles.tabTitle('sales/invoices', t, null),
-    '[salesInvoices] · [sales]',
+    '[salesInvoices] · [navInvoices]',
   )
   assert.equal(
     titles.tabTitle('sales/invoices/:id', t, 'INV-1042'),
@@ -390,13 +396,13 @@ test('the tab titles and the trail', () => {
   const pageTrail = plain(trail.pageTrail('sales/invoices/:id', t, 'INV-1042'))
   assert.deepEqual(
     pageTrail.crumbs.map((crumb) => crumb.label),
-    ['[sales]', '[salesInvoices]', 'INV-1042'],
+    ['[navInvoices]', '[salesInvoices]', 'INV-1042'],
   )
   assert.equal(pageTrail.parentPath, '/sales/invoices')
   const formTrail = plain(trail.pageTrail('sales/invoices/new', t, null))
   assert.deepEqual(
     formTrail.crumbs.map((crumb) => crumb.label),
-    ['[sales]', '[salesInvoices]', '[salesInvoiceNew]'],
+    ['[navInvoices]', '[salesInvoices]', '[salesInvoiceNew]'],
   )
   assert.equal(back.isTransientPath('/sales/invoices/new'), true)
 })

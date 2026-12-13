@@ -41,6 +41,7 @@ export type NavItemKey =
   | 'purchasing'
   | 'sales'
   | 'operations'
+  | 'invoices'
   | 'drivers'
   | 'users'
   | 'activity'
@@ -54,11 +55,11 @@ export type NavChildKey =
   | 'projects'
   | 'purchasing/orders'
   | 'purchasing/units'
-  // 0239: «فواتير الموردين».
+  // 0239: «فواتير الموردين» (under «الفواتير» since 2026-12-13).
   | 'purchasing/invoices'
   | 'sales/timesheets'
   | 'sales/months'
-  // 0236: «فواتير المبيعات».
+  // 0236: «فواتير المبيعات» (under «الفواتير» since 2026-12-13).
   | 'sales/invoices'
   | 'sales/quotations'
   // «العمليات والتشغيل» (2026-12-06): its pages; «عقود التاجير» joined them
@@ -151,7 +152,25 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
       { key: 'purchasing/orders', requires: [{ key: 'purchasing.view' }] },
       // «المعدات في المشاريع» (owner 2026-10-24, migration 0147).
       { key: 'purchasing/units', requires: [{ key: 'purchasing.view' }] },
-      // «فواتير الموردين» (0239, screens 2026-12-13).
+      // «فواتير الموردين» (0239) moved to the `invoices` entry below the
+      // same day it was built (2026-12-13).
+    ],
+  },
+  // «الفواتير» (owner 2026-12-13, «طيب سوي تاب جديدة, الفواتير, وتحتها
+  // فواتير المبيعات وفواتير الموردين»): a parent like «العملاء» whose two
+  // pages keep their own URLs and keys (a child key is its path), each on its
+  // own gate; the parent shows when either passes. Shown under «المالية»
+  // after «المبيعات» (NAV_GROUPS decides the sidebar order). It sits here,
+  // between `purchasing` and `sales`, on purpose, so no landing page changes:
+  // purchasing.view still lands on «اوامر الشراء» (`purchasing` comes
+  // first), and sales.view alone still lands on «فواتير المبيعات», listed
+  // first in «المبيعات» since 0236, now through this entry. /invoices opens
+  // the first page, «فواتير المبيعات» (as /clients opens «الشركات»).
+  {
+    key: 'invoices',
+    requires: [{ key: 'sales.view' }, { key: 'purchasing.view' }],
+    children: [
+      { key: 'sales/invoices', requires: [{ key: 'sales.view' }] },
       { key: 'purchasing/invoices', requires: [{ key: 'purchasing.view' }] },
     ],
   },
@@ -179,8 +198,8 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
       // this tree for the `operations` entry below; «عروض الاسعار» (0199) is
       // the one listed page here, so /sales and the landing of a role that
       // holds sales.view alone open it.
-      // 0236 (owner 2026-12-09): «فواتير المبيعات», before «عروض الاسعار».
-      { key: 'sales/invoices', requires: [{ key: 'sales.view' }] },
+      // 0236 (owner 2026-12-09): «فواتير المبيعات» stood here, before «عروض
+      // الاسعار», until 2026-12-13 (the `invoices` entry below).
       { key: 'sales/quotations', requires: [{ key: 'sales.view' }] },
       {
         key: 'sales/timesheets',
@@ -569,6 +588,9 @@ export function routePageOf(segments: readonly string[]): RoutePage {
       return `settings/${second}` as RoutePage
     return 'settings'
   }
+  // «الفواتير» (2026-12-13): /invoices opens its first page; the two pages
+  // keep their URLs under /sales and /purchasing.
+  if (first === 'invoices') return 'sales/invoices'
   // «العملاء»: /clients opens its first page; the two pages keep their own
   // top-level URLs.
   if (first === 'clients' || first === 'companies') return 'companies'
@@ -586,6 +608,10 @@ export function navKeyOfPage(page: RoutePage): NavItemKey {
   // «الشركات» and «المشاريع» are the pages of «العملاء»; the users pages hang
   // under «الاعدادات» (their hub card).
   if (page === 'companies' || page === 'projects') return 'clients'
+  // 2026-12-13: the two invoice lists, their new-invoice and invoice pages
+  // hang under «الفواتير».
+  if (page.startsWith('sales/invoices') || page.startsWith('purchasing/invoices'))
+    return 'invoices'
   if (page === 'users' || page === 'users/:id') return 'settings'
   return page.split('/')[0] as NavItemKey
 }
@@ -679,6 +705,7 @@ const ADMIN_SHELL_PAGES: readonly RoutePage[] = [
   'operations/cards',
   'operations/contracts',
   'operations/hours',
+  'invoices',
   'installments',
   'installments/new',
   'installments/:id',

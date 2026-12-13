@@ -142,8 +142,7 @@ test('the sidebar: «عقود التاجير» under «العمليات والت
   assert.deepEqual(
     plain(entry.children.map((child) => [child.key, Boolean(child.hidden)])),
     [
-      // 0236: «فواتير المبيعات» first.
-      ['sales/invoices', false],
+      // «فواتير المبيعات» (0236) moved to «الفواتير» on 2026-12-13.
       ['sales/quotations', false],
       ['sales/timesheets', true],
       ['sales/months', true],

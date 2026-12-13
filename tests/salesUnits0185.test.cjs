@@ -81,8 +81,8 @@ test('«المبيعات»: «عروض الاسعار» listed; the phase 2 page
     plain(entry.children.map((child) => [child.key, Boolean(child.hidden)])),
     [
       // 2026-12-07: «عقود التاجير» is a page of «العمليات والتشغيل».
-      // 0236: «فواتير المبيعات», then 0199: «عروض الاسعار».
-      ['sales/invoices', false],
+      // 0199: «عروض الاسعار» («فواتير المبيعات», 0236, moved to «الفواتير»
+      // on 2026-12-13).
       ['sales/quotations', false],
       ['sales/timesheets', true],
       ['sales/months', true],
@@ -94,10 +94,7 @@ test('«المبيعات»: «عروض الاسعار» listed; the phase 2 page
   }
   assert.deepEqual(
     plain(nav.visibleNavItems(state).find((item) => item.key === 'sales')),
-    {
-      key: 'sales',
-      children: ['sales/invoices', 'sales/quotations'],
-    },
+    { key: 'sales', children: ['sales/quotations'] },
   )
   assert.equal(nav.routePageOf(['sales']), 'sales/quotations')
   assert.equal(nav.routePageOf(['sales', 'orders']), 'operations/contracts')
@@ -106,7 +103,7 @@ test('«المبيعات»: «عروض الاسعار» listed; the phase 2 page
   assert.equal(nav.routePageOf(['sales', 'months']), 'sales/months')
   const plan = nav.planShell(state)
   // 0236: the first listed page, «فواتير المبيعات» (/sales itself still
-  // opens «عروض الاسعار»).
+  // opens «عروض الاسعار»); since 2026-12-13 through «الفواتير».
   assert.equal(plan.landing, 'sales/invoices')
   for (const page of ['sales/timesheets', 'sales/months'])
     assert.ok(plan.pages.has(page), page)

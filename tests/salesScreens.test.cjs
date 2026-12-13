@@ -106,8 +106,8 @@ test('the sales section: a parent with its children on sales.view, like purchasi
       // prices (0174). The cards (2026-12-05) and the contracts (2026-12-07)
       // left the tree for «العمليات والتشغيل»
       // (tests/operationsSection.test.cjs).
-      // 0236: «فواتير المبيعات», listed first.
-      { key: 'sales/invoices', requires: [{ key: 'sales.view' }] },
+      // 0236 listed «فواتير المبيعات» first; it moved to «الفواتير» on
+      // 2026-12-13.
       // 0199: «عروض الاسعار».
       { key: 'sales/quotations', requires: [{ key: 'sales.view' }] },
       // Phase 2 (0172): «كروت التشغيل» and «الشهور».
@@ -119,9 +119,11 @@ test('the sales section: a parent with its children on sales.view, like purchasi
       { key: 'sales/months', requires: [{ key: 'sales.view' }], hidden: true },
     ],
   })
-  // Right after purchasing in menu order.
+  // After purchasing in menu order, with «الفواتير» between them since
+  // 2026-12-13 (so no landing changes; the sidebar order is NAV_GROUPS').
   const keys = nav.NAV_ENTRIES.map((item) => item.key)
-  assert.equal(keys[keys.indexOf('purchasing') + 1], 'sales')
+  assert.equal(keys[keys.indexOf('purchasing') + 1], 'invoices')
+  assert.equal(keys[keys.indexOf('purchasing') + 2], 'sales')
   // The detail pages gate on sales.view too.
   assert.deepEqual(plain(nav.pageGate('sales/:id')), [{ key: 'sales.view' }])
   assert.deepEqual(plain(nav.pageGate('sales/cards/:id')), [
@@ -147,6 +149,8 @@ test('the sales section: a parent with its children on sales.view, like purchasi
   // 0236: the first listed page of the section, «فواتير المبيعات».
   assert.equal(plan.landing, 'sales/invoices')
   assert.deepEqual([...plan.pages].sort(), [
+    // «الفواتير» (2026-12-13), the parent of «فواتير المبيعات».
+    'invoices',
     // «العمليات والتشغيل» on the same key: the parent (2026-12-05) and its
     // pages, the cards and the hours (2026-12-06) and the contracts
     // (2026-12-07).

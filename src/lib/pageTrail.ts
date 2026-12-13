@@ -34,6 +34,8 @@ const PURCHASING: Parent = ['purchasing', '/purchasing']
 const SALES: Parent = ['sales', '/sales']
 const INSTALLMENTS: Parent = ['installments', '/installments']
 const OPERATIONS: Parent = ['navOperations', '/operations']
+// 2026-12-13: the parent of the two invoice lists (/invoices opens the first).
+const INVOICES: Parent = ['navInvoices', '/invoices']
 // Equals RENTAL_CONTRACTS_LIST_HREF (src/lib/rentalContracts.ts, asserted by
 // tests/rentalContractsShell.test.cjs); written out here so this pure module
 // keeps no runtime import.
@@ -86,20 +88,22 @@ const SPECS: Partial<Record<RoutePage, TrailSpec>> = {
   'sales/quotations/:id': {
     parents: [SALES, ['quotations', '/sales/quotations']],
   },
-  // 0239: «المشتريات › فواتير الموردين › 1198», «… › فاتورة مورد جديدة».
+  // 0239: «الفواتير › فواتير الموردين › 1198», «… › فاتورة مورد جديدة»
+  // (under «المشتريات» until 2026-12-13).
   'purchasing/invoices/:id': {
-    parents: [PURCHASING, ['supplierInvoices', '/purchasing/invoices']],
+    parents: [INVOICES, ['supplierInvoices', '/purchasing/invoices']],
   },
   'purchasing/invoices/new': {
-    parents: [PURCHASING, ['supplierInvoices', '/purchasing/invoices']],
+    parents: [INVOICES, ['supplierInvoices', '/purchasing/invoices']],
     name: 'supplierInvNew',
   },
-  // 0236: «المبيعات › فواتير المبيعات › INV-1042», «… › فاتورة جديدة».
+  // 0236: «الفواتير › فواتير المبيعات › INV-1042», «… › فاتورة جديدة»
+  // (under «المبيعات» until 2026-12-13).
   'sales/invoices/:id': {
-    parents: [SALES, ['salesInvoices', '/sales/invoices']],
+    parents: [INVOICES, ['salesInvoices', '/sales/invoices']],
   },
   'sales/invoices/new': {
-    parents: [SALES, ['salesInvoices', '/sales/invoices']],
+    parents: [INVOICES, ['salesInvoices', '/sales/invoices']],
     name: 'salesInvoiceNew',
   },
   // 0203: «الاقساط › INS-0003».

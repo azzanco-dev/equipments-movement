@@ -511,7 +511,7 @@ test('every token of set_card_month_supplier_figures has a safe message on its f
 
 // --- Route and navigation ------------------------------------------------------------------
 
-test('«فواتير الموردين» is the third page of «المشتريات», gated on purchasing.view', () => {
+test('«فواتير الموردين» is a page of «الفواتير» (2026-12-13), gated on purchasing.view', () => {
   assert.equal(nav.routePageOf(['purchasing', 'invoices']), 'purchasing/invoices')
   assert.equal(nav.routePageOf(['purchasing', 'abc']), 'purchasing/:id')
   const view = new Map([['purchasing.view', 'all']])
@@ -520,15 +520,14 @@ test('«فواتير الموردين» is the third page of «المشتريا�
   assert.deepEqual(
     plain(nav.visibleNavItems({ status: 'ready', permissions: view })),
     [
-      {
-        key: 'purchasing',
-        children: ['purchasing/orders', 'purchasing/units', 'purchasing/invoices'],
-      },
+      { key: 'purchasing', children: ['purchasing/orders', 'purchasing/units'] },
+      { key: 'invoices', children: ['purchasing/invoices'] },
     ],
   )
+  assert.equal(nav.navKeyOfPage('purchasing/invoices'), 'invoices')
   assert.equal(
     titles.tabTitle('purchasing/invoices', t, null),
-    '[supplierInvoices] · [purchasing]',
+    '[supplierInvoices] · [navInvoices]',
   )
   const app = read('src', 'App.tsx')
   assert.match(app, /'purchasing\/invoices': 'supplierInvoices',/)

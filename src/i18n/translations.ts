@@ -392,6 +392,7 @@ export const translations = {
     // end operations-hours-hub
     // sidebar-clients-users (2026-12-05)
     navClients: 'العملاء',
+    navInvoices: 'الفواتير',
     usersCardDesc: 'حسابات المستخدمين وادوارهم.',
     reports: 'التقارير',
     entryReports: 'تقارير الدخوليات',
@@ -5192,6 +5193,7 @@ export const translations = {
     opsHubSelectAll: 'Select all',
     opsHubSelectUnit: 'Select {code}',
     opsHubSelected: 'Selected: {units}',
+    navInvoices: 'Invoices',
     opsHubClearSelection: 'Clear selection',
     opsHubReturnManyTitle: 'Send {units} back to review?',
     // end operations-hours-hub

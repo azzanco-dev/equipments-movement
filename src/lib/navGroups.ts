@@ -32,7 +32,9 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     key: 'finance',
     labelKey: 'navGroupFinance',
-    items: ['purchasing', 'sales', 'installments'],
+    // 2026-12-13: «الفواتير» after «المبيعات» (owner «سوي تاب جديدة,
+    // الفواتير, وتحتها فواتير المبيعات وفواتير الموردين»).
+    items: ['purchasing', 'sales', 'invoices', 'installments'],
   },
   {
     key: 'admin',
