@@ -76,6 +76,9 @@ function row(overrides = {}) {
     supplier_additional_days: null,
     supplier_received_hours: null,
     supplier_received_additional_hours: null,
+    supplier_price: '13000',
+    standard_hours: 260,
+    supplier_additional_amount: '13000',
     supplier_due_basic: '10000.00',
     supplier_due_additional: '500.00',
     supplier_due_total: '10500.00',
@@ -125,12 +128,13 @@ test('the selection total counts the basic due of a row waiting for its addition
 
 // --- The statement ----------------------------------------------------------------------
 
-test('the statement: a basic row, a second row for the additional, totals with 15% VAT', () => {
+test('the statement: numbered rows, the additional on a row of its own, the basic row alone while its amount is missing', () => {
   const days = row({
     card_month_id: 'm2',
     equipment_code: 'S102',
     equipment_plate_number: null,
     supplier_rate_unit: 'day',
+    supplier_price: '100.02',
     supplier_hours: null,
     supplier_additional_hours: null,
     supplier_days: '26',
@@ -151,37 +155,175 @@ test('the statement: a basic row, a second row for the additional, totals with 1
   const held = row({ card_month_id: 'm4', blocked_reason: 'no_timesheet' })
   const statement = plain(lib.statementOf([row(), days, missing, held]))
   assert.deepEqual(
-    statement.units.map((unit) => [unit.code, unit.days, unit.quantity, unit.due, unit.additional]),
+    statement.lines.map((line) => [
+      line.number,
+      line.code,
+      line.group,
+      line.additional,
+      line.days,
+      line.quantity,
+      line.amount,
+    ]),
     [
-      ['S101', false, 200, 10000, { quantity: 10, due: 500 }],
-      ['S102', true, 26, 2600.5, null],
+      [1, 'S101', 'm1', false, false, 200, 10000],
+      // «في الاضافي كمل الترقيم»: the same unit, the next number.
+      [2, 'S101', 'm1', true, false, 10, 500],
+      [3, 'S102', 'm2', false, true, 26, 2600.5],
       // «مايظهر الاضافي اذا مافيه»: the basic row only.
-      ['S103', false, 200, 9000, null],
+      [4, 'S103', 'm3', false, false, 200, 9000],
     ],
   )
-  assert.equal(statement.units[0].plate, '1128-XVV')
-  assert.equal(statement.units[1].plate, null)
-  assert.equal(statement.units[1].chassis, 'CH-9')
+  // The additional row carries the same unit data.
+  for (const key of ['type', 'plate', 'chassis'])
+    assert.equal(statement.lines[1][key], statement.lines[0][key], key)
+  assert.equal(statement.lines[0].plate, '1128-XVV')
+  assert.equal(statement.lines[2].plate, null)
+  assert.equal(statement.lines[2].chassis, 'CH-9')
+})
+
+test('«سعر الوحدة»: an hour or a day price as is, a month price ÷ the standard hours, a week price ÷ 7', () => {
+  assert.equal(lib.statementUnitPrice(85, 'hour', 260), 85)
+  assert.equal(lib.statementUnitPrice(450, 'day', null), 450)
+  assert.equal(lib.statementUnitPrice(12000, 'month', 260), 46.15)
+  assert.equal(lib.statementUnitPrice(12000, 'month', 312), 38.46)
+  assert.equal(lib.statementUnitPrice(3000, 'week', null), 428.57)
+  // No price, or a month price without standard hours: a dash.
+  assert.equal(lib.statementUnitPrice(null, 'hour', 260), null)
+  assert.equal(lib.statementUnitPrice(12000, 'month', null), null)
+  assert.equal(lib.statementUnitPrice(12000, 'month', 0), null)
+  assert.equal(lib.statementUnitPrice(12000, null, 260), null)
+  // The additional row reads the supplier line's additional amount.
+  const statement = plain(
+    lib.statementOf([row({ supplier_price: '12000', supplier_additional_amount: '7000' })]),
+  )
+  assert.deepEqual(
+    statement.lines.map((line) => line.unitPrice),
+    [46.15, 26.92],
+  )
+  // A day and a week price.
+  const day = (unit, price) =>
+    plain(
+      lib.statementOf([
+        row({
+          supplier_rate_unit: unit,
+          supplier_price: price,
+          supplier_days: '26',
+          supplier_additional_days: '0',
+          supplier_due_additional: '0',
+        }),
+      ]),
+    ).lines[0]
+  assert.deepEqual([day('day', '450').unitPrice, day('day', '450').days], [450, true])
+  assert.equal(day('week', '3000').unitPrice, 428.57)
+})
+
+test('the row amount is the stored due; VAT per row; the box is the sums of the columns', () => {
+  // The تكوين example of the approved drawing: three month prices over 260
+  // standard hours and an additional amount of 7,000.
+  const unit = (id, code, price, hours, due, extra = {}) =>
+    row({
+      card_month_id: id,
+      equipment_code: code,
+      supplier_price: String(price),
+      supplier_hours: String(hours),
+      supplier_additional_hours: '0',
+      supplier_due_basic: due,
+      supplier_due_additional: '0',
+      ...extra,
+    })
+  const statement = plain(
+    lib.statementOf([
+      unit('a', 'TK-BL-03', 12000, 90, '4153.85'),
+      unit('b', 'TK-BL-21', 11000, 266, '11253.85'),
+      unit('c', 'TK-TH-03', 10000, 105, '4038.46', {
+        supplier_additional_hours: '100',
+        supplier_additional_amount: '7000',
+        supplier_due_additional: '2692.31',
+      }),
+    ]),
+  )
+  assert.deepEqual(
+    statement.lines.map((line) => [line.quantity, line.unitPrice, line.amount, line.vat, line.total]),
+    [
+      [90, 46.15, 4153.85, 623.08, 4776.93],
+      [266, 42.31, 11253.85, 1688.08, 12941.93],
+      [105, 38.46, 4038.46, 605.77, 4644.23],
+      [100, 26.92, 2692.31, 403.85, 3096.16],
+    ],
+  )
+  // Never unit price × quantity: 46.15 × 90 would be 4,153.50.
+  assert.notEqual(statement.lines[0].amount, 46.15 * 90)
+  // The box adds the table's columns (VAT on the subtotal would say
+  // 3,320.77 and 25,459.24).
   assert.deepEqual(
     [statement.subtotal, statement.vat, statement.total],
-    [22100.5, 3315.08, 25415.58],
+    [22138.47, 3320.78, 25459.25],
   )
+  assert.equal(lib.statementRowVat(4153.85), 623.08)
+  assert.equal(lib.statementRowVat(0.1), 0.02)
 })
 
 test('the statement keeps none of the client side', () => {
   const statement = plain(lib.statementOf([row()]))
-  const keys = Object.keys(statement.units[0]).sort()
+  const keys = Object.keys(statement.lines[0]).sort()
   assert.deepEqual(keys, [
     'additional',
+    'amount',
     'chassis',
     'code',
     'days',
-    'due',
+    'group',
     'key',
+    'number',
     'plate',
     'quantity',
+    'total',
     'type',
+    'unitPrice',
+    'vat',
   ])
+})
+
+// --- The pages ----------------------------------------------------------------------------
+
+test('a short table: one page, the company block at its bottom', () => {
+  const pages = plain(
+    lib.paginateStatement({ page: 1020, top: 182, head: 57, groups: [42, 84, 42], closing: 210 }),
+  )
+  assert.deepEqual(pages, [[0, 1, 2]])
+})
+
+test('a long table breaks over pages without parting a unit, the closing part on the last page', () => {
+  const page = 1020
+  const top = 182
+  const head = 57
+  const closing = 210
+  // 40 units, every fifth with an additional row.
+  const groups = Array.from({ length: 40 }, (_, index) => (index % 5 === 0 ? 84 : 42))
+  const pages = plain(lib.paginateStatement({ page, top, head, groups, closing }))
+  assert.ok(pages.length >= 2, `pages: ${pages.length}`)
+  // Every unit once, in order.
+  assert.deepEqual(pages.flat(), groups.map((_, index) => index))
+  pages.forEach((indexes, number) => {
+    const rows = indexes.reduce((sum, index) => sum + groups[index], 0)
+    const used = (number === 0 ? top : 0) + head + rows
+    const last = number === pages.length - 1
+    assert.ok(used + (last ? closing : 0) <= page, `page ${number + 1}: ${used}`)
+    assert.ok(indexes.length > 0, `page ${number + 1} is empty`)
+  })
+})
+
+test('when the totals and the footer do not fit under the last rows, the last unit moves with them', () => {
+  // Page 1 holds four units; the closing part needs more than what is left.
+  const pages = plain(
+    lib.paginateStatement({ page: 400, top: 100, head: 50, groups: [50, 50, 50, 50], closing: 120 }),
+  )
+  assert.deepEqual(pages, [[0, 1, 2], [3]])
+  // Exactly full is still one page.
+  assert.deepEqual(
+    plain(lib.paginateStatement({ page: 400, top: 100, head: 50, groups: [50, 50], closing: 150 })),
+    [[0, 1]],
+  )
 })
 
 test('the file name and the sales invoice page', () => {
@@ -206,7 +348,10 @@ test('the data layer only reads: the sales invoice numbers and the supplier iden
     source.indexOf('export async function fetchStatementSupplier'),
     source.indexOf('/** The units the dialog offers'),
   )
-  assert.match(supplier, /\.from\('lessors'\)\s*\.select\('name,tax_number,commercial_register'\)/)
+  // The name and the bank account (owner 2026-12-13, «اسحب الايبان حق المورد»).
+  assert.match(supplier, /\.from\('lessors'\)\s*\.select\('name,bank_name,iban'\)/)
+  // The month's effective standard hours, for a month price's «سعر الوحدة».
+  assert.match(source, /'supplier_rate_unit',\n  'standard_hours',\n/)
   for (const part of [attach, supplier])
     assert.doesNotMatch(part, /\.(insert|update|upsert|delete|rpc)\(/)
   // A failed number read does not fail the list; the column marks it.
@@ -236,18 +381,13 @@ test('the sheet prints through the browser like the PO PDF, with nothing of the 
   assert.match(sheet, /createPortal\(/)
   assert.match(sheet, /window\.print\(\)/)
   assert.match(sheet, /addEventListener\('afterprint', finish\)/)
-  assert.match(sheet, /@page \{ size: A4 portrait; margin: 0; \}/)
+  // The page line of the quotations on every page.
+  assert.match(sheet, /<style>\{quotationPageCss\(issuedAt, 'both'\)\}<\/style>/)
   assert.match(sheet, /statementOf\(rows\)/)
-  assert.match(sheet, /<Price value=\{statement\.subtotal\} \/>/)
-  assert.match(sheet, /<Price value=\{statement\.vat\} \/>/)
-  assert.match(sheet, /<Price value=\{statement\.total\} \/>/)
-  // The supplier's VAT and CR numbers only when present.
-  assert.match(sheet, /value\?\.trim\(\) \?/)
-  // Never the client, the project, prices, reasons or notes.
+  // Never the client, the project, reasons or notes.
   for (const forbidden of [
     /company_name/,
     /project_name/,
-    /supplier_price/,
     /supplier_figures_reason/,
     /supplier_figures_note/,
     /hold_note/,
@@ -256,6 +396,70 @@ test('the sheet prints through the browser like the PO PDF, with nothing of the 
     /supabase/,
   ])
     assert.doesNotMatch(sheet, forbidden, String(forbidden))
+  // Tokens only: no hex colour.
+  assert.doesNotMatch(sheet, /#[0-9a-fA-F]{3,6}\b/)
+})
+
+test('the eight columns, the numbered additional row and the riyal in «الاجمالي» only', () => {
+  const sheet = read('src', 'components', 'supplierInvoices', 'SupplierStatementPrintSheet.tsx')
+  const head = sheet.slice(sheet.indexOf('<thead'), sheet.indexOf('</thead>'))
+  assert.deepEqual(
+    [...head.matchAll(/<HeadCell\s+(?:k="(\w+)"|text=\{\[ar\('(\w+)'\))/g)].map((m) => m[1] ?? m[2]),
+    [
+      'supplierStmtDescription',
+      'supplierStmtUnit',
+      'supplierStmtQuantity',
+      'supplierStmtUnitPrice',
+      'supplierStmtBeforeVat',
+      'supplierStmtVat',
+      'supplierPoPrintTotal',
+    ],
+  )
+  assert.match(head, />\s+#\s+<\/th>/)
+  assert.match(sheet, /const COLUMN_WIDTHS = \[24, 198, 52, 60, 96, 96, 96, 96\] as const/)
+  // «دوام اضافي» beside the unit number of the additional row.
+  assert.match(sheet, /\{line\.additional && \(\s+<span className="text-\[9px\] font-medium text-muted">\s+\{ar\('supplierStmtExtraShift'\)\}/)
+  assert.match(sheet, /<td className=\{`\$\{cell\} px-1\.5 tabular-nums text-muted`\}>\{line\.number\}<\/td>/)
+  // The riyal: the row total, and the box's last line only (the two lines
+  // above keep its room, invisible, so the figures line up).
+  assert.equal((sheet.match(/<WithRiyal\b/g) ?? []).length, 2)
+  assert.match(sheet, /<WithRiyal value=\{line\.total\} className="font-semibold" \/>/)
+  assert.match(sheet, /hidden=\{!final\}/)
+  assert.equal((sheet.match(/<RiyalSign\b/g) ?? []).length, 1)
+  // Cells centred both ways.
+  assert.match(sheet, /const cell = 'border px-2 py-1\.5 text-center align-middle'/)
+})
+
+test('the bank box only for a stored IBAN, its logo loaded before printing', () => {
+  const sheet = read('src', 'components', 'supplierInvoices', 'SupplierStatementPrintSheet.tsx')
+  assert.match(sheet, /const iban = supplier\?\.iban\?\.replace\(\/\\s\+\/g, ''\) \|\| null/)
+  assert.match(sheet, /\$\{iban \? 'grid-cols-2' : 'grid-cols-1'\}/)
+  assert.match(sheet, /\{iban && \(\s+<section/)
+  assert.match(sheet, /const bankLogo = iban \? bankLogoOf\(bankName\) : null/)
+  assert.match(sheet, /\{formatIban\(iban\)\}/)
+  assert.match(sheet, /loading="eager"/)
+  assert.match(sheet, /if \(bankLogo && !bankLogoSettled && !bankLogoRef\.current\?\.complete\) return/)
+})
+
+test('the footer: the company name and numbers from the profile, no phone, email or electronic line', () => {
+  const sheet = read('src', 'components', 'supplierInvoices', 'SupplierStatementPrintSheet.tsx')
+  const facts = sheet.slice(sheet.indexOf('const FOOTER_FACTS'), sheet.indexOf('const FACT_ICONS'))
+  assert.match(facts, /'vatNumber',\s+'unifiedNumber',\s+'address',/)
+  assert.doesNotMatch(facts, /phone|email/)
+  assert.match(sheet, /companyProfileFacts\(company\)/)
+  assert.match(sheet, /\{company\.nameAr\}/)
+  assert.match(sheet, /\{company\.nameEn\}/)
+  assert.doesNotMatch(sheet, /quotationPrintElectronic|quotationPrintPhone|quotationPrintEmail/)
+  // The gold rule and the charcoal of the brand tokens.
+  assert.match(sheet, /bg-\[var\(--brand-amber\)\]/)
+  assert.match(sheet, /text-\[var\(--brand-charcoal\)\]/)
+  // Pinned: the last page box ends with a filler, then the footer.
+  assert.match(
+    sheet,
+    /<Totals statement=\{statement\} \/>\s+<div className="flex-1" style=\{\{ minHeight: FOOTER_GAP_PX \}\} \/>\s+<CompanyFooter company=\{company\} \/>/,
+  )
+  assert.match(sheet, /setPages\(measurePages\(measureRef\.current\)\)/)
+  assert.match(sheet, /style=\{\{ height: `\$\{PAGE_BOX_MM\}mm` \}\}/)
 })
 
 // --- The screen ------------------------------------------------------------------------
@@ -303,6 +507,12 @@ test('the copy: both languages, his words, no hamza-alif', () => {
   const en = entries(blocks[1])
   assert.deepEqual([...ar.keys()], [...en.keys()])
   for (const [key, value] of ar) assert.doesNotMatch(value, /[أإآ]/, key)
+  // No «تم», «بنجاح», «يرجى», «حدث خطا», «لم يتم» or «اضغط / انقر».
+  for (const [key, value] of ar)
+    assert.doesNotMatch(value, /(^|\s)تم(\s|$)|بنجاح|يرجى|حدث خط|لم يتم|اضغط|انقر/, key)
+  assert.equal(ar.get('supplierStmtDescription'), 'البيان')
+  assert.equal(ar.get('supplierStmtExtraShift'), 'دوام اضافي')
+  assert.equal(ar.get('supplierStmtIban'), 'الايبان')
   assert.equal(ar.get('supplierStmtPrint'), 'طباعة مستخلص')
   assert.equal(ar.get('supplierStmtTitle'), 'مستخلص')
   assert.equal(ar.get('supplierWaitSalesInvoice'), 'فاتورة المبيعات')
@@ -355,8 +565,6 @@ test('every supplier-figure column shows the number in its own node and the unit
     assert.match(source, /template=\{t\('supplierInvLineAdditional'\)\}\s+placeholder="\{count\}"/)
     assert.doesNotMatch(source, /quantityWords/)
   }
-  const sheet = read('src', 'components', 'supplierInvoices', 'SupplierStatementPrintSheet.tsx')
-  assert.match(sheet, /<bdi dir="ltr" className="tabular-nums">\s+\{formatFigure\(value\)\}\s+<\/bdi>\s+<span>\{quantityUnit\(value, days, 'ar'\)\}<\/span>/)
 })
 
 test('«ناقص مبلغ الاضافي» is the one wording of the missing additional amount', () => {

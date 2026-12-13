@@ -358,7 +358,7 @@ function SupplierWaitingScreen({
 
   // --- «طباعة مستخلص» (owner 2026-12-13): the ticked units of one supplier,
   // read again (their figures may have changed since the page loaded) with
-  // the supplier's VAT and CR numbers, then printed through the browser.
+  // the supplier's name and bank account, then printed through the browser.
   // Reads only; nothing is written.
   const [statement, setStatement] = useState<{
     rows: SupplierWaitingRow[]

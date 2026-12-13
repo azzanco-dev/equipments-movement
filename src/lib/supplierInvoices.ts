@@ -233,6 +233,9 @@ export interface SupplierWaitingRow {
   supplier_received_from: string | null
   supplier_price: Amount
   supplier_rate_unit: SupplierRateUnit | null
+  /** The month's effective standard hours (record, else project month,
+   *  else proposed): what a month price is divided by. */
+  standard_hours: Amount
   supplier_additional_amount: Amount
   supplier_due_basic: Amount
   supplier_due_additional: Amount
@@ -439,62 +442,217 @@ export function salesInvoicePagePath(id: string): string {
 
 // --- «مستخلص» (owner 2026-12-13) ---------------------------------------------------
 
-/** One unit of the statement: its basic row and, when it has additional
- *  work with an amount, the second row with the additional figure. */
-export interface StatementUnit {
+/**
+ * «سعر الوحدة» of a statement row (owner 2026-12-13, the approved drawing):
+ * the price of ONE hour, or of one day for a day or week price, read from the
+ * supplier price the due was computed with (`card_month_due`, 0185): an hour
+ * or a day price is itself; a month price ÷ the month's effective standard
+ * hours (the due is price × hours ÷ standard hours); a week price ÷ 7 (the
+ * due is price × days ÷ 7). Rounded to two decimals for print only — the
+ * row's amount is the stored due, never this × the quantity. NULL when there
+ * is no price or a month price has no standard hours.
+ */
+export function statementUnitPrice(
+  price: number | null,
+  unit: SupplierRateUnit | null,
+  standardHours: number | null,
+): number | null {
+  if (price === null) return null
+  switch (unit) {
+    case 'hour':
+    case 'day':
+      return round2(price)
+    case 'month':
+      return standardHours !== null && standardHours > 0
+        ? round2(price / standardHours)
+        : null
+    case 'week':
+      return round2(price / 7)
+    default:
+      return null
+  }
+}
+
+/** The VAT of one statement row: its due × the rate, to the halala. */
+export function statementRowVat(
+  amount: number,
+  rate: number = SUPPLIER_VAT_RATE,
+): number {
+  const cents = Math.sign(amount) * Math.round(Math.abs(amount) * 100)
+  const vatCents = Math.sign(cents) * Math.round((Math.abs(cents) * rate) / 100)
+  return vatCents / 100
+}
+
+/** One numbered row of the statement: a unit's basic work, or its additional
+ *  work («دوام اضافي») on a row of its own with the same unit data. */
+export interface StatementLine {
   key: string
+  /** The unit's month record: its basic and additional rows share it, and
+   *  a page break never separates them. */
+  group: string
+  /** 1, 2, 3 … across the basic and the additional rows. */
+  number: number
   code: string | null
   type: string | null
   plate: string | null
   chassis: string | null
-  /** A day or week price: the figures are days. */
+  additional: boolean
+  /** A day or week price: «الوحدة» is a day and the quantity is days. */
   days: boolean
+  /** The supplier's figure («ساعات المورد», else the client's). */
   quantity: number | null
-  due: number
-  additional: { quantity: number; due: number } | null
+  unitPrice: number | null
+  /** The stored due before VAT (`supplier_due_basic` / `_additional`). */
+  amount: number
+  vat: number
+  total: number
 }
 
-/**
- * The statement of the ticked rows, what the supplier sees (his list: the
- * unit number, type, plate or chassis, the SUPPLIER's hours — days for a day
- * or week price —, a second row for the additional figure, the due of each
- * row, then before VAT, VAT 15% and the total). A unit that waits for the
- * additional amount prints its basic row only. The client's figures, prices,
- * the deduction reasons and notes are never part of it.
- */
-export function statementOf(rows: readonly SupplierWaitingRow[]): {
-  units: StatementUnit[]
+export interface Statement {
+  lines: StatementLine[]
+  /** The sums of the table's columns, so the box is what a reader adding
+   *  the table gets (owner 2026-12-13, on approving the drawing). */
   subtotal: number
   vat: number
   total: number
-} {
-  const units: StatementUnit[] = []
-  const amounts: number[] = []
+}
+
+/**
+ * The statement of the ticked rows, what the supplier sees (owner
+ * 2026-12-13, the drawing approved the same day): one numbered row per unit
+ * with the unit number, its type and plate or chassis, the unit (hour or
+ * day), the SUPPLIER's figure, the unit price, the due before VAT, the VAT
+ * of the row and its total; when the unit has additional work with an
+ * amount, a second numbered row with the same unit data and the additional
+ * figure («في الاضافي كمل الترقيم»). A unit that waits for the additional
+ * amount prints its basic row only. The totals are the sums of the columns.
+ * The client's figures, the deduction reasons and the notes are never part
+ * of it.
+ */
+export function statementOf(rows: readonly SupplierWaitingRow[]): Statement {
+  const lines: StatementLine[] = []
   for (const row of rows) {
     if (!canSelect(row)) continue
     const figures = rowFigures(row)
-    const due = toNumber(row.supplier_due_basic) ?? 0
-    amounts.push(due)
-    const extraQuantity = figures.supplierAdditional ?? 0
-    const extraDue = toNumber(row.supplier_due_additional)
-    const additional =
-      rowStatus(row) === 'ready' && extraQuantity > 0 && extraDue !== null
-        ? { quantity: extraQuantity, due: extraDue }
-        : null
-    if (additional) amounts.push(additional.due)
-    units.push({
-      key: row.card_month_id,
+    const standardHours = toNumber(row.standard_hours)
+    const unit = {
+      group: row.card_month_id,
       code: row.equipment_code,
       type: row.equipment_type,
       plate: row.equipment_plate_number?.trim() || null,
       chassis: row.equipment_chassis_number?.trim() || null,
       days: figures.days,
-      quantity: figures.supplier,
-      due,
-      additional,
-    })
+    }
+    const line = (
+      key: string,
+      additional: boolean,
+      quantity: number | null,
+      price: number | null,
+      amount: number,
+    ): StatementLine => {
+      const vat = statementRowVat(amount)
+      return {
+        key,
+        ...unit,
+        number: lines.length + 1,
+        additional,
+        quantity,
+        unitPrice: statementUnitPrice(price, row.supplier_rate_unit, standardHours),
+        amount,
+        vat,
+        total: round2(amount + vat),
+      }
+    }
+    lines.push(
+      line(
+        row.card_month_id,
+        false,
+        figures.supplier,
+        toNumber(row.supplier_price),
+        toNumber(row.supplier_due_basic) ?? 0,
+      ),
+    )
+    const extraQuantity = figures.supplierAdditional ?? 0
+    const extraDue = toNumber(row.supplier_due_additional)
+    if (rowStatus(row) === 'ready' && extraQuantity > 0 && extraDue !== null)
+      lines.push(
+        line(
+          `${row.card_month_id}:additional`,
+          true,
+          extraQuantity,
+          toNumber(row.supplier_additional_amount),
+          extraDue,
+        ),
+      )
   }
-  return { units, ...invoiceTotals(amounts) }
+  const sum = (pick: (line: StatementLine) => number) =>
+    lines.reduce(
+      (cents, line) => cents + Math.sign(pick(line)) * Math.round(Math.abs(pick(line)) * 100),
+      0,
+    ) / 100
+  return {
+    lines,
+    subtotal: sum((line) => line.amount),
+    vat: sum((line) => line.vat),
+    total: sum((line) => line.total),
+  }
+}
+
+/** The statement's page geometry in CSS pixels (96 per inch). */
+export const STATEMENT_MM = 96 / 25.4
+
+/**
+ * Splits the statement's rows over A4 pages (owner 2026-12-13: «في الذيل
+ * اقصد تحت اخر شي» — the company block at the bottom of the LAST page,
+ * directly above the page line, however short the table is). Pure: the
+ * sheet measures the parts once and passes their heights.
+ *
+ * - `page`: the height a page holds (its box minus its padding);
+ * - `top`: what the first page shows above the table (the header and the
+ *   supplier row, with their gaps);
+ * - `head`: the table's header row, repeated on every page;
+ * - `groups`: each unit's rows (a unit's basic and additional rows never
+ *   part);
+ * - `closing`: what follows the last row on the last page at the least
+ *   (the totals box, the gaps and the footer).
+ *
+ * Returns the group indexes of each page. When the closing part does not fit
+ * under the last rows, the last unit moves to a new page with it, so the
+ * last page never holds the totals and the footer alone.
+ */
+export function paginateStatement(input: {
+  page: number
+  top: number
+  head: number
+  groups: readonly number[]
+  closing: number
+}): number[][] {
+  const { page, top, head, groups, closing } = input
+  const pages: number[][] = []
+  let current: number[] = []
+  let used = top + head
+  groups.forEach((height, index) => {
+    if (current.length > 0 && used + height > page) {
+      pages.push(current)
+      current = []
+      used = head
+    }
+    current.push(index)
+    used += height
+  })
+  if (used + closing > page) {
+    if (current.length > 1) {
+      const last = current.pop()!
+      pages.push(current)
+      current = [last]
+    } else if (current.length === 1 && pages.length === 0) {
+      // One unit under the header with no room left: the first page keeps
+      // the header alone (a later page with one unit would not gain room).
+      pages.push([])
+    }
+  }
+  pages.push(current)
+  return pages
 }
 
 /** The PDF's suggested file name: «مستخلص <supplier> <month>». */

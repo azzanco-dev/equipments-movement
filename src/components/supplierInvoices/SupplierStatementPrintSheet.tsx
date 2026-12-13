@@ -1,18 +1,32 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Building, MapPin, Receipt, type LucideIcon } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Price } from '@/components/purchasing/Price'
+import { RiyalSign } from '@/components/ui'
 import { translations, type TranslationKey } from '@/i18n/translations'
+import { bankLogoOf } from '@/lib/bankLogos'
+import {
+  COMPANY_PROFILE,
+  companyProfileFacts,
+  type CompanyProfile,
+  type CompanyProfileFact,
+  type CompanyProfileFactKey,
+} from '@/lib/companyProfile'
 import { formatDate } from '@/lib/dateFormat'
+import { formatIban } from '@/lib/partyFields'
 import { splitPlateForDisplay } from '@/lib/plate'
-import { supplierPoSupplierNames } from '@/lib/purchasing'
+import { formatSupplierPoPrice, supplierPoSupplierNames } from '@/lib/purchasing'
+import { printIssuedAtLabel, quotationPageCss } from '@/lib/quotationPrint'
 import { monthLabel, monthKeyOf } from '@/lib/sales'
 import { saudiDateKey } from '@/lib/saudiTime'
 import {
   formatFigure,
-  quantityUnit,
+  paginateStatement,
+  STATEMENT_MM,
   statementFileName,
   statementOf,
   SUPPLIER_VAT_RATE,
+  type Statement,
+  type StatementLine,
   type SupplierWaitingRow,
 } from '@/lib/supplierInvoices'
 import type { StatementSupplier } from '@/lib/supplierInvoicesData'
@@ -20,14 +34,50 @@ import type { StatementSupplier } from '@/lib/supplierInvoicesData'
 /** If the browser never reports the dialog closed, the sheet leaves anyway. */
 const AFTERPRINT_FALLBACK_MS = 120_000
 
+/**
+ * The page box (owner 2026-12-13, the approved drawing): A4 with the page
+ * line in the bottom margin (`quotationPageCss`, 12 mm), each page a box of
+ * 284 mm — 1 mm under the printable 285 mm, so no box ever spills onto a
+ * blank page — with 12 mm above, 10 mm at the sides and 1 mm under the
+ * footer.
+ */
+const PAGE_BOX_MM = 284
+const PAD_TOP_MM = 12
+const PAD_BOTTOM_MM = 1
+/** The gaps of the drawing: under the header and the supplier row, above
+ *  the totals box, and at the least above the footer. */
+const TOTALS_GAP_PX = 16
+const FOOTER_GAP_PX = 18
+/** Rounding of the collapsed table borders, per page. */
+const SLACK_PX = 6
+
+/** The table's columns in the drawing, from the start (right). */
+const COLUMN_WIDTHS = [24, 198, 52, 60, 96, 96, 96, 96] as const
+
+/** The footer's facts in the drawing: the numbers, then the address; the
+ *  phone and the email are left out on the owner's word («بدون رقم
+ *  وايميل»). */
+const FOOTER_FACTS: readonly CompanyProfileFactKey[] = [
+  'vatNumber',
+  'unifiedNumber',
+  'address',
+]
+const FACT_ICONS: Readonly<Partial<Record<CompanyProfileFactKey, LucideIcon>>> = {
+  vatNumber: Receipt,
+  unifiedNumber: Building,
+  address: MapPin,
+}
+
 export interface SupplierStatementPrintSheetProps {
   /** The ticked rows of ONE supplier, read again just before printing. */
   rows: readonly SupplierWaitingRow[]
   /** The work month's first day. */
   monthStart: string
-  /** The lessor's identity (VAT and CR numbers); null for an owner class or
-   *  when it could not be read (the name then comes from the rows). */
+  /** The lessor's name and bank account; null for an owner class or when it
+   *  could not be read (the name then comes from the rows, no bank box). */
   supplier: StatementSupplier | null
+  /** The company block of the footer (the profile by default). */
+  company?: CompanyProfile
   /** The print dialog closed (or never opened): the sheet is unmounted. */
   onDone: () => void
 }
@@ -35,33 +85,6 @@ export interface SupplierStatementPrintSheetProps {
 /** Bilingual like the PO sheet: every label in Arabic, then in English. */
 const ar = (key: TranslationKey) => translations.ar[key]
 const en = (key: TranslationKey) => translations.en[key]
-
-function En({ children }: { children: ReactNode }) {
-  return (
-    <bdi dir="ltr" className="text-[10px] font-normal text-muted">
-      {children}
-    </bdi>
-  )
-}
-
-function Inline({ k }: { k: TranslationKey }) {
-  return (
-    <>
-      {ar(k)} <span className="text-border">/</span> <En>{en(k)}</En>
-    </>
-  )
-}
-
-function Stacked({ k, text }: { k?: TranslationKey; text?: [string, string] }) {
-  const [arabic, english] = text ?? [ar(k!), en(k!)]
-  return (
-    <>
-      {arabic}
-      <br />
-      <En>{english}</En>
-    </>
-  )
-}
 
 /** The plate as «1128 XVV» (digits, then the letters), else the chassis. */
 function plateOrChassis(plate: string | null, chassis: string | null): string | null {
@@ -72,50 +95,333 @@ function plateOrChassis(plate: string | null, chassis: string | null): string | 
   return chassis
 }
 
-/** «200 ساعة» with «hours» under it (days for a day or week price): the
- *  figure in its own LTR node, the unit after it. */
-function Quantity({ value, days }: { value: number | null; days: boolean }) {
+/** A unit's rows, in order: a page break never parts them. */
+function groupsOf(statement: Statement): StatementLine[][] {
+  const groups: StatementLine[][] = []
+  for (const line of statement.lines) {
+    const last = groups[groups.length - 1]
+    if (last && last[0].group === line.group) last.push(line)
+    else groups.push([line])
+  }
+  return groups
+}
+
+/** Reads the measuring copy once and splits the units over the pages. */
+function measurePages(root: HTMLElement): number[][] {
+  const height = (element: Element | null) =>
+    element ? element.getBoundingClientRect().height : 0
+  const page = root.querySelector('[data-statement="page"]')
+  const table = root.querySelector('[data-statement="table"]')
+  const top =
+    page && table
+      ? table.getBoundingClientRect().top -
+        page.getBoundingClientRect().top -
+        PAD_TOP_MM * STATEMENT_MM
+      : 0
+  return paginateStatement({
+    page: (PAGE_BOX_MM - PAD_TOP_MM - PAD_BOTTOM_MM) * STATEMENT_MM - SLACK_PX,
+    top,
+    head: height(root.querySelector('[data-statement="head"]')),
+    groups: [...root.querySelectorAll('[data-statement="group"]')].map(height),
+    closing:
+      TOTALS_GAP_PX +
+      height(root.querySelector('[data-statement="totals"]')) +
+      FOOTER_GAP_PX +
+      height(root.querySelector('[data-statement="footer"]')),
+  })
+}
+
+/** A money figure: Inter, tabular, two decimals with thousands commas. */
+function Money({
+  value,
+  className = 'font-medium',
+}: {
+  value: number | null
+  className?: string
+}) {
   if (value === null) return <span className="text-muted">—</span>
   return (
-    <>
-      <span className="inline-flex items-baseline gap-1">
-        <bdi dir="ltr" className="tabular-nums">
-          {formatFigure(value)}
+    <bdi dir="ltr" className={`tabular-nums ${className}`}>
+      {formatSupplierPoPrice(value)}
+    </bdi>
+  )
+}
+
+/** The figure with the riyal at its end (the left on this sheet); `hidden`
+ *  keeps the room so the figures above line up with the last one. */
+function WithRiyal({
+  value,
+  className,
+  hidden = false,
+}: {
+  value: number
+  className: string
+  hidden?: boolean
+}) {
+  return (
+    <span className="inline-flex items-center gap-1">
+      <Money value={value} className={className} />
+      <RiyalSign size="9px" className={hidden ? 'invisible' : undefined} />
+    </span>
+  )
+}
+
+function HeadCell({ k, text }: { k?: TranslationKey; text?: [string, string] }) {
+  const [arabic, english] = text ?? [ar(k!), en(k!)]
+  return (
+    <th scope="col" className="border bg-surface-hover px-2 py-1.5 text-center align-middle">
+      <span className="block font-bold">{arabic}</span>
+      <bdi dir="ltr" className="block text-[9px] font-normal leading-[13px] text-muted">
+        {english}
+      </bdi>
+    </th>
+  )
+}
+
+function StatementTable({
+  groups,
+  measuring = false,
+}: {
+  groups: readonly StatementLine[][]
+  measuring?: boolean
+}) {
+  const rate = String(SUPPLIER_VAT_RATE)
+  const cell = 'border px-2 py-1.5 text-center align-middle'
+  return (
+    <table
+      data-statement={measuring ? 'table' : undefined}
+      className="w-full table-fixed border-collapse"
+    >
+      <colgroup>
+        {COLUMN_WIDTHS.map((width, index) => (
+          <col key={index} style={{ width }} />
+        ))}
+      </colgroup>
+      <thead data-statement={measuring ? 'head' : undefined}>
+        <tr>
+          <th
+            scope="col"
+            className="border bg-surface-hover px-1.5 py-1.5 text-center align-middle font-semibold"
+          >
+            #
+          </th>
+          <HeadCell k="supplierStmtDescription" />
+          <HeadCell k="supplierStmtUnit" />
+          <HeadCell k="supplierStmtQuantity" />
+          <HeadCell k="supplierStmtUnitPrice" />
+          <HeadCell k="supplierStmtBeforeVat" />
+          <HeadCell
+            text={[ar('supplierStmtVat'), en('supplierStmtVat').replace('{rate}', rate)]}
+          />
+          <HeadCell k="supplierPoPrintTotal" />
+        </tr>
+      </thead>
+      {groups.map((group) => (
+        <tbody
+          key={group[0].group}
+          data-statement={measuring ? 'group' : undefined}
+          className="break-inside-avoid"
+        >
+          {group.map((line) => {
+            const identifier = plateOrChassis(line.plate, line.chassis)
+            const unitKey: TranslationKey = line.days ? 'supplierStmtDay' : 'supplierStmtHour'
+            return (
+              <tr key={line.key} className={line.number % 2 === 0 ? 'bg-surface' : undefined}>
+                <td className={`${cell} px-1.5 tabular-nums text-muted`}>{line.number}</td>
+                <td className={cell}>
+                  <span className="flex items-center justify-center gap-2">
+                    <bdi dir="ltr" className="font-semibold">
+                      {line.code ?? '—'}
+                    </bdi>
+                    {line.additional && (
+                      <span className="text-[9px] font-medium text-muted">
+                        {ar('supplierStmtExtraShift')}
+                      </span>
+                    )}
+                  </span>
+                  {(line.type || identifier) && (
+                    <span className="flex flex-wrap items-center justify-center gap-x-1.5 text-[9px] leading-[13px] text-muted">
+                      {line.type && <bdi>{line.type}</bdi>}
+                      {line.type && identifier && (
+                        <span aria-hidden="true" className="size-[3px] rounded-full bg-muted" />
+                      )}
+                      {identifier && <bdi dir="ltr">{identifier}</bdi>}
+                    </span>
+                  )}
+                </td>
+                <td className={`${cell} px-1.5`}>
+                  <span className="block">{ar(unitKey)}</span>
+                  <bdi dir="ltr" className="block text-[9px] leading-[13px] text-muted">
+                    {en(unitKey)}
+                  </bdi>
+                </td>
+                <td className={cell}>
+                  {line.quantity === null ? (
+                    <span className="text-muted">—</span>
+                  ) : (
+                    <bdi dir="ltr" className="tabular-nums">
+                      {formatFigure(line.quantity)}
+                    </bdi>
+                  )}
+                </td>
+                <td className={cell}>
+                  <Money value={line.unitPrice} />
+                </td>
+                <td className={cell}>
+                  <Money value={line.amount} />
+                </td>
+                <td className={cell}>
+                  <Money value={line.vat} />
+                </td>
+                <td className={cell}>
+                  <WithRiyal value={line.total} className="font-semibold" />
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      ))}
+    </table>
+  )
+}
+
+function Totals({ statement, measuring = false }: { statement: Statement; measuring?: boolean }) {
+  const rate = String(SUPPLIER_VAT_RATE)
+  const row = (
+    label: [string, string],
+    value: number,
+    { final = false }: { final?: boolean } = {},
+  ) => (
+    <div className={`flex items-center gap-3 ${final ? 'border-t pt-2' : ''}`}>
+      <dt className={final ? 'font-bold' : undefined}>
+        <span className="block">{label[0]}</span>
+        <bdi dir="ltr" className="block text-[9px] font-normal leading-[13px] text-muted">
+          {label[1]}
         </bdi>
-        <span>{quantityUnit(value, days, 'ar')}</span>
-      </span>
-      <br />
-      <En>{quantityUnit(value, days, 'en')}</En>
-    </>
+      </dt>
+      <span aria-hidden="true" className="min-w-3 flex-1 border-b" />
+      <dd className="m-0">
+        <WithRiyal
+          value={value}
+          className={final ? 'font-bold' : 'font-semibold'}
+          hidden={!final}
+        />
+      </dd>
+    </div>
+  )
+  return (
+    <div
+      data-statement={measuring ? 'totals' : undefined}
+      className="flex break-inside-avoid justify-end"
+      style={{ marginTop: TOTALS_GAP_PX }}
+    >
+      <dl className="m-0 w-[302px] space-y-2 rounded border p-3">
+        {row([ar('supplierPoPrintBeforeVat'), en('supplierPoPrintBeforeVat')], statement.subtotal)}
+        {row(
+          [
+            ar('supplierPoPrintVat').replace('{rate}', rate),
+            en('supplierPoPrintVat').replace('{rate}', rate),
+          ],
+          statement.vat,
+        )}
+        {row([ar('supplierPoPrintTotal'), en('supplierPoPrintTotal')], statement.total, {
+          final: true,
+        })}
+      </dl>
+    </div>
+  )
+}
+
+function FooterFact({ fact }: { fact: CompanyProfileFact }) {
+  const Icon = FACT_ICONS[fact.key]
+  return (
+    <span className="flex items-center gap-1 whitespace-nowrap">
+      {Icon && <Icon aria-hidden="true" size={12} className="shrink-0 text-[var(--brand-charcoal)]" />}
+      <span className="text-[8.5px] text-muted">{ar(fact.label)}</span>
+      <span className="text-[9px] text-placeholder">/</span>
+      <bdi dir="ltr" className="text-[9px] text-muted">
+        {en(fact.label)}
+      </bdi>
+      <bdi dir="ltr" className="text-[8.5px] font-medium">
+        {fact.key === 'address' ? fact.valueEn : fact.value}
+      </bdi>
+    </span>
+  )
+}
+
+/**
+ * The company block (owner 2026-12-13): the footer of the quotation's new
+ * drawing that he pasted into the statement himself («شوف انا اضفت الذيل من
+ * عروض الاسعار»), without the phone and the email («بدون رقم وايميل»), the
+ * closing phrase and the electronic line («شيل مستند صادر»), with the
+ * company's name («اسم الشركة؟»). Read from the company profile.
+ */
+function CompanyFooter({ company, measuring = false }: { company: CompanyProfile; measuring?: boolean }) {
+  const facts = companyProfileFacts(company)
+  const fact = (key: CompanyProfileFactKey) => facts.find((item) => item.key === key)
+  const numbers = FOOTER_FACTS.filter((key) => key !== 'address')
+    .map(fact)
+    .filter((item): item is CompanyProfileFact => Boolean(item))
+  const address = fact('address')
+  const separator = <span aria-hidden="true" className="h-7 w-px shrink-0 bg-border" />
+  return (
+    <footer data-statement={measuring ? 'footer' : undefined} className="break-inside-avoid">
+      <div aria-hidden="true" className="h-0.5 bg-[var(--brand-amber)]" />
+      <div className="mt-2 flex min-h-7 items-center justify-between gap-2">
+        <div className="flex flex-col gap-0.5 text-[var(--brand-charcoal)]">
+          <span className="text-[11px] font-bold leading-[14px]">{company.nameAr}</span>
+          <bdi dir="ltr" className="text-[9px] font-medium leading-[11px]">
+            {company.nameEn}
+          </bdi>
+        </div>
+        {separator}
+        <div className="flex flex-col items-start gap-1">
+          {numbers.map((item) => (
+            <FooterFact key={item.key} fact={item} />
+          ))}
+        </div>
+        {address && <FooterFact fact={address} />}
+        {separator}
+      </div>
+    </footer>
   )
 }
 
 /**
  * «مستخلص» (owner 2026-12-13: «نبغى طباعة مستخلص, بحيث المشتريات عندنا يقدر
- * يحدد معدات مورد, ويصدر مستخلص PDF»): the ticked units of ONE supplier on
- * «بانتظار الفوترة», printed through the browser exactly as the PO PDF is
- * (`SupplierPoPrintSheet`: portaled to body, hidden on screen, the only thing
- * printed through the shared `po-print-sheet` rule of `src/index.css`, the
- * light tokens of `print-export`, A4 with the sheet's own padding, unmounted
- * on `afterprint`). Nothing is fetched or stored here.
+ * يحدد معدات مورد, ويصدر مستخلص PDF»; the drawing approved the same day,
+ * «معتمد», Figma 482:44015): the ticked units of ONE supplier on «بانتظار
+ * الفوترة», printed through the browser exactly as the PO PDF is (portaled
+ * to body, hidden on screen, the only thing printed through the shared
+ * `po-print-sheet` rule of `src/index.css`, the light tokens of
+ * `print-export`, unmounted on `afterprint`). Nothing is fetched or stored
+ * here.
  *
- * What the supplier sees is exactly his list: the unit number, its type, the
- * plate or the chassis, the hours — the SUPPLIER's («ساعات المورد», days for
- * a day or week price) — and, when the unit has additional work, a second row
- * with the additional figure; the due of each row; then before VAT, VAT 15%
- * and the total. The header is the PO sheet's: the logo, the title, the buyer
- * (العزاني) and the supplier with its VAT and CR numbers when it has them,
- * the work month and the print date. No client name, client figure, price,
+ * The sheet: the logo, the title and the month; the supplier with its bank
+ * account when an IBAN is stored; the eight columns (# | البيان | الوحدة |
+ * الكمية | سعر الوحدة | الاجمالي قبل الضريبة | الضريبة | الاجمالي) with the
+ * additional work on a numbered row of its own; the totals box (the sums of
+ * the columns); the company block at the bottom of the LAST page and the
+ * page line on every page. It is laid out in two steps: a hidden copy is
+ * measured once, then the units are split over A4 boxes
+ * (`paginateStatement`) so the company block sits directly above the page
+ * line however short or long the table is. No client name, client figure,
  * deduction reason or note.
  */
 export function SupplierStatementPrintSheet({
   rows,
   monthStart,
   supplier,
+  company = COMPANY_PROFILE,
   onDone,
 }: SupplierStatementPrintSheetProps) {
+  const measureRef = useRef<HTMLDivElement>(null)
   const logoRef = useRef<HTMLImageElement>(null)
+  const bankLogoRef = useRef<HTMLImageElement>(null)
+  const [pages, setPages] = useState<number[][] | null>(null)
   const [logoSettled, setLogoSettled] = useState(false)
+  const [bankLogoSettled, setBankLogoSettled] = useState(false)
+  const [issuedAt] = useState(() => printIssuedAtLabel(new Date()))
   const printed = useRef(false)
   const doneRef = useRef(onDone)
   doneRef.current = onDone
@@ -130,11 +436,37 @@ export function SupplierStatementPrintSheet({
     en,
   )
   const monthKey = monthKeyOf(monthStart)
-  const statement = statementOf(rows)
+  const statement = useMemo(() => statementOf(rows), [rows])
+  const groups = useMemo(() => groupsOf(statement), [statement])
+  // The bank box only for an IBAN the supplier's record holds.
+  const iban = supplier?.iban?.replace(/\s+/g, '') || null
+  const bankName = supplier?.bank_name?.trim() || null
+  const bankLogo = iban ? bankLogoOf(bankName) : null
 
+  // Step 1: measure the hidden copy once the fonts are in.
   useEffect(() => {
-    if (printed.current) return
+    if (pages) return
+    let cancelled = false
+    const fontsReady =
+      typeof document.fonts?.ready?.then === 'function'
+        ? document.fonts.ready
+        : Promise.resolve()
+    void fontsReady.then(() =>
+      window.requestAnimationFrame(() => {
+        if (cancelled || !measureRef.current) return
+        setPages(measurePages(measureRef.current))
+      }),
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [pages])
+
+  // Step 2: print once the pages are laid out and both logos are in.
+  useEffect(() => {
+    if (printed.current || !pages) return
     if (!logoSettled && !logoRef.current?.complete) return
+    if (bankLogo && !bankLogoSettled && !bankLogoRef.current?.complete) return
     printed.current = true
     const previousTitle = document.title
     let finished = false
@@ -161,32 +493,124 @@ export function SupplierStatementPrintSheet({
       window.removeEventListener('afterprint', finish)
       window.clearTimeout(fallback)
     }
-  }, [logoSettled, names.ar, monthKey])
+  }, [pages, logoSettled, bankLogoSettled, bankLogo, names.ar, monthKey])
 
-  // The quantity column says hours, days, or both when the units mix.
-  const quantityKey: TranslationKey = statement.units.every((unit) => unit.days)
-    ? 'supplierStmtDays'
-    : statement.units.some((unit) => unit.days)
-      ? 'supplierStmtHoursOrDays'
-      : 'supplierStmtHours'
-  const cell = 'border px-2 py-1.5 align-top'
-  const rate = String(SUPPLIER_VAT_RATE)
-  const vatLabel: [string, string] = [
-    ar('supplierPoPrintVat').replace('{rate}', rate),
-    en('supplierPoPrintVat').replace('{rate}', rate),
-  ]
-  const totalRow = (label: ReactNode, amount: ReactNode, className = '') => (
-    <div className={`flex items-center gap-3 ${className}`}>
-      <dt className="leading-tight">{label}</dt>
-      <span aria-hidden="true" className="min-w-3 flex-1 border-b" />
-      <dd className="m-0">{amount}</dd>
-    </div>
-  )
   const headerFacts: { key: TranslationKey; value: string }[] = [
     { key: 'supplierStmtMonth', value: monthLabel(monthKey, 'en') },
     { key: 'supplierStmtPrintDate', value: formatDate(saudiDateKey(new Date().toISOString())) },
   ]
 
+  const top = (measuring: boolean) => (
+    <>
+      <header className="mb-4 grid grid-cols-[1fr_auto_1fr] items-center gap-4 border-b pb-3">
+        <img
+          ref={measuring ? undefined : logoRef}
+          onLoad={measuring ? undefined : () => setLogoSettled(true)}
+          onError={measuring ? undefined : () => setLogoSettled(true)}
+          src="/azzanco-logo-full.png"
+          alt=""
+          className="h-[60px] w-auto justify-self-start object-contain"
+        />
+        <div className="text-center">
+          <h1 className="text-xl font-bold leading-tight">{ar('supplierStmtTitle')}</h1>
+          <p className="text-sm font-semibold" dir="ltr">
+            {en('supplierStmtTitle')}
+          </p>
+          <p className="mt-0.5 text-[12px]">{monthLabel(monthKey, 'ar')}</p>
+        </div>
+        <dl className="m-0 justify-self-end space-y-0.5 text-[11px]" dir="ltr">
+          {headerFacts.map((fact) => (
+            <div key={fact.key} className="flex gap-1.5">
+              <dt className="text-muted">{en(fact.key)}:</dt>
+              <dd className="m-0 font-semibold">{fact.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </header>
+
+      <div className={`mb-4 grid gap-4 ${iban ? 'grid-cols-2' : 'grid-cols-1'}`}>
+        <section className="flex min-h-[76px] flex-col gap-0.5 rounded border p-3">
+          <h2 className="flex items-baseline gap-1 text-[11px] font-normal text-muted">
+            <span>{ar('supplierPoSupplier')}</span>
+            <span className="text-border">/</span>
+            <bdi dir="ltr" className="text-[10px]">
+              {en('supplierPoSupplier')}
+            </bdi>
+          </h2>
+          <p className="text-[12px] font-bold leading-[17px]">{names.ar}</p>
+          {names.en && (
+            <p className="text-[10px] leading-[17px] text-muted">
+              <bdi dir="ltr">{names.en}</bdi>
+            </p>
+          )}
+        </section>
+        {iban && (
+          <section className="flex min-h-[76px] items-center rounded border p-3">
+            <div className="flex items-center gap-2.5">
+              <div className="flex flex-col gap-0.5">
+                {bankName && (
+                  <span className="text-[12px] font-bold leading-[17px]">{bankName}</span>
+                )}
+                <span className="flex items-center gap-1.5 leading-[17px]">
+                  <span className="text-[11px] text-muted">{ar('supplierStmtIban')}</span>
+                  <bdi dir="ltr" className="text-[12px] font-medium tabular-nums">
+                    {formatIban(iban)}
+                  </bdi>
+                </span>
+              </div>
+              {bankLogo && (
+                <span
+                  aria-hidden="true"
+                  className={`inline-flex h-7 w-12 shrink-0 items-center justify-center overflow-hidden rounded-md border px-1 ${
+                    bankLogo.onDark
+                      ? 'border-transparent bg-[var(--logo-tile-dark)]'
+                      : 'bg-[var(--logo-tile)]'
+                  }`}
+                >
+                  <img
+                    ref={measuring ? undefined : bankLogoRef}
+                    onLoad={measuring ? undefined : () => setBankLogoSettled(true)}
+                    onError={measuring ? undefined : () => setBankLogoSettled(true)}
+                    src={bankLogo.src}
+                    alt=""
+                    loading="eager"
+                    className="max-h-full max-w-full object-contain"
+                  />
+                </span>
+              )}
+            </div>
+          </section>
+        )}
+      </div>
+    </>
+  )
+
+  const pageClass =
+    'mx-auto flex w-[210mm] max-w-full flex-col px-[10mm] pb-[1mm] pt-[12mm] text-[10px] leading-[15px]'
+
+  if (!pages)
+    // The measuring copy: laid out off screen, read once, then replaced.
+    return createPortal(
+      <div
+        ref={measureRef}
+        className="print-export bg-bg text-fg"
+        dir="rtl"
+        lang="ar"
+        aria-hidden="true"
+        style={{ position: 'fixed', top: 0, left: -10000, visibility: 'hidden' }}
+      >
+        <div data-statement="page" className={pageClass}>
+          {top(true)}
+          <StatementTable groups={groups} measuring />
+          <Totals statement={statement} measuring />
+          <div style={{ height: FOOTER_GAP_PX }} />
+          <CompanyFooter company={company} measuring />
+        </div>
+      </div>,
+      document.body,
+    )
+
+  const last = pages.length - 1
   return createPortal(
     <div
       className="po-print-sheet print-export hidden bg-bg text-fg [-webkit-print-color-adjust:exact] [print-color-adjust:exact]"
@@ -194,181 +618,26 @@ export function SupplierStatementPrintSheet({
       lang="ar"
       aria-hidden="true"
     >
-      <style>{'@page { size: A4 portrait; margin: 0; }'}</style>
-      <div className="mx-auto max-w-[210mm] px-[10mm] py-[12mm] text-[12px] leading-snug [-webkit-box-decoration-break:clone] [box-decoration-break:clone]">
-        <header className="mb-4 grid grid-cols-[1fr_auto_1fr] items-center gap-4 border-b pb-3">
-          <img
-            ref={logoRef}
-            onLoad={() => setLogoSettled(true)}
-            onError={() => setLogoSettled(true)}
-            src="/azzanco-logo-full.png"
-            alt=""
-            className="h-[18mm] w-auto justify-self-start object-contain"
-          />
-          <div className="text-center">
-            <h1 className="text-xl font-bold leading-tight">
-              {ar('supplierStmtTitle')}
-            </h1>
-            <p className="text-sm font-semibold" dir="ltr">
-              {en('supplierStmtTitle')}
-            </p>
-            <p className="mt-1">{monthLabel(monthKey, 'ar')}</p>
-          </div>
-          <dl className="m-0 justify-self-end space-y-0.5 text-[11px]" dir="ltr">
-            {headerFacts.map((fact) => (
-              <div key={fact.key} className="flex gap-1.5">
-                <dt className="text-muted">{en(fact.key)}:</dt>
-                <dd className="m-0 font-semibold">{fact.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </header>
-
-        <div className="mb-4 grid grid-cols-2 gap-4">
-          <section className="rounded border p-3">
-            <h2 className="text-[11px] text-muted">
-              <Inline k="supplierPoPrintBuyer" />
-            </h2>
-            <p className="font-semibold">
-              <Stacked k="supplierPoPrintBuyerName" />
-            </p>
-          </section>
-          <section className="rounded border p-3">
-            <h2 className="text-[11px] text-muted">
-              <Inline k="supplierPoSupplier" />
-            </h2>
-            <p className="font-semibold">
-              {names.ar}
-              {names.en && (
-                <>
-                  <br />
-                  <En>{names.en}</En>
-                </>
-              )}
-            </p>
-            {(
-              [
-                ['supplierPoPrintVatNumber', supplier?.tax_number],
-                ['supplierPoPrintCrNumber', supplier?.commercial_register],
-              ] as const
-            ).map(([key, value]) =>
-              value?.trim() ? (
-                <p key={key} className="mt-1 text-[11px]">
-                  <span className="text-muted">
-                    <Inline k={key} />:
-                  </span>{' '}
-                  <bdi dir="ltr" className="font-semibold">
-                    {value}
-                  </bdi>
-                </p>
-              ) : null,
-            )}
-          </section>
-        </div>
-
-        <table className="w-full table-fixed border-collapse">
-          <colgroup>
-            <col style={{ width: '6%' }} />
-            <col style={{ width: '14%' }} />
-            <col style={{ width: '26%' }} />
-            <col style={{ width: '18%' }} />
-            <col style={{ width: '16%' }} />
-            <col style={{ width: '20%' }} />
-          </colgroup>
-          <thead className="[display:table-header-group]">
-            <tr>
-              <th scope="col" className={`${cell} bg-surface-hover text-start font-semibold`}>
-                #
-              </th>
-              {(
-                [
-                  'supplierStmtUnitNumber',
-                  'supplierStmtUnitType',
-                  'supplierStmtPlate',
-                  quantityKey,
-                  'supplierStmtDue',
-                ] as const
-              ).map((key) => (
-                <th
-                  key={key}
-                  scope="col"
-                  className={`${cell} bg-surface-hover font-semibold ${key === 'supplierStmtDue' ? 'text-end' : 'text-start'}`}
-                >
-                  <Stacked k={key} />
-                </th>
-              ))}
-            </tr>
-          </thead>
-          {statement.units.map((unit, index) => {
-            const span = unit.additional ? 2 : 1
-            const identifier = plateOrChassis(unit.plate, unit.chassis)
-            return (
-              // One body per unit, so its two rows stay on one page.
-              <tbody key={unit.key} className="break-inside-avoid">
-                <tr className={index % 2 ? 'bg-surface' : undefined}>
-                  <td rowSpan={span} className={`${cell} tabular-nums text-muted`}>
-                    {index + 1}
-                  </td>
-                  <td rowSpan={span} className={`${cell} font-semibold`}>
-                    <bdi dir="ltr">{unit.code ?? '—'}</bdi>
-                  </td>
-                  <td className={`${cell} break-words`}>{unit.type ?? '—'}</td>
-                  <td rowSpan={span} className={cell}>
-                    {identifier ? <bdi dir="ltr">{identifier}</bdi> : '—'}
-                  </td>
-                  <td className={cell}>
-                    <Quantity value={unit.quantity} days={unit.days} />
-                  </td>
-                  <td className={`${cell} text-end font-medium`}>
-                    <Price value={unit.due} />
-                  </td>
-                </tr>
-                {unit.additional && (
-                  <tr className={index % 2 ? 'bg-surface' : undefined}>
-                    <td className={`${cell} text-muted`}>
-                      <Stacked
-                        k={unit.days ? 'supplierStmtAdditionalDays' : 'supplierStmtAdditional'}
-                      />
-                    </td>
-                    <td className={cell}>
-                      <Quantity value={unit.additional.quantity} days={unit.days} />
-                    </td>
-                    <td className={`${cell} text-end font-medium`}>
-                      <Price value={unit.additional.due} />
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            )
-          })}
-        </table>
-
-        <div className="mt-3 flex break-inside-avoid justify-end">
-          <dl className="m-0 w-full max-w-[80mm] space-y-2 rounded border p-3">
-            {totalRow(
-              <Stacked k="supplierPoPrintBeforeVat" />,
-              <span className="font-semibold">
-                <Price value={statement.subtotal} />
-              </span>,
-            )}
-            {totalRow(
-              <Stacked text={vatLabel} />,
-              <span className="font-medium">
-                <Price value={statement.vat} />
-              </span>,
-            )}
-            {totalRow(
-              <span className="font-semibold">
-                <Stacked k="supplierPoPrintTotal" />
-              </span>,
-              <span className="font-bold">
-                <Price value={statement.total} />
-              </span>,
-              'border-t pt-2',
-            )}
-          </dl>
-        </div>
-      </div>
+      <style>{quotationPageCss(issuedAt, 'both')}</style>
+      {pages.map((indexes, page) => (
+        <section
+          key={page}
+          className={`${pageClass} ${page < last ? '[break-after:page]' : ''}`}
+          style={{ height: `${PAGE_BOX_MM}mm` }}
+        >
+          {page === 0 && top(false)}
+          {indexes.length > 0 && (
+            <StatementTable groups={indexes.map((index) => groups[index])} />
+          )}
+          {page === last && (
+            <>
+              <Totals statement={statement} />
+              <div className="flex-1" style={{ minHeight: FOOTER_GAP_PX }} />
+              <CompanyFooter company={company} />
+            </>
+          )}
+        </section>
+      ))}
     </div>,
     document.body,
   )

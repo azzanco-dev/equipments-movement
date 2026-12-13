@@ -93,6 +93,7 @@ const WAITING_SELECT = [
   'supplier_received_from',
   'supplier_price',
   'supplier_rate_unit',
+  'standard_hours',
   'supplier_additional_amount',
   'supplier_due_basic',
   'supplier_due_additional',
@@ -225,12 +226,14 @@ export async function attachSalesInvoices(
   }
 }
 
-/** The supplier's identity on the «مستخلص»: the name, the VAT and CR
- *  numbers (printed only when present, as the PO PDF does). */
+/** The supplier on the «مستخلص» (owner 2026-12-13): the name and the bank
+ *  account the payment goes to («اسحب الايبان حق المورد على اساس انه الي
+ *  بيتحول عليه»), printed beside the name when an IBAN is stored. An owner
+ *  class has no lessor row, so no bank account. */
 export interface StatementSupplier {
   name: string | null
-  tax_number: string | null
-  commercial_register: string | null
+  bank_name: string | null
+  iban: string | null
 }
 
 export async function fetchStatementSupplier(
@@ -238,7 +241,7 @@ export async function fetchStatementSupplier(
 ): Promise<StatementSupplier | null> {
   const { data, error } = await supabase
     .from('lessors')
-    .select('name,tax_number,commercial_register')
+    .select('name,bank_name,iban')
     .eq('id', lessorId)
     .maybeSingle()
   if (error) throw error
