@@ -300,6 +300,15 @@ const QuotationDetail = dynamic(
     ),
   { loading: screenLoading },
 )
+// «فواتير الموردين» (migration 0239, owner 2026-12-13): behind
+// `purchasing.view`; the writes inside need `purchasing.manage`.
+const SupplierInvoicesScreen = dynamic(
+  () =>
+    import('@/screens/purchasing/SupplierInvoicesScreen').then(
+      (module) => module.SupplierInvoicesScreen,
+    ),
+  { loading: screenLoading },
+)
 // «فواتير المبيعات» (migration 0236, owner 2026-12-09): the list, «فاتورة
 // جديدة» and the invoice page, behind the `sales.view` / `sales.manage` gates.
 const SalesInvoicesListScreen = dynamic(
@@ -441,6 +450,7 @@ const NAV_CHILD_LABELS: Record<NavChildKey, TranslationKey> = {
   projects: 'projects',
   'purchasing/orders': 'supplierPos',
   'purchasing/units': 'siteUnits',
+  'purchasing/invoices': 'supplierInvoices',
   'sales/timesheets': 'cardTimesheets',
   'sales/months': 'cardMonths',
   'sales/invoices': 'salesInvoices',
@@ -898,6 +908,15 @@ function AppContent() {
                 onSelectPo={(id) => router.push(`/purchasing/${id}`)}
                 onSelectMovement={
                   shell.pages.has('movements/:id') ? openMovement : undefined
+                }
+              />
+            )}
+            {page === 'purchasing/invoices' && (
+              <SupplierInvoicesScreen
+                onOpenPo={
+                  shell.pages.has('purchasing/:id')
+                    ? (id) => router.push(`/purchasing/${id}`)
+                    : undefined
                 }
               />
             )}

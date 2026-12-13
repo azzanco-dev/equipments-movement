@@ -54,6 +54,8 @@ export type NavChildKey =
   | 'projects'
   | 'purchasing/orders'
   | 'purchasing/units'
+  // 0239: «فواتير الموردين».
+  | 'purchasing/invoices'
   | 'sales/timesheets'
   | 'sales/months'
   // 0236: «فواتير المبيعات».
@@ -149,6 +151,8 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
       { key: 'purchasing/orders', requires: [{ key: 'purchasing.view' }] },
       // «المعدات في المشاريع» (owner 2026-10-24, migration 0147).
       { key: 'purchasing/units', requires: [{ key: 'purchasing.view' }] },
+      // «فواتير الموردين» (0239, screens 2026-12-13).
+      { key: 'purchasing/invoices', requires: [{ key: 'purchasing.view' }] },
     ],
   },
   // Sales phase 1 (migration 0169, screens 2026-11-02): a parent like
@@ -508,6 +512,7 @@ export function routePageOf(segments: readonly string[]): RoutePage {
     // segment is a PO id.
     if (!second || second === 'orders') return 'purchasing/orders'
     if (second === 'units') return 'purchasing/units'
+    if (second === 'invoices') return 'purchasing/invoices'
     return 'purchasing/:id'
   }
   if (first === 'sales') {
@@ -645,6 +650,7 @@ const ADMIN_SHELL_PAGES: readonly RoutePage[] = [
   'purchasing',
   'purchasing/orders',
   'purchasing/units',
+  'purchasing/invoices',
   'purchasing/:id',
   'sales',
   'sales/timesheets',

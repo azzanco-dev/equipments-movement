@@ -707,7 +707,7 @@ test('the purchasing section, routes and page gates are keyed on purchasing.view
   // in the sidebar since 2026-10-20 («اظهر التبويب»).
   assert.match(
     nav.replace(/\s+/g, ' '),
-    /\{ key: 'purchasing', requires: \[\{ key: 'purchasing\.view' \}\], children: \[ \{ key: 'purchasing\/orders', requires: \[\{ key: 'purchasing\.view' \}\] \}, \/\/[^\n]*?\{ key: 'purchasing\/units', requires: \[\{ key: 'purchasing\.view' \}\] \}, \], \}/,
+    /\{ key: 'purchasing', requires: \[\{ key: 'purchasing\.view' \}\], children: \[ \{ key: 'purchasing\/orders', requires: \[\{ key: 'purchasing\.view' \}\] \}, \/\/[^\n]*?\{ key: 'purchasing\/units', requires: \[\{ key: 'purchasing\.view' \}\] \}, \/\/[^\n]*?\{ key: 'purchasing\/invoices', requires: \[\{ key: 'purchasing\.view' \}\] \}, \], \}/,
   )
   // The pages open for purchasing.view, the menu lists the parent with its
   // section, and a purchasing-only user lands on the PO list.
@@ -719,7 +719,10 @@ test('the purchasing section, routes and page gates are keyed on purchasing.view
   assert.ok(navLib.canOpenPage(state.permissions, 'purchasing/orders'))
   assert.ok(navLib.canOpenPage(state.permissions, 'purchasing/:id'))
   assert.deepEqual(plain(navLib.visibleNavItems(state)), [
-    { key: 'purchasing', children: ['purchasing/orders', 'purchasing/units'] },
+    {
+      key: 'purchasing',
+      children: ['purchasing/orders', 'purchasing/units', 'purchasing/invoices'],
+    },
   ])
   const plan = navLib.planShell(state)
   assert.equal(plan.kind, 'admin')
@@ -736,7 +739,7 @@ test('the purchasing section, routes and page gates are keyed on purchasing.view
   assert.match(nav, /'purchasing\/:id': \[\{ key: 'purchasing\.view' \}\]/)
   assert.match(
     nav.replace(/\s+/g, ' '),
-    /if \(!second \|\| second === 'orders'\) return 'purchasing\/orders' if \(second === 'units'\) return 'purchasing\/units' return 'purchasing\/:id'/,
+    /if \(!second \|\| second === 'orders'\) return 'purchasing\/orders' if \(second === 'units'\) return 'purchasing\/units' if \(second === 'invoices'\) return 'purchasing\/invoices' return 'purchasing\/:id'/,
   )
   const shellPages = nav.slice(
     nav.indexOf('const ADMIN_SHELL_PAGES'),
@@ -744,7 +747,7 @@ test('the purchasing section, routes and page gates are keyed on purchasing.view
   )
   assert.match(
     shellPages,
-    /'purchasing',\s+'purchasing\/orders',\s+'purchasing\/units',\s+'purchasing\/:id',/,
+    /'purchasing',\s+'purchasing\/orders',\s+'purchasing\/units',\s+'purchasing\/invoices',\s+'purchasing\/:id',/,
   )
   // Only the admin shell: the field homes never list it.
   const fieldPages = nav.slice(

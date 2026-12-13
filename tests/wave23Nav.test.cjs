@@ -116,7 +116,10 @@ const CAPTURED = {
     // purchasing.view in the frozen legacy mapping too, so «المشتريات» is in
     // the admin menu; no other legacy role has it.
     // 2026-10-24: «المعدات في المشاريع» joins the purchasing section.
-    { key: 'purchasing', children: ['purchasing/orders', 'purchasing/units'] },
+    {
+      key: 'purchasing',
+      children: ['purchasing/orders', 'purchasing/units', 'purchasing/invoices'],
+    },
     { key: 'drivers' },
     // 2026-12-05 (owner «والمستخدمون داخل صفحة الاعدادات»): «المستخدمون» is
     // a hidden entry too, a card of the Settings hub.
@@ -293,7 +296,11 @@ test('a field home lists every section its permissions pass', () => {
       { key: 'equipment' },
       {
         key: 'purchasing',
-        children: ['purchasing/orders', 'purchasing/units'],
+        children: [
+          'purchasing/orders',
+          'purchasing/units',
+          'purchasing/invoices',
+        ],
       },
     ]
     assert.deepEqual(shownMenu(state), expected)

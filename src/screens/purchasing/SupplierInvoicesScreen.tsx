@@ -1,0 +1,715 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { usePathname, useSearchParams } from 'next/navigation'
+import { Pencil, ReceiptText } from 'lucide-react'
+import { usePermissions } from '@/auth/PermissionsContext'
+import { AsyncSearchSelect } from '@/components/AsyncSearchSelect'
+import { DataListPagination } from '@/components/data-list/DataListPagination'
+import { useListRequest } from '@/components/data-list/useListRequest'
+import { Price } from '@/components/purchasing/Price'
+import {
+  olderMonthKeys,
+  presetMonthKeys,
+} from '@/components/sales/CardMonthPicker'
+import { PoPill } from '@/components/sales/PoPill'
+import { UnitIdentityCell } from '@/components/sales/UnitIdentityCell'
+import { SupplierFiguresDialog } from '@/components/supplierInvoices/SupplierFiguresDialog'
+import {
+  Badge,
+  Button,
+  Checkbox,
+  DataTable,
+  EmptyState,
+  ErrorState,
+  IconButton,
+  Notice,
+  PageHeader,
+  PRIMARY_ACTIVE_TRIGGER,
+  SearchInput,
+  Select,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  ToastProvider,
+  Tooltip,
+  useToast,
+  type DataTableColumn,
+} from '@/components/ui'
+import { useI18n } from '@/i18n/I18nContext'
+import { localizedName } from '@/lib/localizedName'
+import {
+  currentSaudiMonthKey,
+  monthKeyOf,
+  monthLabel,
+  monthShortLabel,
+  monthStartOf,
+  type MonthKey,
+} from '@/lib/sales'
+import { fetchEarliestCardDay } from '@/lib/salesData'
+import {
+  canTick,
+  formatFigure,
+  markLines,
+  parseSupplierWaitingQuery,
+  partyNameOf,
+  rowFigures,
+  rowStatus,
+  selectionSummary,
+  shownDue,
+  SUPPLIER_STATUS_LABEL_KEYS,
+  SUPPLIER_STATUS_TONES,
+  SUPPLIER_WAITING_PARAMS,
+  suppliersWords,
+  unitsWords,
+  type SupplierWaitingRow,
+} from '@/lib/supplierInvoices'
+import {
+  companyOptionLoader,
+  companyProjectOptionLoader,
+  fetchFilterNames,
+  fetchSupplierWaitingPage,
+  supplierPartyOptionLoader,
+} from '@/lib/supplierInvoicesData'
+
+export interface SupplierInvoicesScreenProps {
+  /** Opens a supplier PO page; absent when the shell does not open it. */
+  onOpenPo?: (id: string) => void
+}
+
+/**
+ * «فواتير الموردين» (/purchasing/invoices, migration 0239, the Figma section
+ * the owner approved; stage 1 of the screens, 2026-12-13): «بانتظار الفوترة»,
+ * the SECOND MODEL (`466:10137`) — ONE flat list of the parties' unit-months
+ * of a work month over `supplier_invoice_waiting_units`, searched by code /
+ * plate / «ترقيم الشركة», filtered by supplier (the lessors and the owner
+ * classes تكوين / F / B), company and project (the project follows the
+ * company), sorted and paged in the database; the month from the presets
+ * («شهر اقدم» for the older ones). A row that cannot go on an invoice shows
+ * why and its box is locked; the ticked rows give the selection bar (one
+ * supplier per invoice). «ساعات المورد» opens «تعديل ساعات المورد» for
+ * `purchasing.manage` only (the pencil); a changed row carries «معدلة» with
+ * the client's figure under it and the hover text naming the other unit.
+ * Everything is in the URL, so Back restores it.
+ */
+export function SupplierInvoicesScreen(props: SupplierInvoicesScreenProps) {
+  // The toasts sit above the selection bar pinned to the bottom (the frame
+  // `474:10908`: the bar's total stays readable).
+  return (
+    <ToastProvider viewportClassName="bottom-24">
+      <SupplierWaitingScreen {...props} />
+    </ToastProvider>
+  )
+}
+
+const P = SUPPLIER_WAITING_PARAMS
+
+function SupplierWaitingScreen({ onOpenPo }: SupplierInvoicesScreenProps) {
+  const { t, lang } = useI18n()
+  const { can } = usePermissions()
+  const canManage = can('purchasing.manage')
+  const toast = useToast()
+  const pathname = usePathname()
+  const params = useSearchParams()
+  const query = useMemo(() => parseSupplierWaitingQuery(params), [params])
+
+  const currentMonth = currentSaudiMonthKey()
+  const presets = useMemo(() => presetMonthKeys(currentMonth), [currentMonth])
+  // The previous month by default: the month whose hours arrive now.
+  const month: MonthKey = query.month ?? presets[1]
+
+  const setParams = useCallback(
+    (values: Record<string, string | number | null>) => {
+      const next = new URLSearchParams(params.toString())
+      for (const [key, value] of Object.entries(values))
+        if (value === null || value === '') next.delete(key)
+        else next.set(key, String(value))
+      const text = next.toString()
+      if (text !== params.toString())
+        window.history.replaceState(null, '', text ? `${pathname}?${text}` : pathname)
+    },
+    [params, pathname],
+  )
+
+  // --- The month tabs: the presets, then «شهر اقدم» down to the first card.
+  const [earliestMonth, setEarliestMonth] = useState<MonthKey | null>(null)
+  useEffect(() => {
+    let live = true
+    fetchEarliestCardDay()
+      .then((day) => {
+        if (live) setEarliestMonth(day ? monthKeyOf(day) : null)
+      })
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [])
+  const older = olderMonthKeys(earliestMonth, currentMonth)
+  const monthTab = presets.includes(month) ? month : 'older'
+
+  // --- The search box: typed here, written to the URL ~300 ms later.
+  const [searchInput, setSearchInput] = useState(query.search)
+  const typing = useRef(false)
+  useEffect(() => {
+    if (!typing.current) setSearchInput(query.search)
+  }, [query.search])
+  useEffect(() => {
+    if (!typing.current) return
+    const timer = window.setTimeout(() => {
+      typing.current = false
+      setParams({ [P.search]: searchInput.trim() || null, [P.page]: null })
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [searchInput, setParams])
+
+  // --- The filters' names (restored from the URL).
+  const [names, setNames] = useState({ party: '', company: '', project: '' })
+  useEffect(() => {
+    let live = true
+    fetchFilterNames(
+      { party: query.party, companyId: query.company, projectId: query.project },
+      lang,
+      t,
+    )
+      .then((found) => {
+        if (live) setNames(found)
+      })
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [query.party, query.company, query.project, lang, t])
+  const loadParties = useMemo(() => supplierPartyOptionLoader(t), [t])
+  const loadCompanies = useMemo(() => companyOptionLoader(lang), [lang])
+  const loadProjects = useMemo(
+    () => companyProjectOptionLoader(lang, query.company),
+    [lang, query.company],
+  )
+
+  // --- The rows.
+  const [rows, setRows] = useState<SupplierWaitingRow[]>([])
+  const [total, setTotal] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(false)
+  const startRequest = useListRequest()
+  const fetchRows = useCallback(async () => {
+    const signal = startRequest()
+    setLoading(true)
+    setLoadError(false)
+    try {
+      const page = await fetchSupplierWaitingPage(
+        {
+          monthStart: monthStartOf(month),
+          search: query.search,
+          party: query.party,
+          companyId: query.company,
+          projectId: query.project,
+          sort: query.sort,
+          direction: query.direction,
+          page: query.page,
+          pageSize: query.pageSize,
+        },
+        signal,
+      )
+      if (signal.aborted) return
+      setRows(page.rows)
+      setTotal(page.count)
+    } catch {
+      if (signal.aborted) return
+      setLoadError(true)
+      setRows([])
+      setTotal(0)
+    }
+    setLoading(false)
+  }, [month, query, startRequest])
+
+  useEffect(() => {
+    void fetchRows()
+  }, [fetchRows])
+
+  // --- The selection: kept across pages and filters, cleared with the month.
+  const [selected, setSelected] = useState<Map<string, SupplierWaitingRow>>(
+    () => new Map(),
+  )
+  useEffect(() => {
+    setSelected(new Map())
+  }, [month])
+  // A reload refreshes the selected rows it shows (their figures and dues).
+  useEffect(() => {
+    setSelected((current) => {
+      if (!current.size) return current
+      let changed = false
+      const next = new Map(current)
+      for (const row of rows)
+        if (next.has(row.card_month_id)) {
+          if (!canTick(row)) next.delete(row.card_month_id)
+          else next.set(row.card_month_id, row)
+          changed = true
+        }
+      return changed ? next : current
+    })
+  }, [rows])
+  const toggle = (row: SupplierWaitingRow, on: boolean) =>
+    setSelected((current) => {
+      const next = new Map(current)
+      if (on) next.set(row.card_month_id, row)
+      else next.delete(row.card_month_id)
+      return next
+    })
+  const summary = selectionSummary([...selected.values()])
+  const mixed = summary.parties.length > 1
+  const firstSelected = [...selected.values()][0]
+
+  // --- «تعديل ساعات المورد».
+  const [editing, setEditing] = useState<SupplierWaitingRow | null>(null)
+
+  const filtered =
+    Boolean(query.search) ||
+    Boolean(query.party) ||
+    Boolean(query.company) ||
+    Boolean(query.project)
+
+  const hoursCell = (row: SupplierWaitingRow) => {
+    const figures = rowFigures(row)
+    const lines = row.supplier_figures_differ ? markLines(row, t, lang) : []
+    const supplierAdditional = figures.supplierAdditional ?? 0
+    const clientAdditional = figures.clientAdditional ?? 0
+    return (
+      <span className="flex flex-col items-end gap-0.5 text-end">
+        <span className="inline-flex items-center gap-2">
+          {canManage && !row.supplier_invoice_id && (
+            <IconButton
+              variant="ghost"
+              size="sm"
+              icon={<Pencil size={14} aria-hidden="true" />}
+              label={t('supplierFigEditFor').replace(
+                '{code}',
+                row.equipment_code ?? '',
+              )}
+              onClick={() => setEditing(row)}
+            />
+          )}
+          {row.supplier_figures_differ && (
+            <Tooltip
+              content={
+                lines.length ? (
+                  <span className="flex flex-col gap-0.5">
+                    {lines.map((line) => (
+                      <span key={line}>{line}</span>
+                    ))}
+                  </span>
+                ) : null
+              }
+            >
+              <button
+                type="button"
+                className="rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                aria-label={[t('supplierFigChanged'), ...lines].join('. ')}
+              >
+                <Badge tone="warning" size="sm">
+                  {t('supplierFigChanged')}
+                </Badge>
+              </button>
+            </Tooltip>
+          )}
+          <bdi dir="ltr" className="tabular-nums">
+            {formatFigure(figures.supplier)}
+          </bdi>
+        </span>
+        {row.supplier_figures_differ && figures.supplier !== figures.client && (
+          <span className="text-xs text-muted">
+            {t('supplierFigClientShort').replace(
+              '{value}',
+              formatFigure(figures.client),
+            )}
+          </span>
+        )}
+        {(supplierAdditional > 0 || clientAdditional > 0) && (
+          <span className="text-xs text-muted">
+            {t(figures.days ? 'supplierWaitAdditionalDays' : 'supplierWaitAdditional').replace(
+              '{value}',
+              formatFigure(supplierAdditional),
+            )}
+            {supplierAdditional !== clientAdditional &&
+              ` · ${t('supplierFigClientShort').replace('{value}', formatFigure(clientAdditional))}`}
+          </span>
+        )}
+      </span>
+    )
+  }
+
+  const columns: DataTableColumn<SupplierWaitingRow>[] = [
+    {
+      key: 'select',
+      header: <span className="sr-only">{t('supplierWaitSelect')}</span>,
+      width: '2.5rem',
+      cell: (row) => (
+        <Checkbox
+          checked={selected.has(row.card_month_id)}
+          disabled={!canTick(row)}
+          onCheckedChange={(on) => toggle(row, on === true)}
+          aria-label={t('supplierWaitSelectUnit').replace(
+            '{code}',
+            row.equipment_code ?? '',
+          )}
+        />
+      ),
+    },
+    {
+      key: 'equipment_code',
+      header: t('supplierWaitUnit'),
+      sortable: true,
+      cell: (row) => (
+        <span className="flex flex-col text-start">
+          <UnitIdentityCell
+            code={row.equipment_code}
+            type={row.equipment_type}
+            plate={row.equipment_plate_number}
+            chassis={row.equipment_chassis_number}
+            companyNumber={row.contractor_equipment_code}
+          />
+          <span className="truncate-safe max-w-[14rem] text-xs text-muted">
+            {partyNameOf(row, t)}
+          </span>
+        </span>
+      ),
+    },
+    {
+      key: 'project',
+      header: t('supplierWaitProject'),
+      cell: (row) => (
+        <span className="flex flex-col text-start">
+          <span>
+            {localizedName(lang, row.project_name_ar, row.project_name_en) ||
+              '—'}
+          </span>
+          <span className="text-xs text-muted">
+            {localizedName(lang, row.company_name_ar, row.company_name_en)}
+          </span>
+        </span>
+      ),
+    },
+    {
+      key: 'po',
+      header: t('supplierWaitPo'),
+      align: 'center',
+      cell: (row) =>
+        row.supplier_po_number ? (
+          <PoPill
+            number={row.supplier_po_number}
+            href={
+              onOpenPo && row.supplier_po_id
+                ? `/purchasing/${row.supplier_po_id}`
+                : undefined
+            }
+            onNavigate={
+              onOpenPo && row.supplier_po_id
+                ? () => onOpenPo(row.supplier_po_id as string)
+                : undefined
+            }
+          />
+        ) : (
+          '—'
+        ),
+    },
+    {
+      key: 'hours',
+      header: t('supplierWaitHours'),
+      align: 'end',
+      cell: hoursCell,
+    },
+    {
+      key: 'supplier_price',
+      header: t('supplierWaitPrice'),
+      align: 'end',
+      cell: (row) =>
+        row.supplier_price === null ? (
+          <span className="text-muted">—</span>
+        ) : (
+          <span className="flex flex-col items-end">
+            <Price
+              value={row.supplier_price}
+              unit={row.supplier_rate_unit ?? undefined}
+            />
+            {row.supplier_additional_amount !== null && (
+              <span className="inline-flex items-baseline gap-1 text-xs text-muted">
+                {t('supplierWaitAdditionalPrice')}
+                <Price
+                  value={row.supplier_additional_amount}
+                  unit={row.supplier_rate_unit ?? undefined}
+                />
+              </span>
+            )}
+          </span>
+        ),
+    },
+    {
+      key: 'supplier_due_total',
+      header: t('supplierWaitDue'),
+      sortable: true,
+      align: 'end',
+      cell: (row) => {
+        const due = shownDue(row)
+        if (due.value === null) return <span className="text-muted">—</span>
+        return (
+          <span className="flex flex-col items-end">
+            <Price value={due.value} />
+            {due.withoutAdditional && (
+              <span className="text-xs text-warning">
+                {t('supplierWaitWithoutAdditional')}
+              </span>
+            )}
+          </span>
+        )
+      },
+    },
+    {
+      key: 'status',
+      header: t('supplierWaitStatus'),
+      cell: (row) => {
+        const status = rowStatus(row)
+        const held = row.display_status === 'held'
+        return (
+          <span className="flex flex-col items-start gap-0.5">
+            <Badge tone={SUPPLIER_STATUS_TONES[status]} size="sm">
+              {t(SUPPLIER_STATUS_LABEL_KEYS[status])}
+            </Badge>
+            {held && status !== 'no_timesheet' && (
+              <span className="text-xs text-muted">
+                {t('supplierWaitHeld').replace(
+                  '{reason}',
+                  localizedName(
+                    lang,
+                    row.hold_reason_name_ar,
+                    row.hold_reason_name_en,
+                  ) || '—',
+                )}
+              </span>
+            )}
+          </span>
+        )
+      },
+    },
+  ]
+
+  const monthBar = (
+    <div className="flex min-w-0 max-w-full items-center gap-2 overflow-x-auto">
+      <Tabs
+        value={monthTab}
+        onValueChange={(next) =>
+          setParams({
+            [P.month]: next === 'older' ? (older[0] ?? month) : next,
+            [P.page]: null,
+          })
+        }
+        className="shrink-0"
+      >
+        <TabsList variant="segmented" aria-label={t('supplierWaitMonth')}>
+          {presets.map((key) => (
+            <TabsTrigger key={key} value={key} className={PRIMARY_ACTIVE_TRIGGER}>
+              <span className="whitespace-nowrap">
+                {monthShortLabel(key, lang)}
+              </span>
+            </TabsTrigger>
+          ))}
+          {(older.length > 0 || monthTab === 'older') && (
+            <TabsTrigger value="older" className={PRIMARY_ACTIVE_TRIGGER}>
+              <span className="whitespace-nowrap">{t('cardMonthOlder')}</span>
+            </TabsTrigger>
+          )}
+        </TabsList>
+      </Tabs>
+      {monthTab === 'older' && (
+        <Select
+          aria-label={t('cardMonthOlder')}
+          className="w-[170px] shrink-0"
+          value={month}
+          onValueChange={(next) =>
+            setParams({ [P.month]: next, [P.page]: null })
+          }
+          options={(older.includes(month) ? older : [month, ...older]).map(
+            (key) => ({ value: key, label: monthLabel(key, lang) }),
+          )}
+        />
+      )}
+    </div>
+  )
+
+  return (
+    <div className="space-y-4 pb-24">
+      <PageHeader
+        title={t('supplierInvoices')}
+        description={t('supplierInvoicesDesc')}
+      />
+
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <Tabs value="waiting">
+          <TabsList variant="underline" aria-label={t('supplierInvoices')}>
+            <TabsTrigger value="waiting">
+              <span className="inline-flex items-center gap-2">
+                {t('supplierWaitTab')}
+                {!loadError && !loading && (
+                  <span className="text-xs tabular-nums text-muted">{total}</span>
+                )}
+              </span>
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+        {monthBar}
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))]">
+        <SearchInput
+          value={searchInput}
+          onValueChange={(value) => {
+            typing.current = true
+            setSearchInput(value)
+          }}
+          placeholder={t('supplierWaitSearch')}
+          aria-label={t('supplierWaitSearch')}
+        />
+        <AsyncSearchSelect
+          value={query.party}
+          selectedOption={
+            query.party ? { value: query.party, label: names.party } : null
+          }
+          onChange={(value, option) => {
+            setNames((current) => ({
+              ...current,
+              party: String(option?.label ?? ''),
+            }))
+            setParams({ [P.party]: value || null, [P.page]: null })
+          }}
+          loadOptions={loadParties}
+          placeholder={t('supplierWaitSupplier')}
+        />
+        <AsyncSearchSelect
+          value={query.company}
+          selectedOption={
+            query.company ? { value: query.company, label: names.company } : null
+          }
+          onChange={(value, option) => {
+            setNames((current) => ({
+              ...current,
+              company: String(option?.label ?? ''),
+              project: '',
+            }))
+            setParams({
+              [P.company]: value || null,
+              [P.project]: null,
+              [P.page]: null,
+            })
+          }}
+          loadOptions={loadCompanies}
+          placeholder={t('supplierWaitCompany')}
+        />
+        <AsyncSearchSelect
+          key={query.company || 'none'}
+          value={query.project}
+          selectedOption={
+            query.project ? { value: query.project, label: names.project } : null
+          }
+          onChange={(value, option) => {
+            setNames((current) => ({
+              ...current,
+              project: String(option?.label ?? ''),
+            }))
+            setParams({ [P.project]: value || null, [P.page]: null })
+          }}
+          loadOptions={loadProjects}
+          placeholder={t('supplierWaitProjectFilter')}
+          disabled={!query.company}
+        />
+      </div>
+
+      {loadError ? (
+        <ErrorState
+          description={t('supplierWaitLoadError')}
+          onRetry={() => void fetchRows()}
+        />
+      ) : !loading && rows.length === 0 ? (
+        <EmptyState
+          icon={<ReceiptText size={28} aria-hidden="true" />}
+          title={t(filtered ? 'supplierWaitEmptyFiltered' : 'supplierWaitEmpty')}
+        />
+      ) : (
+        <DataTable
+          size="md"
+          columns={columns}
+          rows={rows}
+          rowKey={(row) => row.card_month_id}
+          loading={loading}
+          loadingRows={8}
+          caption={t('supplierWaitTab')}
+          sort={{ key: query.sort, direction: query.direction }}
+          onSortChange={(key, direction) =>
+            setParams({
+              [P.sort]: key === 'equipment_code' ? null : key,
+              [P.direction]: direction === 'asc' ? null : direction,
+              [P.page]: null,
+            })
+          }
+          cellTextClassName="text-[13px]"
+          cellClassName="py-2"
+        />
+      )}
+      {!loadError && total > 0 && (
+        <DataListPagination
+          page={query.page}
+          pageSize={query.pageSize}
+          total={total}
+          onPage={(page) => setParams({ [P.page]: page === 1 ? null : page })}
+          onPageSize={(size) =>
+            setParams({ [P.pageSize]: size === 20 ? null : size, [P.page]: null })
+          }
+        />
+      )}
+
+      {summary.count > 0 && (
+        <div className="sticky bottom-4 z-10 space-y-2 rounded-xl border bg-bg p-3 shadow-lg">
+          {mixed && (
+            <Notice tone="warning" size="compact">
+              {t('supplierWaitMixed')}
+            </Notice>
+          )}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-col text-start">
+              <span className="text-sm font-semibold">
+                {t('supplierWaitSelected')
+                  .replace('{units}', unitsWords(summary.count, lang))
+                  .replace(
+                    '{party}',
+                    mixed
+                      ? suppliersWords(summary.parties.length, lang)
+                      : firstSelected
+                        ? partyNameOf(firstSelected, t)
+                        : '',
+                  )}
+              </span>
+              <span className="inline-flex items-baseline gap-2 text-xs text-muted">
+                {t('supplierWaitSelectedTotal')}
+                <Price value={summary.total} className="text-sm font-semibold text-fg" />
+              </span>
+            </div>
+            <Button variant="ghost" size="sm" onClick={() => setSelected(new Map())}>
+              {t('supplierWaitClearSelection')}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      <SupplierFiguresDialog
+        row={editing}
+        partyName={editing ? partyNameOf(editing, t) : ''}
+        onOpenChange={(open) => {
+          if (!open) setEditing(null)
+        }}
+        onSaved={(changed) => {
+          setEditing(null)
+          if (changed)
+            toast({ title: t('supplierFigSaved'), tone: 'success' })
+          void fetchRows()
+        }}
+      />
+    </div>
+  )
+}
+

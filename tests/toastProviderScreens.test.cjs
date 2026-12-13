@@ -20,7 +20,8 @@ function walk(dir, out = []) {
 test('every screen that calls useToast mounts a ToastProvider', () => {
   const offenders = walk(SCREENS).filter((file) => {
     const source = fs.readFileSync(file, 'utf8')
-    return source.includes('useToast(') && !source.includes('<ToastProvider>')
+    // A provider may carry props (`viewportClassName`, 0239).
+    return source.includes('useToast(') && !/<ToastProvider[\s>]/.test(source)
   })
   assert.deepEqual(
     offenders.map((file) => path.relative(SCREENS, file)),

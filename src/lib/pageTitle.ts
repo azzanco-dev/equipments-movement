@@ -65,6 +65,12 @@ const PAGE_TITLES: Readonly<
     section: 'purchasing',
   },
   'purchasing/units': { kind: 'sub', name: 'siteUnits', section: 'purchasing' },
+  // 0239: «فواتير الموردين · المشتريات».
+  'purchasing/invoices': {
+    kind: 'sub',
+    name: 'supplierInvoices',
+    section: 'purchasing',
+  },
   // Sales phase 2 (migration 0172): «كروت التشغيل» and «الشهور».
   'sales/timesheets': { kind: 'sub', name: 'cardTimesheets', section: 'sales' },
   'sales/months': { kind: 'sub', name: 'cardMonths', section: 'sales' },

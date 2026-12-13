@@ -1,0 +1,769 @@
+import type { Language, TranslationKey } from '@/i18n/translations'
+import type {
+  DatabaseFieldRule,
+  PostgresLikeError,
+} from '@/lib/formValidation'
+
+/**
+ * «فواتير الموردين» (migration 0239, the Figma section «4 · فواتير الموردين»
+ * the owner approved; «بانتظار الفوترة» is the SECOND MODEL, the flat
+ * equipment list `466:10137`, and «تعديل ساعات المورد» the dialog
+ * `474:10258` / `477:13249` with the row after saving `474:10908`) — the PURE
+ * rules of the screens: the row types of `supplier_invoice_waiting_units`
+ * and `supplier_transfer_candidates`, the party of a row, the status a row
+ * shows, which rows may be ticked and the selection's total, the figures of
+ * «ساعات المورد» (the client's, the supplier's, what a unit typed, gave and
+ * received), what the dialog sends to `set_card_month_supplier_figures`, the
+ * hover text of «معدلة», the URL state and the error-token map. No Supabase
+ * and no runtime import here (the node tests load this file alone): the
+ * reads and the calls live in `src/lib/supplierInvoicesData.ts`.
+ */
+
+// --- URLs ------------------------------------------------------------------------------
+
+export const SUPPLIER_INVOICES_PATH = '/purchasing/invoices'
+
+/** The URL parameters of «بانتظار الفوترة» (Back restores them). */
+export const SUPPLIER_WAITING_PARAMS = {
+  month: 'month',
+  search: 'q',
+  party: 'party',
+  company: 'company',
+  project: 'project',
+  sort: 'sort',
+  direction: 'dir',
+  page: 'page',
+  pageSize: 'size',
+} as const
+
+const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/
+const UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export function isUuid(value: string | null | undefined): value is string {
+  return Boolean(value && UUID.test(value))
+}
+
+/** The sorts of the list: the unit code (the function's own order) or the
+ *  supplier due. */
+export type SupplierWaitingSort = 'equipment_code' | 'supplier_due_total'
+export const SUPPLIER_WAITING_SORTS: readonly SupplierWaitingSort[] = [
+  'equipment_code',
+  'supplier_due_total',
+]
+
+export const SUPPLIER_WAITING_PAGE_SIZES = [20, 50, 100, 200, 350, 500] as const
+
+export interface SupplierWaitingQuery {
+  /** `YYYY-MM`, or null for the default month. */
+  month: string | null
+  search: string
+  /** A lessor id, or `class:<owner class>`, or ''. */
+  party: string
+  company: string
+  project: string
+  sort: SupplierWaitingSort
+  direction: 'asc' | 'desc'
+  page: number
+  pageSize: number
+}
+
+/** Reads the list's state from its URL; anything malformed falls back. */
+export function parseSupplierWaitingQuery(params: {
+  get(name: string): string | null
+}): SupplierWaitingQuery {
+  const P = SUPPLIER_WAITING_PARAMS
+  const month = params.get(P.month) ?? ''
+  const party = params.get(P.party) ?? ''
+  const company = params.get(P.company) ?? ''
+  const project = params.get(P.project) ?? ''
+  const sort = params.get(P.sort) ?? ''
+  const page = Number(params.get(P.page))
+  const size = Number(params.get(P.pageSize))
+  return {
+    month: MONTH_KEY.test(month) ? month : null,
+    search: (params.get(P.search) ?? '').slice(0, 100),
+    party:
+      isUuid(party) || isSupplierOwnerClass(classOfPartyValue(party))
+        ? party
+        : '',
+    company: isUuid(company) ? company : '',
+    // A project only under its company (the project follows the company).
+    project: isUuid(company) && isUuid(project) ? project : '',
+    sort: (SUPPLIER_WAITING_SORTS as readonly string[]).includes(sort)
+      ? (sort as SupplierWaitingSort)
+      : 'equipment_code',
+    direction: params.get(P.direction) === 'desc' ? 'desc' : 'asc',
+    page: Number.isSafeInteger(page) && page > 0 ? page : 1,
+    pageSize: (SUPPLIER_WAITING_PAGE_SIZES as readonly number[]).includes(size)
+      ? size
+      : 20,
+  }
+}
+
+// --- The party: a lessor or an owner class -------------------------------------------
+
+/** The owner classes a supplier invoice can be for (0239: never alazani). */
+export type SupplierOwnerClass =
+  'takween' | 'third_party_f' | 'third_party_partnership_b'
+
+export const SUPPLIER_OWNER_CLASSES: readonly SupplierOwnerClass[] = [
+  'takween',
+  'third_party_f',
+  'third_party_partnership_b',
+]
+
+/** Their labels: the keys of the PO's party picker. */
+export const SUPPLIER_OWNER_CLASS_LABEL_KEYS: Readonly<
+  Record<SupplierOwnerClass, TranslationKey>
+> = {
+  takween: 'supplierPoOwnerTakween',
+  third_party_f: 'supplierPoOwnerF',
+  third_party_partnership_b: 'supplierPoOwnerB',
+}
+
+export function isSupplierOwnerClass(
+  value: string | null | undefined,
+): value is SupplierOwnerClass {
+  return (SUPPLIER_OWNER_CLASSES as readonly string[]).includes(value ?? '')
+}
+
+/** The supplier filter's option value of an owner class (the PO picker's). */
+export const PARTY_CLASS_PREFIX = 'class:'
+
+export function classOfPartyValue(value: string): string | null {
+  return value.startsWith(PARTY_CLASS_PREFIX)
+    ? value.slice(PARTY_CLASS_PREFIX.length)
+    : null
+}
+
+/** The function's arguments for a supplier filter value. */
+export function partyFilterArgs(value: string): {
+  p_lessor_id: string | null
+  p_owner_class: string | null
+} {
+  const ownerClass = classOfPartyValue(value)
+  if (ownerClass !== null)
+    return {
+      p_lessor_id: null,
+      p_owner_class: isSupplierOwnerClass(ownerClass) ? ownerClass : null,
+    }
+  return { p_lessor_id: isUuid(value) ? value : null, p_owner_class: null }
+}
+
+/** One key per party: the lessor's id, else `class:<owner class>`. */
+export function partyKeyOf(row: {
+  lessor_id: string | null
+  owner_class: string | null
+}): string {
+  return row.lessor_id ?? `${PARTY_CLASS_PREFIX}${row.owner_class ?? ''}`
+}
+
+/** The party's name: the owner class's label, else the lessor's name. */
+export function partyNameOf(
+  row: { owner_class: string | null; party_name: string | null },
+  t: (key: TranslationKey) => string,
+): string {
+  if (isSupplierOwnerClass(row.owner_class))
+    return t(SUPPLIER_OWNER_CLASS_LABEL_KEYS[row.owner_class])
+  return row.party_name?.trim() || '—'
+}
+
+// --- The rows -------------------------------------------------------------------------
+
+export type SupplierRateUnit = 'month' | 'week' | 'day' | 'hour'
+
+/** `blocked_reason` of `supplier_invoice_waiting_units`. */
+export type SupplierBlockedReason =
+  | 'not_approved'
+  | 'po_not_approved'
+  | 'no_timesheet'
+  | 'no_supplier_price'
+  | 'additional_missing'
+
+type Amount = number | string | null
+
+/** The columns of `supplier_invoice_waiting_units` the screens read. */
+export interface SupplierWaitingRow {
+  card_month_id: string
+  card_id: string
+  month: string
+  lessor_id: string | null
+  owner_class: string | null
+  party_name: string | null
+  equipment_id: string
+  equipment_code: string | null
+  equipment_type: string | null
+  equipment_plate_number: string | null
+  equipment_chassis_number: string | null
+  company_id: string
+  company_name_ar: string | null
+  company_name_en: string | null
+  project_id: string
+  project_name_ar: string | null
+  project_name_en: string | null
+  contractor_equipment_code: string | null
+  supplier_po_id: string | null
+  supplier_po_number: string | null
+  supplier_po_approval_status: string | null
+  status: string | null
+  display_status: string | null
+  hold_reason_code: string | null
+  hold_reason_name_ar: string | null
+  hold_reason_name_en: string | null
+  hold_note: string | null
+  hours: Amount
+  days: Amount
+  additional_hours: Amount
+  additional_days: Amount
+  supplier_hours: Amount
+  supplier_days: Amount
+  supplier_additional_hours: Amount
+  supplier_additional_days: Amount
+  supplier_figures_set: boolean | null
+  supplier_figures_differ: boolean | null
+  supplier_figures_note: string | null
+  supplier_figures_reason: string | null
+  supplier_transfer_target_month_id: string | null
+  supplier_transfer_target_code: string | null
+  supplier_received_hours: Amount
+  supplier_received_days: Amount
+  supplier_received_additional_hours: Amount
+  supplier_received_additional_days: Amount
+  supplier_received_from: string | null
+  supplier_price: Amount
+  supplier_rate_unit: SupplierRateUnit | null
+  supplier_additional_amount: Amount
+  supplier_due_basic: Amount
+  supplier_due_additional: Amount
+  supplier_due_total: Amount
+  blocked_reason: SupplierBlockedReason | null
+  supplier_invoice_id: string | null
+  supplier_invoice_number: string | null
+}
+
+/** The columns of `supplier_transfer_candidates`. */
+export interface SupplierTransferCandidate {
+  card_month_id: string | null
+  card_id: string
+  equipment_code: string | null
+  equipment_type: string | null
+  equipment_plate_number: string | null
+  contractor_equipment_code: string | null
+  owned: boolean | null
+  party_name: string | null
+  hours: Amount
+  days: Amount
+  additional_hours: Amount
+  additional_days: Amount
+  supplier_hours: Amount
+  supplier_days: Amount
+  supplier_additional_hours: Amount
+  supplier_additional_days: Amount
+  supplier_rate_unit: SupplierRateUnit | null
+  is_current_target: boolean | null
+  can_receive: boolean | null
+  blocked_reason: 'no_month_record' | 'supplier_invoiced' | 'price_kind' | null
+  supplier_invoice_number: string | null
+}
+
+export const toNumber = (value: Amount | undefined): number | null => {
+  if (value === null || value === undefined || value === '') return null
+  const number = Number(value)
+  return Number.isFinite(number) ? number : null
+}
+
+/** Halves away from zero, to two decimals (the stored figures). */
+export function round2(value: number): number {
+  return (Math.sign(value) * Math.round(Math.abs(value) * 100)) / 100
+}
+
+/** A day or a week price counts days; an hour or a month price, hours. */
+export function takesDays(unit: SupplierRateUnit | null | undefined): boolean {
+  return unit === 'day' || unit === 'week'
+}
+
+/** The four figures of a row in the kind of its price: the basic and the
+ *  additional, the client's and the supplier's, and what other units moved
+ *  to it. */
+export interface RowFigures {
+  days: boolean
+  client: number | null
+  clientAdditional: number | null
+  supplier: number | null
+  supplierAdditional: number | null
+  received: number
+  receivedAdditional: number
+}
+
+export function rowFigures(row: SupplierWaitingRow): RowFigures {
+  const days = takesDays(row.supplier_rate_unit)
+  return days
+    ? {
+        days,
+        client: toNumber(row.days),
+        clientAdditional: toNumber(row.additional_days),
+        supplier: toNumber(row.supplier_days),
+        supplierAdditional: toNumber(row.supplier_additional_days),
+        received: toNumber(row.supplier_received_days) ?? 0,
+        receivedAdditional: toNumber(row.supplier_received_additional_days) ?? 0,
+      }
+    : {
+        days,
+        client: toNumber(row.hours),
+        clientAdditional: toNumber(row.additional_hours),
+        supplier: toNumber(row.supplier_hours),
+        supplierAdditional: toNumber(row.supplier_additional_hours),
+        received: toNumber(row.supplier_received_hours) ?? 0,
+        receivedAdditional:
+          toNumber(row.supplier_received_additional_hours) ?? 0,
+      }
+}
+
+/** Whether the row carries additional work (the client's or the supplier's). */
+export function hasAdditional(figures: RowFigures): boolean {
+  return (
+    (figures.clientAdditional ?? 0) > 0 || (figures.supplierAdditional ?? 0) > 0
+  )
+}
+
+/**
+ * What purchasing TYPED for this unit (the dialog's prefill): its supplier
+ * figure without what other units moved to it — '' while it follows the
+ * client's (no row of its own).
+ */
+export function typedFigures(row: SupplierWaitingRow): {
+  base: string
+  additional: string
+} {
+  if (!row.supplier_figures_reason) return { base: '', additional: '' }
+  const figures = rowFigures(row)
+  const own = (supplier: number | null, received: number, client: number | null) => {
+    if (supplier === null) return ''
+    const value = round2(supplier - received)
+    return client !== null && value === client ? '' : String(value)
+  }
+  return {
+    base: own(figures.supplier, figures.received, figures.client),
+    additional: own(
+      figures.supplierAdditional,
+      figures.receivedAdditional,
+      figures.clientAdditional,
+    ),
+  }
+}
+
+/** What this unit's deduction moved, per column (client − typed). */
+export function deductedOf(
+  client: number | null,
+  typed: number | null,
+): number {
+  if (client === null || typed === null) return 0
+  return Math.max(0, round2(client - typed))
+}
+
+// --- The status a row shows ----------------------------------------------------------
+
+export type SupplierRowStatus = SupplierBlockedReason | 'ready' | 'invoiced'
+
+export function rowStatus(row: SupplierWaitingRow): SupplierRowStatus {
+  if (row.supplier_invoice_id) return 'invoiced'
+  return row.blocked_reason ?? 'ready'
+}
+
+export const SUPPLIER_STATUS_LABEL_KEYS: Readonly<
+  Record<SupplierRowStatus, TranslationKey>
+> = {
+  ready: 'supplierWaitStatusReady',
+  invoiced: 'supplierWaitStatusInvoiced',
+  not_approved: 'supplierWaitStatusNotApproved',
+  po_not_approved: 'supplierWaitStatusPoDraft',
+  no_timesheet: 'supplierWaitStatusNoTimesheet',
+  no_supplier_price: 'supplierWaitStatusNoPrice',
+  additional_missing: 'supplierWaitStatusAdditionalMissing',
+}
+
+export const SUPPLIER_STATUS_TONES: Readonly<
+  Record<SupplierRowStatus, 'success' | 'warning' | 'neutral' | 'info'>
+> = {
+  ready: 'success',
+  invoiced: 'info',
+  not_approved: 'neutral',
+  po_not_approved: 'warning',
+  no_timesheet: 'warning',
+  no_supplier_price: 'warning',
+  additional_missing: 'warning',
+}
+
+/** A row can be ticked for «تسجيل فاتورة المورد» when nothing blocks it. */
+export function canTick(row: SupplierWaitingRow): boolean {
+  return rowStatus(row) === 'ready'
+}
+
+/** The due a row shows: the total, else the basic alone while the
+ *  additional amount is missing («من غير الاضافي» under it). */
+export function shownDue(row: SupplierWaitingRow): {
+  value: number | null
+  withoutAdditional: boolean
+} {
+  const total = toNumber(row.supplier_due_total)
+  if (row.blocked_reason === 'additional_missing' || total === null) {
+    const basic = toNumber(row.supplier_due_basic)
+    return {
+      value: basic,
+      withoutAdditional: basic !== null && row.blocked_reason === 'additional_missing',
+    }
+  }
+  return { value: total, withoutAdditional: false }
+}
+
+// --- The selection ---------------------------------------------------------------------
+
+export interface SupplierSelectionSummary {
+  count: number
+  /** The sum of the ticked rows' supplier due before VAT, in riyals. */
+  total: number
+  /** The distinct parties of the ticked rows. */
+  parties: string[]
+}
+
+export function selectionSummary(
+  rows: readonly SupplierWaitingRow[],
+): SupplierSelectionSummary {
+  let cents = 0
+  const parties: string[] = []
+  for (const row of rows) {
+    const amount = toNumber(row.supplier_due_total) ?? 0
+    cents += Math.sign(amount) * Math.round(Math.abs(amount) * 100)
+    const key = partyKeyOf(row)
+    if (!parties.includes(key)) parties.push(key)
+  }
+  return { count: rows.length, total: cents / 100, parties }
+}
+
+/** «2 معدة» in the owner's frame is said «معدتين», «3 معدات». */
+export function unitsWords(count: number, lang: Language): string {
+  if (lang === 'en') return `${count} ${count === 1 ? 'unit' : 'units'}`
+  if (count === 1) return 'معدة واحدة'
+  if (count === 2) return 'معدتين'
+  if (count >= 3 && count <= 10) return `${count} معدات`
+  return `${count} معدة`
+}
+
+/** «موردين اثنين», «3 موردين», «11 مورد». */
+export function suppliersWords(count: number, lang: Language): string {
+  if (lang === 'en') return `${count} ${count === 1 ? 'supplier' : 'suppliers'}`
+  if (count === 1) return 'مورد واحد'
+  if (count === 2) return 'موردين اثنين'
+  if (count >= 3 && count <= 10) return `${count} موردين`
+  return `${count} مورد`
+}
+
+/** «ساعة» / «ساعات» / «يوم» / «ايام» after a figure. */
+export function quantityWords(
+  value: number,
+  days: boolean,
+  lang: Language,
+): string {
+  const text = formatFigure(value)
+  if (lang === 'en')
+    return `${text} ${days ? (value === 1 ? 'day' : 'days') : value === 1 ? 'hour' : 'hours'}`
+  const plural = value >= 3 && value <= 10 && Number.isInteger(value)
+  return `${text} ${days ? (plural ? 'ايام' : 'يوم') : plural ? 'ساعات' : 'ساعة'}`
+}
+
+/** A figure as typed: up to two decimals, no trailing zeros. */
+export function formatFigure(value: number | null): string {
+  if (value === null) return '—'
+  return String(round2(value))
+}
+
+// --- The hover text of «معدلة» -----------------------------------------------------------
+
+/**
+ * The lines of the tooltip on the mark: on a unit that gave its deduction,
+ * the reason with how much and where it went; on a unit that received, how
+ * much came from which units; then purchasing's note.
+ */
+export function markLines(
+  row: SupplierWaitingRow,
+  t: (key: TranslationKey) => string,
+  lang: Language,
+): string[] {
+  const figures = rowFigures(row)
+  const lines: string[] = []
+  const typed = typedFigures(row)
+  const typedBase = typed.base === '' ? figures.client : Number(typed.base)
+  const typedAdditional =
+    typed.additional === '' ? figures.clientAdditional : Number(typed.additional)
+  const gave =
+    deductedOf(figures.client, typedBase) +
+    deductedOf(figures.clientAdditional, typedAdditional)
+  if (row.supplier_figures_reason === 'fine' && gave > 0)
+    lines.push(
+      t('supplierFigMarkFine').replace(
+        '{quantity}',
+        quantityWords(round2(gave), figures.days, lang),
+      ),
+    )
+  if (row.supplier_figures_reason === 'other_unit' && gave > 0)
+    lines.push(
+      t('supplierFigMarkGave')
+        .replace('{quantity}', quantityWords(round2(gave), figures.days, lang))
+        .replace('{code}', row.supplier_transfer_target_code ?? '—'),
+    )
+  const received = round2(figures.received + figures.receivedAdditional)
+  if (received > 0)
+    lines.push(
+      t('supplierFigMarkReceived')
+        .replace('{quantity}', quantityWords(received, figures.days, lang))
+        .replace('{codes}', row.supplier_received_from ?? '—'),
+    )
+  const note = row.supplier_figures_note?.trim()
+  if (note) lines.push(note)
+  return lines
+}
+
+// --- The dialog «تعديل ساعات المورد» ------------------------------------------------------
+
+export type SupplierFiguresReason = 'fine' | 'other_unit'
+export const SUPPLIER_FIGURES_REASONS: readonly SupplierFiguresReason[] = [
+  'fine',
+  'other_unit',
+]
+export const SUPPLIER_FIGURES_REASON_LABEL_KEYS: Readonly<
+  Record<SupplierFiguresReason, TranslationKey>
+> = {
+  fine: 'supplierFigReasonFine',
+  other_unit: 'supplierFigReasonOtherUnit',
+}
+
+export const SUPPLIER_FIGURES_NOTE_MAX = 500
+/** numeric(8,2) for hours, numeric(5,2) for days. */
+export const SUPPLIER_HOURS_MAX = 999999.99
+export const SUPPLIER_DAYS_MAX = 999.99
+
+/** The dialog's fields (strings as typed) and what the rules compare. */
+export interface SupplierFiguresFormValues {
+  base: string
+  additional: string
+  reason: string
+  target: string
+  note: string
+  /** The client's figures and the kind of quantity. */
+  client_base: number | null
+  client_additional: number | null
+  has_additional: boolean
+  days: boolean
+  /** The picked unit's refusal, when the picked unit cannot receive. */
+  target_blocked: string | null
+}
+
+/** A typed figure: '' → null, a number with up to two decimals, else NaN. */
+export function parseFigure(text: string): number | null {
+  const value = text.trim().replace(/[٠-٩]/g, (digit) =>
+    String(digit.charCodeAt(0) - 0x0660),
+  )
+  if (value === '') return null
+  if (!/^\d+(\.\d{1,2})?$/.test(value)) return Number.NaN
+  return Number(value)
+}
+
+/** Whether every typed figure is empty: the save clears the unit's figures. */
+export function isClearing(values: Pick<SupplierFiguresFormValues, 'base' | 'additional'>): boolean {
+  return values.base.trim() === '' && values.additional.trim() === ''
+}
+
+/** What the typed figures move, per column (client − typed). */
+export function movedParts(values: SupplierFiguresFormValues): {
+  base: number
+  additional: number
+} {
+  const safe = (value: number | null) =>
+    value === null || Number.isNaN(value) ? null : value
+  const base = safe(parseFigure(values.base))
+  const additional = values.has_additional
+    ? safe(parseFigure(values.additional))
+    : null
+  return {
+    base: deductedOf(values.client_base, base),
+    additional: deductedOf(values.client_additional, additional),
+  }
+}
+
+/** The arguments of `set_card_month_supplier_figures`. */
+export interface SupplierFiguresCall {
+  p_month_id: string
+  p_hours: number | null
+  p_days: number | null
+  p_additional_hours: number | null
+  p_additional_days: number | null
+  p_reason: SupplierFiguresReason | null
+  p_target_month_id: string | null
+  p_note: string | null
+}
+
+/**
+ * What the save sends: the typed figures in the price's kind of quantity
+ * (the other kind follows the client's), the reason and the unit only when a
+ * figure is typed (every figure empty clears the unit's figures, no reason
+ * needed), the note trimmed.
+ */
+export function supplierFiguresCall(
+  monthId: string,
+  values: SupplierFiguresFormValues,
+): SupplierFiguresCall {
+  const base = parseFigure(values.base)
+  const additional = values.has_additional ? parseFigure(values.additional) : null
+  const clearing = base === null && additional === null
+  const reason = clearing
+    ? null
+    : (SUPPLIER_FIGURES_REASONS as readonly string[]).includes(values.reason)
+      ? (values.reason as SupplierFiguresReason)
+      : null
+  return {
+    p_month_id: monthId,
+    p_hours: values.days ? null : base,
+    p_days: values.days ? base : null,
+    p_additional_hours: values.days ? null : additional,
+    p_additional_days: values.days ? additional : null,
+    p_reason: reason,
+    p_target_month_id:
+      reason === 'other_unit' && isUuid(values.target) ? values.target : null,
+    p_note: clearing ? null : values.note.trim() || null,
+  }
+}
+
+/**
+ * The receiving unit's basic supplier figure after the save (the hint line
+ * «وتصير ساعات المورد عندها 325»): what it shows now, less what this unit
+ * moves to it now when it is already the target, plus the typed move. Null
+ * for a unit with no hours record.
+ */
+export function targetBaseAfter(
+  candidate: SupplierTransferCandidate,
+  days: boolean,
+  currentlyMovedBase: number,
+  movedBase: number,
+): number | null {
+  if (candidate.card_month_id === null) return null
+  const now = days
+    ? (toNumber(candidate.supplier_days) ?? toNumber(candidate.days) ?? 0)
+    : (toNumber(candidate.supplier_hours) ?? toNumber(candidate.hours) ?? 0)
+  return round2(
+    now - (candidate.is_current_target ? currentlyMovedBase : 0) + movedBase,
+  )
+}
+
+/** What this unit moves now, per column (its stored deduction, when it
+ *  gives to another unit). */
+export function currentlyMovedParts(row: SupplierWaitingRow): {
+  base: number
+  additional: number
+} {
+  if (row.supplier_figures_reason !== 'other_unit')
+    return { base: 0, additional: 0 }
+  const figures = rowFigures(row)
+  const typed = typedFigures(row)
+  return {
+    base: deductedOf(
+      figures.client,
+      typed.base === '' ? figures.client : Number(typed.base),
+    ),
+    additional: deductedOf(
+      figures.clientAdditional,
+      typed.additional === '' ? figures.clientAdditional : Number(typed.additional),
+    ),
+  }
+}
+
+/** The badge of a unit that cannot receive, in the picker. */
+export const CANDIDATE_BLOCKED_LABEL_KEYS: Readonly<
+  Record<NonNullable<SupplierTransferCandidate['blocked_reason']>, TranslationKey>
+> = {
+  no_month_record: 'supplierFigTargetNoMonth',
+  supplier_invoiced: 'supplierFigTargetInvoiced',
+  price_kind: 'supplierFigTargetPriceKind',
+}
+
+/** The picker's option value of a candidate (a unit with no hours record
+ *  has no month id: its card id with a prefix, never sent). */
+export function candidateValue(candidate: SupplierTransferCandidate): string {
+  return candidate.card_month_id ?? `card:${candidate.card_id}`
+}
+
+// --- Error tokens ---------------------------------------------------------------------
+
+/**
+ * Every stable token `set_card_month_supplier_figures` raises (and
+ * `assert_purchasing_manage`'s) → its safe message. The raw database text is
+ * never shown.
+ */
+export const SUPPLIER_FIGURES_ERROR_MESSAGES: Readonly<
+  Record<string, TranslationKey>
+> = {
+  purchasing_manage_required: 'supplierFigErrManage',
+  card_month_not_found: 'supplierFigErrMonthGone',
+  card_month_owned: 'supplierFigErrOwned',
+  card_month_no_supplier_po: 'supplierFigErrNoPo',
+  supplier_figures_invoiced: 'supplierFigErrInvoiced',
+  supplier_figures_busy: 'supplierFigErrBusy',
+  invalid_supplier_figures: 'supplierFigErrNumber',
+  supplier_figures_above_client: 'supplierFigErrAboveClient',
+  supplier_figures_not_lower: 'supplierFigErrNotLower',
+  supplier_figures_reason_required: 'supplierFigErrReasonRequired',
+  invalid_supplier_figures_reason: 'supplierFigErrReasonRequired',
+  transfer_target_required: 'supplierFigErrTargetRequired',
+  invalid_transfer_target: 'supplierFigErrTargetInvalid',
+  transfer_target_not_found: 'supplierFigTargetNoMonth',
+  transfer_target_mismatch: 'supplierFigErrTargetMismatch',
+  transfer_target_price_kind: 'supplierFigTargetPriceKind',
+  transfer_target_invoiced: 'supplierFigErrTargetInvoiced',
+  invalid_note: 'supplierFigErrNoteTooLong',
+}
+
+export const SUPPLIER_FIGURES_ERROR_TOKENS: readonly string[] = Object.keys(
+  SUPPLIER_FIGURES_ERROR_MESSAGES,
+)
+
+const TOKENS_LONGEST_FIRST = Object.entries(
+  SUPPLIER_FIGURES_ERROR_MESSAGES,
+).sort(([a], [b]) => b.length - a.length)
+
+function errorText(error: PostgresLikeError): string {
+  return [error.message, error.details, error.hint]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+}
+
+/** The safe message of a refused save: the token's, else the fallback. */
+export function supplierFiguresErrorMessage(
+  error: PostgresLikeError | null | undefined,
+  fallback: TranslationKey = 'supplierFigSaveFailed',
+): TranslationKey {
+  if (!error) return fallback
+  const text = errorText(error)
+  for (const [token, key] of TOKENS_LONGEST_FIRST)
+    if (text.includes(token)) return key
+  if (error.code === '42501') return 'supplierFigErrManage'
+  return fallback
+}
+
+/** The tokens the dialog shows under one of its fields (the longest first,
+ *  so `invalid_supplier_figures` never answers for the reason's token). */
+export const SUPPLIER_FIGURES_FIELD_RULES: readonly DatabaseFieldRule<SupplierFiguresFormValues>[] =
+  [
+    { on: 'raised', match: 'invalid_supplier_figures_reason', field: 'reason', key: 'supplierFigErrReasonRequired' },
+    { on: 'raised', match: 'supplier_figures_reason_required', field: 'reason', key: 'supplierFigErrReasonRequired' },
+    { on: 'raised', match: 'supplier_figures_above_client', field: 'base', key: 'supplierFigErrAboveClient' },
+    { on: 'raised', match: 'supplier_figures_not_lower', field: 'base', key: 'supplierFigErrNotLower' },
+    { on: 'raised', match: 'invalid_supplier_figures', field: 'base', key: 'supplierFigErrNumber' },
+    { on: 'raised', match: 'transfer_target_required', field: 'target', key: 'supplierFigErrTargetRequired' },
+    { on: 'raised', match: 'transfer_target_not_found', field: 'target', key: 'supplierFigTargetNoMonth' },
+    { on: 'raised', match: 'transfer_target_mismatch', field: 'target', key: 'supplierFigErrTargetMismatch' },
+    { on: 'raised', match: 'transfer_target_price_kind', field: 'target', key: 'supplierFigTargetPriceKind' },
+    { on: 'raised', match: 'transfer_target_invoiced', field: 'target', key: 'supplierFigErrTargetInvoiced' },
+    { on: 'raised', match: 'invalid_transfer_target', field: 'target', key: 'supplierFigErrTargetInvalid' },
+    { on: 'raised', match: 'invalid_note', field: 'note', key: 'supplierFigErrNoteTooLong' },
+  ]

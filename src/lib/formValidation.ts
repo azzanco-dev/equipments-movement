@@ -83,6 +83,13 @@ import {
   SALES_INVOICE_NUMBER_MAX,
   type SalesInvoiceFormValues,
 } from '@/lib/salesInvoices'
+import {
+  parseFigure,
+  SUPPLIER_DAYS_MAX,
+  SUPPLIER_FIGURES_NOTE_MAX,
+  SUPPLIER_FIGURES_REASONS,
+  SUPPLIER_HOURS_MAX,
+} from '@/lib/supplierInvoices'
 
 /**
  * Per-field validation messages for one form: the field name maps to the
@@ -1977,3 +1984,66 @@ export const salesInvoiceEditSchema = z.object({
   invoice_date: selected('salesInvoiceErrDateRequired'),
 })
 // sales-invoices (0236) — end
+
+// supplier-invoices (0239)
+
+/** One typed figure of «ساعات المورد»: empty (follows the client's), or a
+ *  number with up to two decimals, at most the column's ceiling, LOWER than
+ *  the client's figure (a deduction). */
+function supplierFigureIssue(
+  text: string,
+  client: number | null,
+  max: number,
+): TranslationKey | null {
+  const value = parseFigure(text)
+  if (value === null) return null
+  if (Number.isNaN(value) || value < 0 || value > max)
+    return 'supplierFigErrNumber'
+  if (client === null || value >= client) return 'supplierFigErrAboveClient'
+  return null
+}
+
+/**
+ * «تعديل ساعات المورد» (0239, owner 2026-12-13): the supplier's figures are
+ * a deduction from the client's; a typed figure needs «سبب الخصم», and
+ * «تعويض معدة اخرى» needs a unit that can receive; the note is optional
+ * (≤ 500). Every figure empty clears the unit's figures (no reason needed).
+ */
+export const supplierFiguresFormSchema = z
+  .object({
+    base: z.string(),
+    additional: z.string(),
+    reason: z.string(),
+    target: z.string(),
+    note: z.string(),
+    client_base: z.number().nullable(),
+    client_additional: z.number().nullable(),
+    has_additional: z.boolean(),
+    days: z.boolean(),
+    target_blocked: z.string().nullable(),
+  })
+  .superRefine((form, context) => {
+    const max = form.days ? SUPPLIER_DAYS_MAX : SUPPLIER_HOURS_MAX
+    const issue = (path: string, message: TranslationKey) =>
+      context.addIssue({ code: z.ZodIssueCode.custom, path: [path], message })
+    const base = supplierFigureIssue(form.base, form.client_base, max)
+    if (base) issue('base', base)
+    const additional = form.has_additional
+      ? supplierFigureIssue(form.additional, form.client_additional, max)
+      : null
+    if (additional) issue('additional', additional)
+    if (form.note.trim().length > SUPPLIER_FIGURES_NOTE_MAX)
+      issue('note', 'supplierFigErrNoteTooLong')
+    const clearing =
+      form.base.trim() === '' &&
+      (!form.has_additional || form.additional.trim() === '')
+    if (clearing) return
+    if (!(SUPPLIER_FIGURES_REASONS as readonly string[]).includes(form.reason))
+      issue('reason', 'supplierFigErrReasonRequired')
+    else if (form.reason === 'other_unit') {
+      if (!form.target) issue('target', 'supplierFigErrTargetRequired')
+      else if (form.target_blocked)
+        issue('target', form.target_blocked as TranslationKey)
+    }
+  })
+// supplier-invoices (0239) — end

@@ -59,7 +59,15 @@ const REMOVE_DELAY_MS = 200
  * const toast = useToast()
  * toast({ title: 'تم الحفظ بنجاح', tone: 'success' })
  */
-export function ToastProvider({ children }: { children: ReactNode }) {
+export function ToastProvider({
+  children,
+  viewportClassName,
+}: {
+  children: ReactNode
+  /** Extra classes of the viewport: a page with a bar pinned to the bottom
+   *  lifts its toasts above it (`bottom-24`, «فواتير الموردين»). */
+  viewportClassName?: string
+}) {
   const { t } = useI18n()
   const [items, setItems] = useState<ToastRecord[]>([])
   const nextId = useRef(0)
@@ -148,6 +156,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             className={cn(
               'fixed inset-x-4 bottom-4 z-[100] m-0 flex list-none flex-col gap-2 outline-none',
               'sm:inset-x-auto sm:start-4 sm:w-96 sm:max-w-[calc(100vw-2rem)]',
+              viewportClassName,
             )}
           />
         </Portal.Root>
