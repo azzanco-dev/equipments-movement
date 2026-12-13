@@ -510,11 +510,12 @@ test('the column: the hours page\'s green box; a press opens the file, else the 
   assert.match(screen, /canOpenSalesInvoice = false,/)
   // One box for both pages («نفس الي في ساعاات التشغيل»).
   const badge = read('src', 'components', 'salesInvoices', 'SalesInvoiceNumberBadge.tsx')
-  assert.match(badge, /<Badge size="sm" tone="success" icon=\{<Receipt size=\{12\} aria-hidden="true" \/>\}>\s+<bdi dir="ltr">\{number\}<\/bdi>/)
+  assert.match(badge, /<Badge\s+size="sm"\s+tone="success"\s+icon=\{<Receipt size=\{12\} aria-hidden="true" \/>\}/)
+  assert.match(badge, /<bdi dir="ltr" className=\{wrap \? '\[overflow-wrap:anywhere\]' : undefined\}>\s+\{number\}\s+<\/bdi>/)
   const hours = read('src', 'components', 'operations', 'hours', 'HoursUnitRow.tsx')
   assert.match(hours, /<SalesInvoiceNumberBadge number=\{invoice\.number\} \/>/)
   const cell = read('src', 'components', 'supplierInvoices', 'WaitingSalesInvoiceCell.tsx')
-  assert.match(cell, /<SalesInvoiceNumberBadge number=\{number\} \/>/)
+  assert.match(cell, /<SalesInvoiceNumberBadge number=\{number\} wrap=\{wrap\} \/>/)
   // The file in a new tab through the five-minute link, as «عرض الملف»; a
   // failed link in a Toast.
   assert.match(cell, /if \(filePath\) \{/)
@@ -562,7 +563,7 @@ test('the copy: both languages, his words, no hamza-alif', () => {
   for (const [key, value] of ar) assert.doesNotMatch(value, /[أإآ]/, key)
   // No «تم», «بنجاح», «يرجى», «حدث خطا», «لم يتم» or «اضغط / انقر».
   // «تم التسليم» is his own wording (owner 2026-12-13), the one exception.
-  const HIS_TAMM = new Set(['supplierWaitDelivered', 'supplierDelivPressFor'])
+  const HIS_TAMM = new Set(['supplierWaitDelivered'])
   for (const [key, value] of ar)
     if (HIS_TAMM.has(key)) assert.match(value, /^تم التسليم/, key)
     else assert.doesNotMatch(value, /(^|\s)تم(\s|$)|بنجاح|يرجى|حدث خط|لم يتم|اضغط|انقر/, key)

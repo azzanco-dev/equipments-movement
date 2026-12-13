@@ -78,6 +78,7 @@ export function UnitIdentityCell({
   plate,
   chassis,
   companyNumber,
+  wrapType = false,
 }: {
   code: string | null
   type: string | null
@@ -85,6 +86,9 @@ export function UnitIdentityCell({
   chassis: string | null
   /** «ترقيم الشركة» (0227), shown as a chip after the code. */
   companyNumber?: string | null
+  /** The type wraps onto more lines instead of being cut at 12rem (the
+   *  supplier invoices' table, «بدون سكرول»). */
+  wrapType?: boolean
 }) {
   return (
     <span className="flex flex-col text-start">
@@ -96,7 +100,13 @@ export function UnitIdentityCell({
         <PlateOrChassis plate={plate} chassis={chassis} />
       </span>
       {type && (
-        <span className="truncate-safe max-w-[12rem] text-xs text-muted">
+        <span
+          className={
+            wrapType
+              ? 'whitespace-normal text-xs text-muted'
+              : 'truncate-safe max-w-[12rem] text-xs text-muted'
+          }
+        >
           {type}
         </span>
       )}

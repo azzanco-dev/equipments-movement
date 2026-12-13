@@ -19,16 +19,19 @@ export function WaitingSalesInvoiceCell({
   number,
   filePath,
   canOpenPage,
+  wrap = false,
 }: {
   id: string
   number: string
   filePath: string | null
   canOpenPage: boolean
+  /** The number may take a second line in a tight column. */
+  wrap?: boolean
 }) {
   const { t } = useI18n()
   const toast = useToast()
   const [busy, setBusy] = useState(false)
-  const badge = <SalesInvoiceNumberBadge number={number} />
+  const badge = <SalesInvoiceNumberBadge number={number} wrap={wrap} />
 
   if (filePath) {
     const open = async () => {

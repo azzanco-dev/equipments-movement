@@ -620,7 +620,7 @@ test('one Arabic and one English block, the same keys, his words, no hamza-alif'
   assert.deepEqual([...ar.keys()], [...en.keys()])
   // «تم التسليم» is his own wording (owner 2026-12-13, «اخر عمود يكون تم
   // التسليم»), kept as he wrote it: the one exception to the «^تم» rule.
-  const HIS_TAMM = new Set(['supplierWaitDelivered', 'supplierDelivPressFor'])
+  const HIS_TAMM = new Set(['supplierWaitDelivered'])
   for (const [key, value] of ar) {
     assert.doesNotMatch(value, /[أإآ]/, key)
     if (HIS_TAMM.has(key)) assert.match(value, /^تم التسليم/, key)

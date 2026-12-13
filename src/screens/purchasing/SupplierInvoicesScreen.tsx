@@ -20,7 +20,10 @@ import {
 } from '@/components/supplierInvoices/SupplierQuantity'
 import { SupplierStatementPrintSheet } from '@/components/supplierInvoices/SupplierStatementPrintSheet'
 import { WaitingSalesInvoiceCell } from '@/components/supplierInvoices/WaitingSalesInvoiceCell'
-import { DeliveredCell } from '@/components/supplierInvoices/DeliveredCell'
+import {
+  DeliveredMark,
+  DeliveredMenu,
+} from '@/components/supplierInvoices/DeliveredCell'
 import {
   AppLink,
   Badge,
@@ -477,8 +480,14 @@ function SupplierWaitingScreen({
     const supplierAdditional = figures.supplierAdditional ?? 0
     const clientAdditional = figures.clientAdditional ?? 0
     return (
-      <span className="flex flex-col items-end gap-0.5 text-end">
-        <span className="inline-flex items-center gap-2">
+      // Full width without a sideways scroll (owner 2026-12-13, «في فواتير
+      // الموردين ابغى الجدول يكون كامل العرض بدون سكرول»): the figure on its
+      // own line, «معدلة» and the pencil under it, the phrases wrap.
+      <span className="flex flex-col items-end gap-0.5 whitespace-normal text-end">
+        <SupplierQuantity value={figures.supplier} days={figures.days} />
+        {((canManage && !row.supplier_invoice_id) ||
+          row.supplier_figures_differ) && (
+        <span className="inline-flex items-center gap-1.5">
           {canManage && !row.supplier_invoice_id && (
             <IconButton
               variant="ghost"
@@ -514,8 +523,8 @@ function SupplierWaitingScreen({
               </button>
             </Tooltip>
           )}
-          <SupplierQuantity value={figures.supplier} days={figures.days} />
         </span>
+        )}
         {row.supplier_figures_differ && figures.supplier !== figures.client && (
           <span className="text-xs text-muted">
             <QuantityPhrase
@@ -553,6 +562,10 @@ function SupplierWaitingScreen({
       key: 'select',
       header: <span className="sr-only">{t('supplierWaitSelect')}</span>,
       width: '2.5rem',
+      // The table's edge columns keep only the padding they need, as
+      // DataTable's own expand column (`pe-0`), so ten columns fit 976 px.
+      className: 'pe-0',
+      headerClassName: 'pe-0',
       cell: (row) => (
         <Checkbox
           checked={selected.has(row.card_month_id)}
@@ -570,17 +583,16 @@ function SupplierWaitingScreen({
       header: t('supplierWaitUnit'),
       sortable: true,
       cell: (row) => (
-        <span className="flex flex-col text-start">
+        <span className="flex flex-col whitespace-normal text-start">
           <UnitIdentityCell
             code={row.equipment_code}
             type={row.equipment_type}
             plate={row.equipment_plate_number}
             chassis={row.equipment_chassis_number}
             companyNumber={row.contractor_equipment_code}
+            wrapType
           />
-          <span className="truncate-safe max-w-[12rem] text-xs text-muted">
-            {partyNameOf(row, t)}
-          </span>
+          <span className="text-xs text-muted">{partyNameOf(row, t)}</span>
         </span>
       ),
     },
@@ -588,7 +600,7 @@ function SupplierWaitingScreen({
       key: 'project',
       header: t('supplierWaitProject'),
       cell: (row) => (
-        <span className="flex flex-col text-start">
+        <span className="flex flex-col whitespace-normal text-start">
           <span>
             {localizedName(lang, row.project_name_ar, row.project_name_en) ||
               '—'}
@@ -631,7 +643,6 @@ function SupplierWaitingScreen({
       key: 'sales_invoice',
       header: t('supplierWaitSalesInvoice'),
       hideBelow: 'lg',
-      width: '8.5rem',
       cell: (row) =>
         row.sales_invoice_id && row.sales_invoice_number ? (
           <WaitingSalesInvoiceCell
@@ -639,6 +650,7 @@ function SupplierWaitingScreen({
             number={row.sales_invoice_number}
             filePath={row.sales_invoice_file_path ?? null}
             canOpenPage={canOpenSalesInvoice}
+            wrap
           />
         ) : (
           <span className="text-muted">
@@ -660,13 +672,13 @@ function SupplierWaitingScreen({
         row.supplier_price === null ? (
           <span className="text-muted">—</span>
         ) : (
-          <span className="flex flex-col items-end">
+          <span className="flex flex-col items-end whitespace-normal">
             <Price
               value={row.supplier_price}
               unit={row.supplier_rate_unit ?? undefined}
             />
             {row.supplier_additional_amount !== null && (
-              <span className="inline-flex items-baseline gap-1 text-xs text-muted">
+              <span className="flex flex-wrap items-baseline justify-end gap-x-1 text-xs text-muted">
                 {t('supplierWaitAdditionalPrice')}
                 <Price
                   value={row.supplier_additional_amount}
@@ -686,7 +698,7 @@ function SupplierWaitingScreen({
         const due = shownDue(row)
         if (due.value === null) return <span className="text-muted">—</span>
         return (
-          <span className="flex flex-col items-end">
+          <span className="flex flex-col items-end whitespace-normal text-end">
             <Price value={due.value} />
             {due.withoutAdditional && (
               <span className="text-xs text-warning">
@@ -704,8 +716,14 @@ function SupplierWaitingScreen({
         const status = rowStatus(row)
         const held = row.display_status === 'held'
         return (
-          <span className="flex flex-col items-start gap-0.5">
-            <Badge tone={SUPPLIER_STATUS_TONES[status]} size="sm">
+          // The badge may take a second line when the column is tight (the
+          // lead's choice B for «بدون سكرول»).
+          <span className="flex flex-col items-start gap-0.5 whitespace-normal">
+            <Badge
+              tone={SUPPLIER_STATUS_TONES[status]}
+              size="sm"
+              className="!whitespace-normal text-start"
+            >
               {t(SUPPLIER_STATUS_LABEL_KEYS[status])}
             </Badge>
             {held && status !== 'no_timesheet' && (
@@ -724,16 +742,25 @@ function SupplierWaitingScreen({
         )
       },
     },
-    // «تم التسليم», the last column (0242; the drawing 487:46209).
+    // «تم التسليم» (0242; the drawing 487:46209): the state only, the
+    // actions in the row's three dots (owner 2026-12-13, «بدال زر تم التسليم
+    // خليه زر 3 نقاط من ضمنه تم التسليم»).
     {
       key: 'delivered',
       header: t('supplierWaitDelivered'),
-      width: '8.5rem',
+      className: 'pe-1',
+      headerClassName: 'pe-1',
+      cell: (row) => <DeliveredMark row={row} failed={deliveriesFailed} />,
+    },
+    {
+      key: 'actions',
+      header: <span className="sr-only">{t('actions')}</span>,
+      className: 'ps-1 pe-2',
+      headerClassName: 'ps-1 pe-2',
       cell: (row) => (
-        <DeliveredCell
+        <DeliveredMenu
           row={row}
           canManage={canManage}
-          failed={deliveriesFailed}
           busy={delivering.has(row.card_month_id)}
           onDeliver={(target) => void deliver([target.card_month_id])}
           onUndo={setUndoRow}

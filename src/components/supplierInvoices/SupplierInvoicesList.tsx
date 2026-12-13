@@ -102,17 +102,22 @@ export function SupplierInvoicesList({
     {
       ...sortable('party_name'),
       header: t('supplierWaitSupplier'),
+      // Full width without a sideways scroll (owner 2026-12-13, «في فواتير
+      // الموردين ابغى الجدول يكون كامل العرض بدون سكرول»): the name wraps
+      // instead of being cut at 16rem, and so does the month range.
       cell: (row) => (
-        <span className="truncate-safe max-w-[16rem]">
-          {partyNameOf(row, t)}
-        </span>
+        <span className="whitespace-normal">{partyNameOf(row, t)}</span>
       ),
     },
     {
       ...sortable('month_from'),
       header: t('salesInvoiceMonth'),
       hideBelow: 'md',
-      cell: (row) => invoiceMonthsRange(row.month_from, row.month_to, lang),
+      cell: (row) => (
+        <span className="whitespace-normal">
+          {invoiceMonthsRange(row.month_from, row.month_to, lang)}
+        </span>
+      ),
     },
     {
       ...sortable('units'),
