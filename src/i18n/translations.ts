@@ -3568,8 +3568,10 @@ export const translations = {
     supplierWaitLoadError: 'تعذر تحميل المعدات، حاول مرة اخرى.',
     supplierWaitEmpty: 'ما فيه معدات موردين بانتظار الفوترة في هذا الشهر.',
     supplierWaitEmptyFiltered: 'ما فيه معدات تطابق البحث او الفلاتر.',
-    supplierWaitSelected: 'المحدد: {units} من {party}',
-    supplierWaitSelectedTotal: 'المجموع قبل الضريبة',
+    // The floating selection bar (owner 2026-12-14): his text «الاجمالي قبل
+    // الضريبة» and «اختر معدات مورد واحد!»; no «المحدد: …» line.
+    supplierWaitSelectedTotal: 'الاجمالي قبل الضريبة',
+    supplierWaitPickOne: 'اختر معدات مورد واحد!',
     supplierWaitClearSelection: 'الغاء التحديد',
     supplierWaitMixed: 'المختار من موردين مختلفين. الفاتورة لمورد واحد: اختر معدات مورد واحد.',
     supplierFigTitle: 'تعديل ساعات المورد',
@@ -8473,8 +8475,8 @@ export const translations = {
     supplierWaitLoadError: 'Could not load the units. Try again.',
     supplierWaitEmpty: 'No supplier units are waiting for invoicing this month.',
     supplierWaitEmptyFiltered: 'No units match the search or the filters.',
-    supplierWaitSelected: 'Selected: {units} from {party}',
     supplierWaitSelectedTotal: 'Total before VAT',
+    supplierWaitPickOne: 'Select the units of one supplier!',
     supplierWaitClearSelection: 'Clear selection',
     supplierWaitMixed: 'The selection has different suppliers. An invoice is for one supplier: select the units of one supplier.',
     supplierFigTitle: 'Edit supplier hours',

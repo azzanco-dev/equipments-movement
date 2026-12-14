@@ -338,7 +338,7 @@ test('the screens: server-side list, real links, gated writes, shared pieces, no
   // additional amount): the register button is there but off.
   assert.match(
     screen,
-    /actions\.register !== 'ok' \? \([\s\S]{0,400}?<Button variant="primary" disabled>/,
+    /actions\.register === 'not_ready' \? \([\s\S]{0,400}?<Button variant="primary" size="sm" disabled>/,
   )
 
   const created = read('src', 'screens', 'purchasing', 'SupplierInvoiceNewScreen.tsx')

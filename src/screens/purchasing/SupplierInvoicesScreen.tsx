@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { Check, Pencil, Plus, Printer, ReceiptText } from 'lucide-react'
+import {
+  AlertTriangle,
+  Check,
+  Pencil,
+  Plus,
+  Printer,
+  ReceiptText,
+  X,
+} from 'lucide-react'
 import { usePermissions } from '@/auth/PermissionsContext'
 import { AsyncSearchSelect } from '@/components/AsyncSearchSelect'
 import { DataListPagination } from '@/components/data-list/DataListPagination'
@@ -32,7 +40,6 @@ import {
   EmptyState,
   ErrorState,
   IconButton,
-  Notice,
   PageHeader,
   PRIMARY_ACTIVE_TRIGGER,
   SearchInput,
@@ -77,7 +84,6 @@ import {
   SUPPLIER_WAITING_PARAMS,
   supplierInvoiceNewHref,
   supplierDeliveredErrorMessage,
-  suppliersWords,
   unitsWords,
   type SupplierWaitingRow,
 } from '@/lib/supplierInvoices'
@@ -433,7 +439,6 @@ function SupplierWaitingScreen({
   })()
   const summary = selectionSummary([...selected.values()])
   const mixed = summary.parties.length > 1
-  const firstSelected = [...selected.values()][0]
   const actions = selectionActions([...selected.values()])
 
   // --- «تم التسليم» (owner 2026-12-13, «اخر عمود يكون تم التسليم, بحيث
@@ -1011,6 +1016,118 @@ function SupplierWaitingScreen({
           cellClassName="py-2"
         />
       )}
+      {/* The selection bar (owner 2026-12-14, the light blue one of the
+          frames `510:66741` / `510:66779` / `510:66817`): floating, centred
+          near the bottom of the list over its last rows, held in view while
+          the list scrolls (sticky, above the phone's safe area); it sits
+          before the pagination, which stays usable. His text: «الاجمالي قبل
+          الضريبة» and the amount; ticked rows of more than one supplier add
+          «اختر معدات مورد واحد!» and turn off the print and the register.
+          On a phone a spacer under the list keeps the last row reachable. */}
+      {tab === 'waiting' && summary.count > 0 && (
+        <>
+          <div aria-hidden="true" className="h-24 md:hidden" />
+          <div
+            className="pointer-events-none sticky z-20 flex h-0 justify-center"
+            style={{ bottom: 'max(1rem, env(safe-area-inset-bottom))' }}
+          >
+            <div
+              data-selection-bar=""
+              className="pointer-events-auto absolute bottom-0 flex max-w-[calc(100vw-2rem)] flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border border-info bg-info-soft px-4 py-2.5 shadow-xl"
+            >
+              <div className="flex flex-col items-start gap-0.5 text-start">
+                <span className="inline-flex items-baseline gap-2">
+                  <span className="text-xs text-muted">
+                    {t('supplierWaitSelectedTotal')}
+                  </span>
+                  <Price
+                    value={summary.total}
+                    className="text-sm font-semibold text-fg"
+                  />
+                </span>
+                {mixed && (
+                  <span className="inline-flex items-center gap-1.5 py-0.5 text-xs text-warning">
+                    <AlertTriangle size={13} aria-hidden="true" />
+                    {t('supplierWaitPickOne')}
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={<X size={14} aria-hidden="true" />}
+                  onClick={() => setSelected(new Map())}
+                >
+                  {t('supplierWaitClearSelection')}
+                </Button>
+                <span aria-hidden="true" className="h-4 w-px bg-border" />
+                {canManage &&
+                  (toDeliver.length ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      icon={<Check size={14} aria-hidden="true" />}
+                      loading={toDeliver.some((id) => delivering.has(id))}
+                      onClick={() => void deliver(toDeliver)}
+                    >
+                      {t('supplierWaitDeliver')}
+                    </Button>
+                  ) : (
+                    <Tooltip content={t('supplierDelivNothing')}>
+                      <span tabIndex={0}>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          icon={<Check size={14} aria-hidden="true" />}
+                          disabled
+                        >
+                          {t('supplierWaitDeliver')}
+                        </Button>
+                      </span>
+                    </Tooltip>
+                  ))}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={<Printer size={14} aria-hidden="true" />}
+                  disabled={actions.print !== 'ok' || preparing}
+                  loading={preparing}
+                  onClick={() => void printStatement()}
+                >
+                  {t('supplierStmtPrint')}
+                </Button>
+                {canCreate &&
+                  (actions.register === 'mixed' ? (
+                    <Button variant="primary" size="sm" disabled>
+                      {t('supplierInvRegister')}
+                    </Button>
+                  ) : actions.register === 'not_ready' ? (
+                    <Tooltip content={t('supplierWaitRegisterNotReady')}>
+                      <span tabIndex={0}>
+                        <Button variant="primary" size="sm" disabled>
+                          {t('supplierInvRegister')}
+                        </Button>
+                      </span>
+                    </Tooltip>
+                  ) : (
+                    <Button variant="primary" size="sm" asChild>
+                      <AppLink
+                        href={supplierInvoiceNewHref({
+                          party: summary.parties[0],
+                          month,
+                          pick: [...selected.keys()],
+                        })}
+                      >
+                        {t('supplierInvRegister')}
+                      </AppLink>
+                    </Button>
+                  ))}
+              </div>
+            </div>
+          </div>
+        </>
+      )}
       {tab === 'waiting' && !loadError && total > 0 && (
         <DataListPagination
           page={query.page}
@@ -1024,108 +1141,6 @@ function SupplierWaitingScreen({
             })
           }
         />
-      )}
-
-      {tab === 'waiting' && summary.count > 0 && (
-        <div className="sticky bottom-4 z-10 space-y-2 rounded-xl border bg-bg p-3 shadow-lg">
-          {mixed && (
-            <Notice tone="warning" size="compact">
-              {t('supplierWaitMixed')}
-            </Notice>
-          )}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-col text-start">
-              <span className="text-sm font-semibold">
-                {t('supplierWaitSelected')
-                  .replace('{units}', unitsWords(summary.count, lang))
-                  .replace(
-                    '{party}',
-                    mixed
-                      ? suppliersWords(summary.parties.length, lang)
-                      : firstSelected
-                        ? partyNameOf(firstSelected, t)
-                        : '',
-                  )}
-              </span>
-              <span className="inline-flex items-baseline gap-2 text-xs text-muted">
-                {t('supplierWaitSelectedTotal')}
-                <Price
-                  value={summary.total}
-                  className="text-sm font-semibold text-fg"
-                />
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setSelected(new Map())}
-              >
-                {t('supplierWaitClearSelection')}
-              </Button>
-              {canManage &&
-                (toDeliver.length ? (
-                  <Button
-                    variant="outline"
-                    icon={<Check className="h-4 w-4" aria-hidden="true" />}
-                    loading={toDeliver.some((id) => delivering.has(id))}
-                    onClick={() => void deliver(toDeliver)}
-                  >
-                    {t('supplierWaitDeliver')}
-                  </Button>
-                ) : (
-                  <Tooltip content={t('supplierDelivNothing')}>
-                    <span tabIndex={0}>
-                      <Button
-                        variant="outline"
-                        icon={<Check className="h-4 w-4" aria-hidden="true" />}
-                        disabled
-                      >
-                        {t('supplierWaitDeliver')}
-                      </Button>
-                    </span>
-                  </Tooltip>
-                ))}
-              <Button
-                variant="outline"
-                disabled={actions.print !== 'ok' || preparing}
-                loading={preparing}
-                onClick={() => void printStatement()}
-              >
-                <Printer className="h-4 w-4" aria-hidden="true" />
-                {t('supplierStmtPrint')}
-              </Button>
-              {canCreate &&
-                (actions.register !== 'ok' ? (
-                  <Tooltip
-                    content={
-                      actions.register === 'mixed'
-                        ? t('supplierWaitMixed')
-                        : t('supplierWaitRegisterNotReady')
-                    }
-                  >
-                    <span tabIndex={0}>
-                      <Button variant="primary" disabled>
-                        {t('supplierInvRegister')}
-                      </Button>
-                    </span>
-                  </Tooltip>
-                ) : (
-                  <Button variant="primary" asChild>
-                    <AppLink
-                      href={supplierInvoiceNewHref({
-                        party: summary.parties[0],
-                        month,
-                        pick: [...selected.keys()],
-                      })}
-                    >
-                      {t('supplierInvRegister')}
-                    </AppLink>
-                  </Button>
-                ))}
-            </div>
-          </div>
-        </div>
       )}
 
       <ConfirmDialog

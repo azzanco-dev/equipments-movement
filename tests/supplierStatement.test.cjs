@@ -537,7 +537,8 @@ test('the selection bar: «طباعة مستخلص» for one supplier, registeri
   assert.match(screen, /const actions = selectionActions\(/)
   assert.match(screen, /disabled=\{actions\.print !== 'ok' \|\| preparing\}/)
   assert.match(screen, /\{t\('supplierStmtPrint'\)\}/)
-  assert.match(screen, /actions\.register !== 'ok' \?/)
+  assert.match(screen, /actions\.register === 'mixed' \?/)
+  assert.match(screen, /actions\.register === 'not_ready' \?/)
   assert.match(screen, /t\('supplierWaitRegisterNotReady'\)/)
   // The rows are read again before printing, the ready-to-print ones kept.
   assert.match(screen, /fetchPartyWaitingRows\(summary\.parties\[0\], monthStartOf\(month\)\)/)

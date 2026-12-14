@@ -42,3 +42,28 @@ test('«تحديد الكل» ticks every tickable row of the filtered month, th
   assert.match(source, /if \(allBox === true\) setSelected\(new Map\(\)\)\s+else void selectAll\(\)/)
   assert.match(source, /: 'indeterminate'/)
 })
+
+// 2. The selection bar (decided 14-12; the frames `510:66741` / `510:66779` / `510:66817`).
+test('the selection bar floats light blue over the last rows, before the pagination, with his text', () => {
+  const source = screen()
+  const bar = source.slice(source.indexOf('{/* The selection bar (owner 2026-12-14'), source.indexOf('<DataListPagination'))
+  // Floating: a sticky zero-height holder above the safe area, the bar hanging from it.
+  assert.match(bar, /className="pointer-events-none sticky z-20 flex h-0 justify-center"\s+style=\{\{ bottom: 'max\(1rem, env\(safe-area-inset-bottom\)\)' \}\}/)
+  assert.match(bar, /pointer-events-auto absolute bottom-0 [^"]*rounded-xl border border-info bg-info-soft px-4 py-2\.5 shadow-xl/)
+  // The phone keeps its last row reachable.
+  assert.match(bar, /<div aria-hidden="true" className="h-24 md:hidden" \/>/)
+  // His text, no «المحدد: …» line; the one-supplier line with the warning icon.
+  assert.match(bar, /\{t\('supplierWaitSelectedTotal'\)\}[\s\S]*?<Price\s+value=\{summary\.total\}/)
+  assert.match(bar, /\{mixed && \([\s\S]*?text-warning">\s+<AlertTriangle size=\{13\} aria-hidden="true" \/>\s+\{t\('supplierWaitPickOne'\)\}/)
+  assert.doesNotMatch(source, /supplierWaitSelected'|<Notice/)
+  // The four small buttons in the drawing's order; the register primary.
+  const order = ["t('supplierWaitClearSelection')", "t('supplierWaitDeliver')", "t('supplierStmtPrint')", "t('supplierInvRegister')"].map((key) => bar.indexOf(key))
+  assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), String(order))
+  assert.equal((bar.match(/size="sm"/g) ?? []).length >= 6, true)
+  assert.match(bar, /actions\.register === 'mixed' \? \(\s+<Button variant="primary" size="sm" disabled>/)
+  // The pagination comes after the bar, so it stays usable.
+  assert.ok(source.indexOf('data-selection-bar') < source.indexOf('<DataListPagination'))
+  const tr = read('src', 'i18n', 'translations.ts')
+  assert.match(tr, /supplierWaitSelectedTotal: 'الاجمالي قبل الضريبة',\n    supplierWaitPickOne: 'اختر معدات مورد واحد!',/)
+  assert.match(tr, /supplierWaitSelectedTotal: 'Total before VAT',\n    supplierWaitPickOne: 'Select the units of one supplier!',/)
+})
