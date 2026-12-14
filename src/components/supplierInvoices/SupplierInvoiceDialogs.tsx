@@ -315,8 +315,9 @@ export function EditSupplierInvoiceDialog({
   )
 }
 
-/** «مبلغ الفاتورة الاجمالي» (optional, the total with VAT as the supplier's
- *  invoice shows it; no hint under it, owner 2026-12-14). */
+/** «مبلغ الفاتورة الاجمالي» (the total with VAT as the supplier's invoice
+ *  shows it; no hint under it, owner 2026-12-14). Still optional, but the
+ *  label carries no «اختياري» mark (owner 2026-12-14, «شيل كلمة اختياري»). */
 export function SupplierAmountField({
   name,
   value,
@@ -333,14 +334,7 @@ export function SupplierAmountField({
   const { t } = useI18n()
   return (
     <Field
-      label={
-        <>
-          {t('supplierInvAmount')}{' '}
-          <span className="text-xs font-normal text-muted">
-            {t('salesInvoiceOptional')}
-          </span>
-        </>
-      }
+      label={t('supplierInvAmount')}
       name={name}
       error={error}
     >

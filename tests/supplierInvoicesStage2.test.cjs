@@ -421,6 +421,11 @@ test('the stage-2 copy: one Arabic and one English block, his words, no hamza-al
   assert.equal(en.get('supplierInvAmount'), 'Invoice total amount')
   assert.ok(!ar.has('supplierInvAmountHint') && !en.has('supplierInvAmountHint'))
   assert.doesNotMatch(read('src', 'components', 'supplierInvoices', 'SupplierInvoiceDialogs.tsx'), /supplierInvAmountHint/)
+  // Owner 2026-12-14, «شيل كلمة اختياري»: the label alone, no «اختياري»
+  // mark (the field itself stays optional).
+  const dialogs = read('src', 'components', 'supplierInvoices', 'SupplierInvoiceDialogs.tsx')
+  assert.match(dialogs, /label=\{t\('supplierInvAmount'\)\}/)
+  assert.doesNotMatch(dialogs, /salesInvoiceOptional/)
   assert.equal(ar.get('supplierInvIncVatShort'), 'شامل الضريبة')
   assert.ok(!ar.has('supplierInvBeforeVatShort'))
   // Invoice 000283: typed 11,499.84 against 10,000.00 + VAT 1,500.00.
