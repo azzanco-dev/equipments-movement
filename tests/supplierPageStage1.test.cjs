@@ -80,3 +80,87 @@ test('the page header reads «استحقاقات وفواتير الموردين
   assert.match(tr, /supplierPageTitle: 'Supplier dues and invoices',/)
   assert.match(read('src', 'App.tsx'), /'purchasing\/invoices': 'supplierInvoices',/)
 })
+
+// 4. The Excel export of both tabs (the dialogs `510:67131` / `510:68433`;
+// «المحدد فقط» the proposal `510:68934`).
+test('the export columns follow the drawing, less the ones whose data comes later', () => {
+  const lib = read('src', 'lib', 'supplierInvoicesExport.ts')
+  const keysOf = (body) => [...body.matchAll(/^\s+key: '(\w+)',$/gm)].map((m) => m[1])
+  const unit = lib.slice(lib.indexOf('function unitColumns'), lib.indexOf('function followColumns'))
+  const follow = lib.slice(lib.indexOf('function followColumns'), lib.indexOf('export function supplierWaitingExportColumns'))
+  const waiting = lib.slice(lib.indexOf('export function supplierWaitingExportColumns'), lib.indexOf('export function supplierInvoicedExportColumns'))
+  const invoiced = lib.slice(lib.indexOf('export function supplierInvoicedExportColumns'))
+  assert.deepEqual(keysOf(unit), [
+    'equipment_code', 'plate', 'type', 'supplier', 'client', 'project', 'po_number', 'month',
+    'hours', 'additional', 'price', 'rate_unit', 'due',
+  ])
+  assert.deepEqual(keysOf(follow), ['sales_invoice', 'delivered_at'])
+  assert.deepEqual(keysOf(waiting), ['status'])
+  assert.deepEqual(keysOf(invoiced), [
+    'invoice_number', 'invoice_date', 'invoice_subtotal', 'invoice_vat', 'invoice_total', 'invoice_supplier_amount',
+  ])
+  // 16 and 21 columns; the basic ones are the drawing's.
+  assert.equal(keysOf(unit).length + keysOf(follow).length + keysOf(waiting).length, 16)
+  assert.equal(keysOf(unit).length + keysOf(follow).length + keysOf(invoiced).length, 21)
+  const mandatory = [...lib.matchAll(/key: '(\w+)',\s+mandatory: true,/g)].map((m) => m[1])
+  assert.deepEqual(mandatory, ['equipment_code', 'supplier', 'month', 'due', 'invoice_number'])
+  // Not yet: the month price, the operations note, the payment group.
+  assert.doesNotMatch(lib, /key: '(month_price|ops_note|payment\w*|paid_at|hold_reason)'/)
+  assert.doesNotMatch(lib, /supplier_month_price|operations_note/)
+  // Numbers stay numbers; the two dates are days, no time.
+  assert.match(lib, /key: 'delivered_at',[\s\S]*?formatDate\(saudiDateKey\(row\.delivered_at\)\)/)
+  assert.match(lib, /key: 'invoice_date',[\s\S]*?formatDate\(row\.invoice\.invoice_date\)/)
+  assert.doesNotMatch(lib, /type: 'date'/)
+  assert.match(lib, /value: \(row\) => shownDue\(row\)\.value,/)
+})
+
+test('the export reads the tab under its search and filters, and throws on any failed read', () => {
+  const data = read('src', 'lib', 'supplierInvoicesData.ts')
+  const block = data.slice(data.indexOf('// --- The Excel export'), data.indexOf("/** How many invoices the month has"))
+  assert.match(block, /query = request\.invoiced\s+\? query\.not\('supplier_invoice_id', 'is', null\)\s+: query\.is\('supplier_invoice_id', null\)/)
+  assert.match(block, /SUPPLIER_INVOICED_EXPORT_SEARCH_FIELDS = \[\s+'supplier_invoice_number',\s+'party_name',\s+\]/)
+  // The facts are read a hundred rows at a time and a failure is NOT swallowed.
+  assert.match(block, /await attachSalesInvoices\(chunk\)\s+await attachDeliveries\(chunk\)/)
+  assert.doesNotMatch(block, /catch/)
+  assert.match(block, /if \(error\) throw error/)
+
+  const source = screen()
+  assert.match(source, /<ExportDialog<SupplierInvoicedExportRow>/)
+  assert.match(source, /fileTypes=\{EXCEL_ONLY\}/)
+  assert.match(source, /collectAllPages<SupplierInvoicedExportRow>\(/)
+  assert.match(source, /search: current \? query\.search : '',/)
+  // For every reader: the button is not gated by a permission.
+  assert.match(source, /<Button\s+size="sm"\s+variant="outline"\s+icon=\{<Download size=\{14\} aria-hidden="true" \/>\}\s+onClick=\{\(\) => setExportOpen\(true\)\}/)
+  // «المحدد فقط» only on «بانتظار الفوترة» with ticked rows.
+  assert.match(source, /selectedOnly=\{\s+!invoicedTab && selected\.size > 0/)
+})
+
+test('the export dialog takes «المحدد فقط» as an optional prop, passed by the supplier page alone', () => {
+  const dialog = read('src', 'components', 'data-list', 'ExportDialog.tsx')
+  assert.match(dialog, /selectedOnly\?: ExportSelectedOnlyOption<T>/)
+  assert.match(dialog, /const useSelected = onlySelected && selectedCount > 0/)
+  assert.match(dialog, /disabled=\{exporting \|\| useSelected\}/)
+  assert.match(dialog, /\{useSelected \? t\('exportScopeOffSelected'\) : scopeNote\}/)
+  assert.match(dialog, /useSelected && selectedOnly\s+\? await selectedOnly\.collectRows\(cap\)/)
+  const passing = []
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
+      const rel = path.join(dir, entry.name)
+      if (entry.isDirectory()) walk(rel)
+      else if (/\.tsx?$/.test(entry.name) && /selectedOnly=\{/.test(fs.readFileSync(path.join(ROOT, rel), 'utf8')))
+        passing.push(rel.replace(/\\/g, '/'))
+    }
+  }
+  walk('src')
+  assert.deepEqual(passing, ['src/screens/purchasing/SupplierInvoicesScreen.tsx'])
+  const tr = read('src', 'i18n', 'translations.ts')
+  for (const [ar, en] of [
+    ["exportSelectedOnly: 'المحدد فقط ({count})',", "exportSelectedOnly: 'Selected only ({count})',"],
+    ["supplierExportCode: 'رقم المعدة',", "supplierExportCode: 'Unit number',"],
+    ["supplierExportDue: 'المستحق قبل الضريبة',", "supplierExportDue: 'Due before VAT',"],
+    ["supplierExportInvSupplierAmount: 'مبلغ الفاتورة الاجمالي',", "supplierExportInvSupplierAmount: 'Invoice total amount',"],
+  ]) {
+    assert.ok(tr.includes(ar), ar)
+    assert.ok(tr.includes(en), en)
+  }
+})

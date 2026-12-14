@@ -28,6 +28,7 @@ import {
   type SupplierWaitingRow,
   type SupplierWaitingSort,
 } from '@/lib/supplierInvoices'
+import type { SupplierInvoicedExportRow } from '@/lib/supplierInvoicesExport'
 
 /**
  * «فواتير الموردين» (0239) — the DATA side: «بانتظار الفوترة» over
@@ -612,6 +613,177 @@ export async function fetchSupplierInvoicePage(
     rows: (data ?? []) as unknown as SupplierInvoiceRow[],
     count: count ?? 0,
   }
+}
+
+// --- The Excel export (owner 2026-12-14, the dialogs `510:67131` / `510:68433`) ---
+
+/** The search of the export of «الفواتير»: the invoice's number or the
+ *  supplier, as the tab's own search box. */
+export const SUPPLIER_INVOICED_EXPORT_SEARCH_FIELDS = [
+  'supplier_invoice_number',
+  'party_name',
+] as const
+
+/** What one export reads: the month, and for the current scope the tab's
+ *  search and filters (all empty for «كل السجلات»). */
+export interface SupplierMonthUnitsRequest {
+  monthStart: string
+  /** «الفواتير» (units on a supplier invoice) or «بانتظار الفوترة». */
+  invoiced: boolean
+  search: string
+  party: string
+  companyId: string
+  projectId: string
+  sort: SupplierWaitingSort
+  direction: 'asc' | 'desc'
+}
+
+/** The month's unit rows of one tab over `supplier_invoice_waiting_units`,
+ *  filtered as the tab filters them. */
+function monthUnitsQuery(
+  request: SupplierMonthUnitsRequest,
+  options: { count?: 'exact'; head?: boolean } = {},
+) {
+  const party = partyFilterArgs(request.party)
+  let query = supabase.rpc(
+    'supplier_invoice_waiting_units',
+    {
+      p_month: request.monthStart,
+      p_lessor_id: party.p_lessor_id,
+      p_owner_class: party.p_owner_class,
+      p_company_id: request.companyId || null,
+      p_project_id: request.projectId || null,
+    },
+    options,
+  )
+  query = request.invoiced
+    ? query.not('supplier_invoice_id', 'is', null)
+    : query.is('supplier_invoice_id', null)
+  const searchFilter = buildSearchFilter(
+    request.invoiced
+      ? SUPPLIER_INVOICED_EXPORT_SEARCH_FIELDS
+      : SUPPLIER_WAITING_SEARCH_FIELDS,
+    request.search,
+  )
+  return searchFilter ? query.or(searchFilter) : query
+}
+
+/** The export's count: the unit rows the export will walk. */
+export async function countSupplierMonthUnits(
+  request: SupplierMonthUnitsRequest,
+  signal?: AbortSignal,
+): Promise<number> {
+  let query = monthUnitsQuery(request, { count: 'exact', head: true })
+  if (signal) query = query.abortSignal(signal)
+  const { error, count } = await query
+  if (error) throw error
+  return count ?? 0
+}
+
+/** Attaches the sales invoices and the delivery marks a hundred rows at a
+ *  time; a failed read THROWS (the export never writes a short file). */
+async function attachExportFacts(rows: SupplierWaitingRow[]): Promise<void> {
+  for (let from = 0; from < rows.length; from += 100) {
+    const chunk = rows.slice(from, from + 100)
+    await attachSalesInvoices(chunk)
+    await attachDeliveries(chunk)
+  }
+}
+
+/** The supplier invoices of the rows, by id, for «الفواتير». */
+async function invoicesOf(
+  rows: readonly SupplierWaitingRow[],
+): Promise<Map<string, SupplierInvoiceRow>> {
+  const ids = [
+    ...new Set(
+      rows
+        .map((row) => row.supplier_invoice_id)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ]
+  const found = new Map<string, SupplierInvoiceRow>()
+  for (let from = 0; from < ids.length; from += 100) {
+    const invoices = unwrapRows<SupplierInvoiceRow>(
+      (await supabase
+        .from('supplier_invoice_list')
+        .select(INVOICE_SELECT)
+        .in('id', ids.slice(from, from + 100))) as unknown as {
+        data: SupplierInvoiceRow[] | null
+        error: unknown
+      },
+    )
+    for (const invoice of invoices) found.set(invoice.id, invoice)
+  }
+  return found
+}
+
+/** One page of the export: the rows in the list's order with their sales
+ *  invoice, delivery mark and (for «الفواتير») supplier invoice. Throws on
+ *  any failed read. */
+export async function fetchSupplierMonthUnitsPage(
+  request: SupplierMonthUnitsRequest,
+  page: number,
+  pageSize: number,
+): Promise<{ rows: SupplierInvoicedExportRow[]; total: number }> {
+  const ascending = request.direction === 'asc'
+  const from = (page - 1) * pageSize
+  const { data, error, count } = await monthUnitsQuery(request, {
+    count: 'exact',
+  })
+    .select(WAITING_SELECT)
+    .order(request.invoiced ? 'equipment_code' : request.sort, {
+      ascending: request.invoiced ? true : ascending,
+      nullsFirst: false,
+    })
+    .order('equipment_code', { ascending: true })
+    .order('card_month_id', { ascending: true })
+    .range(from, from + pageSize - 1)
+  if (error) throw error
+  const rows = (data ?? []) as unknown as SupplierWaitingRow[]
+  await attachExportFacts(rows)
+  const invoices = request.invoiced ? await invoicesOf(rows) : new Map()
+  return {
+    rows: rows.map((row) => ({
+      ...row,
+      invoice: row.supplier_invoice_id
+        ? (invoices.get(row.supplier_invoice_id) ?? null)
+        : null,
+    })),
+    total: count ?? 0,
+  }
+}
+
+/** «المحدد فقط»: the ticked unit-months of the month, read again a hundred
+ *  at a time, in the list's default order. Throws on any failed read. */
+export async function fetchSupplierMonthUnitsByIds(
+  monthStart: string,
+  ids: readonly string[],
+): Promise<SupplierWaitingRow[]> {
+  const rows: SupplierWaitingRow[] = []
+  for (let from = 0; from < ids.length; from += 100) {
+    const chunk = unwrapRows<SupplierWaitingRow>(
+      (await supabase
+        .rpc('supplier_invoice_waiting_units', {
+          p_month: monthStart,
+          p_lessor_id: null,
+          p_owner_class: null,
+          p_company_id: null,
+          p_project_id: null,
+        })
+        .in('card_month_id', ids.slice(from, from + 100))
+        .select(WAITING_SELECT)) as unknown as {
+        data: SupplierWaitingRow[] | null
+        error: unknown
+      },
+    )
+    rows.push(...chunk)
+  }
+  await attachExportFacts(rows)
+  return rows.sort(
+    (a, b) =>
+      (a.equipment_code ?? '').localeCompare(b.equipment_code ?? '') ||
+      a.card_month_id.localeCompare(b.card_month_id),
+  )
 }
 
 /** How many invoices the month has (the other tab's count). */

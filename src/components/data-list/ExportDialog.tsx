@@ -75,6 +75,19 @@ export interface ExportDayColumnsOption {
   months: ReadonlyArray<{ value: string; label: string }>
 }
 
+/**
+ * «المحدد فقط ({count})» (owner 2026-12-14, the proposal `510:68934` of the
+ * supplier page, which alone passes it): a switch above the scope, on at each
+ * opening while rows are ticked; while on, the file holds the ticked rows
+ * only, the scope switch is off and the count is the ticked rows'.
+ */
+export interface ExportSelectedOnlyOption<T> {
+  /** How many rows are ticked; the switch shows only above 0. */
+  count: number
+  /** Reads the ticked rows up to `maxRows`; throws on a failed read. */
+  collectRows: (maxRows: number) => Promise<ExportCollected<T>>
+}
+
 export interface ExportResult {
   fileType: ExportFileType
   /** Rows written. */
@@ -117,6 +130,8 @@ export interface ExportDialogProps<T> {
   dayColumns?: ExportDayColumnsOption
   /** Called after a successful export, so the screen can note a cap. */
   onExported?: (result: ExportResult) => void
+  /** Offers «المحدد فقط»; absent on every list but the supplier page. */
+  selectedOnly?: ExportSelectedOnlyOption<T>
 }
 
 /** A session storage (this tab's by default), or `null` where it throws. */
@@ -178,6 +193,7 @@ export function ExportDialog<T>({
   onExported,
   fileTypes = BOTH_FILE_TYPES,
   dayColumns,
+  selectedOnly,
 }: ExportDialogProps<T>) {
   const { t, lang } = useI18n()
   const [fileType, setFileType] = useState<ExportFileType>(
@@ -187,6 +203,9 @@ export function ExportDialog<T>({
   const [dayMonth, setDayMonth] = useState(dayColumns?.defaultMonth ?? '')
   const defaultDayMonth = dayColumns?.defaultMonth ?? ''
   const [scope, setScope] = useState<ExportScope>('current')
+  const selectedCount = selectedOnly?.count ?? 0
+  const [onlySelected, setOnlySelected] = useState(selectedCount > 0)
+  const useSelected = onlySelected && selectedCount > 0
   const [selection, setSelection] = useState<string[]>(() =>
     allColumnKeys(columns),
   )
@@ -204,6 +223,10 @@ export function ExportDialog<T>({
     setError(null)
     setDaysOn(true)
     setDayMonth(defaultDayMonth)
+    setOnlySelected(selectedCount > 0)
+    // The ticked rows are counted at the opening; a tick made with the
+    // dialog open is not possible.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, defaultDayMonth])
 
   // The remembered column choice of this list and file type.
@@ -243,9 +266,14 @@ export function ExportDialog<T>({
   const withDays =
     Boolean(dayColumns) && fileType === 'xlsx' && daysOn && Boolean(dayMonth)
   const cap = exportRowCap(fileType)
-  const total = count.status === 'ready' ? count.value : 0
+  const total = useSelected
+    ? selectedCount
+    : count.status === 'ready'
+      ? count.value
+      : 0
   const exportCount = exportedRowCount(total, cap)
-  const canExport = count.status === 'ready' && exportCount > 0 && !exporting
+  const canExport =
+    (useSelected || count.status === 'ready') && exportCount > 0 && !exporting
 
   const summary = useMemo(() => {
     if (scope === 'all') return `${contextLabel} · ${t('exportScopeAll')}`
@@ -296,9 +324,12 @@ export function ExportDialog<T>({
     }
     setExporting(true)
     try {
-      const collected = await collectRows(scope, cap, {
-        dayMonth: withDays ? dayMonth : null,
-      })
+      const collected =
+        useSelected && selectedOnly
+          ? await selectedOnly.collectRows(cap)
+          : await collectRows(scope, cap, {
+              dayMonth: withDays ? dayMonth : null,
+            })
       const chosen = selectExportColumns(collected.columns, selection)
       // The user closed the print tab while the rows were loading: nothing
       // to show, and nothing failed.
@@ -369,12 +400,17 @@ export function ExportDialog<T>({
   const basicKeys = mandatoryColumnKeys(columns)
   const columnGroups = groupExportColumns(columns)
   const countText = (value: number) => value.toLocaleString('en-US')
+  const shownCount: CountState = useSelected
+    ? { status: 'ready', value: selectedCount }
+    : count
   const description =
-    count.status === 'ready'
+    shownCount.status === 'ready'
       ? t('exportContextCount')
           .replace('{context}', contextLabel)
-          .replace('{count}', countText(count.value))
+          .replace('{count}', countText(shownCount.value))
       : contextLabel
+  const onlyLabelId = useId()
+  const onlyNoteId = useId()
 
   return (
     <Dialog
@@ -391,17 +427,17 @@ export function ExportDialog<T>({
             className="flex items-center gap-1.5 text-xs text-muted"
             aria-live="polite"
           >
-            {count.status === 'loading' ? (
+            {shownCount.status === 'loading' ? (
               <>
                 <Spinner size="sm" label={t('exportCountLoading')} />
                 {t('exportCountLoading')}
               </>
-            ) : count.status === 'ready' ? (
+            ) : shownCount.status === 'ready' ? (
               <>
                 <List className="h-3.5 w-3.5" aria-hidden="true" />
                 {t('exportFooterCount').replace(
                   '{count}',
-                  countText(count.value),
+                  countText(shownCount.value),
                 )}
               </>
             ) : null}
@@ -532,13 +568,37 @@ export function ExportDialog<T>({
           <p className="text-xs text-muted">{t('exportMandatoryHint')}</p>
         </div>
 
+        {selectedCount > 0 && (
+          <div className="flex items-start gap-3">
+            <Switch
+              aria-labelledby={onlyLabelId}
+              aria-describedby={onlyNoteId}
+              checked={onlySelected}
+              onCheckedChange={setOnlySelected}
+              disabled={exporting}
+              className="mt-0.5"
+            />
+            <div className="min-w-0">
+              <p id={onlyLabelId} className="text-sm font-medium">
+                {t('exportSelectedOnly').replace(
+                  '{count}',
+                  countText(selectedCount),
+                )}
+              </p>
+              <p id={onlyNoteId} className="text-xs text-muted">
+                {t('exportSelectedOnlyHint')}
+              </p>
+            </div>
+          </div>
+        )}
+
         <div className="flex items-start gap-3">
           <Switch
             aria-labelledby={scopeLabelId}
             aria-describedby={scopeNoteId}
             checked={scope === 'current'}
             onCheckedChange={(checked) => setScope(checked ? 'current' : 'all')}
-            disabled={exporting}
+            disabled={exporting || useSelected}
             className="mt-0.5"
           />
           <div className="min-w-0">
@@ -546,7 +606,7 @@ export function ExportDialog<T>({
               {t('exportScopeCurrent')}
             </p>
             <p id={scopeNoteId} className="text-xs text-muted">
-              {scopeNote}
+              {useSelected ? t('exportScopeOffSelected') : scopeNote}
             </p>
           </div>
         </div>
@@ -593,7 +653,7 @@ export function ExportDialog<T>({
           </div>
         )}
 
-        {count.status === 'error' && (
+        {!useSelected && count.status === 'error' && (
           <Notice
             tone="danger"
             size="compact"
@@ -610,11 +670,11 @@ export function ExportDialog<T>({
             {t('exportCountError')}
           </Notice>
         )}
-        {count.status === 'ready' && count.value > cap && (
+        {shownCount.status === 'ready' && shownCount.value > cap && (
           <Notice tone="warning" size="compact">
             {t('exportCappedBefore')
               .replace('{count}', countText(exportCount))
-              .replace('{total}', countText(count.value))}
+              .replace('{total}', countText(shownCount.value))}
           </Notice>
         )}
         {error && (

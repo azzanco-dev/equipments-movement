@@ -3,6 +3,7 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import {
   AlertTriangle,
   Check,
+  Download,
   Pencil,
   Plus,
   Printer,
@@ -12,6 +13,10 @@ import {
 import { usePermissions } from '@/auth/PermissionsContext'
 import { AsyncSearchSelect } from '@/components/AsyncSearchSelect'
 import { DataListPagination } from '@/components/data-list/DataListPagination'
+import {
+  ExportDialog,
+  type ExportCollected,
+} from '@/components/data-list/ExportDialog'
 import { useListRequest } from '@/components/data-list/useListRequest'
 import { Price } from '@/components/purchasing/Price'
 import {
@@ -63,6 +68,14 @@ import {
   type MonthKey,
 } from '@/lib/sales'
 import { fetchEarliestCardDay } from '@/lib/salesData'
+import type { ExportFileType, ExportScope } from '@/lib/exportOptions'
+import {
+  SUPPLIER_INVOICED_EXPORT_FILE_NAME,
+  SUPPLIER_WAITING_EXPORT_FILE_NAME,
+  supplierInvoicedExportColumns,
+  supplierWaitingExportColumns,
+  type SupplierInvoicedExportRow,
+} from '@/lib/supplierInvoicesExport'
 import {
   canSelect,
   deliveryTargets,
@@ -91,9 +104,12 @@ import {
   companyOptionLoader,
   companyProjectOptionLoader,
   countSupplierInvoices,
+  countSupplierMonthUnits,
   fetchFilterNames,
   fetchPartyWaitingRows,
   fetchStatementSupplier,
+  fetchSupplierMonthUnitsByIds,
+  fetchSupplierMonthUnitsPage,
   fetchSupplierWaitingPage,
   setSupplierDelivered,
   type StatementSupplier,
@@ -140,6 +156,9 @@ export function SupplierInvoicesScreen(props: SupplierInvoicesScreenProps) {
 }
 
 const P = SUPPLIER_WAITING_PARAMS
+
+/** The page's export writes the Excel file only (the approved dialog). */
+const EXCEL_ONLY: readonly ExportFileType[] = ['xlsx']
 
 /** «تحديد الكل» ticks at most this many units in one go (the rental
  *  contracts' rule, `RentalUnitsView`). */
@@ -539,6 +558,67 @@ function SupplierWaitingScreen({
     }
   }
 
+  // --- «تصدير» (owner 2026-12-14, «مهمة زيادة, استخراج اكسل للفواتير» then
+  // «مبدئيا التصدير في فواتير الموردين»; the dialogs `510:67131` /
+  // `510:68433`): the approved export dialog, Excel only, one row per unit of
+  // the month on either tab, for every reader of the page. The current scope
+  // follows the tab's search and filters; «كل السجلات» keeps the month. With
+  // ticked rows on «بانتظار الفوترة» the dialog offers «المحدد فقط» (the
+  // proposal `510:68934`). Every read throws on failure: no short file.
+  const [exportOpen, setExportOpen] = useState(false)
+  const invoicedTab = tab === 'invoices'
+  const exportColumns = useMemo(
+    () =>
+      (invoicedTab
+        ? supplierInvoicedExportColumns(t, lang)
+        : supplierWaitingExportColumns(t, lang)) as ReturnType<
+        typeof supplierInvoicedExportColumns
+      >,
+    [invoicedTab, t, lang],
+  )
+  const exportRequest = useCallback(
+    (scope: ExportScope) => {
+      const current = scope === 'current'
+      return {
+        monthStart: monthStartOf(month),
+        invoiced: invoicedTab,
+        search: current ? query.search : '',
+        party: current ? query.party : '',
+        companyId: current && !invoicedTab ? query.company : '',
+        projectId: current && !invoicedTab ? query.project : '',
+        sort: query.sort,
+        direction: query.direction,
+      }
+    },
+    [month, invoicedTab, query],
+  )
+  const countExportRows = useCallback(
+    (scope: ExportScope, signal: AbortSignal) =>
+      countSupplierMonthUnits(exportRequest(scope), signal),
+    [exportRequest],
+  )
+  const collectExportRows = useCallback(
+    async (
+      scope: ExportScope,
+      maxRows: number,
+    ): Promise<ExportCollected<SupplierInvoicedExportRow>> => {
+      const { collectAllPages, OUTSIDE_EXPORT_PAGE_SIZE } =
+        await import('@/lib/adminHomeExport')
+      const request = exportRequest(scope)
+      const collected = await collectAllPages<SupplierInvoicedExportRow>(
+        (page, pageSize) =>
+          fetchSupplierMonthUnitsPage(request, page, pageSize),
+        { pageSize: OUTSIDE_EXPORT_PAGE_SIZE, maxRows },
+      )
+      return { ...collected, columns: exportColumns }
+    },
+    [exportRequest, exportColumns],
+  )
+  const exportFilters = invoicedTab
+    ? Number(Boolean(query.party))
+    : [query.party, query.company, query.project].filter(Boolean).length
+  const exportTabName = t(invoicedTab ? 'supplierInvTab' : 'supplierWaitTab')
+
   // --- «تعديل ساعات المورد».
   const [editing, setEditing] = useState<SupplierWaitingRow | null>(null)
 
@@ -893,87 +973,144 @@ function SupplierWaitingScreen({
         {monthBar}
       </div>
 
-      <div
-        className={
-          tab === 'waiting'
-            ? 'grid gap-3 md:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))]'
-            : 'grid gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]'
-        }
-      >
-        <SearchInput
-          value={searchInput}
-          onValueChange={(value) => {
-            typing.current = true
-            setSearchInput(value)
-          }}
-          placeholder={t(
-            tab === 'waiting' ? 'supplierWaitSearch' : 'supplierInvSearch',
-          )}
-          aria-label={t(
-            tab === 'waiting' ? 'supplierWaitSearch' : 'supplierInvSearch',
-          )}
-        />
-        <AsyncSearchSelect
-          value={query.party}
-          selectedOption={
-            query.party ? { value: query.party, label: names.party } : null
+      {/* The search, the filters and, at the end of the row, «تصدير» (the
+          drawing's «شريط الادوات والتصدير»). */}
+      <div className="flex flex-wrap items-center gap-3">
+        <div
+          className={
+            tab === 'waiting'
+              ? 'grid min-w-0 flex-1 gap-3 md:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))]'
+              : 'grid min-w-0 flex-1 gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]'
           }
-          onChange={(value, option) => {
-            setNames((current) => ({
-              ...current,
-              party: String(option?.label ?? ''),
-            }))
-            setParams({ [P.party]: value || null, [P.page]: null })
-          }}
-          loadOptions={loadParties}
-          placeholder={t('supplierWaitSupplier')}
-        />
-        {tab === 'waiting' && (
-          <>
-            <AsyncSearchSelect
-              value={query.company}
-              selectedOption={
-                query.company
-                  ? { value: query.company, label: names.company }
-                  : null
-              }
-              onChange={(value, option) => {
-                setNames((current) => ({
-                  ...current,
-                  company: String(option?.label ?? ''),
-                  project: '',
-                }))
-                setParams({
-                  [P.company]: value || null,
-                  [P.project]: null,
-                  [P.page]: null,
-                })
-              }}
-              loadOptions={loadCompanies}
-              placeholder={t('supplierWaitCompany')}
-            />
-            <AsyncSearchSelect
-              key={query.company || 'none'}
-              value={query.project}
-              selectedOption={
-                query.project
-                  ? { value: query.project, label: names.project }
-                  : null
-              }
-              onChange={(value, option) => {
-                setNames((current) => ({
-                  ...current,
-                  project: String(option?.label ?? ''),
-                }))
-                setParams({ [P.project]: value || null, [P.page]: null })
-              }}
-              loadOptions={loadProjects}
-              placeholder={t('supplierWaitProjectFilter')}
-              disabled={!query.company}
-            />
-          </>
-        )}
+        >
+          <SearchInput
+            value={searchInput}
+            onValueChange={(value) => {
+              typing.current = true
+              setSearchInput(value)
+            }}
+            placeholder={t(
+              tab === 'waiting' ? 'supplierWaitSearch' : 'supplierInvSearch',
+            )}
+            aria-label={t(
+              tab === 'waiting' ? 'supplierWaitSearch' : 'supplierInvSearch',
+            )}
+          />
+          <AsyncSearchSelect
+            value={query.party}
+            selectedOption={
+              query.party ? { value: query.party, label: names.party } : null
+            }
+            onChange={(value, option) => {
+              setNames((current) => ({
+                ...current,
+                party: String(option?.label ?? ''),
+              }))
+              setParams({ [P.party]: value || null, [P.page]: null })
+            }}
+            loadOptions={loadParties}
+            placeholder={t('supplierWaitSupplier')}
+          />
+          {tab === 'waiting' && (
+            <>
+              <AsyncSearchSelect
+                value={query.company}
+                selectedOption={
+                  query.company
+                    ? { value: query.company, label: names.company }
+                    : null
+                }
+                onChange={(value, option) => {
+                  setNames((current) => ({
+                    ...current,
+                    company: String(option?.label ?? ''),
+                    project: '',
+                  }))
+                  setParams({
+                    [P.company]: value || null,
+                    [P.project]: null,
+                    [P.page]: null,
+                  })
+                }}
+                loadOptions={loadCompanies}
+                placeholder={t('supplierWaitCompany')}
+              />
+              <AsyncSearchSelect
+                key={query.company || 'none'}
+                value={query.project}
+                selectedOption={
+                  query.project
+                    ? { value: query.project, label: names.project }
+                    : null
+                }
+                onChange={(value, option) => {
+                  setNames((current) => ({
+                    ...current,
+                    project: String(option?.label ?? ''),
+                  }))
+                  setParams({ [P.project]: value || null, [P.page]: null })
+                }}
+                loadOptions={loadProjects}
+                placeholder={t('supplierWaitProjectFilter')}
+                disabled={!query.company}
+              />
+            </>
+          )}
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          icon={<Download size={14} aria-hidden="true" />}
+          onClick={() => setExportOpen(true)}
+          disabled={tab === 'waiting' && loadError}
+        >
+          {t('exportButton')}
+        </Button>
       </div>
+      <ExportDialog<SupplierInvoicedExportRow>
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        listId={
+          invoicedTab
+            ? SUPPLIER_INVOICED_EXPORT_FILE_NAME
+            : SUPPLIER_WAITING_EXPORT_FILE_NAME
+        }
+        title={exportTabName}
+        fileName={`${
+          invoicedTab
+            ? SUPPLIER_INVOICED_EXPORT_FILE_NAME
+            : SUPPLIER_WAITING_EXPORT_FILE_NAME
+        }-${month}`}
+        columns={exportColumns}
+        contextLabel={t('supplierExportContext')
+          .replace('{tab}', exportTabName)
+          .replace('{month}', monthLabel(month, lang))}
+        search={query.search}
+        activeFilters={exportFilters}
+        countRows={countExportRows}
+        collectRows={collectExportRows}
+        fileTypes={EXCEL_ONLY}
+        selectedOnly={
+          !invoicedTab && selected.size > 0
+            ? {
+                count: selected.size,
+                collectRows: async (maxRows) => {
+                  const ids = [...selected.keys()]
+                  const rows = await fetchSupplierMonthUnitsByIds(
+                    monthStartOf(month),
+                    ids.slice(0, maxRows),
+                  )
+                  return {
+                    rows: rows.map((row) => ({ ...row, invoice: null })),
+                    columns: exportColumns,
+                    total: ids.length,
+                    capped: ids.length > maxRows,
+                  }
+                },
+              }
+            : undefined
+        }
+      />
 
       {tab === 'invoices' ? (
         <SupplierInvoicesList
