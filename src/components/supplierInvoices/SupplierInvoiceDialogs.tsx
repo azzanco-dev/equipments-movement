@@ -315,7 +315,7 @@ export function EditSupplierInvoiceDialog({
   )
 }
 
-/** «مبلغ الفاتورة حسب المورد» (optional, before VAT, as the supplier wrote it). */
+/** «مبلغ الفاتورة حسب المورد» (optional, the total with VAT, as the supplier wrote it). */
 export function SupplierAmountField({
   name,
   value,

@@ -7,22 +7,23 @@ import {
 } from '@/lib/supplierInvoices'
 
 /**
- * The supplier's amount against the computed one, both before VAT: a
- * warning naming the difference («مبلغ المورد يزيد 1,200.00 عن المحسوب»)
+ * The supplier's amount against the computed invoice total WITH VAT (both
+ * include it since 2026-12-14): a warning naming the difference («مبلغ المورد يزيد 1,200.00 عن المحسوب»)
  * that never blocks a save; nothing when they match or no amount is typed.
  */
 export function SupplierAmountNotice({
   supplierAmount,
-  subtotal,
+  total,
   draft = false,
 }: {
   supplierAmount: SupplierInvoiceRow['supplier_amount']
-  subtotal: SupplierInvoiceRow['subtotal']
+  /** The computed total with VAT. */
+  total: SupplierInvoiceRow['total']
   /** The new invoice page: «… قبل الحفظ». */
   draft?: boolean
 }) {
   const { t } = useI18n()
-  const comparison = compareSupplierAmount(supplierAmount, subtotal)
+  const comparison = compareSupplierAmount(supplierAmount, total)
   if (comparison.kind !== 'more' && comparison.kind !== 'less') return null
   return (
     <Notice tone="warning" size="compact">
@@ -42,7 +43,7 @@ export function SupplierAmountNotice({
 /** The short hint under the supplier's amount («يزيد 1,200.00 عن المحسوب»). */
 export function supplierAmountHintKey(
   supplierAmount: SupplierInvoiceRow['supplier_amount'],
-  subtotal: SupplierInvoiceRow['subtotal'],
+  total: SupplierInvoiceRow['total'],
 ): {
   key:
     | 'supplierInvDiffMore'
@@ -51,7 +52,7 @@ export function supplierAmountHintKey(
     | 'supplierInvDiffNone'
   amount: string
 } {
-  const comparison = compareSupplierAmount(supplierAmount, subtotal)
+  const comparison = compareSupplierAmount(supplierAmount, total)
   if (comparison.kind === 'more')
     return {
       key: 'supplierInvDiffMore',

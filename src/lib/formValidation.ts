@@ -2051,7 +2051,7 @@ export const supplierFiguresFormSchema = z
   })
 
 /** The supplier's own amount: empty (not typed), or 0 or more with up to two
- *  decimals, before VAT. */
+ *  decimals, the total with VAT. */
 const supplierAmountText = z.string().refine(
   (text) => {
     const value = parseAmount(text)

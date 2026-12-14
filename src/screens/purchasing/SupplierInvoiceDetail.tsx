@@ -104,7 +104,7 @@ function PageSkeleton({ label }: { label: string }) {
  * own number, «مسجلة», the supplier, «عرض الملف» and «خيارات» = تعديل /
  * اضافة معدات / شيل معدات / حذف الفاتورة for `purchasing.manage`) with four
  * figures (units, the computed amount before VAT, the supplier's amount and
- * its difference, the total with VAT 15%), then the frozen lines beside
+ * its difference from the total with VAT, the total with VAT 15%), then the frozen lines beside
  * «بيانات الفاتورة». Reads through RLS (`purchasing.view`); every write
  * through the 0239 functions, which check `purchasing.manage` again. A unit
  * taken off, or the deleted invoice's units, wait again on «بانتظار
@@ -197,11 +197,11 @@ function SupplierInvoiceDetailInner({
   const vatRate = toNumber(invoice.vat_rate) ?? 15
   const difference = compareSupplierAmount(
     invoice.supplier_amount,
-    invoice.subtotal,
+    invoice.total,
   )
   const amountHint = supplierAmountHintKey(
     invoice.supplier_amount,
-    invoice.subtotal,
+    invoice.total,
   )
 
   const done = (title: string) => {
@@ -394,7 +394,7 @@ function SupplierInvoiceDetailInner({
                     <span className="inline-flex flex-wrap items-baseline gap-1">
                       <Price value={invoice.supplier_amount} />
                       <span className="text-xs text-muted">
-                        {t('supplierInvBeforeVatShort')}
+                        {t('supplierInvIncVatShort')}
                       </span>
                     </span>
                   ),
@@ -434,7 +434,7 @@ function SupplierInvoiceDetailInner({
           />
           <SupplierAmountNotice
             supplierAmount={invoice.supplier_amount}
-            subtotal={invoice.subtotal}
+            total={invoice.total}
           />
         </Card>
       </div>

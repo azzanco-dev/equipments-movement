@@ -83,7 +83,7 @@ const FIELD_ORDER = [
  * supplier's units of that month that are on no supplier invoice (the ready
  * ones ticked — or only the ones «بانتظار الفوترة» sent with
  * `?pick=`), and beside them the supplier's own number, its date, the
- * amount the supplier wrote (optional, before VAT; a difference is a
+ * amount the supplier wrote (optional, the total with VAT; a difference is a
  * warning, never a block) and the file, with the live summary. Saving calls
  * `create_supplier_invoice` (`purchasing.manage`), then uploads the file to
  * the invoice that now exists: a failed upload still opens the saved
@@ -485,7 +485,7 @@ export function SupplierInvoiceNewScreen({
               pickedRows.length > 0 && (
                 <SupplierAmountNotice
                   supplierAmount={typedAmount}
-                  subtotal={totals.subtotal}
+                  total={totals.total}
                 draft
                 />
               )}

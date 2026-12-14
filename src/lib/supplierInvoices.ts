@@ -1279,7 +1279,9 @@ export function parseAmount(text: string): number | null {
   return Number(plain)
 }
 
-/** The supplier's amount against the computed one (both before VAT). */
+/** The supplier's amount against the computed invoice TOTAL with VAT (owner
+ *  2026-12-14, «مبلغ الفاتورة حسب المورد خليه الاجمالي مع الضريبة»): the
+ *  supplier types the total his paper shows. */
 export type SupplierAmountComparison =
   | { kind: 'none' }
   | { kind: 'equal' }
@@ -1287,11 +1289,11 @@ export type SupplierAmountComparison =
 
 export function compareSupplierAmount(
   supplierAmount: Amount,
-  subtotal: Amount,
+  total: Amount,
 ): SupplierAmountComparison {
   const supplier = toNumber(supplierAmount)
   if (supplier === null || Number.isNaN(supplier)) return { kind: 'none' }
-  const difference = round2(supplier - (toNumber(subtotal) ?? 0))
+  const difference = round2(supplier - (toNumber(total) ?? 0))
   if (difference === 0) return { kind: 'equal' }
   return difference > 0
     ? { kind: 'more', value: difference }

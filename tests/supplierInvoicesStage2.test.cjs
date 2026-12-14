@@ -157,7 +157,22 @@ test('the typed amount: Arabic digits and commas read, empty is none, the rest r
   for (const bad of ['-5', '1.234', 'abc', '1e3']) assert.ok(Number.isNaN(lib.parseAmount(bad)), bad)
 })
 
-test('the supplier\'s amount against the computed one: a warning, never a block', () => {
+test('the supplier\'s amount against the computed total with VAT: a warning, never a block', () => {
+  // Invoice 000283 (the one stored on 2026-12-13): subtotal 10,000.00, VAT
+  // 1,500.00, total 11,500.00, the supplier's 11,499.84 → 0.16 less, not
+  // 1,499.84 more as against the subtotal.
+  assert.deepEqual(plain(lib.compareSupplierAmount('11499.84', '11500.00')), { kind: 'less', value: 0.16 })
+  assert.deepEqual(plain(lib.compareSupplierAmount('11500', 11500)), { kind: 'equal' })
+  // The screens hand the total, never the subtotal.
+  const notice = read('src', 'components', 'supplierInvoices', 'SupplierAmountNotice.tsx')
+  assert.match(notice, /compareSupplierAmount\(supplierAmount, total\)/)
+  assert.doesNotMatch(notice, /subtotal/)
+  const detail = read('src', 'screens', 'purchasing', 'SupplierInvoiceDetail.tsx')
+  assert.equal((detail.match(/invoice\.supplier_amount,\s+invoice\.total,/g) || []).length, 2)
+  assert.match(detail, /supplierAmount=\{invoice\.supplier_amount\}\s+total=\{invoice\.total\}/)
+  assert.doesNotMatch(detail, /supplierInvBeforeVatShort/)
+  const page = read('src', 'screens', 'purchasing', 'SupplierInvoiceNewScreen.tsx')
+  assert.match(page, /supplierAmount=\{typedAmount\}\s+total=\{totals\.total\}/)
   assert.deepEqual(plain(lib.compareSupplierAmount(null, 100)), { kind: 'none' })
   assert.deepEqual(plain(lib.compareSupplierAmount('100.00', 100)), { kind: 'equal' })
   assert.deepEqual(plain(lib.compareSupplierAmount(27200, 26000)), { kind: 'more', value: 1200 })
@@ -399,7 +414,17 @@ test('the stage-2 copy: one Arabic and one English block, his words, no hamza-al
   assert.equal(ar.get('supplierInvNew'), 'فاتورة مورد جديدة')
   assert.equal(ar.get('supplierInvRegister'), 'تسجيل فاتورة المورد')
   assert.equal(ar.get('supplierInvTab'), 'الفواتير')
-  assert.equal(ar.get('supplierInvAmountHint'), 'قبل الضريبة، كما كتبه المورد في فاتورته')
+  // «مبلغ الفاتورة حسب المورد» is the total WITH VAT (owner 2026-12-14,
+  // «مبلغ الفاتورة حسب المورد خليه الاجمالي مع الضريبة»).
+  assert.equal(ar.get('supplierInvAmountHint'), 'شامل الضريبة، كما كتبه المورد في فاتورته')
+  assert.equal(en.get('supplierInvAmountHint'), 'Including VAT, as the supplier wrote it on the invoice')
+  assert.equal(ar.get('supplierInvIncVatShort'), 'شامل الضريبة')
+  assert.ok(!ar.has('supplierInvBeforeVatShort'))
+  // Invoice 000283: typed 11,499.84 against 10,000.00 + VAT 1,500.00.
+  const c = lib.compareSupplierAmount('11499.84', '11500.00')
+  assert.equal(c.kind, 'less')
+  assert.equal(ar.get('supplierInvDiffLess').replace('{amount}', lib.formatAmount(c.value)), 'ينقص 0.16 عن المحسوب')
+  assert.equal(ar.get('supplierInvAmountLess').replace('{amount}', lib.formatAmount(c.value)), 'مبلغ المورد ينقص 0.16 عن المحسوب. راجع الساعات او السعر.')
   assert.equal(ar.get('supplierInvStaysWaiting'), 'تبقى بانتظار فاتورة المورد')
   // Every key the stage-2 files and the lib use exists.
   const all = new Map([...blockEntries(read('src', 'i18n', 'translations.ts'))])
