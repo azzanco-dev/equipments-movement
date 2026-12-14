@@ -135,6 +135,10 @@ export function SupplierInvoicesScreen(props: SupplierInvoicesScreenProps) {
 
 const P = SUPPLIER_WAITING_PARAMS
 
+/** «تحديد الكل» ticks at most this many units in one go (the rental
+ *  contracts' rule, `RentalUnitsView`). */
+const SELECT_ALL_LIMIT = 500
+
 function SupplierWaitingScreen({
   onOpenPo,
   onOpenInvoice,
@@ -360,6 +364,73 @@ function SupplierWaitingScreen({
       else next.delete(row.card_month_id)
       return next
     })
+  // «تحديد الكل» (owner 2026-12-14, «معتمد» on `505:61592`): the box in the
+  // tick column's header ticks every row that can be ticked under the month,
+  // the search and the filters, on every page (the first 500); a second press
+  // clears. A tick it adds or removes by hand makes it the half state. The
+  // rows read for it are the list's own, so the bar's total and the
+  // delivery marks hold for the rows of the other pages too.
+  const [selectingAll, setSelectingAll] = useState(false)
+  const listKey = [
+    month,
+    query.search,
+    query.party,
+    query.company,
+    query.project,
+  ].join('|')
+  const [allTicked, setAllTicked] = useState<{
+    key: string
+    ids: string[]
+  } | null>(null)
+  const selectAll = async () => {
+    setSelectingAll(true)
+    try {
+      const page = await fetchSupplierWaitingPage({
+        monthStart: monthStartOf(month),
+        search: query.search,
+        party: query.party,
+        companyId: query.company,
+        projectId: query.project,
+        sort: query.sort,
+        direction: query.direction,
+        page: 1,
+        pageSize: SELECT_ALL_LIMIT,
+      })
+      const tickable = page.rows.filter(canSelect)
+      setSelected(new Map(tickable.map((row) => [row.card_month_id, row])))
+      setAllTicked({
+        key: listKey,
+        ids: tickable.map((row) => row.card_month_id),
+      })
+      if (page.count > page.rows.length)
+        toast({
+          title: t('rentalUnitsSelectAllCapped').replace(
+            '{count}',
+            String(SELECT_ALL_LIMIT),
+          ),
+          tone: 'warning',
+        })
+    } catch {
+      toast({ title: t('supplierWaitLoadError'), tone: 'danger' })
+    } finally {
+      setSelectingAll(false)
+    }
+  }
+  const tickableOnPage = rows.filter(canSelect)
+  const allBox: boolean | 'indeterminate' = (() => {
+    if (!selected.size) return false
+    const all =
+      allTicked?.key === listKey
+        ? allTicked.ids
+        : total <= rows.length
+          ? tickableOnPage.map((row) => row.card_month_id)
+          : null
+    return all &&
+      all.length === selected.size &&
+      all.every((id) => selected.has(id))
+      ? true
+      : 'indeterminate'
+  })()
   const summary = selectionSummary([...selected.values()])
   const mixed = summary.parties.length > 1
   const firstSelected = [...selected.values()][0]
@@ -542,7 +613,20 @@ function SupplierWaitingScreen({
   const columns: DataTableColumn<SupplierWaitingRow>[] = [
     {
       key: 'select',
-      header: <span className="sr-only">{t('supplierWaitSelect')}</span>,
+      header: (
+        <Tooltip content={t('selectAll')}>
+          <Checkbox
+            aria-label={t('selectAll')}
+            data-select-all=""
+            checked={allBox}
+            disabled={selectingAll || loading || total === 0}
+            onCheckedChange={() => {
+              if (allBox === true) setSelected(new Map())
+              else void selectAll()
+            }}
+          />
+        </Tooltip>
+      ),
       width: '2.5rem',
       // The table's edge columns keep only the padding they need, as
       // DataTable's own expand column (`pe-0`).

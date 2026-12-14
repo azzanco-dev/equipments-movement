@@ -5,7 +5,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Checkbox as RadixCheckbox } from 'radix-ui'
-import { Check } from 'lucide-react'
+import { Check, Minus } from 'lucide-react'
 import { cn } from './cn'
 
 export interface CheckboxProps extends Omit<
@@ -32,6 +32,11 @@ export interface CheckboxProps extends Omit<
  * Checkbox on Radix: 20 px box inside a 40/36 px row so the touch target
  * matches the other shared controls (`size="sm"`: 16 px in a 28 px row).
  * Checked state uses the monochrome primary token.
+ *
+ * `checked="indeterminate"` is the half state (a minus in the filled box,
+ * owner 2026-12-14 on the select-all box of «فواتير الموردين», `505:61592`):
+ * Radix reports it as `aria-checked="mixed"` and `data-state="indeterminate"`,
+ * and a press from it gives `true`.
  */
 export const Checkbox = forwardRef<HTMLButtonElement, CheckboxProps>(
   function Checkbox(
@@ -50,16 +55,25 @@ export const Checkbox = forwardRef<HTMLButtonElement, CheckboxProps>(
           'control-invalid peer inline-flex shrink-0 items-center justify-center border bg-bg text-primary-contrast transition-colors disabled:cursor-not-allowed disabled:opacity-50',
           size === 'sm' ? 'h-4 w-4 rounded' : 'h-5 w-5 rounded-md',
           'data-[state=checked]:border-primary data-[state=checked]:bg-primary',
+          'data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary',
           className,
         )}
         {...props}
       >
         <RadixCheckbox.Indicator>
-          <Check
-            size={size === 'sm' ? 11 : 13}
-            strokeWidth={3}
-            aria-hidden="true"
-          />
+          {props.checked === 'indeterminate' ? (
+            <Minus
+              size={size === 'sm' ? 11 : 13}
+              strokeWidth={3}
+              aria-hidden="true"
+            />
+          ) : (
+            <Check
+              size={size === 'sm' ? 11 : 13}
+              strokeWidth={3}
+              aria-hidden="true"
+            />
+          )}
         </RadixCheckbox.Indicator>
       </RadixCheckbox.Root>
     )
