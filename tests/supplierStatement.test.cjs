@@ -611,7 +611,9 @@ test('every supplier-figure column shows the number in its own node and the unit
   const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
   assert.match(screen, /<SupplierQuantity value=\{figures\.supplier\} days=\{figures\.days\} \/>/)
   assert.match(screen, /template=\{t\('supplierWaitAdditional'\)\}/)
-  assert.match(screen, /template=\{t\('supplierFigClientShort'\)\}/)
+  // The client's figure lives in the adjusted-hours mark since 2026-12-14.
+  const mark = read('src', 'components', 'supplierInvoices', 'AdjustedHoursMark.tsx')
+  assert.match(mark, /template=\{t\('supplierFigClientShort'\)\}/)
   assert.doesNotMatch(screen, /supplierWaitAdditionalDays/)
   const picker = read('src', 'components', 'supplierInvoices', 'SupplierUnitsPicker.tsx')
   assert.match(picker, /<SupplierQuantity value=\{figures\.supplier\} days=\{figures\.days\} \/>/)

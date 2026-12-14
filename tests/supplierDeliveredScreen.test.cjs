@@ -172,7 +172,8 @@ test('the grouped cells hold every piece of the list, and both sorts stay on the
   assert.match(col('project'), /header: t\('supplierWaitProjectPo'\)/)
   assert.match(col('project'), /row\.project_name_ar[\s\S]*?row\.company_name_ar[\s\S]*?<PoPill[\s\S]*?href=\{\s+onOpenPo && row\.supplier_po_id\s+\? `\/purchasing\/\$\{row\.supplier_po_id\}`/)
   // «الساعات والسعر»: hours, additional, pencil (purchasing.manage, not on an
-  // invoice), «معدلة» with the client's figures, the price and its additional.
+  // invoice), the adjusted-hours mark before the pencil (it holds the client's
+  // figures, `AdjustedHoursMark`), the price and its additional.
   const hours = screen.slice(screen.indexOf('const hoursCell'), screen.indexOf('const columns: DataTableColumn'))
   assert.match(col('hours'), /header: t\('supplierWaitHoursPrice'\)/)
   for (const piece of [
@@ -180,9 +181,7 @@ test('the grouped cells hold every piece of the list, and both sorts stay on the
     /template=\{t\('supplierWaitAdditional'\)\}\s+value=\{supplierAdditional\}/,
     /\{canManage && !row\.supplier_invoice_id && \(\s+<IconButton/,
     /onClick=\{\(\) => setEditing\(row\)\}/,
-    /t\('supplierFigChanged'\)/,
-    /template=\{t\('supplierFigClientShort'\)\}\s+value=\{figures\.client\}/,
-    /value=\{clientAdditional\}/,
+    /\{row\.supplier_figures_differ && <AdjustedHoursMark row=\{row\} \/>\}\s+\{canManage && !row\.supplier_invoice_id && \(/,
     /<Price\s+value=\{row\.supplier_price\}\s+unit=\{row\.supplier_rate_unit \?\? undefined\}/,
     /t\('supplierWaitAdditionalPrice'\)[\s\S]*?value=\{row\.supplier_additional_amount\}/,
   ])
@@ -279,4 +278,32 @@ test('the «الفواتير» tab fits too: the supplier name and the months wr
   assert.doesNotMatch(columns, /width: '|min-w-|truncate-safe|max-w-\[/)
   assert.match(columns, /<span className="whitespace-normal">\{partyNameOf\(row, t\)\}<\/span>/)
   assert.match(columns, /<span className="whitespace-normal">\s+\{invoiceMonthsRange\(row\.month_from, row\.month_to, lang\)\}/)
+})
+
+// The adjusted-hours mark (owner 2026-12-14: «مو شرط كلمة معدلة تظهر … بحيث
+// ماتاخذ مساحة», «خليها ايقونة تعجب», «برتقالي فاتح», then «علامة التعجب مو
+// موجودة» / «ابنيها محليا»): the library part «علامة ساعات معدلة» (`501:58954`)
+// in place of the «معدلة» badge and the client's lines under it.
+test('the adjusted-hours mark: «!» in warning tokens, the same content, a label, a tap opens it', () => {
+  const mark = read('src', 'components', 'supplierInvoices', 'AdjustedHoursMark.tsx')
+  // The drawing: a 14 px circle on warning-soft, a 1 px warning outline, the «!».
+  assert.match(mark, /<svg\s+width="14"\s+height="14"\s+viewBox="0 0 14 14"\s+aria-hidden="true"\s+className="text-warning"/)
+  assert.match(mark, /r="6\.5"\s+className="fill-warning-soft"\s+stroke="currentColor"\s+strokeWidth="1"/)
+  assert.match(mark, /strokeWidth="1\.5"\s+strokeLinecap="round"/)
+  assert.doesNotMatch(mark, /#[0-9a-fA-F]{3,6}\b|(amber|orange|yellow)-\d/)
+  // Nothing lost: the client's figure, the client's additional, the mark lines.
+  assert.match(mark, /const lines = markLines\(row, t, lang\)/)
+  assert.match(mark, /template=\{t\('supplierFigClientShort'\)\}\s+value=\{figures\.client\}/)
+  assert.match(mark, /template=\{t\('supplierWaitAdditional'\)\}\s+value=\{clientAdditional\}/)
+  assert.match(mark, /\{lines\.map\(\(line\) => \(/)
+  // The label reads «معدلة» and the same lines.
+  assert.match(mark, /const spoken = \[\s+t\('supplierFigChanged'\),/)
+  assert.match(mark, /\.\.\.lines,\s+\]\s+\.filter\(Boolean\)\s+\.join\('\. '\)/)
+  assert.match(mark, /aria-label=\{spoken\}/)
+  // Hover / focus: the tooltip; a press (a tap on a phone, Enter): the popover.
+  assert.match(mark, /<Popover>\s+<Tooltip content=\{content\}>\s+<PopoverTrigger asChild>\s+<button\s+type="button"/)
+  assert.match(mark, /<PopoverContent[^>]*>\s+\{content\}\s+<\/PopoverContent>/)
+  // The screen: no «معدلة» badge any more.
+  const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
+  assert.doesNotMatch(screen, /t\('supplierFigChanged'\)|supplierFigClientShort/)
 })

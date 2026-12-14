@@ -20,6 +20,7 @@ import {
 } from '@/components/supplierInvoices/SupplierQuantity'
 import { SupplierStatementPrintSheet } from '@/components/supplierInvoices/SupplierStatementPrintSheet'
 import { WaitingSalesInvoiceCell } from '@/components/supplierInvoices/WaitingSalesInvoiceCell'
+import { AdjustedHoursMark } from '@/components/supplierInvoices/AdjustedHoursMark'
 import { DeliveredCell } from '@/components/supplierInvoices/DeliveredCell'
 import {
   AppLink,
@@ -58,7 +59,6 @@ import { fetchEarliestCardDay } from '@/lib/salesData'
 import {
   canSelect,
   deliveryTargets,
-  markLines,
   parseSupplierInvoiceListQuery,
   parseSupplierTab,
   parseSupplierWaitingQuery,
@@ -118,8 +118,9 @@ export interface SupplierInvoicesScreenProps {
  * («شهر اقدم» for the older ones). A row that cannot go on an invoice shows
  * why and its box is locked; the ticked rows give the selection bar (one
  * supplier per invoice). «ساعات المورد» opens «تعديل ساعات المورد» for
- * `purchasing.manage` only (the pencil); a changed row carries «معدلة» with
- * the client's figure under it and the hover text naming the other unit.
+ * `purchasing.manage` only (the pencil); a changed row carries the adjusted-hours
+ * mark (`AdjustedHoursMark`, the «!» beside the supplier's figure) holding
+ * the client's figures and the lines naming the other unit.
  * Everything is in the URL, so Back restores it.
  */
 export function SupplierInvoicesScreen(props: SupplierInvoicesScreenProps) {
@@ -479,12 +480,12 @@ function SupplierWaitingScreen({
   // Long names wrap; numbers, amounts, PO pills and status badges do not.
   const hoursCell = (row: SupplierWaitingRow) => {
     const figures = rowFigures(row)
-    const lines = row.supplier_figures_differ ? markLines(row, t, lang) : []
     const supplierAdditional = figures.supplierAdditional ?? 0
     const clientAdditional = figures.clientAdditional ?? 0
     return (
       <span className="flex flex-col items-start gap-0.5 whitespace-normal text-start">
-        {/* The hours, the additional and the pencil on one line. */}
+        {/* The hours, the additional, the adjusted-hours mark and the pencil
+            on one line (the mark holds the client's figures and why). */}
         <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
           <span className="whitespace-nowrap">
             <SupplierQuantity value={figures.supplier} days={figures.days} />
@@ -498,6 +499,7 @@ function SupplierWaitingScreen({
               />
             </span>
           )}
+          {row.supplier_figures_differ && <AdjustedHoursMark row={row} />}
           {canManage && !row.supplier_invoice_id && (
             <IconButton
               variant="ghost"
@@ -511,50 +513,6 @@ function SupplierWaitingScreen({
             />
           )}
         </span>
-        {/* «معدلة» with the client's figures under the supplier's. */}
-        {row.supplier_figures_differ && (
-          <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted">
-            <Tooltip
-              content={
-                lines.length ? (
-                  <span className="flex flex-col gap-0.5">
-                    {lines.map((line) => (
-                      <span key={line}>{line}</span>
-                    ))}
-                  </span>
-                ) : null
-              }
-            >
-              <button
-                type="button"
-                className="rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-                aria-label={[t('supplierFigChanged'), ...lines].join('. ')}
-              >
-                <Badge tone="warning" size="sm">
-                  {t('supplierFigChanged')}
-                </Badge>
-              </button>
-            </Tooltip>
-            {figures.supplier !== figures.client && (
-              <span className="whitespace-nowrap">
-                <QuantityPhrase
-                  template={t('supplierFigClientShort')}
-                  value={figures.client}
-                  days={figures.days}
-                />
-              </span>
-            )}
-            {supplierAdditional !== clientAdditional && (
-              <span className="whitespace-nowrap">
-                <QuantityPhrase
-                  template={t('supplierWaitAdditional')}
-                  value={clientAdditional}
-                  days={figures.days}
-                />
-              </span>
-            )}
-          </span>
-        )}
         {/* The supplier's price, then its additional price. */}
         {row.supplier_price === null ? (
           <span className="text-muted">—</span>
