@@ -1029,7 +1029,7 @@ function SupplierWaitingScreen({
                     loading={toDeliver.some((id) => delivering.has(id))}
                     onClick={() => void deliver(toDeliver)}
                   >
-                    {t('supplierWaitDelivered')}
+                    {t('supplierWaitDeliver')}
                   </Button>
                 ) : (
                   <Tooltip content={t('supplierDelivNothing')}>
@@ -1039,7 +1039,7 @@ function SupplierWaitingScreen({
                         icon={<Check className="h-4 w-4" aria-hidden="true" />}
                         disabled
                       >
-                        {t('supplierWaitDelivered')}
+                        {t('supplierWaitDeliver')}
                       </Button>
                     </span>
                   </Tooltip>

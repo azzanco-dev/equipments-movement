@@ -403,13 +403,11 @@ test('the stage-2 copy: one Arabic and one English block, his words, no hamza-al
   const en = blockEntries(blocks[1])
   assert.ok(ar.size > 90)
   assert.deepEqual([...ar.keys()], [...en.keys()])
-  // «تم التسليم» is his own wording (owner 2026-12-13, «اخر عمود يكون تم
-  // التسليم»), kept as he wrote it: the one exception to the «^تم» rule.
-  const HIS_TAMM = new Set(['supplierWaitDelivered'])
+  // «تم التسليم» became «تسليم الكرت» / «سُلمت في {date}» (owner 2026-12-14),
+  // so no key starts with «تم» any more.
   for (const [key, value] of ar) {
     assert.doesNotMatch(value, /[أإآ]/, key)
-    if (HIS_TAMM.has(key)) assert.match(value, /^تم التسليم/, key)
-    else assert.doesNotMatch(value, /بنجاح|يرجى|حدث خطا|حدث خطأ|لم يتم|اضغط|انقر|^تم /, key)
+    assert.doesNotMatch(value, /بنجاح|يرجى|حدث خطا|حدث خطأ|لم يتم|اضغط|انقر|^تم /, key)
   }
   assert.equal(ar.get('supplierInvNew'), 'فاتورة مورد جديدة')
   assert.equal(ar.get('supplierInvRegister'), 'تسجيل فاتورة المورد')

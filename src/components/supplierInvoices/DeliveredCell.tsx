@@ -19,12 +19,14 @@ import { canDeliver, type SupplierWaitingRow } from '@/lib/supplierInvoices'
  * يكون تم التسليم, بحيث الموظف اذا ارسل يحط تم التسليم»; migration 0242), in
  * the second model he approved on 2026-12-14 (the frames `492:49316` /
  * `493:51613`, «خلي فيقما يسوي نموذج ثاني … ويكون فيه زر تم التسليم مايكون في
- * المزيد»):
- *   - a row the «مستخلص» prints and not marked: the outline button «تم
- *     التسليم» in the row (`purchasing.manage`);
- *   - a marked row: the green «تم التسليم» with the Saudi date of the press
- *     under it; the mark opens «بواسطة: …» and, for `purchasing.manage`,
- *     «تراجع عن التسليم» (the screen asks to confirm);
+ * المزيد»), with his wording of 2026-12-14 («تم التسليم = تسليم الكرت»,
+ * «تم التسليم (بعد) = سُلمت في ززز»):
+ *   - a row the «مستخلص» prints and not marked: the outline button «تسليم
+ *     الكرت» in the row (`purchasing.manage`);
+ *   - a marked row: the green mark «سُلمت في {date}» on one line, the Saudi
+ *     date of the press (a narrow column moves the date to a second line inside
+ *     the mark); it opens «بواسطة: …» and, for `purchasing.manage`, «تراجع عن
+ *     التسليم» (the screen asks to confirm);
  *   - else «—» («؟» when the marks could not be read).
  */
 export function DeliveredCell({
@@ -53,10 +55,10 @@ export function DeliveredCell({
           size="sm"
           icon={<Check size={14} aria-hidden="true" />}
           loading={busy}
-          aria-label={`${t('supplierWaitDelivered')} ${row.equipment_code ?? ''}`.trim()}
+          aria-label={`${t('supplierWaitDeliver')} ${row.equipment_code ?? ''}`.trim()}
           onClick={() => onDeliver(row)}
         >
-          {t('supplierWaitDelivered')}
+          {t('supplierWaitDeliver')}
         </Button>
       )
     return <span className="text-muted">—</span>
@@ -64,66 +66,62 @@ export function DeliveredCell({
 
   const undo = canManage
   const by = row.delivered_by_name || null
-  const date = (
-    <bdi dir="ltr" className="text-xs tabular-nums text-muted">
-      {formatDate(saudiDateKey(row.delivered_at))}
-    </bdi>
-  )
+  // «سُلمت في {date}»: the date keeps its digits together and may only move
+  // to a second line as a whole.
+  const [before, after = ''] = t('supplierWaitDeliveredOn').split('{date}')
+  const deliveredOn = formatDate(saudiDateKey(row.delivered_at))
   const mark = (menu: boolean) => (
     <Badge
       size="sm"
       tone="success"
-      icon={<Check size={12} aria-hidden="true" />}
+      className="min-w-0 !shrink !whitespace-normal text-start"
     >
       <span className="inline-flex items-center gap-1">
-        {t('supplierWaitDelivered')}
+        <span>
+          {before}
+          <bdi dir="ltr" className="whitespace-nowrap tabular-nums">
+            {deliveredOn}
+          </bdi>
+          {after}
+        </span>
         {menu && <ChevronDown size={12} aria-hidden="true" />}
       </span>
     </Badge>
   )
-  if (!undo && !by)
-    return (
-      <span className="flex flex-col items-start gap-0.5">
-        {mark(false)}
-        {date}
-      </span>
-    )
+  if (!undo && !by) return mark(false)
   return (
-    <span className="flex flex-col items-start gap-0.5">
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            disabled={busy}
-            aria-label={t('supplierDelivOptionsFor').replace(
-              '{code}',
-              row.equipment_code ?? '',
-            )}
-            className="inline-flex rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60"
-          >
-            {mark(true)}
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent>
-          {by && (
-            <DropdownMenuLabel>
-              {t('supplierDelivBy').replace('{name}', by)}
-            </DropdownMenuLabel>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          disabled={busy}
+          aria-label={t('supplierDelivOptionsFor').replace(
+            '{code}',
+            row.equipment_code ?? '',
           )}
-          {undo && (
-            <>
-              {by && <DropdownMenuSeparator />}
-              <DropdownMenuItem
-                icon={<Undo2 size={15} />}
-                onSelect={() => onUndo(row)}
-              >
-                {t('supplierDelivUndo')}
-              </DropdownMenuItem>
-            </>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {date}
-    </span>
+          className="inline-flex max-w-full rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60"
+        >
+          {mark(true)}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent>
+        {by && (
+          <DropdownMenuLabel>
+            {t('supplierDelivBy').replace('{name}', by)}
+          </DropdownMenuLabel>
+        )}
+        {undo && (
+          <>
+            {by && <DropdownMenuSeparator />}
+            <DropdownMenuItem
+              icon={<Undo2 size={15} />}
+              onSelect={() => onUndo(row)}
+            >
+              {t('supplierDelivUndo')}
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

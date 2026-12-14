@@ -111,13 +111,19 @@ test('«التسليم»: the button in the row, the mark with its menu, «—»
   assert.match(notMarked, /if \(failed\) return <span className="text-muted">؟<\/span>/)
   assert.ok(notMarked.indexOf('if (failed)') < notMarked.indexOf('<Button'))
   assert.match(notMarked, /if \(canManage && canDeliver\(row\)\)\s+return \(\s+<Button\s+variant="outline"\s+size="sm"\s+icon=\{<Check size=\{14\} aria-hidden="true" \/>\}\s+loading=\{busy\}/)
-  assert.match(notMarked, /onClick=\{\(\) => onDeliver\(row\)\}\s+>\s+\{t\('supplierWaitDelivered'\)\}/)
+  assert.match(notMarked, /onClick=\{\(\) => onDeliver\(row\)\}\s+>\s+\{t\('supplierWaitDeliver'\)\}/)
   assert.match(notMarked, /return <span className="text-muted">—<\/span>/)
   const marked = cell.slice(cell.indexOf('const undo = canManage'))
-  assert.match(marked, /formatDate\(saudiDateKey\(row\.delivered_at\)\)/)
-  assert.match(marked, /tone="success"\s+icon=\{<Check size=\{12\} aria-hidden="true" \/>\}/)
+  // «سُلمت في {date}» (owner 2026-12-14, «تم التسليم (بعد) = سُلمت في ززز»): one
+  // line in the mark, no check icon and no date line under it; a narrow column
+  // moves the whole date to a second line inside the mark.
+  assert.match(marked, /t\('supplierWaitDeliveredOn'\)\.split\('\{date\}'\)/)
+  assert.match(marked, /const deliveredOn = formatDate\(saudiDateKey\(row\.delivered_at\)\)/)
+  assert.match(marked, /<bdi dir="ltr" className="whitespace-nowrap tabular-nums">\s+\{deliveredOn\}/)
+  assert.match(marked, /tone="success"\s+className="min-w-0 !shrink !whitespace-normal text-start"/)
+  assert.doesNotMatch(marked, /<Check|flex-col/)
   // Nothing to offer: the mark alone, no menu.
-  assert.match(marked, /if \(!undo && !by\)\s+return \(\s+<span className="flex flex-col items-start gap-0\.5">\s+\{mark\(false\)\}/)
+  assert.match(marked, /if \(!undo && !by\) return mark\(false\)/)
   assert.match(marked, /<DropdownMenuTrigger asChild>\s+<button[\s\S]*?label=\{t\('supplierDelivOptionsFor'\)|aria-label=\{t\('supplierDelivOptionsFor'\)/)
   assert.match(marked, /\{mark\(true\)\}/)
   assert.match(marked, /ChevronDown/)
@@ -135,7 +141,7 @@ test('the screen: six grouped columns, «التسليم» last, the bar button b
   assert.match(columns, /header: t\('supplierWaitDeliveryColumn'\)/)
   assert.match(columns, /<DeliveredCell\s+row=\{row\}\s+failed=\{deliveriesFailed\}\s+canManage=\{canManage\}\s+busy=\{delivering\.has\(row\.card_month_id\)\}\s+onDeliver=\{\(target\) => void deliver\(\[target\.card_month_id\]\)\}\s+onUndo=\{setUndoRow\}/)
   const bar = screen.slice(screen.indexOf("{tab === 'waiting' && summary.count > 0 && ("))
-  const button = bar.indexOf("{t('supplierWaitDelivered')}")
+  const button = bar.indexOf("{t('supplierWaitDeliver')}")
   assert.ok(button > 0 && button < bar.indexOf("{t('supplierStmtPrint')}"))
   assert.match(bar, /\{canManage &&\s+\(toDeliver\.length \? \(/)
   assert.match(bar, /onClick=\{\(\) => void deliver\(toDeliver\)\}/)
@@ -237,7 +243,7 @@ test('«بانتظار الفوترة» fits the content width: the frame\'s sha
 test('Arabic and English keys together, his wording kept, no hamza alif in the new Arabic', () => {
   const tr = read('src', 'i18n', 'translations.ts')
   const keys = [
-    'supplierWaitDelivered', 'supplierDelivOptionsFor', 'supplierDelivBy',
+    'supplierWaitDeliver', 'supplierWaitDeliveredOn', 'supplierDelivOptionsFor', 'supplierDelivBy',
     'supplierWaitProjectPo', 'supplierWaitHoursPrice', 'supplierWaitDueStatus', 'supplierWaitDeliveryColumn',
     'supplierDelivUndo', 'supplierDelivUndoTitle', 'supplierDelivUndoBody', 'supplierDelivUndoConfirm',
     'supplierDelivDone', 'supplierDelivUndone', 'supplierDelivNothing', 'supplierDelivFailed',
@@ -249,8 +255,13 @@ test('Arabic and English keys together, his wording kept, no hamza alif in the n
     assert.equal(lines.length, 2, key)
     assert.doesNotMatch(lines[0], /[أإآ]/, key)
   }
-  assert.ok(tr.includes("supplierWaitDelivered: 'تم التسليم',"))
-  assert.ok(tr.includes("supplierWaitDelivered: 'Delivered',"))
+  // His wording of 2026-12-14: «تم التسليم = تسليم الكرت», «تم التسليم (بعد) = سُلمت في ززز».
+  assert.ok(tr.includes("supplierWaitDeliver: 'تسليم الكرت',"))
+  assert.ok(tr.includes("supplierWaitDeliveredOn: 'سُلمت في {date}',"))
+  assert.ok(tr.includes("supplierWaitDeliver: 'Deliver card',"))
+  assert.ok(tr.includes("supplierWaitDeliveredOn: 'Delivered on {date}',"))
+  assert.ok(tr.includes("supplierDelivUndoBody: 'ترجع {code} الى زر «تسليم الكرت»."))
+  assert.doesNotMatch(tr, /supplierWaitDelivered:/)
   for (const [key, ar] of [
     ['supplierWaitProjectPo', 'المشروع وامر الشراء'],
     ['supplierWaitHoursPrice', 'الساعات والسعر'],
