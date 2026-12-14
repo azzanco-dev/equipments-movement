@@ -363,14 +363,14 @@ test('the hover text names the other unit on both sides', () => {
   assert.deepEqual(plain(gave), ['supplierFigMarkGave'])
   const ar = (key) =>
     ({
-      supplierFigMarkGave: 'تعويض معدة اخرى: {quantity} راحت الى {code}',
-      supplierFigMarkReceived: 'تعويض معدة اخرى: {quantity} جت من {codes}',
+      supplierFigMarkGave: 'تعويض معدة اخرى: {quantity} الى {code}',
+      supplierFigMarkReceived: 'تعويض معدة اخرى: {quantity} من {codes}',
     })[key] ?? key
   assert.deepEqual(plain(lib.markLines(U096, ar, 'ar')), [
-    'تعويض معدة اخرى: 20 ساعة راحت الى U091',
+    'تعويض معدة اخرى: 20 ساعة الى U091',
   ])
   assert.deepEqual(plain(lib.markLines(U091, ar, 'ar')), [
-    'تعويض معدة اخرى: 20 ساعة جت من U096',
+    'تعويض معدة اخرى: 20 ساعة من U096',
   ])
   const noted = lib.markLines({ ...U095, supplier_figures_note: ' تاخير ' }, t, 'ar')
   assert.equal(noted[1], 'تاخير')
