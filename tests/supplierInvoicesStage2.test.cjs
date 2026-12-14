@@ -414,10 +414,13 @@ test('the stage-2 copy: one Arabic and one English block, his words, no hamza-al
   assert.equal(ar.get('supplierInvNew'), 'فاتورة مورد جديدة')
   assert.equal(ar.get('supplierInvRegister'), 'تسجيل فاتورة المورد')
   assert.equal(ar.get('supplierInvTab'), 'الفواتير')
-  // «مبلغ الفاتورة حسب المورد» is the total WITH VAT (owner 2026-12-14,
-  // «مبلغ الفاتورة حسب المورد خليه الاجمالي مع الضريبة»).
-  assert.equal(ar.get('supplierInvAmountHint'), 'شامل الضريبة، كما كتبه المورد في فاتورته')
-  assert.equal(en.get('supplierInvAmountHint'), 'Including VAT, as the supplier wrote it on the invoice')
+  // «مبلغ الفاتورة الاجمالي» is the total WITH VAT (owner 2026-12-14,
+  // «مبلغ الفاتورة حسب المورد خليه الاجمالي مع الضريبة», then «خلي الـ label
+  // مبلغ الفاتورة الاجمالي / وشيل الوصف من تحت»): that label, no hint.
+  assert.equal(ar.get('supplierInvAmount'), 'مبلغ الفاتورة الاجمالي')
+  assert.equal(en.get('supplierInvAmount'), 'Invoice total amount')
+  assert.ok(!ar.has('supplierInvAmountHint') && !en.has('supplierInvAmountHint'))
+  assert.doesNotMatch(read('src', 'components', 'supplierInvoices', 'SupplierInvoiceDialogs.tsx'), /supplierInvAmountHint/)
   assert.equal(ar.get('supplierInvIncVatShort'), 'شامل الضريبة')
   assert.ok(!ar.has('supplierInvBeforeVatShort'))
   // Invoice 000283: typed 11,499.84 against 10,000.00 + VAT 1,500.00.

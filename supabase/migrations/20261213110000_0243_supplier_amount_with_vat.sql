@@ -1,10 +1,13 @@
 -- ===========================================================================
--- 0243: «مبلغ الفاتورة حسب المورد» is the invoice TOTAL WITH VAT
+-- 0243: «مبلغ الفاتورة الاجمالي» (0239's «مبلغ الفاتورة حسب المورد») is the
+-- invoice TOTAL WITH VAT
 -- ===========================================================================
 -- Owner 2026-12-14: «واحد عالسريع / مبلغ الفاتورة حسب المورد خليه الاجمالي
 -- مع الضريبة». The supplier's amount of a supplier invoice
 -- (supplier_invoices.supplier_amount, 0239) is what the supplier's paper
--- shows as its total, VAT included; 0239 described it as the amount BEFORE
+-- shows as its total, VAT included, and the field is labelled «مبلغ الفاتورة
+-- الاجمالي» with no hint under it («خلي الـ label مبلغ الفاتورة الاجمالي / وشيل
+-- الوصف من تحت»); 0239 described it as the amount BEFORE
 -- VAT and compared it with the subtotal.
 --
 -- No data is converted: the one supplier invoice stored when this was
@@ -110,13 +113,13 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.supplier_invoice_clean_amount(numeric) IS
-  '0239, 0243: internal — «مبلغ الفاتورة حسب المورد» (the invoice total with VAT) checked and rounded to 2 decimals (NULL stays NULL; NaN, below 0 or above 999999999999.99: invalid_supplier_amount). Not callable by clients.';
+  '0239, 0243: internal — «مبلغ الفاتورة الاجمالي» (the invoice total with VAT) checked and rounded to 2 decimals (NULL stays NULL; NaN, below 0 or above 999999999999.99: invalid_supplier_amount). Not callable by clients.';
 
 REVOKE ALL ON FUNCTION public.supplier_invoice_clean_amount(numeric) FROM PUBLIC, anon, authenticated;
 
 -- 3. The comments that said "before VAT".
 COMMENT ON COLUMN public.supplier_invoices.supplier_amount IS
-  '0239, 0243: «مبلغ الفاتورة حسب المورد» — the amount the supplier wrote, the invoice TOTAL WITH VAT (owner 2026-12-14; 0239 said before VAT), optional (NULL = not typed). Only compared with total (supplier_invoice_list.amount_difference); it never blocks a save.';
+  '0239, 0243: «مبلغ الفاتورة الاجمالي» (0239: «مبلغ الفاتورة حسب المورد») — the amount the supplier wrote, the invoice TOTAL WITH VAT (owner 2026-12-14; 0239 said before VAT), optional (NULL = not typed). Only compared with total (supplier_invoice_list.amount_difference); it never blocks a save.';
 
 COMMENT ON TABLE public.supplier_invoices IS
   '0239, 0243: «فاتورة المورد» — an invoice issued by a supplier outside the program and recorded by purchasing: the party (a lessor or an owner class, exactly one; never the alazani class), the supplier''s own number (unique per party, case and spaces ignored), its date, the optional amount the supplier wrote as the invoice total with VAT (compared only, 0243), the frozen totals (subtotal = the sum of its lines, vat_amount = round(subtotal × vat_rate / 100, 2), total) and an optional file in the private bucket supplier-invoices. Read by purchasing.view; written only by the supplier invoice functions (purchasing.manage).';

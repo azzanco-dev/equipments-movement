@@ -315,7 +315,8 @@ export function EditSupplierInvoiceDialog({
   )
 }
 
-/** «مبلغ الفاتورة حسب المورد» (optional, the total with VAT, as the supplier wrote it). */
+/** «مبلغ الفاتورة الاجمالي» (optional, the total with VAT as the supplier's
+ *  invoice shows it; no hint under it, owner 2026-12-14). */
 export function SupplierAmountField({
   name,
   value,
@@ -341,7 +342,6 @@ export function SupplierAmountField({
         </>
       }
       name={name}
-      hint={t('supplierInvAmountHint')}
       error={error}
     >
       {(control) => (
