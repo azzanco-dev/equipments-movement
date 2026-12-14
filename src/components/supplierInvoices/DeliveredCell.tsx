@@ -20,10 +20,10 @@ import { canDeliver, type SupplierWaitingRow } from '@/lib/supplierInvoices'
  * the second model he approved on 2026-12-14 (the frames `492:49316` /
  * `493:51613`, «خلي فيقما يسوي نموذج ثاني … ويكون فيه زر تم التسليم مايكون في
  * المزيد»), with his wording of 2026-12-14 («تم التسليم = تسليم الكرت»,
- * «تم التسليم (بعد) = سُلمت في ززز»):
+ * «تم التسليم (بعد) = سُلمت في ززز», then «سلمت = سلم»):
  *   - a row the «مستخلص» prints and not marked: the outline button «تسليم
  *     الكرت» in the row (`purchasing.manage`);
- *   - a marked row: the green mark «سُلمت في {date}» on one line, the Saudi
+ *   - a marked row: the green mark «سُلم في {date}» on one line, the Saudi
  *     date of the press (a narrow column moves the date to a second line inside
  *     the mark); it opens «بواسطة: …» and, for `purchasing.manage`, «تراجع عن
  *     التسليم» (the screen asks to confirm);
@@ -66,7 +66,7 @@ export function DeliveredCell({
 
   const undo = canManage
   const by = row.delivered_by_name || null
-  // «سُلمت في {date}»: the date keeps its digits together and may only move
+  // «سُلم في {date}»: the date keeps its digits together and may only move
   // to a second line as a whole.
   const [before, after = ''] = t('supplierWaitDeliveredOn').split('{date}')
   const deliveredOn = formatDate(saudiDateKey(row.delivered_at))

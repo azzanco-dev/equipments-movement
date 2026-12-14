@@ -114,7 +114,7 @@ test('«التسليم»: the button in the row, the mark with its menu, «—»
   assert.match(notMarked, /onClick=\{\(\) => onDeliver\(row\)\}\s+>\s+\{t\('supplierWaitDeliver'\)\}/)
   assert.match(notMarked, /return <span className="text-muted">—<\/span>/)
   const marked = cell.slice(cell.indexOf('const undo = canManage'))
-  // «سُلمت في {date}» (owner 2026-12-14, «تم التسليم (بعد) = سُلمت في ززز»): one
+  // «سُلم في {date}» (owner 2026-12-14, «تم التسليم (بعد) = سُلمت في ززز»): one
   // line in the mark, no check icon and no date line under it; a narrow column
   // moves the whole date to a second line inside the mark.
   assert.match(marked, /t\('supplierWaitDeliveredOn'\)\.split\('\{date\}'\)/)
@@ -255,9 +255,9 @@ test('Arabic and English keys together, his wording kept, no hamza alif in the n
     assert.equal(lines.length, 2, key)
     assert.doesNotMatch(lines[0], /[أإآ]/, key)
   }
-  // His wording of 2026-12-14: «تم التسليم = تسليم الكرت», «تم التسليم (بعد) = سُلمت في ززز».
+  // His wording of 2026-12-14: «تم التسليم = تسليم الكرت», «تم التسليم (بعد) = سُلمت في ززز», then «سلمت = سلم».
   assert.ok(tr.includes("supplierWaitDeliver: 'تسليم الكرت',"))
-  assert.ok(tr.includes("supplierWaitDeliveredOn: 'سُلمت في {date}',"))
+  assert.ok(tr.includes("supplierWaitDeliveredOn: 'سُلم في {date}',"))
   assert.ok(tr.includes("supplierWaitDeliver: 'Deliver card',"))
   assert.ok(tr.includes("supplierWaitDeliveredOn: 'Delivered on {date}',"))
   assert.ok(tr.includes("supplierDelivUndoBody: 'ترجع {code} الى زر «تسليم الكرت»."))

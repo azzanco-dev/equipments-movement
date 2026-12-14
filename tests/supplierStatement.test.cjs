@@ -562,7 +562,7 @@ test('the copy: both languages, his words, no hamza-alif', () => {
   assert.deepEqual([...ar.keys()], [...en.keys()])
   for (const [key, value] of ar) assert.doesNotMatch(value, /[أإآ]/, key)
   // No «تم», «بنجاح», «يرجى», «حدث خطا», «لم يتم» or «اضغط / انقر».
-  // «تم التسليم» became «تسليم الكرت» / «سُلمت في {date}» (owner 2026-12-14),
+  // «تم التسليم» became «تسليم الكرت» / «سُلم في {date}» (owner 2026-12-14),
   // so no key starts with «تم» any more.
   for (const [key, value] of ar)
     assert.doesNotMatch(value, /(^|\s)تم(\s|$)|بنجاح|يرجى|حدث خط|لم يتم|اضغط|انقر/, key)

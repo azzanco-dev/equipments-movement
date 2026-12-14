@@ -3742,9 +3742,10 @@ export const translations = {
     supplierWaitDueStatus: 'المستحق والحالة',
     supplierWaitDeliveryColumn: 'التسليم',
     // The action and the mark (owner 2026-12-14: «تم التسليم = تسليم الكرت»,
-    // «تم التسليم (بعد) = سُلمت في ززز»; his damma kept).
+    // «تم التسليم (بعد) = سُلمت في ززز», then «سلمت = سلم»: the card is
+    // masculine; his damma kept).
     supplierWaitDeliver: 'تسليم الكرت',
-    supplierWaitDeliveredOn: 'سُلمت في {date}',
+    supplierWaitDeliveredOn: 'سُلم في {date}',
     supplierDelivOptionsFor: 'خيارات {code}',
     supplierDelivBy: 'بواسطة: {name}',
     supplierDelivUndo: 'تراجع عن التسليم',

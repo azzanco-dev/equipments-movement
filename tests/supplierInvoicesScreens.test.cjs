@@ -618,7 +618,7 @@ test('one Arabic and one English block, the same keys, his words, no hamza-alif'
   const en = blockEntries(blocks[1])
   assert.ok(ar.size > 80)
   assert.deepEqual([...ar.keys()], [...en.keys()])
-  // «تم التسليم» became «تسليم الكرت» / «سُلمت في {date}» (owner 2026-12-14),
+  // «تم التسليم» became «تسليم الكرت» / «سُلم في {date}» (owner 2026-12-14),
   // so no key starts with «تم» any more.
   for (const [key, value] of ar) {
     assert.doesNotMatch(value, /[أإآ]/, key)
