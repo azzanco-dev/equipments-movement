@@ -3537,7 +3537,10 @@ export const translations = {
     // end sales invoices (0236)
     // supplier invoices (0239)
     supplierInvoices: 'فواتير الموردين',
-    supplierInvoicesDesc: 'فواتير الموردين الشهرية على المعدات اللي ساعاتها معتمدة.',
+    // The page header as drawn (owner 2026-12-14, the reworked page
+    // `498:53359`); the sidebar and the tab title keep «فواتير الموردين».
+    supplierPageTitle: 'استحقاقات وفواتير الموردين',
+    supplierInvoicesDesc: 'مستحقات معدات الموردين في الشهر بعد ما يضيف موظف التشغيل الساعات، وفواتيرهم وسدادها.',
     supplierWaitTab: 'بانتظار الفوترة',
     supplierWaitMonth: 'شهر العمل',
     supplierWaitSearch: 'ابحث برقم المعدة او اللوحة',
@@ -8444,7 +8447,8 @@ export const translations = {
     // end sales invoices (0236)
     // supplier invoices (0239)
     supplierInvoices: 'Supplier invoices',
-    supplierInvoicesDesc: 'Monthly supplier invoices for units whose hours are approved.',
+    supplierPageTitle: 'Supplier dues and invoices',
+    supplierInvoicesDesc: 'Dues of supplier units in the month once operations add the hours, their invoices and their payment.',
     supplierWaitTab: 'Waiting for invoicing',
     supplierWaitMonth: 'Work month',
     supplierWaitSearch: 'Search by unit code or plate',

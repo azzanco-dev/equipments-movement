@@ -851,7 +851,7 @@ function SupplierWaitingScreen({
   return (
     <div className="space-y-4 pb-24">
       <PageHeader
-        title={t('supplierInvoices')}
+        title={t('supplierPageTitle')}
         description={t('supplierInvoicesDesc')}
         actions={
           canCreate ? (

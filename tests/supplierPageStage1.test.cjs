@@ -67,3 +67,16 @@ test('the selection bar floats light blue over the last rows, before the paginat
   assert.match(tr, /supplierWaitSelectedTotal: 'الاجمالي قبل الضريبة',\n    supplierWaitPickOne: 'اختر معدات مورد واحد!',/)
   assert.match(tr, /supplierWaitSelectedTotal: 'Total before VAT',\n    supplierWaitPickOne: 'Select the units of one supplier!',/)
 })
+
+// 3. The page header as drawn (`498:53359`): the title and the description;
+// the sidebar and the tab title stay «فواتير الموردين».
+test('the page header reads «استحقاقات وفواتير الموردين» with the drawn description', () => {
+  const source = screen()
+  assert.match(source, /title=\{t\('supplierPageTitle'\)\}\s+description=\{t\('supplierInvoicesDesc'\)\}/)
+  assert.match(source, /<AppLink href=\{SUPPLIER_INVOICE_NEW_PATH\}>/)
+  const tr = read('src', 'i18n', 'translations.ts')
+  assert.match(tr, /supplierPageTitle: 'استحقاقات وفواتير الموردين',/)
+  assert.match(tr, /supplierInvoicesDesc: 'مستحقات معدات الموردين في الشهر بعد ما يضيف موظف التشغيل الساعات، وفواتيرهم وسدادها\.',/)
+  assert.match(tr, /supplierPageTitle: 'Supplier dues and invoices',/)
+  assert.match(read('src', 'App.tsx'), /'purchasing\/invoices': 'supplierInvoices',/)
+})
