@@ -1,8 +1,8 @@
 // «تم التسليم» on the supplier invoices' «بانتظار الفوترة» (owner 2026-12-13,
-// «اخر عمود يكون تم التسليم, بحيث الموظف اذا ارسل يحط تم التسليم»; the
-// drawing 487:46209, «معتمد وطبق»; migration 0242): the last column in its
-// three states, the bar's bulk action, the undo through the mark's menu and a
-// confirm, the marks read beside the list with the presser's name, and a safe
+// «اخر عمود يكون تم التسليم, بحيث الموظف اذا ارسل يحط تم التسليم»; migration
+// 0242; since 2026-12-14 the second model, the frames 492:49316 / 493:51613):
+// the last column «التسليم» in its states, the bar's bulk action, the undo
+// through the mark's menu and a confirm, the marks read beside the list with the presser's name, and a safe
 // message for every token of the writer.
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
@@ -99,34 +99,41 @@ test('the data layer reads the marks beside the list, then the names, and writes
   assert.doesNotMatch(select.slice(0, select.indexOf('\n\n')), /deliver/)
 })
 
-test('the mark column shows the state only; the three dots hold «تم التسليم» and the undo', () => {
+// The second model (owner 2026-12-14, «معتمد» on the frames 492:49316 /
+// 493:51613; «خلي فيقما يسوي نموذج ثاني لفواتير الموردين, يستوعب البيانات
+// ويكون فيه زر تم التسليم مايكون في المزيد»): the button in the row, the mark
+// opening «بواسطة» and the undo, no three dots.
+test('«التسليم»: the button in the row, the mark with its menu, «—» or «؟»', () => {
   const cell = read('src', 'components', 'supplierInvoices', 'DeliveredCell.tsx')
-  const mark = cell.slice(cell.indexOf('export function DeliveredMark'), cell.indexOf('export function DeliveredMenu'))
-  assert.match(mark, /if \(!row\.delivered_at\)\s+return <span className="text-muted">\{failed \? '؟' : '—'\}<\/span>/)
-  assert.match(mark, /formatDate\(saudiDateKey\(row\.delivered_at\)\)/)
-  assert.match(mark, /tone="success"\s+icon=\{<Check size=\{12\} aria-hidden="true" \/>\}/)
-  // No action in the mark: no button, no menu (owner «بدال زر تم التسليم خليه زر 3 نقاط»).
-  assert.doesNotMatch(mark, /<Button|<button|DropdownMenu|onClick|onSelect/)
-  const menu = cell.slice(cell.indexOf('export function DeliveredMenu'))
-  assert.match(menu, /const deliver = canManage && canDeliver\(row\)/)
-  assert.match(menu, /const undo = canManage && marked/)
-  assert.match(menu, /if \(!deliver && !undo && !by\) return null/)
-  assert.match(menu, /<IconButton\s+size="sm"\s+label=\{t\('supplierDelivOptionsFor'\)/)
-  assert.match(menu, /icon=\{<MoreHorizontal size=\{16\} aria-hidden="true" \/>\}/)
-  assert.match(menu, /\{deliver && \([\s\S]*?onSelect=\{\(\) => onDeliver\(row\)\}[\s\S]*?\{t\('supplierWaitDelivered'\)\}/)
-  assert.match(menu, /t\('supplierDelivBy'\)\.replace\('\{name\}', by\)/)
-  assert.match(menu, /\{undo && \([\s\S]*?onSelect=\{\(\) => onUndo\(row\)\}[\s\S]*?\{t\('supplierDelivUndo'\)\}/)
-  assert.doesNotMatch(cell, /<Button\b/)
+  assert.doesNotMatch(cell, /MoreHorizontal|DeliveredMenu|DeliveredMark/)
+  const notMarked = cell.slice(cell.indexOf('if (!row.delivered_at) {'), cell.indexOf('const undo = canManage'))
+  // The marks could not be read: «؟», never a button.
+  assert.match(notMarked, /if \(failed\) return <span className="text-muted">؟<\/span>/)
+  assert.ok(notMarked.indexOf('if (failed)') < notMarked.indexOf('<Button'))
+  assert.match(notMarked, /if \(canManage && canDeliver\(row\)\)\s+return \(\s+<Button\s+variant="outline"\s+size="sm"\s+icon=\{<Check size=\{14\} aria-hidden="true" \/>\}\s+loading=\{busy\}/)
+  assert.match(notMarked, /onClick=\{\(\) => onDeliver\(row\)\}\s+>\s+\{t\('supplierWaitDelivered'\)\}/)
+  assert.match(notMarked, /return <span className="text-muted">—<\/span>/)
+  const marked = cell.slice(cell.indexOf('const undo = canManage'))
+  assert.match(marked, /formatDate\(saudiDateKey\(row\.delivered_at\)\)/)
+  assert.match(marked, /tone="success"\s+icon=\{<Check size=\{12\} aria-hidden="true" \/>\}/)
+  // Nothing to offer: the mark alone, no menu.
+  assert.match(marked, /if \(!undo && !by\)\s+return \(\s+<span className="flex flex-col items-start gap-0\.5">\s+\{mark\(false\)\}/)
+  assert.match(marked, /<DropdownMenuTrigger asChild>\s+<button[\s\S]*?label=\{t\('supplierDelivOptionsFor'\)|aria-label=\{t\('supplierDelivOptionsFor'\)/)
+  assert.match(marked, /\{mark\(true\)\}/)
+  assert.match(marked, /ChevronDown/)
+  assert.match(marked, /t\('supplierDelivBy'\)\.replace\('\{name\}', by\)/)
+  assert.match(marked, /\{undo && \([\s\S]*?onSelect=\{\(\) => onUndo\(row\)\}[\s\S]*?\{t\('supplierDelivUndo'\)\}/)
+  assert.doesNotMatch(marked, /onDeliver/)
 })
 
-test('the screen: the last column, the bar button before «طباعة مستخلص», the confirm, a reload after each write', () => {
+test('the screen: six grouped columns, «التسليم» last, the bar button before «طباعة مستخلص», the confirm, a reload after each write', () => {
   const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
   const columns = screen.slice(screen.indexOf('const columns: DataTableColumn'), screen.indexOf('const monthBar'))
-  const keys = [...columns.matchAll(/key: '([a-z_]+)'/g)].map((m) => m[1])
-  assert.deepEqual(keys.slice(-2), ['delivered', 'actions'])
-  assert.match(columns, /cell: \(row\) => <DeliveredMark row=\{row\} failed=\{deliveriesFailed\} \/>/)
-  assert.match(columns, /header: <span className="sr-only">\{t\('actions'\)\}<\/span>/)
-  assert.match(columns, /<DeliveredMenu\s+row=\{row\}\s+canManage=\{canManage\}/)
+  const keys = [...columns.matchAll(/^    \{\n      key: '([a-z_]+)'/gm)].map((m) => m[1])
+  assert.deepEqual(keys, ['select', 'equipment_code', 'project', 'hours', 'supplier_due_total', 'sales_invoice', 'delivered'])
+  assert.doesNotMatch(screen, /DeliveredMenu|DeliveredMark|key: 'actions'|key: 'po'|key: 'status'|key: 'supplier_price'/)
+  assert.match(columns, /header: t\('supplierWaitDeliveryColumn'\)/)
+  assert.match(columns, /<DeliveredCell\s+row=\{row\}\s+failed=\{deliveriesFailed\}\s+canManage=\{canManage\}\s+busy=\{delivering\.has\(row\.card_month_id\)\}\s+onDeliver=\{\(target\) => void deliver\(\[target\.card_month_id\]\)\}\s+onUndo=\{setUndoRow\}/)
   const bar = screen.slice(screen.indexOf("{tab === 'waiting' && summary.count > 0 && ("))
   const button = bar.indexOf("{t('supplierWaitDelivered')}")
   assert.ok(button > 0 && button < bar.indexOf("{t('supplierStmtPrint')}"))
@@ -136,7 +143,7 @@ test('the screen: the last column, the bar button before «طباعة مستخل
   assert.match(screen, /const toDeliver = deliveryTargets\(\[\.\.\.selected\.values\(\)\]\)/)
   assert.match(screen, /await setSupplierDelivered\(ids, true\)/)
   assert.match(screen, /await setSupplierDelivered\(\[undoRow\.card_month_id\], false\)/)
-  const writes = screen.slice(screen.indexOf('const deliver = async'), screen.indexOf('const columns: DataTableColumn'))
+  const writes = screen.slice(screen.indexOf('const deliver = async'), screen.indexOf('const hoursCell'))
   assert.equal((writes.match(/void fetchRows\(\)/g) ?? []).length, 2)
   assert.match(screen, /<ConfirmDialog\s+open=\{undoRow !== null\}/)
   assert.match(screen, /title=\{t\('supplierDelivUndoTitle'\)\}/)
@@ -144,10 +151,94 @@ test('the screen: the last column, the bar button before «طباعة مستخل
   assert.match(screen, /title: t\(supplierDeliveredErrorMessage\(error\)\)/)
 })
 
+test('the grouped cells hold every piece of the list, and both sorts stay on the headers', () => {
+  const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
+  const columns = screen.slice(screen.indexOf('const columns: DataTableColumn'), screen.indexOf('const monthBar'))
+  const col = (key) => {
+    const from = columns.indexOf(`key: '${key}'`)
+    const next = columns.indexOf('\n    {\n      key:', from)
+    return columns.slice(from, next < 0 ? undefined : next)
+  }
+  // «المعدة»: the identity, the type, the supplier; sorts by the number.
+  assert.match(col('equipment_code'), /sortable: true/)
+  assert.match(col('equipment_code'), /<UnitIdentityCell[\s\S]*?wrapType[\s\S]*?partyNameOf\(row, t\)/)
+  // «المشروع وامر الشراء»: project, company, the PO pill (a real link).
+  assert.match(col('project'), /header: t\('supplierWaitProjectPo'\)/)
+  assert.match(col('project'), /row\.project_name_ar[\s\S]*?row\.company_name_ar[\s\S]*?<PoPill[\s\S]*?href=\{\s+onOpenPo && row\.supplier_po_id\s+\? `\/purchasing\/\$\{row\.supplier_po_id\}`/)
+  // «الساعات والسعر»: hours, additional, pencil (purchasing.manage, not on an
+  // invoice), «معدلة» with the client's figures, the price and its additional.
+  const hours = screen.slice(screen.indexOf('const hoursCell'), screen.indexOf('const columns: DataTableColumn'))
+  assert.match(col('hours'), /header: t\('supplierWaitHoursPrice'\)/)
+  for (const piece of [
+    /<SupplierQuantity value=\{figures\.supplier\} days=\{figures\.days\} \/>/,
+    /template=\{t\('supplierWaitAdditional'\)\}\s+value=\{supplierAdditional\}/,
+    /\{canManage && !row\.supplier_invoice_id && \(\s+<IconButton/,
+    /onClick=\{\(\) => setEditing\(row\)\}/,
+    /t\('supplierFigChanged'\)/,
+    /template=\{t\('supplierFigClientShort'\)\}\s+value=\{figures\.client\}/,
+    /value=\{clientAdditional\}/,
+    /<Price\s+value=\{row\.supplier_price\}\s+unit=\{row\.supplier_rate_unit \?\? undefined\}/,
+    /t\('supplierWaitAdditionalPrice'\)[\s\S]*?value=\{row\.supplier_additional_amount\}/,
+  ])
+    assert.match(hours, piece)
+  // «المستحق والحالة»: the amount first, its note, the status and the hold;
+  // sorts by the due.
+  const due = col('supplier_due_total')
+  assert.match(due, /header: t\('supplierWaitDueStatus'\),\s+sortLabel: t\('supplierWaitDue'\),\s+sortable: true/)
+  assert.ok(due.indexOf('<Price value={due.value} />') < due.indexOf("t('supplierWaitWithoutAdditional')"))
+  assert.ok(due.indexOf("t('supplierWaitWithoutAdditional')") < due.indexOf('<Badge tone={SUPPLIER_STATUS_TONES[status]} size="sm">'))
+  assert.match(due, /t\('supplierWaitHeld'\)/)
+  // Only the two headers sort, the two sorts the list offers.
+  assert.equal((columns.match(/sortable: true/g) ?? []).length, 2)
+  assert.deepEqual([...lib.SUPPLIER_WAITING_SORTS], ['equipment_code', 'supplier_due_total'])
+  // «فاتورة المبيعات»: the green box, a press opens the file.
+  assert.match(col('sales_invoice'), /<WaitingSalesInvoiceCell[\s\S]*?filePath=\{row\.sales_invoice_file_path \?\? null\}[\s\S]*?wrap/)
+})
+
+// --- No sideways scroll from the 976 content width up (owner 2026-12-13,
+// «في فواتير الموردين ابغى الجدول يكون كامل العرض بدون سكرول», and the second
+// model's 976 frame). Measured in headless Chrome with the site's fonts and
+// worst-case rows: the seven columns need about 737 px; at 976 they take
+// 165 / 181 / 151 / 155 / 141 / 152 beside the tick (the frame: 160 / 170 /
+// 150 / 150 / 150 / 154), at 1136 196 / 211 / 177 / 179 / 165 / 177.
+test('«بانتظار الفوترة» fits the content width: the frame\'s shares, wrapping names, numbers on one line', () => {
+  const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
+  const columns = screen.slice(screen.indexOf('const columns: DataTableColumn'), screen.indexOf('const monthBar'))
+  assert.deepEqual(
+    [...columns.matchAll(/width: '([^']+)'/g)].map((m) => m[1]),
+    ['2.5rem', '18%', '19%', '16%', '16%', '15%', '16%'],
+  )
+  assert.doesNotMatch(columns, /min-w-|minWidth|truncate-safe|max-w-\[/)
+  const table = screen.slice(screen.indexOf('<DataTable\n          size="md"\n          columns={columns}'))
+  const props = table.slice(0, table.indexOf('/>'))
+  assert.doesNotMatch(props, /className=|min-w|overflow/)
+  assert.match(props, /cellTextClassName="text-\[13px\]"\s+cellClassName="py-2"/)
+  const hours = screen.slice(screen.indexOf('const hoursCell'), screen.indexOf('const columns: DataTableColumn'))
+  // Names wrap; the figures, amounts and pills stay on one line.
+  assert.match(columns, /<span className="flex flex-col whitespace-normal text-start">\s+<UnitIdentityCell/)
+  assert.match(columns, /<PoPill\s+className="mt-0\.5 whitespace-nowrap"/)
+  assert.match(columns, /<span className="whitespace-nowrap font-semibold">\s+<Price value=\{due\.value\} \/>/)
+  assert.match(hours, /<span className="whitespace-nowrap">\s+<SupplierQuantity/)
+  assert.match(hours, /<span className="whitespace-nowrap">\s+<Price\s+value=\{row\.supplier_price\}/)
+  assert.doesNotMatch(columns, /!whitespace-normal/)
+  assert.match(columns, /canOpenPage=\{canOpenSalesInvoice\}\s+wrap\s+\/>/)
+  // The tick without end padding.
+  assert.match(columns, /width: '2\.5rem',[\s\S]*?className: 'pe-0',\s+headerClassName: 'pe-0',/)
+  // The shared parts wrap only where this table asks.
+  const unit = read('src', 'components', 'sales', 'UnitIdentityCell.tsx')
+  assert.match(unit, /wrapType\s+\? 'whitespace-normal text-xs text-muted'\s+: 'truncate-safe max-w-\[12rem\] text-xs text-muted'/)
+  const badge = read('src', 'components', 'salesInvoices', 'SalesInvoiceNumberBadge.tsx')
+  assert.match(badge, /className=\{wrap \? '!whitespace-normal text-start' : undefined\}/)
+  assert.match(badge, /wrap = false/)
+  const hoursRow = read('src', 'components', 'operations', 'hours', 'HoursUnitRow.tsx')
+  assert.match(hoursRow, /<SalesInvoiceNumberBadge number=\{invoice\.number\} \/>/)
+})
+
 test('Arabic and English keys together, his wording kept, no hamza alif in the new Arabic', () => {
   const tr = read('src', 'i18n', 'translations.ts')
   const keys = [
     'supplierWaitDelivered', 'supplierDelivOptionsFor', 'supplierDelivBy',
+    'supplierWaitProjectPo', 'supplierWaitHoursPrice', 'supplierWaitDueStatus', 'supplierWaitDeliveryColumn',
     'supplierDelivUndo', 'supplierDelivUndoTitle', 'supplierDelivUndoBody', 'supplierDelivUndoConfirm',
     'supplierDelivDone', 'supplierDelivUndone', 'supplierDelivNothing', 'supplierDelivFailed',
     'supplierDelivErrManage', 'supplierDelivErrItems', 'supplierDelivErrMonthGone', 'supplierDelivErrInvoiced',
@@ -160,43 +251,15 @@ test('Arabic and English keys together, his wording kept, no hamza alif in the n
   }
   assert.ok(tr.includes("supplierWaitDelivered: 'تم التسليم',"))
   assert.ok(tr.includes("supplierWaitDelivered: 'Delivered',"))
+  for (const [key, ar] of [
+    ['supplierWaitProjectPo', 'المشروع وامر الشراء'],
+    ['supplierWaitHoursPrice', 'الساعات والسعر'],
+    ['supplierWaitDueStatus', 'المستحق والحالة'],
+    ['supplierWaitDeliveryColumn', 'التسليم'],
+  ])
+    assert.ok(tr.includes(`${key}: '${ar}',`), key)
   for (const key of keys.filter((k) => k.startsWith('supplierDelivErr')))
     assert.ok(Object.values(lib.SUPPLIER_DELIVERED_ERROR_MESSAGES).includes(key), key)
-})
-
-// --- Full width without a sideways scroll (owner 2026-12-13, «في فواتير
-// الموردين ابغى الجدول يكون كامل العرض بدون سكرول»). Measured in headless
-// Chrome with the site's fonts and worst-case rows: the ten columns need
-// 970 px against 976 at a 1280 window with the sidebar open (954 typical).
-test('«بانتظار الفوترة» fits the content width: no fixed widths but the tick, wrapping cells, tight edge columns', () => {
-  const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
-  const columns = screen.slice(screen.indexOf('const columns: DataTableColumn'), screen.indexOf('const monthBar'))
-  // Only the tick column has a width; none forces a minimum.
-  assert.deepEqual([...columns.matchAll(/width: '([^']+)'/g)].map((m) => m[1]), ['2.5rem'])
-  assert.doesNotMatch(columns, /min-w-|minWidth|truncate-safe|max-w-\[/)
-  // The table keeps the shared wrapper: no min width, no own scroll box.
-  const table = screen.slice(screen.indexOf('<DataTable\n          size="md"\n          columns={columns}'))
-  const props = table.slice(0, table.indexOf('/>'))
-  assert.doesNotMatch(props, /className=|min-w|overflow/)
-  assert.match(props, /cellTextClassName="text-\[13px\]"\s+cellClassName="py-2"/)
-  // Text that may be long wraps; amounts, the PO pill and the figures do not.
-  assert.match(columns, /<span className="flex flex-col whitespace-normal text-start">\s+<UnitIdentityCell[\s\S]*?wrapType/)
-  assert.match(columns, /key: 'project',[\s\S]*?className="flex flex-col whitespace-normal text-start"/)
-  assert.match(columns, /canOpenPage=\{canOpenSalesInvoice\}\s+wrap\s+\/>/)
-  assert.match(columns, /className="!whitespace-normal text-start"/)
-  assert.match(screen, /<SupplierQuantity value=\{figures\.supplier\} days=\{figures\.days\} \/>\s+\{\(\(canManage && !row\.supplier_invoice_id\) \|\|/)
-  // The edge columns: the tick without end padding, the mark and the dots tight.
-  assert.match(columns, /width: '2\.5rem',[\s\S]*?className: 'pe-0',\s+headerClassName: 'pe-0',/)
-  assert.match(columns, /key: 'delivered',[\s\S]*?className: 'pe-1',\s+headerClassName: 'pe-1',/)
-  assert.match(columns, /key: 'actions',[\s\S]*?className: 'ps-1 pe-2',\s+headerClassName: 'ps-1 pe-2',/)
-  // The shared parts wrap only where this table asks.
-  const unit = read('src', 'components', 'sales', 'UnitIdentityCell.tsx')
-  assert.match(unit, /wrapType\s+\? 'whitespace-normal text-xs text-muted'\s+: 'truncate-safe max-w-\[12rem\] text-xs text-muted'/)
-  const badge = read('src', 'components', 'salesInvoices', 'SalesInvoiceNumberBadge.tsx')
-  assert.match(badge, /className=\{wrap \? '!whitespace-normal text-start' : undefined\}/)
-  assert.match(badge, /wrap = false/)
-  const hours = read('src', 'components', 'operations', 'hours', 'HoursUnitRow.tsx')
-  assert.match(hours, /<SalesInvoiceNumberBadge number=\{invoice\.number\} \/>/)
 })
 
 test('the «الفواتير» tab fits too: the supplier name and the months wrap instead of a 16rem cut', () => {

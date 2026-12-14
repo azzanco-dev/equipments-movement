@@ -20,10 +20,7 @@ import {
 } from '@/components/supplierInvoices/SupplierQuantity'
 import { SupplierStatementPrintSheet } from '@/components/supplierInvoices/SupplierStatementPrintSheet'
 import { WaitingSalesInvoiceCell } from '@/components/supplierInvoices/WaitingSalesInvoiceCell'
-import {
-  DeliveredMark,
-  DeliveredMenu,
-} from '@/components/supplierInvoices/DeliveredCell'
+import { DeliveredCell } from '@/components/supplierInvoices/DeliveredCell'
 import {
   AppLink,
   Badge,
@@ -474,20 +471,33 @@ function SupplierWaitingScreen({
     Boolean(query.company) ||
     Boolean(query.project)
 
+  // The second model of «بانتظار الفوترة» (owner 2026-12-14, «معتمد» on the
+  // frames `492:49316` at 1440 and `493:51613` at the 976 content; «خلي
+  // فيقما يسوي نموذج ثاني لفواتير الموردين, يستوعب البيانات ويكون فيه زر تم
+  // التسليم مايكون في المزيد»): six grouped columns plus the tick, each cell
+  // two or three lines, no sideways scroll from the 976 content width up.
+  // Long names wrap; numbers, amounts, PO pills and status badges do not.
   const hoursCell = (row: SupplierWaitingRow) => {
     const figures = rowFigures(row)
     const lines = row.supplier_figures_differ ? markLines(row, t, lang) : []
     const supplierAdditional = figures.supplierAdditional ?? 0
     const clientAdditional = figures.clientAdditional ?? 0
     return (
-      // Full width without a sideways scroll (owner 2026-12-13, «في فواتير
-      // الموردين ابغى الجدول يكون كامل العرض بدون سكرول»): the figure on its
-      // own line, «معدلة» and the pencil under it, the phrases wrap.
-      <span className="flex flex-col items-end gap-0.5 whitespace-normal text-end">
-        <SupplierQuantity value={figures.supplier} days={figures.days} />
-        {((canManage && !row.supplier_invoice_id) ||
-          row.supplier_figures_differ) && (
-        <span className="inline-flex items-center gap-1.5">
+      <span className="flex flex-col items-start gap-0.5 whitespace-normal text-start">
+        {/* The hours, the additional and the pencil on one line. */}
+        <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <span className="whitespace-nowrap">
+            <SupplierQuantity value={figures.supplier} days={figures.days} />
+          </span>
+          {(supplierAdditional > 0 || clientAdditional > 0) && (
+            <span className="whitespace-nowrap text-xs text-muted">
+              <QuantityPhrase
+                template={t('supplierWaitAdditional')}
+                value={supplierAdditional}
+                days={figures.days}
+              />
+            </span>
+          )}
           {canManage && !row.supplier_invoice_id && (
             <IconButton
               variant="ghost"
@@ -500,7 +510,10 @@ function SupplierWaitingScreen({
               onClick={() => setEditing(row)}
             />
           )}
-          {row.supplier_figures_differ && (
+        </span>
+        {/* «معدلة» with the client's figures under the supplier's. */}
+        {row.supplier_figures_differ && (
+          <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted">
             <Tooltip
               content={
                 lines.length ? (
@@ -522,35 +535,46 @@ function SupplierWaitingScreen({
                 </Badge>
               </button>
             </Tooltip>
-          )}
-        </span>
-        )}
-        {row.supplier_figures_differ && figures.supplier !== figures.client && (
-          <span className="text-xs text-muted">
-            <QuantityPhrase
-              template={t('supplierFigClientShort')}
-              value={figures.client}
-              days={figures.days}
-            />
-          </span>
-        )}
-        {(supplierAdditional > 0 || clientAdditional > 0) && (
-          <span className="text-xs text-muted">
-            <QuantityPhrase
-              template={t('supplierWaitAdditional')}
-              value={supplierAdditional}
-              days={figures.days}
-            />
-            {supplierAdditional !== clientAdditional && (
-              <>
-                {' · '}
+            {figures.supplier !== figures.client && (
+              <span className="whitespace-nowrap">
                 <QuantityPhrase
                   template={t('supplierFigClientShort')}
+                  value={figures.client}
+                  days={figures.days}
+                />
+              </span>
+            )}
+            {supplierAdditional !== clientAdditional && (
+              <span className="whitespace-nowrap">
+                <QuantityPhrase
+                  template={t('supplierWaitAdditional')}
                   value={clientAdditional}
                   days={figures.days}
                 />
-              </>
+              </span>
             )}
+          </span>
+        )}
+        {/* The supplier's price, then its additional price. */}
+        {row.supplier_price === null ? (
+          <span className="text-muted">—</span>
+        ) : (
+          <span className="whitespace-nowrap">
+            <Price
+              value={row.supplier_price}
+              unit={row.supplier_rate_unit ?? undefined}
+            />
+          </span>
+        )}
+        {row.supplier_additional_amount !== null && (
+          <span className="inline-flex flex-wrap items-baseline gap-x-1 text-xs text-muted">
+            {t('supplierWaitAdditionalPrice')}
+            <span className="whitespace-nowrap">
+              <Price
+                value={row.supplier_additional_amount}
+                unit={row.supplier_rate_unit ?? undefined}
+              />
+            </span>
           </span>
         )}
       </span>
@@ -563,7 +587,7 @@ function SupplierWaitingScreen({
       header: <span className="sr-only">{t('supplierWaitSelect')}</span>,
       width: '2.5rem',
       // The table's edge columns keep only the padding they need, as
-      // DataTable's own expand column (`pe-0`), so ten columns fit 976 px.
+      // DataTable's own expand column (`pe-0`).
       className: 'pe-0',
       headerClassName: 'pe-0',
       cell: (row) => (
@@ -578,10 +602,13 @@ function SupplierWaitingScreen({
         />
       ),
     },
+    // «المعدة»: the number and the plate, the type, the supplier. Sorts by
+    // the number (the list's default sort).
     {
       key: 'equipment_code',
       header: t('supplierWaitUnit'),
       sortable: true,
+      width: '18%',
       cell: (row) => (
         <span className="flex flex-col whitespace-normal text-start">
           <UnitIdentityCell
@@ -596,134 +623,76 @@ function SupplierWaitingScreen({
         </span>
       ),
     },
+    // «المشروع وامر الشراء»: the project, the company, the PO pill.
     {
       key: 'project',
-      header: t('supplierWaitProject'),
+      header: t('supplierWaitProjectPo'),
+      width: '19%',
       cell: (row) => (
-        <span className="flex flex-col whitespace-normal text-start">
-          <span>
+        <span className="flex flex-col items-start gap-0.5 whitespace-normal text-start">
+          <span className="font-semibold">
             {localizedName(lang, row.project_name_ar, row.project_name_en) ||
               '—'}
           </span>
           <span className="text-xs text-muted">
             {localizedName(lang, row.company_name_ar, row.company_name_en)}
           </span>
+          {row.supplier_po_number ? (
+            <PoPill
+              className="mt-0.5 whitespace-nowrap"
+              number={row.supplier_po_number}
+              href={
+                onOpenPo && row.supplier_po_id
+                  ? `/purchasing/${row.supplier_po_id}`
+                  : undefined
+              }
+              onNavigate={
+                onOpenPo && row.supplier_po_id
+                  ? () => onOpenPo(row.supplier_po_id as string)
+                  : undefined
+              }
+            />
+          ) : (
+            <span className="text-muted">—</span>
+          )}
         </span>
       ),
     },
-    {
-      key: 'po',
-      header: t('supplierWaitPo'),
-      align: 'center',
-      cell: (row) =>
-        row.supplier_po_number ? (
-          <PoPill
-            number={row.supplier_po_number}
-            href={
-              onOpenPo && row.supplier_po_id
-                ? `/purchasing/${row.supplier_po_id}`
-                : undefined
-            }
-            onNavigate={
-              onOpenPo && row.supplier_po_id
-                ? () => onOpenPo(row.supplier_po_id as string)
-                : undefined
-            }
-          />
-        ) : (
-          '—'
-        ),
-    },
-    // Owner 2026-12-13 («اضف عمود رقم فاتورة المبيعات, وقابل للضغط view»,
-    // then «خلي رقم فاتورة المبيعات في مربع اخضر بالايقونة نفس الي في ساعاات
-    // التشغيل» / «واذا ضغط عليها يعرض الملف»): the client's invoice (0236)
-    // the month is on, in the hours page's green box; a press opens its file
-    // (its page when it has none).
-    {
-      key: 'sales_invoice',
-      header: t('supplierWaitSalesInvoice'),
-      hideBelow: 'lg',
-      cell: (row) =>
-        row.sales_invoice_id && row.sales_invoice_number ? (
-          <WaitingSalesInvoiceCell
-            id={row.sales_invoice_id}
-            number={row.sales_invoice_number}
-            filePath={row.sales_invoice_file_path ?? null}
-            canOpenPage={canOpenSalesInvoice}
-            wrap
-          />
-        ) : (
-          <span className="text-muted">
-            {salesInvoicesFailed && row.status === 'invoiced' ? '؟' : '—'}
-          </span>
-        ),
-    },
+    // «الساعات والسعر».
     {
       key: 'hours',
-      header: t('supplierWaitHours'),
-      align: 'end',
+      header: t('supplierWaitHoursPrice'),
+      width: '16%',
       cell: hoursCell,
     },
-    {
-      key: 'supplier_price',
-      header: t('supplierWaitPrice'),
-      align: 'end',
-      cell: (row) =>
-        row.supplier_price === null ? (
-          <span className="text-muted">—</span>
-        ) : (
-          <span className="flex flex-col items-end whitespace-normal">
-            <Price
-              value={row.supplier_price}
-              unit={row.supplier_rate_unit ?? undefined}
-            />
-            {row.supplier_additional_amount !== null && (
-              <span className="flex flex-wrap items-baseline justify-end gap-x-1 text-xs text-muted">
-                {t('supplierWaitAdditionalPrice')}
-                <Price
-                  value={row.supplier_additional_amount}
-                  unit={row.supplier_rate_unit ?? undefined}
-                />
-              </span>
-            )}
-          </span>
-        ),
-    },
+    // «المستحق والحالة»: the amount first (one start edge down the page, so
+    // the amounts compare), «من غير الاضافي» when it applies, the status.
+    // Sorts by the due.
     {
       key: 'supplier_due_total',
-      header: t('supplierWaitDue'),
+      header: t('supplierWaitDueStatus'),
+      sortLabel: t('supplierWaitDue'),
       sortable: true,
-      align: 'end',
+      width: '16%',
       cell: (row) => {
         const due = shownDue(row)
-        if (due.value === null) return <span className="text-muted">—</span>
+        const status = rowStatus(row)
+        const held = row.display_status === 'held'
         return (
-          <span className="flex flex-col items-end whitespace-normal text-end">
-            <Price value={due.value} />
-            {due.withoutAdditional && (
+          <span className="flex flex-col items-start gap-0.5 whitespace-normal text-start">
+            {due.value === null ? (
+              <span className="text-muted">—</span>
+            ) : (
+              <span className="whitespace-nowrap font-semibold">
+                <Price value={due.value} />
+              </span>
+            )}
+            {due.value !== null && due.withoutAdditional && (
               <span className="text-xs text-warning">
                 {t('supplierWaitWithoutAdditional')}
               </span>
             )}
-          </span>
-        )
-      },
-    },
-    {
-      key: 'status',
-      header: t('supplierWaitStatus'),
-      cell: (row) => {
-        const status = rowStatus(row)
-        const held = row.display_status === 'held'
-        return (
-          // The badge may take a second line when the column is tight (the
-          // lead's choice B for «بدون سكرول»).
-          <span className="flex flex-col items-start gap-0.5 whitespace-normal">
-            <Badge
-              tone={SUPPLIER_STATUS_TONES[status]}
-              size="sm"
-              className="!whitespace-normal text-start"
-            >
+            <Badge tone={SUPPLIER_STATUS_TONES[status]} size="sm">
               {t(SUPPLIER_STATUS_LABEL_KEYS[status])}
             </Badge>
             {held && status !== 'no_timesheet' && (
@@ -742,24 +711,40 @@ function SupplierWaitingScreen({
         )
       },
     },
-    // «تم التسليم» (0242; the drawing 487:46209): the state only, the
-    // actions in the row's three dots (owner 2026-12-13, «بدال زر تم التسليم
-    // خليه زر 3 نقاط من ضمنه تم التسليم»).
+    // Owner 2026-12-13 («اضف عمود رقم فاتورة المبيعات, وقابل للضغط view»,
+    // then «خلي رقم فاتورة المبيعات في مربع اخضر بالايقونة نفس الي في ساعاات
+    // التشغيل» / «واذا ضغط عليها يعرض الملف»): the client's invoice (0236)
+    // the month is on, in the hours page's green box; a press opens its file
+    // (its page when it has none). A long number wraps inside the box.
+    {
+      key: 'sales_invoice',
+      header: t('supplierWaitSalesInvoice'),
+      hideBelow: 'lg',
+      width: '15%',
+      cell: (row) =>
+        row.sales_invoice_id && row.sales_invoice_number ? (
+          <WaitingSalesInvoiceCell
+            id={row.sales_invoice_id}
+            number={row.sales_invoice_number}
+            filePath={row.sales_invoice_file_path ?? null}
+            canOpenPage={canOpenSalesInvoice}
+            wrap
+          />
+        ) : (
+          <span className="text-muted">
+            {salesInvoicesFailed && row.status === 'invoiced' ? '؟' : '—'}
+          </span>
+        ),
+    },
+    // «التسليم» (0242): the button in the row, the mark with its menu, «—».
     {
       key: 'delivered',
-      header: t('supplierWaitDelivered'),
-      className: 'pe-1',
-      headerClassName: 'pe-1',
-      cell: (row) => <DeliveredMark row={row} failed={deliveriesFailed} />,
-    },
-    {
-      key: 'actions',
-      header: <span className="sr-only">{t('actions')}</span>,
-      className: 'ps-1 pe-2',
-      headerClassName: 'ps-1 pe-2',
+      header: t('supplierWaitDeliveryColumn'),
+      width: '16%',
       cell: (row) => (
-        <DeliveredMenu
+        <DeliveredCell
           row={row}
+          failed={deliveriesFailed}
           canManage={canManage}
           busy={delivering.has(row.card_month_id)}
           onDeliver={(target) => void deliver([target.card_month_id])}

@@ -3736,6 +3736,11 @@ export const translations = {
     // «فاتورة المبيعات» column and «مستخلص» (owner 2026-12-13)
     supplierWaitSalesInvoice: 'فاتورة المبيعات',
     supplierWaitSalesInvoiceOpen: 'افتح فاتورة المبيعات {number}',
+    // The second model's grouped columns (owner 2026-12-14, «معتمد»).
+    supplierWaitProjectPo: 'المشروع وامر الشراء',
+    supplierWaitHoursPrice: 'الساعات والسعر',
+    supplierWaitDueStatus: 'المستحق والحالة',
+    supplierWaitDeliveryColumn: 'التسليم',
     // «تم التسليم» (owner 2026-12-13; his wording kept as it is).
     supplierWaitDelivered: 'تم التسليم',
     supplierDelivOptionsFor: 'خيارات {code}',
@@ -8633,6 +8638,10 @@ export const translations = {
     // «فاتورة المبيعات» column and «مستخلص» (owner 2026-12-13)
     supplierWaitSalesInvoice: 'Sales invoice',
     supplierWaitSalesInvoiceOpen: 'Open sales invoice {number}',
+    supplierWaitProjectPo: 'Project and PO',
+    supplierWaitHoursPrice: 'Hours and price',
+    supplierWaitDueStatus: 'Due and status',
+    supplierWaitDeliveryColumn: 'Delivery',
     supplierWaitDelivered: 'Delivered',
     supplierDelivOptionsFor: 'Options for {code}',
     supplierDelivBy: 'By: {name}',
