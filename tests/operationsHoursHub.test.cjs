@@ -687,10 +687,16 @@ test('the row renders the checkbox and the note control; the panel the bulk line
   )
 })
 
-test('the visit dates of a row: the entry in the month, the exit whenever it left', () => {
+test('the visit dates of a row: the entry in every month, the exit whenever it left', () => {
   const month = '2026-11'
-  // Inside the unit all month: nothing to show.
+  // Entered in an earlier month and still inside (owner 2026-12-15: the
+  // entry date shows in every month, not only in its own).
   assert.deepEqual(plain(lib.slotVisitMarks('2026-09-03', null, month)), {
+    entered: '03/09/2026',
+    exited: null,
+  })
+  // No entry date known: nothing to show.
+  assert.deepEqual(plain(lib.slotVisitMarks(null, null, month)), {
     entered: null,
     exited: null,
   })
@@ -708,7 +714,7 @@ test('the visit dates of a row: the entry in the month, the exit whenever it lef
   assert.deepEqual(
     plain(lib.slotVisitMarks('2026-09-03', '2026-12-03', month)),
     {
-      entered: null,
+      entered: '03/09/2026',
       exited: { date: '03/12/2026', inMonth: false },
     },
   )

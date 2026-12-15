@@ -452,10 +452,12 @@ export function storedFigures(row: HoursSlotRow): {
 // --- The visit dates of a row -------------------------------------------------------------
 
 /** The dates a unit row shows from its visit (Saudi day keys `YYYY-MM-DD`):
- *  the entry when it falls in the shown month («دخلت 05/11/2026»), and the
- *  exit whenever the unit has left (owner 2026-12-08, «اذا خرجت, اظهر تاريخ
- *  الخروج في الساعات»); `inMonth` says the exit is inside the shown month,
- *  where the month is a partial one. */
+ *  the entry in every month («دخلت 05/11/2026»; owner 2026-12-15, «تاريخ
+ *  الدخول والخروج مايظهر الا اذا كان في نفس الشهر, انا ابغاه يظهر في كل
+ *  الاحوال»; before that only inside the shown month), and the exit whenever
+ *  the unit has left (owner 2026-12-08, «اذا خرجت, اظهر تاريخ الخروج في
+ *  الساعات»); `inMonth` says the exit is inside the shown month, where the
+ *  month is a partial one. */
 export function slotVisitMarks(
   entryDay: string | null,
   exitDay: string | null,
@@ -470,7 +472,7 @@ export function slotVisitMarks(
     `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}`
   const inMonth = (day: string) => day.slice(0, 7) === month
   return {
-    entered: entryDay && inMonth(entryDay) ? full(entryDay) : null,
+    entered: entryDay ? full(entryDay) : null,
     exited: exitDay
       ? { date: full(exitDay), inMonth: inMonth(exitDay) }
       : null,

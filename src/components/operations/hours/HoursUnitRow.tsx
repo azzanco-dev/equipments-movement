@@ -309,8 +309,8 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
     additional: extraDue,
   })
 
-  // The visit dates under the unit: the entry inside the shown month, and
-  // the exit whenever the unit has left — amber inside the shown month
+  // The visit dates under the unit: the entry in every month (owner
+  // 2026-12-15), and the exit whenever the unit has left — amber inside the shown month
   // (a partial month), muted when it left in another one. Both dates in
   // the site's one look, DD/MM/YYYY; no separator dot, the line may wrap.
   const visitMarks = slotVisitMarks(
