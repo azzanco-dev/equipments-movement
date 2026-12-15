@@ -405,7 +405,10 @@ const term = (
 /**
  * The reader's order for a sort and a direction: the chosen terms, then the
  * unit's number, then `row_id` (a page never repeats or skips a row). Empty
- * values go last in both directions. Two sorts are made of several columns
+ * values go last in both directions, but for «فاتورة المبيعات»: ascending the
+ * units WITHOUT a sales invoice come first, then the numbers (owner
+ * 2026-12-15, «فرز فاتورة المبيعات اذا مافي رقم ليش مايعطيني اياه؟»);
+ * descending the highest number first and the units without one last. Two sorts are made of several columns
  * (PostgREST orders by columns, not expressions):
  * - «الاجراءات» ascending: the units to deliver first (`not_delivered`), then
  *   the delivered ones by `delivered_at`, then the rows with nothing to do;
@@ -433,7 +436,7 @@ export function supplierDuesOrder(
           : key === 'project'
             ? [term('company_name_ar', asc), term('project_name_ar', asc)]
             : key === 'sales_invoice'
-              ? [term('sales_invoice_number', asc)]
+              ? [term('sales_invoice_number', asc, asc)]
               : key === 'actions'
                 ? asc
                   ? [term('not_delivered', false), term('delivered_at', true)]

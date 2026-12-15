@@ -530,7 +530,10 @@ test('the column sorts: server-side orders over the view\'s real columns, each e
   assert.deepEqual(order('due_amount', 'desc'), ['due_amount desc', ...tail])
   assert.deepEqual(order('project', 'asc'), ['company_name_ar asc', 'project_name_ar asc', ...tail])
   assert.deepEqual(order('project', 'desc'), ['company_name_ar desc', 'project_name_ar desc', ...tail])
-  assert.deepEqual(order('sales_invoice', 'asc'), ['sales_invoice_number asc', ...tail])
+  // Owner 2026-12-15 («اذا مافي رقم ليش مايعطيني اياه؟»): ascending, the units
+  // without a sales invoice first; descending, they are last.
+  assert.deepEqual(order('sales_invoice', 'asc'), ['sales_invoice_number asc nullsfirst', ...tail])
+  assert.deepEqual(order('sales_invoice', 'desc'), ['sales_invoice_number desc', ...tail])
   // «الاجراءات حسب التسليم»: to deliver, delivered (oldest first), nothing to
   // do; the other way: the newest delivered first.
   assert.deepEqual(order('actions', 'asc'), ['not_delivered desc', 'delivered_at asc', ...tail])
@@ -546,11 +549,16 @@ test('the column sorts: server-side orders over the view\'s real columns, each e
     'supplier_invoice_payment_status asc',
     ...tail,
   ])
-  // Empty values last everywhere but the payment's own step.
+  // Empty values last everywhere but the payment's own step and the
+  // ascending sales invoice (the units without one first, on his word).
   for (const sort of dues.SUPPLIER_DUES_SORTS)
     for (const dir of ['asc', 'desc'])
       for (const o of dues.supplierDuesOrder(sort, dir))
-        if (o.column !== 'supplier_invoice_paid_on') assert.equal(o.nullsFirst, false, `${sort} ${dir} ${o.column}`)
+        if (
+          o.column !== 'supplier_invoice_paid_on' &&
+          !(o.column === 'sales_invoice_number' && dir === 'asc')
+        )
+          assert.equal(o.nullsFirst, false, `${sort} ${dir} ${o.column}`)
   // 'unpaid' > 'held' > … : «بانتظار السداد» before «موقوف» when descending.
   assert.ok('unpaid' > 'held')
   // Every ordered column is a column of the view (a wrong name is a refusal
