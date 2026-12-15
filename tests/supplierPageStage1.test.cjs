@@ -30,12 +30,12 @@ test('«تحديد الكل» ticks every tickable row of the filtered month, th
   const selectAll = source.slice(source.indexOf('const selectAll = async'), source.indexOf('const tickableOnPage'))
   // The list's own reader (0245), under the month, the filters, the search
   // and the chip, page 1 of 500.
-  assert.match(selectAll, /fetchSupplierDuesPage\(\{\s+monthStart,\s+args,\s+search: list\.search,\s+tab: 'waiting',\s+chip,/)
+  assert.match(selectAll, /fetchSupplierDuesPage\(\s+\{\s+monthStart,\s+args,\s+search: list\.search,\s+tab: 'waiting',\s+chip,/)
   assert.match(selectAll, /page: 1,\s+pageSize: SELECT_ALL_LIMIT,/)
   // Only the rows that can be ticked (never a month with no hours record).
   assert.match(selectAll, /const tickable = page\.rows\.filter\(canSelectDue\)/)
   // More than 500: the capped toast; a failed read: the load error, nothing ticked.
-  assert.match(selectAll, /if \(page\.count > page\.rows\.length\)\s+toast\(\{\s+title: t\('rentalUnitsSelectAllCapped'\)/)
+  assert.match(selectAll, /if \(\(page\.count \?\? 0\) > page\.rows\.length\)\s+toast\(\{\s+title: t\('rentalUnitsSelectAllCapped'\)/)
   assert.match(selectAll, /catch \{\s+toast\(\{ title: t\('supplierWaitLoadError'\), tone: 'danger' \}\)/)
   // The header box: ticked, half or empty; the tooltip and the label «تحديد الكل».
   assert.match(source, /<Tooltip content=\{t\('selectAll'\)\}>\s+<Checkbox\s+aria-label=\{t\('selectAll'\)\}/)
@@ -132,7 +132,9 @@ test('the export reads the tab under its search and filters, and throws on any f
   // The page's own reader (0245): the tab, the chip, the order; the delivery
   // mark and the sales invoice come with the row, so no second read.
   assert.match(block, /duesQuery\(request, \{ count: 'exact', head: true \}\)/)
-  assert.match(block, /fetchSupplierDuesPage\(\{ \.\.\.request, page, pageSize \}\)/)
+  // The export's pages keep their exact count (collectAllPages stops on it).
+  assert.match(block, /fetchSupplierDuesPage\(\s+\{ \.\.\.request, page, pageSize \},\s+undefined,\s+\{ count: true \},\s+\)/)
+  assert.match(block, /return \{ rows: result\.rows, total: result\.count \?\? 0 \}/)
   assert.doesNotMatch(block, /attachSalesInvoices|attachDeliveries|catch/)
   assert.match(block, /if \(error\) throw error/)
   const query = data.slice(data.indexOf('function duesQuery('), data.indexOf('function ordered'))

@@ -241,11 +241,11 @@ test('the data layer: the page reads 0245\'s three readers; every sort ends in r
   assert.match(ordered, /of supplierDuesOrder\(\s+sort,\s+direction,\s+\)\)\s+next = next\.order\(column, \{ ascending, nullsFirst \}\)/)
   const lib = read('src', 'lib', 'supplierDues.ts')
   assert.match(lib, /terms\.push\(term\('row_id', true\)\)\n  return terms/)
-  // The counts follow the search; the figures over the page do not (0245).
-  const counts = data.slice(data.indexOf('export async function fetchSupplierDuesCounts'), data.indexOf('export async function fetchSupplierDuesStats'))
-  assert.match(counts, /p_search: scope\.search\.trim\(\) \|\| null/)
-  const stats = data.slice(data.indexOf('export async function fetchSupplierDuesStats'))
-  assert.doesNotMatch(stats.slice(0, stats.indexOf('\n}\n')), /p_search/)
+  // The counts and the figures: one read since 0249 (its own test below,
+  // in tests/supplierPaymentScreens.test.cjs); the search goes with it and
+  // the database keeps the figures off it.
+  const summary = data.slice(data.indexOf('export async function fetchSupplierDuesSummary'))
+  assert.match(summary.slice(0, summary.indexOf('\n}\n')), /p_search: scope\.search\.trim\(\) \|\| null/)
   // Every column the page selects is a column of the view (0245, and the
   // payment columns 0246 appends).
   const select = data.slice(data.indexOf('const DUES_SELECT'), data.indexOf("].join(',')", data.indexOf('const DUES_SELECT')))
@@ -262,16 +262,14 @@ test('the data layer: the page reads 0245\'s three readers; every sort ends in r
 
 // --- The screen -------------------------------------------------------------------------
 
-test('the screen: three reads side by side, each following only what changes it', () => {
+test('the screen: two reads side by side (the summary since 0249, the rows), each following only what changes it', () => {
   const source = screen()
   const effect = (from) => {
     const start = source.indexOf(from)
     return source.slice(start, source.indexOf('return () => controller.abort()', start) + 200)
   }
-  // The strip: the month and the filters.
-  assert.match(effect('fetchSupplierDuesStats('), /\}, \[monthStart, args, reloadKey\]\)/)
-  // The counts: plus the search.
-  assert.match(effect('fetchSupplierDuesCounts('), /\}, \[monthStart, args, list\.search, reloadKey\]\)/)
+  // The chips and the strip: the month, the filters and the search.
+  assert.match(effect('fetchSupplierDuesSummary('), /\}, \[monthStart, args, list\.search, reloadKey\]\)/)
   // The rows: plus the tab, the chip, the sort and the page.
   const rows = effect('fetchSupplierDuesPage(\n')
   for (const dep of ['tab', 'chip', 'list.sort', 'list.direction', 'list.page', 'list.pageSize'])
@@ -380,13 +378,15 @@ test('«تحديد الكل» reads only the tickable rows on the server, up to 
   const data = read('src', 'lib', 'supplierInvoicesData.ts')
   const query = data.slice(data.indexOf('function duesQuery'), data.indexOf('function ordered'))
   assert.match(query, /if \(request\.selectableOnly\) query = query\.eq\('can_select', true\)/)
-  // The filter sits in the query that also carries the count, so the cap's
-  // toast compares the tickable count with the rows read.
-  assert.match(data, /duesQuery\(request, \{ count: 'exact' \}\)\.select\(DUES_SELECT\)/)
+  // The filter sits in the query that also carries the count (asked for by
+  // «تحديد الكل» since 0249), so the cap's toast compares the tickable
+  // count with the rows read.
+  assert.match(data, /duesQuery\(request, options\.count \? \{ count: 'exact' \} : \{\}\)\.select\(\s+DUES_SELECT,\s+\)/)
   const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
   const selectAll = screen.slice(screen.indexOf('const selectAll = async'), screen.indexOf('const tickableOnPage'))
   assert.match(selectAll, /pageSize: SELECT_ALL_LIMIT,\s+selectableOnly: true,/)
-  assert.match(selectAll, /if \(page\.count > page\.rows\.length\)\s+toast\(/)
+  assert.match(selectAll, /selectableOnly: true,\s+\},\s+undefined,\s+\/\/ [^\n]+\n\s+\{ count: true \},/)
+  assert.match(selectAll, /if \(\(page\.count \?\? 0\) > page\.rows\.length\)\s+toast\(/)
   assert.match(screen, /const SELECT_ALL_LIMIT = 500/)
   // The other reads of the list never filter on it.
   assert.equal([...screen.matchAll(/selectableOnly/g)].length, 1)

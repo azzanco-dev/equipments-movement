@@ -283,6 +283,75 @@ export function invoicedChipCount(
   return counts.invoiced_held
 }
 
+// --- One read for the chips and the cards (0249) ---------------------------------------
+
+/** What `supplier_dues_summary` (0249) returns in its one row: the ten
+ *  counts of `supplier_dues_counts` then the sixteen figures of
+ *  `supplier_dues_stats`, same names. */
+export type SupplierDuesSummaryRow = Partial<
+  Record<keyof SupplierDuesCounts | keyof SupplierDuesStats, Amount>
+>
+
+const countOf = (value: Amount | undefined) => Number(value ?? 0)
+
+/** The one row split into the page's two shapes (the counts follow the
+ *  search, the figures do not: the database's own rule). */
+export function splitSupplierDuesSummary(
+  row: SupplierDuesSummaryRow | null | undefined,
+): { counts: SupplierDuesCounts; stats: SupplierDuesStats } {
+  const r = row ?? {}
+  return {
+    counts: {
+      all_count: countOf(r.all_count),
+      no_hours: countOf(r.no_hours),
+      awaiting_approval: countOf(r.awaiting_approval),
+      ready: countOf(r.ready),
+      held: countOf(r.held),
+      not_delivered: countOf(r.not_delivered),
+      invoiced: countOf(r.invoiced),
+      invoiced_unpaid: countOf(r.invoiced_unpaid),
+      invoiced_paid: countOf(r.invoiced_paid),
+      invoiced_held: countOf(r.invoiced_held),
+    },
+    stats: {
+      units_total: countOf(r.units_total),
+      units_with_hours: countOf(r.units_with_hours),
+      waiting_units: countOf(r.waiting_units),
+      waiting_amount: r.waiting_amount ?? 0,
+      invoiced_units: countOf(r.invoiced_units),
+      invoiced_amount: r.invoiced_amount ?? 0,
+      invoiced_invoices: countOf(r.invoiced_invoices),
+      unpaid_units: countOf(r.unpaid_units),
+      unpaid_amount: r.unpaid_amount ?? 0,
+      unpaid_invoices: countOf(r.unpaid_invoices),
+      paid_units: countOf(r.paid_units),
+      paid_amount: r.paid_amount ?? 0,
+      paid_invoices: countOf(r.paid_invoices),
+      held_units: countOf(r.held_units),
+      held_amount: r.held_amount ?? 0,
+      held_invoices: countOf(r.held_invoices),
+    },
+  }
+}
+
+/**
+ * The rows' total for the pager, from the summary (the rows' read asks no
+ * count since 0249): the open tab's chip count under the same month,
+ * filters and search — «بانتظار الفوترة» `all_count` or its chip's count,
+ * «المفوتر» `invoiced` or its payment chip's. `null` without counts (the
+ * pager then waits; never a zero it does not know).
+ */
+export function supplierDuesTotal(
+  counts: SupplierDuesCounts | null,
+  tab: SupplierDuesTab,
+  chip: SupplierDuesChip,
+  invoicedChip: SupplierDuesInvoicedChip,
+): number | null {
+  return tab === 'invoiced'
+    ? invoicedChipCount(counts, invoicedChip)
+    : chipCount(counts, chip)
+}
+
 // --- The filters ---------------------------------------------------------------------------
 
 /** The filter fields of the dialog: the supplier (the lessors and the owner

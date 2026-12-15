@@ -510,11 +510,12 @@ test('the filters: the shared company and project multi-selects, never company_p
 test('the screens: server-side list, purchasing.manage pencil, shared pieces, no raw colours', () => {
   for (const parts of NEW_FILES) assert.ok(exists(...parts), parts.join('/'))
   const data = read('src', 'lib', 'supplierInvoicesData.ts')
-  // Stage 3: the page reads 0245's three readers, paged on the server.
+  // Stage 3: the page reads 0245's rows, paged on the server, and since
+  // 0249 the chips and the strip in one read (supplier_dues_summary).
   assert.match(data, /supabase\.rpc\(\s+'supplier_dues_units'/)
-  assert.match(data, /supabase\.rpc\('supplier_dues_counts'/)
-  assert.match(data, /supabase\.rpc\('supplier_dues_stats'/)
-  assert.match(data, /duesQuery\(request, \{ count: 'exact' \}\)\.select\(DUES_SELECT\)/)
+  assert.match(data, /supabase\.rpc\('supplier_dues_summary'/)
+  assert.doesNotMatch(data, /'supplier_dues_counts'|'supplier_dues_stats'/)
+  assert.match(data, /duesQuery\(request, options\.count \? \{ count: 'exact' \} : \{\}\)\.select\(/)
   assert.match(data, /\.range\(from, from \+ request\.pageSize - 1\)/)
   assert.match(data, /'supplier_transfer_candidates'/)
   assert.match(data, /'set_card_month_supplier_figures'/)

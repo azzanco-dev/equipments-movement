@@ -60,6 +60,7 @@ const MIGRATION = read(
 const PAYMENT = read('src', 'components', 'supplierInvoices', 'SupplierInvoicePayment.tsx')
 const DETAIL = read('src', 'screens', 'purchasing', 'SupplierInvoiceDetail.tsx')
 const DATA = read('src', 'lib', 'supplierInvoicesData.ts')
+const DUES_LIB = read('src', 'lib', 'supplierDues.ts')
 const DIALOGS = read('src', 'components', 'supplierInvoices', 'SupplierInvoiceDialogs.tsx')
 const TRANSLATIONS = read('src', 'i18n', 'translations.ts')
 const between = (text, head, end) => {
@@ -406,7 +407,8 @@ test('the chips of «المفوتر»: الكل، المتبقي للسداد، 
   const countsFn = between(MIGRATION, 'CREATE FUNCTION public.supplier_dues_counts(', 'LANGUAGE')
   for (const column of ['invoiced_unpaid', 'invoiced_paid', 'invoiced_held']) {
     assert.match(countsFn, new RegExp(`\\b${column} integer`))
-    assert.match(DATA, new RegExp(`${column}: Number\\(row\\?\\.${column} \\?\\? 0\\)`))
+    // Since 0249 the page reads them from supplier_dues_summary's one row.
+    assert.match(DUES_LIB, new RegExp(`${column}: countOf\\(r\\.${column}\\)`))
   }
 })
 
@@ -456,7 +458,7 @@ test('the strip: the three payment cards from supplier_dues_stats, before VAT, i
   for (const status of ['unpaid', 'paid', 'held'])
     for (const [suffix, type] of [['units', 'integer'], ['amount', 'numeric'], ['invoices', 'integer']]) {
       assert.match(statsFn, new RegExp(`\\b${status}_${suffix} ${type}`))
-      assert.match(DATA, new RegExp(`${status}_${suffix}: `))
+      assert.match(DUES_LIB, new RegExp(`${status}_${suffix}: `))
     }
 })
 
@@ -671,4 +673,92 @@ test('the amount cards show the total with VAT and the VAT inside it; the units 
   // The installments' cards pass no footLines: one line, as before.
   for (const file of ['InstallmentsDashboardTab.tsx', 'InstallmentsContractsTab.tsx', 'InstallmentsFinanciersTab.tsx'])
     assert.doesNotMatch(read('src', 'components', 'installments', file), /footLines/, file)
+})
+
+// --- One read for the chips and the cards (0249, the lead's order of 2026-12-15 on the owner's «طبقه») ---
+
+const M0249 = read('supabase', 'migrations', '20261215180000_0249_supplier_dues_summary.sql')
+
+test('the summary: one read of supplier_dues_summary fills the counts and the figures', () => {
+  const fn = between(DATA, 'export async function fetchSupplierDuesSummary(', '\n}\n')
+  assert.match(fn, /supabase\.rpc\('supplier_dues_summary', \{\s+p_month: scope\.monthStart,\s+\.\.\.scope\.args,\s+p_search: scope\.search\.trim\(\) \|\| null,\s+\}\)/)
+  assert.match(fn, /return splitSupplierDuesSummary\(rows\[0\]\)/)
+  assert.doesNotMatch(DATA, /fetchSupplierDuesCounts|fetchSupplierDuesStats|'supplier_dues_counts'|'supplier_dues_stats'/)
+  // The function's arguments are the ones sent.
+  assert.match(M0249, /CREATE FUNCTION public\.supplier_dues_summary\(\s+p_month date,[\s\S]*?p_lessor_ids uuid\[\][\s\S]*?p_owner_classes text\[\][\s\S]*?p_company_ids uuid\[\][\s\S]*?p_project_ids uuid\[\][\s\S]*?p_search text/)
+  // Every column of the row lands in one of the two shapes, and back.
+  const columns = [...between(M0249, 'RETURNS TABLE (', '\n)\n').matchAll(/^\s+(\w+) (integer|numeric),?$/gm)].map((m) => m[1])
+  assert.equal(columns.length, 26)
+  const row = Object.fromEntries(columns.map((c, i) => [c, c.endsWith('_amount') ? `${i}.50` : i + 1]))
+  const { counts, stats } = plain(dues.splitSupplierDuesSummary(row))
+  assert.deepEqual(Object.keys(counts), columns.slice(0, 10))
+  assert.deepEqual(Object.keys(stats), columns.slice(10))
+  assert.equal(counts.all_count, 1)
+  assert.equal(stats.waiting_amount, '13.50')
+  assert.equal(stats.held_invoices, 26)
+  // An empty answer is zeros, the shape the page knows.
+  assert.equal(plain(dues.splitSupplierDuesSummary(null)).counts.invoiced, 0)
+
+  // The screen: one effect, on the month, the filters, the search and a write.
+  const effect = between(SCREEN, 'fetchSupplierDuesSummary(', 'const summaryError')
+  assert.match(effect, /\}, \[monthStart, args, list\.search, reloadKey\]\)/)
+  assert.doesNotMatch(SCREEN, /fetchSupplierDuesCounts|fetchSupplierDuesStats|setCounts|setStats/)
+})
+
+test('no flash: the previous row stays while the next loads; a failed read is an error, never zeros', () => {
+  const block = between(SCREEN, "const summaryKey = [monthStart, filtersKey, list.search, reloadKey].join('|')", '// --- The rows:')
+  // Nothing clears the row before a read: the cards keep their figures and
+  // only the first load (no row yet) shows the skeletons.
+  assert.doesNotMatch(block, /setDuesSummary\(null\)/)
+  assert.match(block, /setDuesSummary\(\{ key, \.\.\.next \}\)\s+setSummaryFailed\(null\)/)
+  assert.match(block, /if \(!controller\.signal\.aborted\) setSummaryFailed\(key\)/)
+  assert.match(block, /const summaryError = summaryFailed === summaryKey/)
+  assert.match(block, /const stats = summaryError \? null : \(duesSummary\?\.stats \?\? null\)/)
+  assert.match(block, /const statsError = summaryError/)
+  assert.match(block, /const counts = summaryError \? null : \(duesSummary\?\.counts \?\? null\)/)
+  // The strip: skeletons only while there is no row, its error on a failure.
+  assert.equal((between(SCREEN, 'const strip = statsError', 'const chipSet').match(/loading=\{!stats\}/g) ?? []).length, 3)
+})
+
+test('the rows ask no count: the pager\'s total is the summary\'s count of the open tab and chip', () => {
+  const counts = {
+    all_count: 40, no_hours: 10, awaiting_approval: 8, ready: 12, held: 5, not_delivered: 9,
+    invoiced: 20, invoiced_unpaid: 11, invoiced_paid: 6, invoiced_held: 3,
+  }
+  const at = (tab, chip, invoicedChip) => dues.supplierDuesTotal(counts, tab, chip, invoicedChip)
+  assert.equal(at('waiting', 'all', 'all'), 40)
+  for (const chip of ['no_hours', 'awaiting_approval', 'ready', 'held', 'not_delivered'])
+    assert.equal(at('waiting', chip, 'all'), counts[chip], chip)
+  assert.equal(at('invoiced', 'all', 'all'), 20)
+  assert.equal(at('invoiced', 'all', 'unpaid'), 11)
+  assert.equal(at('invoiced', 'all', 'paid'), 6)
+  assert.equal(at('invoiced', 'all', 'held'), 3)
+  assert.equal(dues.supplierDuesTotal(null, 'waiting', 'all', 'all'), null)
+  // The chips filter the rows as 0249 counts them: due_state, not_delivered,
+  // the payment state.
+  assert.match(M0249, /count\(\*\) FILTER \(WHERE b\.hit AND b\.not_delivered\)/)
+  assert.match(M0249, /count\(\*\) FILTER \(WHERE b\.hit AND b\.supplier_invoiced AND b\.supplier_invoice_payment_status = 'held'\)/)
+
+  // The page's own read: no count.
+  const rowsRead = between(SCREEN, '// --- The rows: plus the tab', '// --- The pager')
+  assert.match(rowsRead, /fetchSupplierDuesPage\(\s+\{[\s\S]*?pageSize: list\.pageSize,\s+\},\s+controller\.signal,\s+\)/)
+  assert.doesNotMatch(rowsRead, /count: true|setTotal/)
+  // The total: the FRESH summary's (this month, filters, search and write),
+  // else the fallback count after a failure, else null (the pager waits).
+  const pager = between(SCREEN, '// --- The pager', '\n\n  const changeTab')
+  assert.match(SCREEN, /const freshCounts =\s+duesSummary\?\.key === summaryKey \? duesSummary\.counts : null/)
+  assert.match(pager, /const total: number \| null = freshCounts\s+\? supplierDuesTotal\(freshCounts, tab, chip, invoicedChip\)\s+: summaryError && fallbackTotal\?\.key === totalKey\s+\? fallbackTotal\.total\s+: null/)
+  // The fallback: the tab's exact head count, only after the summary failed.
+  assert.match(pager, /if \(!summaryError\) return/)
+  assert.match(pager, /countSupplierDues\(\s+\{\s+monthStart,\s+args,\s+search: list\.search,\s+tab,\s+chip,\s+invoicedChip,/)
+  assert.match(pager, /setFallbackTotal\(\{ key: totalKey, total: count \}\)/)
+  // The pager: shown with a known total; a bar of its height while waiting.
+  assert.match(SCREEN, /\{!loadError && total !== null && total > 0 && \(\s+<DataListPagination/)
+  assert.match(SCREEN, /\{!loadError && total === null && rows\.length > 0 && \(\s+<div\s+className="flex h-7 items-center"\s+role="status"\s+aria-busy="true"/)
+  // The other readers keep their own count: «تحديد الكل», the export.
+  assert.match(between(SCREEN, 'const selectAll = async', 'const tickableOnPage'), /\{ count: true \}/)
+  assert.match(between(DATA, 'export async function fetchSupplierDuesExportPage(', '\n}\n'), /\{ count: true \}/)
+  assert.match(between(SCREEN, 'const countExportRows', 'const collectExportRows'), /countSupplierDues\(exportRequest\(scope\), signal\)/)
+  // «تحديد الكل»'s box never trusts an unknown total.
+  assert.match(SCREEN, /: total !== null && total <= rows\.length/)
 })

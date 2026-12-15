@@ -17,12 +17,14 @@ import {
   chipFilter,
   supplierDuesArgs,
   supplierDuesOrder,
+  splitSupplierDuesSummary,
   type SupplierDuesArgs,
   type SupplierDuesChip,
   type SupplierDuesCounts,
   type SupplierDuesInvoicedChip,
   type SupplierDuesRow,
   type SupplierDuesStats,
+  type SupplierDuesSummaryRow,
   type SupplierDuesTab,
 } from '@/lib/supplierDues'
 import {
@@ -248,16 +250,23 @@ function ordered<Q extends { order: (column: string, options: object) => Q }>(
 
 /**
  * One page of a tab over `supplier_dues_units` (0245; the view's gate:
- * `purchasing.view`), with the exact count of the filtered tab. Throws on a
+ * `purchasing.view`). Since 0249 the page's own read asks NO count: its
+ * total is the summary's count of the open tab and chip
+ * (`supplierDuesTotal`). `count: true` adds the exact count for the reads
+ * that need it on their own: «تحديد الكل» (its 500 cap), the export's
+ * pages, and the pager's fallback when the summary failed. Throws on a
  * failure, so the page shows its error state, never an empty list.
  */
 export async function fetchSupplierDuesPage(
   request: SupplierDuesRequest & { page: number; pageSize: number },
   signal?: AbortSignal,
-): Promise<{ rows: SupplierDuesRow[]; count: number }> {
+  options: { count?: boolean } = {},
+): Promise<{ rows: SupplierDuesRow[]; count: number | null }> {
   const from = (request.page - 1) * request.pageSize
   let query = ordered(
-    duesQuery(request, { count: 'exact' }).select(DUES_SELECT),
+    duesQuery(request, options.count ? { count: 'exact' } : {}).select(
+      DUES_SELECT,
+    ),
     request.sort,
     request.direction,
   ).range(from, from + request.pageSize - 1)
@@ -266,73 +275,34 @@ export async function fetchSupplierDuesPage(
   if (error) throw error
   return {
     rows: (data ?? []) as unknown as SupplierDuesRow[],
-    count: count ?? 0,
+    count: options.count ? (count ?? 0) : null,
   }
 }
 
-/** The chips' counts and the tabs' counts (`supplier_dues_counts`) under
- *  the month, the filters and the search. Throws on a failure. */
-export async function fetchSupplierDuesCounts(
+/**
+ * The chips, the tab counts and the strip in ONE read,
+ * `supplier_dues_summary` (0249): the counts under the month, the filters
+ * and the search, the figures under the month and the filters only (the
+ * database's rule, as the two functions it replaces on this page). Throws
+ * on a failure.
+ */
+export async function fetchSupplierDuesSummary(
   scope: SupplierDuesScope,
   signal?: AbortSignal,
-): Promise<SupplierDuesCounts> {
-  let query = supabase.rpc('supplier_dues_counts', {
+): Promise<{ counts: SupplierDuesCounts; stats: SupplierDuesStats }> {
+  let query = supabase.rpc('supplier_dues_summary', {
     p_month: scope.monthStart,
     ...scope.args,
     p_search: scope.search.trim() || null,
   })
   if (signal) query = query.abortSignal(signal)
-  const rows = unwrapRows<SupplierDuesCounts>(
-    (await query) as unknown as { data: SupplierDuesCounts[] | null; error: unknown },
+  const rows = unwrapRows<SupplierDuesSummaryRow>(
+    (await query) as unknown as {
+      data: SupplierDuesSummaryRow[] | null
+      error: unknown
+    },
   )
-  const row = rows[0]
-  return {
-    all_count: Number(row?.all_count ?? 0),
-    no_hours: Number(row?.no_hours ?? 0),
-    awaiting_approval: Number(row?.awaiting_approval ?? 0),
-    ready: Number(row?.ready ?? 0),
-    held: Number(row?.held ?? 0),
-    not_delivered: Number(row?.not_delivered ?? 0),
-    invoiced: Number(row?.invoiced ?? 0),
-    invoiced_unpaid: Number(row?.invoiced_unpaid ?? 0),
-    invoiced_paid: Number(row?.invoiced_paid ?? 0),
-    invoiced_held: Number(row?.invoiced_held ?? 0),
-  }
-}
-
-/** The summary strip (`supplier_dues_stats`) under the month and the
- *  filters only (not the search, not a chip). Throws on a failure. */
-export async function fetchSupplierDuesStats(
-  scope: Omit<SupplierDuesScope, 'search'>,
-  signal?: AbortSignal,
-): Promise<SupplierDuesStats> {
-  let query = supabase.rpc('supplier_dues_stats', {
-    p_month: scope.monthStart,
-    ...scope.args,
-  })
-  if (signal) query = query.abortSignal(signal)
-  const rows = unwrapRows<SupplierDuesStats>(
-    (await query) as unknown as { data: SupplierDuesStats[] | null; error: unknown },
-  )
-  const row = rows[0]
-  return {
-    units_total: Number(row?.units_total ?? 0),
-    units_with_hours: Number(row?.units_with_hours ?? 0),
-    waiting_units: Number(row?.waiting_units ?? 0),
-    waiting_amount: row?.waiting_amount ?? 0,
-    invoiced_units: Number(row?.invoiced_units ?? 0),
-    invoiced_amount: row?.invoiced_amount ?? 0,
-    invoiced_invoices: Number(row?.invoiced_invoices ?? 0),
-    unpaid_units: Number(row?.unpaid_units ?? 0),
-    unpaid_amount: row?.unpaid_amount ?? 0,
-    unpaid_invoices: Number(row?.unpaid_invoices ?? 0),
-    paid_units: Number(row?.paid_units ?? 0),
-    paid_amount: row?.paid_amount ?? 0,
-    paid_invoices: Number(row?.paid_invoices ?? 0),
-    held_units: Number(row?.held_units ?? 0),
-    held_amount: row?.held_amount ?? 0,
-    held_invoices: Number(row?.held_invoices ?? 0),
-  }
+  return splitSupplierDuesSummary(rows[0])
 }
 
 /**
@@ -634,8 +604,12 @@ export async function fetchSupplierDuesExportPage(
   page: number,
   pageSize: number,
 ): Promise<{ rows: SupplierDuesRow[]; total: number }> {
-  const result = await fetchSupplierDuesPage({ ...request, page, pageSize })
-  return { rows: result.rows, total: result.count }
+  const result = await fetchSupplierDuesPage(
+    { ...request, page, pageSize },
+    undefined,
+    { count: true },
+  )
+  return { rows: result.rows, total: result.count ?? 0 }
 }
 
 // --- The supplier filter of the dialog -------------------------------------------------

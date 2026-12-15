@@ -98,6 +98,7 @@ import {
   parseSupplierDuesTab,
   readSupplierDuesChip,
   readSupplierDuesInvoicedChip,
+  supplierDuesTotal,
   stripAmount,
   SUPPLIER_DUES_CHIP_KEY,
   SUPPLIER_DUES_CHIP_LABEL_KEYS,
@@ -148,10 +149,9 @@ import {
   countSupplierDues,
   fetchStatementSupplier,
   fetchSupplierDuesByMonthIds,
-  fetchSupplierDuesCounts,
   fetchSupplierDuesExportPage,
   fetchSupplierDuesPage,
-  fetchSupplierDuesStats,
+  fetchSupplierDuesSummary,
   setSupplierDelivered,
   supplierPartyFilter,
   type StatementSupplier,
@@ -342,47 +342,49 @@ function SupplierDuesScreen({
   const [reloadKey, setReloadKey] = useState(0)
   const reload = useCallback(() => setReloadKey((key) => key + 1), [])
 
-  // --- The summary strip: the month and the filters only.
-  const [stats, setStats] = useState<SupplierDuesStats | null>(null)
-  const [statsError, setStatsError] = useState(false)
+  // --- The chips, the tab counts and the strip: ONE read,
+  // `supplier_dues_summary` (0249; the lead's order of 2026-12-15 on the
+  // owner's «طبقه»), again when the month, the filters, the search or a
+  // write change — not on a page, sort, tab or chip change. The previous
+  // row stays on screen while the next loads, so the cards do not flash to
+  // their skeleton on every keystroke (only the first load shows them); a
+  // failed read shows the cards' error and chips without numbers, never
+  // zeros.
+  const summaryKey = [monthStart, filtersKey, list.search, reloadKey].join('|')
+  const [duesSummary, setDuesSummary] = useState<{
+    key: string
+    counts: SupplierDuesCounts
+    stats: SupplierDuesStats
+  } | null>(null)
+  const [summaryFailed, setSummaryFailed] = useState<string | null>(null)
   useEffect(() => {
     const controller = new AbortController()
-    setStats(null)
-    setStatsError(false)
-    fetchSupplierDuesStats(
-      { monthStart, args },
-      controller.signal,
-    )
-      .then((next) => {
-        if (!controller.signal.aborted) setStats(next)
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setStatsError(true)
-      })
-    return () => controller.abort()
-  }, [monthStart, args, reloadKey])
-
-  // --- The counts of the tabs and the chips: plus the search.
-  const [counts, setCounts] = useState<SupplierDuesCounts | null>(null)
-  useEffect(() => {
-    const controller = new AbortController()
-    setCounts(null)
-    fetchSupplierDuesCounts(
+    const key = [monthStart, argsKey(args), list.search, reloadKey].join('|')
+    fetchSupplierDuesSummary(
       { monthStart, args, search: list.search },
       controller.signal,
     )
       .then((next) => {
-        if (!controller.signal.aborted) setCounts(next)
+        if (controller.signal.aborted) return
+        setDuesSummary({ key, ...next })
+        setSummaryFailed(null)
       })
-      // A failed count leaves the chips without their numbers; the list
-      // keeps its own error state.
-      .catch(() => undefined)
+      .catch(() => {
+        if (!controller.signal.aborted) setSummaryFailed(key)
+      })
     return () => controller.abort()
   }, [monthStart, args, list.search, reloadKey])
+  const summaryError = summaryFailed === summaryKey
+  const stats = summaryError ? null : (duesSummary?.stats ?? null)
+  const statsError = summaryError
+  const counts = summaryError ? null : (duesSummary?.counts ?? null)
+  // The counts of THIS month, filters and search (not the previous row).
+  const freshCounts =
+    duesSummary?.key === summaryKey ? duesSummary.counts : null
 
-  // --- The rows: plus the tab, the chip, the sort and the page.
+  // --- The rows: plus the tab, the chip, the sort and the page; no count
+  // (the pager's total is the summary's, below).
   const [rows, setRows] = useState<SupplierDuesRow[]>([])
-  const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   useEffect(() => {
@@ -407,14 +409,12 @@ function SupplierDuesScreen({
       .then((page) => {
         if (controller.signal.aborted) return
         setRows(page.rows)
-        setTotal(page.count)
         setLoading(false)
       })
       .catch(() => {
         if (controller.signal.aborted) return
         setLoadError(true)
         setRows([])
-        setTotal(0)
         setLoading(false)
       })
     return () => controller.abort()
@@ -431,6 +431,47 @@ function SupplierDuesScreen({
     list.pageSize,
     reloadKey,
   ])
+
+  // --- The pager's total: the summary's count of the open tab and chip
+  // under the same month, filters and search. While the summary loads the
+  // pager waits (the rows show at once); if it failed, the exact count of
+  // the tab is read on its own (`countSupplierDues`), so the pages still
+  // work. Never a stale or made-up total.
+  const totalKey = [summaryKey, tab, chip, invoicedChip].join('|')
+  const [fallbackTotal, setFallbackTotal] = useState<{
+    key: string
+    total: number
+  } | null>(null)
+  useEffect(() => {
+    if (!summaryError) return
+    const controller = new AbortController()
+    countSupplierDues(
+      {
+        monthStart,
+        args,
+        search: list.search,
+        tab,
+        chip,
+        invoicedChip,
+        sort: list.sort,
+        direction: list.direction,
+      },
+      controller.signal,
+    )
+      .then((count) => {
+        if (!controller.signal.aborted)
+          setFallbackTotal({ key: totalKey, total: count })
+      })
+      .catch(() => undefined)
+    return () => controller.abort()
+    // The sort does not change a count.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [summaryError, totalKey])
+  const total: number | null = freshCounts
+    ? supplierDuesTotal(freshCounts, tab, chip, invoicedChip)
+    : summaryError && fallbackTotal?.key === totalKey
+      ? fallbackTotal.total
+      : null
 
   const changeTab = (next: string) =>
     setParams({
@@ -492,25 +533,30 @@ function SupplierDuesScreen({
   const selectAll = async () => {
     setSelectingAll(true)
     try {
-      const page = await fetchSupplierDuesPage({
-        monthStart,
-        args,
-        search: list.search,
-        tab: 'waiting',
-        chip,
-        sort: list.sort,
-        direction: list.direction,
-        page: 1,
-        pageSize: SELECT_ALL_LIMIT,
-        selectableOnly: true,
-      })
+      const page = await fetchSupplierDuesPage(
+        {
+          monthStart,
+          args,
+          search: list.search,
+          tab: 'waiting',
+          chip,
+          sort: list.sort,
+          direction: list.direction,
+          page: 1,
+          pageSize: SELECT_ALL_LIMIT,
+          selectableOnly: true,
+        },
+        undefined,
+        // Its own count: the 500 cap counts tickable rows only.
+        { count: true },
+      )
       const tickable = page.rows.filter(canSelectDue)
       setSelected(new Map(tickable.map((row) => [row.card_month_id, row])))
       setAllTicked({
         key: listKey,
         ids: tickable.map((row) => row.card_month_id),
       })
-      if (page.count > page.rows.length)
+      if ((page.count ?? 0) > page.rows.length)
         toast({
           title: t('rentalUnitsSelectAllCapped').replace(
             '{count}',
@@ -530,7 +576,7 @@ function SupplierDuesScreen({
     const all =
       allTicked?.key === listKey
         ? allTicked.ids
-        : total <= rows.length
+        : total !== null && total <= rows.length
           ? tickableOnPage.map((row) => row.card_month_id)
           : null
     return all &&
@@ -1558,7 +1604,7 @@ function SupplierDuesScreen({
           </div>
         </>
       )}
-      {!loadError && total > 0 && (
+      {!loadError && total !== null && total > 0 && (
         <DataListPagination
           page={list.page}
           pageSize={list.pageSize}
@@ -1566,6 +1612,22 @@ function SupplierDuesScreen({
           onPage={list.setPage}
           onPageSize={list.setPageSize}
         />
+      )}
+      {/* The pager waits for the summary's count (0249): a bar of its
+          height, so nothing jumps when the count arrives. */}
+      {!loadError && total === null && rows.length > 0 && (
+        <div
+          className="flex h-7 items-center"
+          role="status"
+          aria-busy="true"
+          data-pager-waiting=""
+        >
+          <span className="sr-only">{t('loading')}</span>
+          <span
+            aria-hidden="true"
+            className="block h-3.5 w-24 animate-pulse rounded bg-surface-hover"
+          />
+        </div>
       )}
 
       <ConfirmDialog
