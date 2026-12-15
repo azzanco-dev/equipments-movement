@@ -289,16 +289,20 @@ test('the toolbar: the shared list state, the filter dialog, «تصدير» at t
   // search and the filters stay.
   const change = source.slice(source.indexOf('const changeTab'), source.indexOf('const changeChip'))
   assert.match(change, /tab: next === 'invoiced' \? 'invoices' : null,\s+\[SUPPLIER_DUES_CHIP_KEY\]: null,\s+sort: null,\s+dir: null,\s+page: null,/)
-  // The chips on «بانتظار الفوترة» only, as the rental units' chips.
-  assert.match(source, /\{!invoicedTab && chips\}/)
-  assert.match(source, /<TabsList variant="chips" aria-label=\{t\('supplierDuesChipsLabel'\)\}>/)
+  // The chips on both tabs (stage 4 gives «المفوتر» the payment's), as the
+  // rental units' chips.
+  assert.match(source, /\n      \{chips\}\n/)
+  assert.match(source, /<TabsList variant="chips" aria-label=\{chipSet\.label\}>/)
+  assert.match(source, /label: t\('supplierDuesChipsLabel'\)/)
   assert.match(source, /'bg-bg text-fg hover:bg-surface-hover data-\[state=active\]:font-semibold'/)
   // The tab counts.
   assert.match(source, /\{tabCount\(counts\?\.all_count\)\}/)
   assert.match(source, /\{tabCount\(counts\?\.invoiced\)\}/)
-  // The strip: two of the five drawn cards (the payment ones are stage 4).
-  const strip = source.slice(source.indexOf('const strip'), source.indexOf('const chips'))
-  assert.equal((strip.match(/<StatCard/g) ?? []).length, 2)
+  // The strip: the five drawn cards, the three payment ones from one map
+  // (stage 4).
+  const strip = source.slice(source.indexOf('const strip'), source.indexOf('const chipSet'))
+  assert.equal((strip.match(/<StatCard/g) ?? []).length, 3)
+  assert.match(strip, /\(\['unpaid', 'paid', 'held'\] as const\)\.map\(\(status\) => \(\s+<StatCard/)
   assert.match(strip, /lg:grid-cols-5/)
   assert.match(strip, /t\('supplierDuesStatUnitsHint'\)\s+\.replace\('\{count\}', String\(stats\.units_with_hours\)\)\s+\.replace\('\{total\}', String\(stats\.units_total\)\)/)
   assert.match(strip, /<Price value=\{stats\?\.waiting_amount \?\? 0\} \/>/)

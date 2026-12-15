@@ -368,3 +368,110 @@ test('every key of the payment has Arabic and English, the Arabic without hamza 
   assert.equal(ar1('supplierInvErrPaid'), 'الفاتورة {number} مسددة، تراجع عن السداد اول.')
   assert.equal(ar1('supplierPayFrozen'), 'الفاتورة مسددة، تراجع عن السداد اول')
 })
+
+// --- «المفوتر», the strip and the export (`498:54956` / `498:53359` / `510:68433`) ------------
+
+const dues = loadLib('supplierDues', { '@/lib/supplierInvoices': lib })
+const SCREEN = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
+const EXPORT = read('src', 'lib', 'supplierInvoicesExport.ts')
+
+test('the chips of «المفوتر»: الكل، بانتظار السداد، مسدد، موقوف عن السداد with their counts', () => {
+  assert.deepEqual(plain(dues.SUPPLIER_DUES_INVOICED_CHIPS), ['all', 'unpaid', 'paid', 'held'])
+  assert.deepEqual(plain(dues.SUPPLIER_DUES_INVOICED_CHIP_LABEL_KEYS), {
+    all: 'all',
+    unpaid: 'supplierPayUnpaid',
+    paid: 'supplierPayPaid',
+    held: 'supplierPayHeld',
+  })
+  assert.deepEqual(plain(dues.SUPPLIER_DUES_INVOICED_CHIP_TONE), {
+    all: 'neutral',
+    unpaid: 'info',
+    paid: 'success',
+    held: 'warning',
+  })
+  const get = (value) => (name) => (name === 'state' ? value : null)
+  assert.equal(dues.readSupplierDuesInvoicedChip(get('paid')), 'paid')
+  assert.equal(dues.readSupplierDuesInvoicedChip(get('ready')), 'all')
+  assert.equal(dues.readSupplierDuesInvoicedChip(get(null)), 'all')
+  const counts = { invoiced: 7, invoiced_unpaid: 3, invoiced_paid: 3, invoiced_held: 1 }
+  assert.equal(dues.invoicedChipCount(counts, 'all'), 7)
+  assert.equal(dues.invoicedChipCount(counts, 'unpaid'), 3)
+  assert.equal(dues.invoicedChipCount(counts, 'paid'), 3)
+  assert.equal(dues.invoicedChipCount(counts, 'held'), 1)
+  assert.equal(dues.invoicedChipCount(null, 'all'), null)
+  // The counts are 0246's columns.
+  const countsFn = between(MIGRATION, 'CREATE FUNCTION public.supplier_dues_counts(', 'LANGUAGE')
+  for (const column of ['invoiced_unpaid', 'invoiced_paid', 'invoiced_held']) {
+    assert.match(countsFn, new RegExp(`\\b${column} integer`))
+    assert.match(DATA, new RegExp(`${column}: Number\\(row\\?\\.${column} \\?\\? 0\\)`))
+  }
+})
+
+test('the chip filters on the server by the invoice payment state, on «المفوتر» only', () => {
+  const query = between(DATA, 'function duesQuery(', '\n}\n')
+  assert.match(query, /request\.tab === 'invoiced' &&\s+request\.invoicedChip &&\s+request\.invoicedChip !== 'all'\s+\)\s+query = query\.eq\('supplier_invoice_payment_status', request\.invoicedChip\)/)
+  const view = between(MIGRATION, 'CREATE OR REPLACE VIEW public.supplier_dues_unit_months', 'COMMENT ON VIEW public.supplier_dues_unit_months')
+  for (const column of ['supplier_invoice_payment_status', 'supplier_invoice_paid_on', 'supplier_invoice_hold_note']) {
+    assert.match(view, new RegExp(`\\b${column}\\b`), column)
+    assert.match(between(DATA, 'const DUES_SELECT = [', "].join(',')"), new RegExp(`'${column}'`), column)
+  }
+  // The screen reads the chip from the URL on «المفوتر», sends it with the
+  // rows and the export, and a change of tab clears it.
+  assert.match(SCREEN, /const invoicedChip: SupplierDuesInvoicedChip = invoicedTab\s+\? readSupplierDuesInvoicedChip\(\(name\) => params\.get\(name\)\)\s+: 'all'/)
+  assert.match(SCREEN, /chip,\s+invoicedChip,\s+sort: list\.sort,\s+direction: list\.direction,\s+page: list\.page,/)
+  assert.match(SCREEN, /invoicedChip: current \? invoicedChip : 'all'/)
+  assert.match(SCREEN, /\(invoicedChip === 'all' \? 0 : 1\)/)
+  assert.match(between(SCREEN, 'const changeTab', 'const changeChip'), /\[SUPPLIER_DUES_CHIP_KEY\]: null/)
+  const chips = between(SCREEN, 'const chipSet = invoicedTab', 'const chips =')
+  assert.match(chips, /values: SUPPLIER_DUES_INVOICED_CHIPS/)
+  assert.match(chips, /label: t\('supplierDuesPayChipsLabel'\)/)
+  assert.match(chips, /invoicedChipCount\(counts, value as SupplierDuesInvoicedChip\)/)
+})
+
+test('«السداد» on each unit row: the badge, the date under «مسدد», the note under «موقوف»', () => {
+  const cell = between(SCREEN, 'const paymentCell = (row: SupplierDuesRow) => {', '\n  }\n')
+  assert.match(cell, /if \(!row\.supplier_invoice_payment_status\) return null/)
+  assert.match(cell, /<Badge tone=\{SUPPLIER_PAYMENT_TONE\[status\]\} size="sm">\s+\{t\(SUPPLIER_PAYMENT_LABEL_KEYS\[status\]\)\}/)
+  assert.match(cell, /status === 'paid' && row\.supplier_invoice_paid_on && \([\s\S]*?formatDate\(row\.supplier_invoice_paid_on\)/)
+  // Two lines at most, the whole note on hover or focus.
+  assert.match(cell, /status === 'held' && note && \(\s+<Tooltip[\s\S]*?className="line-clamp-2 break-words text-xs text-muted"/)
+  assert.match(cell, /tabIndex=\{0\}/)
+  // No payment action on the row (the drawing's proposal: from the invoice page only).
+  assert.doesNotMatch(cell, /onClick|setSupplierInvoice|Button/)
+  const columns = between(SCREEN, 'const invoicedColumns: DataTableColumn', 'const banded')
+  assert.match(columns, /key: 'payment',\s+header: t\('supplierDuesPayColumn'\),\s+width: '16%',\s+cell: paymentCell,\s+\},\s+\]$/m)
+})
+
+test('the strip: the three payment cards from supplier_dues_stats, before VAT, in the drawn colours', () => {
+  const strip = between(SCREEN, 'const strip = statsError', 'const chipSet')
+  assert.match(strip, /\(\['unpaid', 'paid', 'held'\] as const\)\.map\(\(status\) => \(/)
+  assert.match(strip, /label=\{t\(SUPPLIER_PAYMENT_LABEL_KEYS\[status\]\)\}/)
+  assert.match(strip, /tone=\{SUPPLIER_PAYMENT_TONE\[status\]\}/)
+  assert.match(strip, /<Price value=\{stats\?\.\[`\$\{status\}_amount`\] \?\? 0\} \/>/)
+  assert.match(strip, /unitsInInvoicesWords\(\s+stats\[`\$\{status\}_units`\],\s+stats\[`\$\{status\}_invoices`\],\s+lang,\s+\)/)
+  const statsFn = between(MIGRATION, 'CREATE FUNCTION public.supplier_dues_stats(', 'LANGUAGE')
+  for (const status of ['unpaid', 'paid', 'held'])
+    for (const [suffix, type] of [['units', 'integer'], ['amount', 'numeric'], ['invoices', 'integer']]) {
+      assert.match(statsFn, new RegExp(`\\b${status}_${suffix} ${type}`))
+      assert.match(DATA, new RegExp(`${status}_${suffix}: `))
+    }
+})
+
+test('the export of «المفوتر»: the payment group last, its three columns', () => {
+  const invoiced = EXPORT.slice(EXPORT.indexOf('export function supplierInvoicedExportColumns'))
+  const group = invoiced.slice(invoiced.indexOf("key: 'payment_status'"))
+  assert.deepEqual([...group.matchAll(/key: '(\w+)'/g)].map((m) => m[1]), ['payment_status', 'paid_on', 'hold_note'])
+  assert.match(invoiced, /const payment = t\('supplierExportGroupPay'\)/)
+  assert.equal((invoiced.match(/group: payment,/g) ?? []).length, 3)
+  assert.match(invoiced, /header: t\('supplierExportPayStatus'\)[\s\S]*?SUPPLIER_PAYMENT_LABEL_KEYS\[\s+paymentStatusOf\(row\.supplier_invoice_payment_status\)\s+\]/)
+  assert.match(invoiced, /header: t\('supplierExportPaidOn'\)[\s\S]*?formatDate\(row\.supplier_invoice_paid_on\)/)
+  assert.match(invoiced, /header: t\('supplierExportHoldNote'\)[\s\S]*?row\.supplier_invoice_hold_note\?\.trim\(\) \?\? ''/)
+  // The drawn titles (`510:68433`).
+  const enStart = TRANSLATIONS.indexOf('  en: {')
+  const ar1 = (key) => TRANSLATIONS.slice(0, enStart).match(new RegExp(`\\n    ${key}: '([^']*)'`))[1]
+  assert.equal(ar1('supplierExportGroupPay'), 'السداد')
+  assert.equal(ar1('supplierExportPayStatus'), 'حالة السداد')
+  assert.equal(ar1('supplierExportPaidOn'), 'تاريخ السداد')
+  assert.equal(ar1('supplierExportHoldNote'), 'ملاحظة الايقاف')
+  assert.equal(ar1('supplierDuesPayColumn'), 'السداد')
+})

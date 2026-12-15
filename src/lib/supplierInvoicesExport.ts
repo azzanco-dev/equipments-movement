@@ -9,7 +9,7 @@
  * invoice's figures from the row. A month with no hours record («بدون
  * ساعات») is a row with its state and no figure or due. Stage 2 adds «سعر
  * الشهر» (0244's one-month price) after «سعر الايجار», which is then the PO
- * price. Left out until its stage: the payment group («حالة السداد»,
+ * price. Stage 4 (0246) adds the payment group of «المفوتر» («حالة السداد»,
  * «تاريخ السداد», «ملاحظة الايقاف»). Pure: no spreadsheet library, no
  * client.
  */
@@ -22,7 +22,9 @@ import { saudiDateKey } from '@/lib/saudiTime'
 import { duesBadgeStatus, type SupplierDuesRow } from '@/lib/supplierDues'
 import {
   partyNameOf,
+  paymentStatusOf,
   rowFigures,
+  SUPPLIER_PAYMENT_LABEL_KEYS,
   SUPPLIER_STATUS_LABEL_KEYS,
   type SupplierWaitingRow,
 } from '@/lib/supplierInvoices'
@@ -236,14 +238,15 @@ export function supplierWaitingExportColumns(
   ]
 }
 
-/** «المفوتر», one row per unit: 22 columns (the drawing's 26 less «سعر
- *  الشهر» and the payment's three). The invoice's figures repeat on each of
- *  its units. */
+/** «المفوتر», one row per unit: 25 columns (the drawing's 26 less «سعر
+ *  الشهر»). The invoice's figures and its payment repeat on each of its
+ *  units. */
 export function supplierInvoicedExportColumns(
   t: Translate,
   lang: Language,
 ): ExcelColumn<SupplierDuesExportRow>[] {
   const invoice = t('supplierExportGroupInvoice')
+  const payment = t('supplierExportGroupPay')
   return [
     ...unitColumns<SupplierDuesExportRow>(t, lang),
     ...followColumns<SupplierDuesExportRow>(t),
@@ -292,6 +295,39 @@ export function supplierInvoicedExportColumns(
       header: t('supplierExportInvSupplierAmount'),
       width: 18,
       value: (row) => amount(row.supplier_invoice_supplier_amount),
+    },
+    // «السداد» (0246): the invoice's state, the payment date, the hold note.
+    {
+      key: 'payment_status',
+      group: payment,
+      header: t('supplierExportPayStatus'),
+      width: 18,
+      value: (row) =>
+        row.supplier_invoice_payment_status
+          ? t(
+              SUPPLIER_PAYMENT_LABEL_KEYS[
+                paymentStatusOf(row.supplier_invoice_payment_status)
+              ],
+            )
+          : '',
+    },
+    {
+      key: 'paid_on',
+      group: payment,
+      header: t('supplierExportPaidOn'),
+      width: 14,
+      align: 'center',
+      value: (row) =>
+        row.supplier_invoice_paid_on
+          ? formatDate(row.supplier_invoice_paid_on)
+          : '',
+    },
+    {
+      key: 'hold_note',
+      group: payment,
+      header: t('supplierExportHoldNote'),
+      width: 36,
+      value: (row) => row.supplier_invoice_hold_note?.trim() ?? '',
     },
   ]
 }

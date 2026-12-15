@@ -98,18 +98,21 @@ test('the export columns follow the drawing, less the ones whose data comes late
   // Stage 3 (0245): «ملاحظة التشغيل» joins «المتابعة» (`510:67131`).
   assert.deepEqual(keysOf(follow), ['sales_invoice', 'delivered_at', 'operations_note'])
   assert.deepEqual(keysOf(waiting), ['status'])
+  // Stage 4 (0246): the payment group «السداد» closes «المفوتر» (`510:68433`).
   assert.deepEqual(keysOf(invoiced), [
     'invoice_number', 'invoice_date', 'invoice_subtotal', 'invoice_vat', 'invoice_total', 'invoice_supplier_amount',
+    'payment_status', 'paid_on', 'hold_note',
   ])
-  // 18 and 23 columns (stage 2 of the screens adds «سعر الشهر»); the basic
+  // 18 and 26 columns (stage 2 of the screens adds «سعر الشهر»); the basic
   // ones are the drawing's.
   assert.equal(keysOf(unit).length + keysOf(follow).length + keysOf(waiting).length, 18)
-  assert.equal(keysOf(unit).length + keysOf(follow).length + keysOf(invoiced).length, 23)
+  assert.equal(keysOf(unit).length + keysOf(follow).length + keysOf(invoiced).length, 26)
   const mandatory = [...lib.matchAll(/key: '(\w+)',\s+mandatory: true,/g)].map((m) => m[1])
   assert.deepEqual(mandatory, ['equipment_code', 'supplier', 'month', 'due', 'invoice_number'])
-  // Not yet: the payment group. «سعر الشهر» (0244) is the month price the
-  // dues use, empty without one; «سعر الايجار» is then the PO price.
-  assert.doesNotMatch(lib, /key: '(payment\w*|paid_at|hold_reason)'/)
+  // The payment group has no list of hold reasons (a note only, owner
+  // 2026-12-15). «سعر الشهر» (0244) is the month price the dues use, empty
+  // without one; «سعر الايجار» is then the PO price.
+  assert.doesNotMatch(lib, /key: '(paid_at|hold_reason\w*)'/)
   assert.match(lib, /key: 'month_price',[\s\S]*?row\.supplier_month_price_applied \? amount\(row\.supplier_price\) : null/)
   assert.match(lib, /key: 'price',[\s\S]*?amount\(row\.supplier_po_price \?\? row\.supplier_price\)/)
   // Numbers stay numbers; the two dates are days, no time.

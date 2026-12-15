@@ -329,14 +329,16 @@ test('Arabic and English keys together, his wording kept, no hamza alif in the n
     assert.ok(Object.values(lib.SUPPLIER_DELIVERED_ERROR_MESSAGES).includes(key), key)
 })
 
-test('«المفوتر» fits too: the shared unit, project and hours columns, then the due and the two invoices', () => {
+test('«المفوتر» fits too: the shared unit, project and hours columns, then the due, the two invoices and «السداد»', () => {
   const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
   const columns = screen.slice(screen.indexOf('const invoicedColumns: DataTableColumn'), screen.indexOf('const banded'))
+  // The drawing's six columns (204 / 227 / 181 / 147 / 193 / 182 of 1134);
+  // the hours column keeps its shared 16%.
   assert.deepEqual(
     [...columns.matchAll(/width: '([^']+)'/g)].map((m) => m[1]),
-    ['14%', '17%'],
+    ['18%', '20%', '13%', '17%', '16%'],
   )
-  assert.match(columns, /^    unitColumn,\n    projectColumn,\n    hoursColumn,$/m)
+  assert.match(columns, /^    \{ \.\.\.unitColumn, width: '18%' \},\n    \{ \.\.\.projectColumn, width: '20%' \},\n    hoursColumn,$/m)
   assert.doesNotMatch(columns, /min-w-|truncate-safe|max-w-\[|<Checkbox/)
   // No tick and no actions on «المفوتر» (stage 4).
   assert.doesNotMatch(columns, /key: 'select'|key: 'delivered'|key: 'actions'|SupplierRowActions/)

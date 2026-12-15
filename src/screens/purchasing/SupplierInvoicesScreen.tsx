@@ -60,6 +60,7 @@ import {
   type DataTableColumn,
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
+import { formatDate } from '@/lib/dateFormat'
 import type { ExportFileType, ExportScope } from '@/lib/exportOptions'
 import {
   supplierDuesInvoicedListConfig,
@@ -81,16 +82,22 @@ import {
   canSelectDue,
   chipCount,
   duesBadgeStatus,
+  invoicedChipCount,
   isRecordedRow,
   parseSupplierDuesTab,
   readSupplierDuesChip,
+  readSupplierDuesInvoicedChip,
   SUPPLIER_DUES_CHIP_KEY,
   SUPPLIER_DUES_CHIP_LABEL_KEYS,
   SUPPLIER_DUES_CHIP_TONE,
   SUPPLIER_DUES_CHIPS,
   SUPPLIER_DUES_FILTER_KEYS,
+  SUPPLIER_DUES_INVOICED_CHIP_LABEL_KEYS,
+  SUPPLIER_DUES_INVOICED_CHIP_TONE,
+  SUPPLIER_DUES_INVOICED_CHIPS,
   supplierDuesArgs,
   type SupplierDuesChip,
+  type SupplierDuesInvoicedChip,
   type SupplierDuesChipTone,
   type SupplierDuesCounts,
   type SupplierDuesRecordedRow,
@@ -107,17 +114,21 @@ import {
 import {
   deliveryTargets,
   partyNameOf,
+  paymentStatusOf,
   refusedMonthId,
   rowFigures,
   selectionActions,
   selectionSummary,
   shownMonthPrice,
   SUPPLIER_INVOICE_NEW_PATH,
+  SUPPLIER_PAYMENT_LABEL_KEYS,
+  SUPPLIER_PAYMENT_TONE,
   SUPPLIER_STATUS_LABEL_KEYS,
   SUPPLIER_STATUS_TONES,
   supplierDeliveredErrorMessage,
   supplierInvoiceNewHref,
   supplierInvoicePath,
+  unitsInInvoicesWords,
   unitsWords,
 } from '@/lib/supplierInvoices'
 import {
@@ -223,6 +234,10 @@ function SupplierDuesScreen({
   const chip: SupplierDuesChip = invoicedTab
     ? 'all'
     : readSupplierDuesChip((name) => params.get(name))
+  // «المفوتر»'s chips (stage 4): the payment state of the unit's invoice.
+  const invoicedChip: SupplierDuesInvoicedChip = invoicedTab
+    ? readSupplierDuesInvoicedChip((name) => params.get(name))
+    : 'all'
   const setParams = useCallback(
     (values: Record<string, string | number | null>) => {
       const next = new URLSearchParams(params.toString())
@@ -336,6 +351,7 @@ function SupplierDuesScreen({
         search: list.search,
         tab,
         chip,
+        invoicedChip,
         sort: list.sort,
         direction: list.direction,
         page: list.page,
@@ -363,6 +379,7 @@ function SupplierDuesScreen({
     list.search,
     tab,
     chip,
+    invoicedChip,
     list.sort,
     list.direction,
     list.page,
@@ -378,7 +395,7 @@ function SupplierDuesScreen({
       dir: null,
       page: null,
     })
-  const changeChip = (next: SupplierDuesChip) =>
+  const changeChip = (next: SupplierDuesChip | SupplierDuesInvoicedChip) =>
     setParams({
       [SUPPLIER_DUES_CHIP_KEY]: next === 'all' ? null : next,
       page: null,
@@ -599,11 +616,21 @@ function SupplierDuesScreen({
         search: current ? list.search : '',
         tab,
         chip: current ? chip : 'all',
+        invoicedChip: current ? invoicedChip : 'all',
         sort: list.sort,
         direction: list.direction,
       }
     },
-    [monthStart, args, list.search, tab, chip, list.sort, list.direction],
+    [
+      monthStart,
+      args,
+      list.search,
+      tab,
+      chip,
+      invoicedChip,
+      list.sort,
+      list.direction,
+    ],
   )
   const countExportRows = useCallback(
     (scope: ExportScope, signal: AbortSignal) =>
@@ -628,8 +655,12 @@ function SupplierDuesScreen({
     [exportRequest, exportColumns],
   )
   const exportFilters =
-    countActiveFilters(list.filters) + (chip === 'all' ? 0 : 1)
-  const exportTabName = t(invoicedTab ? 'supplierDuesInvoicedTab' : 'supplierWaitTab')
+    countActiveFilters(list.filters) +
+    (chip === 'all' ? 0 : 1) +
+    (invoicedChip === 'all' ? 0 : 1)
+  const exportTabName = t(
+    invoicedTab ? 'supplierDuesInvoicedTab' : 'supplierWaitTab',
+  )
   const exportFileName = invoicedTab
     ? SUPPLIER_INVOICED_EXPORT_FILE_NAME
     : SUPPLIER_WAITING_EXPORT_FILE_NAME
@@ -638,7 +669,10 @@ function SupplierDuesScreen({
   const [editing, setEditing] = useState<SupplierDuesRecordedRow | null>(null)
 
   const filtered =
-    Boolean(list.search) || list.filters.length > 0 || chip !== 'all'
+    Boolean(list.search) ||
+    list.filters.length > 0 ||
+    chip !== 'all' ||
+    invoicedChip !== 'all'
 
   // The second model of the table (owner 2026-12-14, «معتمد» on the frames
   // `492:49316` / `493:51613`, carried into `498:53359` / `498:54956`):
@@ -919,19 +953,55 @@ function SupplierDuesScreen({
     },
   ]
 
+  // «السداد» (stage 4, 0246; `498:54956`): the payment state of the unit's
+  // invoice in its badge, the payment date under «مسدد», the hold note under
+  // «موقوف عن السداد» in two lines at most (the whole note on hover). No
+  // action here: paying and holding are on the invoice page («مقترح: السداد
+  // والايقاف من صفحة الفاتورة بس، مو من الصف»).
+  const paymentCell = (row: SupplierDuesRow) => {
+    if (!row.supplier_invoice_payment_status) return null
+    const status = paymentStatusOf(row.supplier_invoice_payment_status)
+    const note = row.supplier_invoice_hold_note?.trim()
+    return (
+      <span className="flex flex-col items-start gap-1 whitespace-normal text-start">
+        <Badge tone={SUPPLIER_PAYMENT_TONE[status]} size="sm">
+          {t(SUPPLIER_PAYMENT_LABEL_KEYS[status])}
+        </Badge>
+        {status === 'paid' && row.supplier_invoice_paid_on && (
+          <bdi dir="ltr" className="text-xs text-muted tabular-nums">
+            {formatDate(row.supplier_invoice_paid_on)}
+          </bdi>
+        )}
+        {status === 'held' && note && (
+          <Tooltip
+            content={<span className="whitespace-pre-line">{note}</span>}
+          >
+            <span
+              tabIndex={0}
+              className="line-clamp-2 break-words text-xs text-muted"
+            >
+              {note}
+            </span>
+          </Tooltip>
+        )}
+      </span>
+    )
+  }
+
   // «المفوتر» (owner 2026-12-14, «المفوتر خليه يظهر المعدات, بدال الفواتير,
   // ونبغى نضيف عمود فاتورة المبيعات برضه»): one row per invoiced unit, no
   // tick and no pencil (nothing acts on several units here, and the hours
-  // do not change after the invoice). «السداد» comes with stage 4.
+  // do not change after the invoice), then «السداد» (stage 4). The widths
+  // of the drawing's six columns (204 / 227 / 181 / 147 / 193 / 182 of 1134).
   const invoicedColumns: DataTableColumn<SupplierDuesRow>[] = [
-    unitColumn,
-    projectColumn,
+    { ...unitColumn, width: '18%' },
+    { ...projectColumn, width: '20%' },
     hoursColumn,
     {
       key: 'due_amount',
       header: t('supplierWaitDue'),
       sortable: true,
-      width: '14%',
+      width: '13%',
       cell: (row) =>
         row.due_amount === null ? (
           <span className="text-muted">—</span>
@@ -977,6 +1047,12 @@ function SupplierDuesScreen({
           )}
         </span>
       ),
+    },
+    {
+      key: 'payment',
+      header: t('supplierDuesPayColumn'),
+      width: '16%',
+      cell: paymentCell,
     },
   ]
 
@@ -1036,9 +1112,10 @@ function SupplierDuesScreen({
   )
 
   // The summary strip (`498:53359`): «معدات الموردين في الشهر» with how many
-  // have their hours, and «بانتظار الفوترة» with its amount before VAT and
-  // its units. The three payment cards come with stage 4; until then the
-  // strip keeps the drawing's card width.
+  // have their hours, «بانتظار الفوترة» with its amount before VAT and its
+  // units, then (stage 4, 0246) «بانتظار السداد», «مسدد» and «موقوف عن
+  // السداد», each with its amount before VAT in the drawn colour and its
+  // units in how many invoices.
   const strip = statsError ? (
     <ErrorState description={t('supplierDuesStatsLoadError')} onRetry={reload} />
   ) : (
@@ -1063,19 +1140,67 @@ function SupplierDuesScreen({
         value={<Price value={stats?.waiting_amount ?? 0} />}
         hint={stats ? unitsWords(stats.waiting_units, lang) : undefined}
       />
+      {(['unpaid', 'paid', 'held'] as const).map((status) => (
+        <StatCard
+          key={status}
+          label={t(SUPPLIER_PAYMENT_LABEL_KEYS[status])}
+          loading={!stats}
+          tone={SUPPLIER_PAYMENT_TONE[status]}
+          value={<Price value={stats?.[`${status}_amount`] ?? 0} />}
+          hint={
+            stats
+              ? unitsInInvoicesWords(
+                  stats[`${status}_units`],
+                  stats[`${status}_invoices`],
+                  lang,
+                )
+              : undefined
+          }
+        />
+      ))}
     </div>
   )
 
+  // The chips of «بانتظار الفوترة» (the unit's way), or of «المفوتر» (the
+  // payment state, stage 4: الكل، بانتظار السداد، مسدد، موقوف عن السداد).
+  const chipSet = invoicedTab
+    ? {
+        value: invoicedChip as string,
+        values: SUPPLIER_DUES_INVOICED_CHIPS as readonly string[],
+        label: t('supplierDuesPayChipsLabel'),
+        tone: (value: string) =>
+          SUPPLIER_DUES_INVOICED_CHIP_TONE[value as SupplierDuesInvoicedChip],
+        text: (value: string) =>
+          t(
+            SUPPLIER_DUES_INVOICED_CHIP_LABEL_KEYS[
+              value as SupplierDuesInvoicedChip
+            ],
+          ),
+        count: (value: string) =>
+          invoicedChipCount(counts, value as SupplierDuesInvoicedChip),
+      }
+    : {
+        value: chip as string,
+        values: SUPPLIER_DUES_CHIPS as readonly string[],
+        label: t('supplierDuesChipsLabel'),
+        tone: (value: string) =>
+          SUPPLIER_DUES_CHIP_TONE[value as SupplierDuesChip],
+        text: (value: string) =>
+          t(SUPPLIER_DUES_CHIP_LABEL_KEYS[value as SupplierDuesChip]),
+        count: (value: string) => chipCount(counts, value as SupplierDuesChip),
+      }
   const chips = (
     <Tabs
-      value={chip}
-      onValueChange={(next) => changeChip(next as SupplierDuesChip)}
+      value={chipSet.value}
+      onValueChange={(next) =>
+        changeChip(next as SupplierDuesChip | SupplierDuesInvoicedChip)
+      }
       className="max-w-full"
     >
-      <TabsList variant="chips" aria-label={t('supplierDuesChipsLabel')}>
-        {SUPPLIER_DUES_CHIPS.map((value) => {
-          const tone = SUPPLIER_DUES_CHIP_TONE[value]
-          const count = chipCount(counts, value)
+      <TabsList variant="chips" aria-label={chipSet.label}>
+        {chipSet.values.map((value) => {
+          const tone = chipSet.tone(value)
+          const count = chipSet.count(value)
           return (
             <TabsTrigger
               key={value}
@@ -1085,7 +1210,7 @@ function SupplierDuesScreen({
                 CHIP_ACTIVE[tone],
               )}
             >
-              {value === chip ? (
+              {value === chipSet.value ? (
                 <Check size={14} aria-hidden="true" />
               ) : (
                 <span
@@ -1093,7 +1218,7 @@ function SupplierDuesScreen({
                   className={cn('size-2 rounded-full', CHIP_DOT[tone])}
                 />
               )}
-              {t(SUPPLIER_DUES_CHIP_LABEL_KEYS[value])}
+              {chipSet.text(value)}
               {count !== null && (
                 <span className="text-xs tabular-nums opacity-70">
                   {count}
@@ -1148,7 +1273,7 @@ function SupplierDuesScreen({
         </TabsList>
       </Tabs>
 
-      {!invoicedTab && chips}
+      {chips}
 
       {/* The search, the filter dialog, the sort and, at the end of the row,
           «تصدير» (the drawing's «شريط الادوات والتصدير»). */}
