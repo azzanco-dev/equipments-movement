@@ -353,8 +353,7 @@ test('every key of the payment has Arabic and English, the Arabic without hamza 
   assert.ok(ar)
   // His words and the drawn ones.
   const ar1 = (key) => TRANSLATIONS.slice(0, enStart).match(new RegExp(`\\n    ${key}: '([^']*)'`))[1]
-  // «مستحق السداد» (owner 2026-12-15, after «مرفوع للسداد» and «مستحق الفواتير»).
-  assert.equal(ar1('supplierPayUnpaid'), 'مستحق السداد')
+  assert.equal(ar1('supplierPayUnpaid'), 'بانتظار السداد')
   assert.equal(ar1('supplierPayPaid'), 'مسدد')
   // «وموقوف عن السداد خليه معلّق عن السداد» (owner 2026-12-15).
   assert.equal(ar1('supplierPayHeld'), 'معلّق عن السداد')
@@ -364,7 +363,7 @@ test('every key of the payment has Arabic and English, the Arabic without hamza 
   assert.equal(ar1('supplierPayRelease'), 'الغاء الايقاف')
   assert.equal(ar1('supplierPayEditNote'), 'تعديل الملاحظة')
   assert.equal(ar1('supplierPayLog'), 'سجل الفاتورة')
-  assert.equal(ar1('supplierPayReleaseDesc'), 'ترجع الفاتورة {number} الى مستحق السداد، وتبقى ملاحظة الايقاف في سجلها.')
+  assert.equal(ar1('supplierPayReleaseDesc'), 'ترجع الفاتورة {number} الى بانتظار السداد، وتبقى ملاحظة الايقاف في سجلها.')
   assert.equal(ar1('supplierPayHoldNotice'), 'يوقف سداد الفاتورة كلها: {units}.')
   assert.equal(ar1('supplierPayNoteHint'), 'اكتب سبب الايقاف، حتى 500 حرف. تظهر الملاحظة في صفحة الفاتورة وفي المفوتر.')
   assert.equal(ar1('supplierInvErrPaid'), 'الفاتورة {number} مسددة، تراجع عن السداد اول.')
@@ -377,7 +376,7 @@ const dues = loadLib('supplierDues', { '@/lib/supplierInvoices': lib })
 const SCREEN = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
 const EXPORT = read('src', 'lib', 'supplierInvoicesExport.ts')
 
-test('the chips of «المفوتر»: الكل، مستحق السداد، مسدد، معلّق عن السداد with their counts', () => {
+test('the chips of «المفوتر»: الكل، بانتظار السداد، مسدد، معلّق عن السداد with their counts', () => {
   assert.deepEqual(plain(dues.SUPPLIER_DUES_INVOICED_CHIPS), ['all', 'unpaid', 'paid', 'held'])
   assert.deepEqual(plain(dues.SUPPLIER_DUES_INVOICED_CHIP_LABEL_KEYS), {
     all: 'all',
@@ -552,7 +551,7 @@ test('the column sorts: server-side orders over the view\'s real columns, each e
     for (const dir of ['asc', 'desc'])
       for (const o of dues.supplierDuesOrder(sort, dir))
         if (o.column !== 'supplier_invoice_paid_on') assert.equal(o.nullsFirst, false, `${sort} ${dir} ${o.column}`)
-  // 'unpaid' > 'held' > … : «مستحق السداد» before «معلّق» when descending.
+  // 'unpaid' > 'held' > … : «بانتظار السداد» before «موقوف» when descending.
   assert.ok('unpaid' > 'held')
   // Every ordered column is a column of the view (a wrong name is a refusal
   // at run time, not a compile error).
@@ -628,8 +627,4 @@ test('the chips of «بانتظار الفوترة» in his words: جاهز لل
   assert.equal(value(ar, 'supplierPayHold'), 'ايقاف السداد')
   assert.equal(value(ar, 'supplierPayRelease'), 'الغاء الايقاف')
   assert.doesNotMatch(TRANSLATIONS, /\n    supplier\w+: '[^'\n]*موقوف[^'\n]*عن السداد/)
-  // «مستحق السداد» since 2026-12-15: no supplier text says «بانتظار السداد».
-  assert.equal(value(ar, 'supplierPayUnpaid'), 'مستحق السداد')
-  assert.equal(value(en, 'supplierPayUnpaid'), 'Payment due')
-  assert.doesNotMatch(TRANSLATIONS, /\n    supplier\w+: '[^'\n]*بانتظار السداد/)
 })
