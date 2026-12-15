@@ -98,6 +98,7 @@ import {
   parseSupplierDuesTab,
   readSupplierDuesChip,
   readSupplierDuesInvoicedChip,
+  stripAmount,
   SUPPLIER_DUES_CHIP_KEY,
   SUPPLIER_DUES_CHIP_LABEL_KEYS,
   SUPPLIER_DUES_CHIP_TONE,
@@ -215,6 +216,29 @@ const STRIP_PAYMENT_ICON: Record<SupplierPaymentStatus, ReactNode> = {
   held: <CirclePause />,
 }
 const STRIP_AMOUNT = 'lg:text-sm xl:text-base'
+
+/** The foot of an amount card (owner 2026-12-15, «خليها كلها الاجمالي, ووضح
+ *  في الكرت كم الضريبة»): the VAT inside the total, then the units line. */
+function AmountFoot({
+  amount,
+  units,
+}: {
+  amount: number | string | null | undefined
+  units: ReactNode
+}) {
+  const { t } = useI18n()
+  const [before, after = ''] = t('supplierDuesStatVatPart').split('{vat}')
+  return (
+    <>
+      <span className="block">
+        {before}
+        <Price value={stripAmount(amount).vat} />
+        {after}
+      </span>
+      <span className="block">{units}</span>
+    </>
+  )
+}
 
 const CHIP_DOT: Record<SupplierDuesChipTone, string> = {
   neutral: 'bg-muted',
@@ -1172,9 +1196,17 @@ function SupplierDuesScreen({
         icon={<FileClock />}
         title={t('supplierWaitTab')}
         loading={!stats}
+        footLines={2}
         valueClassName={STRIP_AMOUNT}
-        value={<Price value={stats?.waiting_amount ?? 0} />}
-        foot={stats ? unitsWords(stats.waiting_units, lang) : undefined}
+        value={<Price value={stripAmount(stats?.waiting_amount).total} />}
+        foot={
+          stats ? (
+            <AmountFoot
+              amount={stats.waiting_amount}
+              units={unitsWords(stats.waiting_units, lang)}
+            />
+          ) : undefined
+        }
       />
       {(['unpaid', 'paid', 'held'] as const).map((status) => (
         <FigureCard
@@ -1183,16 +1215,20 @@ function SupplierDuesScreen({
           icon={STRIP_PAYMENT_ICON[status]}
           title={t(SUPPLIER_PAYMENT_LABEL_KEYS[status])}
           loading={!stats}
+          footLines={2}
           valueClassName={STRIP_AMOUNT}
-          value={<Price value={stats?.[`${status}_amount`] ?? 0} />}
+          value={<Price value={stripAmount(stats?.[`${status}_amount`]).total} />}
           foot={
-            stats
-              ? unitsInInvoicesWords(
+            stats ? (
+              <AmountFoot
+                amount={stats[`${status}_amount`]}
+                units={unitsInInvoicesWords(
                   stats[`${status}_units`],
                   stats[`${status}_invoices`],
                   lang,
-                )
-              : undefined
+                )}
+              />
+            ) : undefined
           }
         />
       ))}

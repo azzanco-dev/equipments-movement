@@ -36,6 +36,9 @@ export interface FigureCardProps {
   loading?: boolean
   /** Extra classes on the value line (a smaller amount in a narrow grid). */
   valueClassName?: string
+  /** How many lines the foot takes once loaded (the loading bar keeps that
+   *  height). Default 1. */
+  footLines?: number
 }
 
 /** A tinted figure card (design 1): the icon in a white tile, the title and
@@ -49,6 +52,7 @@ export function FigureCard({
   foot,
   loading = false,
   valueClassName,
+  footLines = 1,
 }: FigureCardProps) {
   return (
     <div
@@ -81,7 +85,10 @@ export function FigureCard({
               className="block h-5 w-24 animate-pulse rounded bg-bg opacity-70"
             />
           </div>
-          <p className="flex h-[16.5px] items-center">
+          <p
+            className="flex items-start pt-[3px]"
+            style={{ height: `${16.5 * footLines}px` }}
+          >
             <span
               aria-hidden="true"
               className="block h-2.5 w-28 animate-pulse rounded bg-bg opacity-70"

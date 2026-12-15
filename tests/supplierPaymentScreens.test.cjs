@@ -448,7 +448,7 @@ test('the strip: the three payment cards from supplier_dues_stats, before VAT, i
   assert.match(strip, /\(\['unpaid', 'paid', 'held'\] as const\)\.map\(\(status\) => \(/)
   assert.match(strip, /title=\{t\(SUPPLIER_PAYMENT_LABEL_KEYS\[status\]\)\}/)
   assert.match(strip, /tone=\{SUPPLIER_PAYMENT_TONE\[status\]\}/)
-  assert.match(strip, /<Price value=\{stats\?\.\[`\$\{status\}_amount`\] \?\? 0\} \/>/)
+  assert.match(strip, /<Price value=\{stripAmount\(stats\?\.\[`\$\{status\}_amount`\]\)\.total\} \/>/)
   assert.match(strip, /unitsInInvoicesWords\(\s+stats\[`\$\{status\}_units`\],\s+stats\[`\$\{status\}_invoices`\],\s+lang,\s+\)/)
   const statsFn = between(MIGRATION, 'CREATE FUNCTION public.supplier_dues_stats(', 'LANGUAGE')
   for (const status of ['unpaid', 'paid', 'held'])
@@ -503,7 +503,8 @@ test('the strip is the installments figure cards, shared from the ui, the instal
   // (a bar in the value's 24 px line and one in the foot's line).
   assert.match(card, /loading = false,/)
   assert.match(card, /<div className="flex h-6 items-center">/)
-  assert.match(card, /<p className="flex h-\[16\.5px\] items-center">/)
+  assert.match(card, /footLines = 1,/)
+  assert.match(card, /style=\{\{ height: `\$\{16\.5 \* footLines\}px` \}\}/)
   assert.doesNotMatch(card, /#[0-9a-f]{3,6}\b|gray-|slate-/)
 
   const strip = between(SCREEN, 'const strip = statsError', 'const chipSet')
@@ -635,4 +636,37 @@ test('the chips of «بانتظار الفوترة» in his words: جاهز لل
   assert.equal(value(ar, 'supplierPayHold'), 'ايقاف السداد')
   assert.equal(value(ar, 'supplierPayRelease'), 'الغاء الايقاف')
   assert.doesNotMatch(TRANSLATIONS, /\n    supplier\w+: '[^'\n]*موقوف[^'\n]*عن السداد/)
+})
+
+test('the amount cards show the total with VAT and the VAT inside it; the units card does not', () => {
+  // Owner 2026-12-15: «خليها كلها الاجمالي, ووضح في الكرت كم الضريبة».
+  const at = (amount) => plain(dues.stripAmount(amount))
+  assert.deepEqual(at(15050), { vat: 2257.5, total: 17307.5 })
+  assert.deepEqual(at('15050.00'), { vat: 2257.5, total: 17307.5 })
+  assert.deepEqual(at(0), { vat: 0, total: 0 })
+  assert.deepEqual(at(null), { vat: 0, total: 0 })
+  // 15% of 10.03 is 1.5045: the VAT rounds to the halala.
+  assert.deepEqual(at(10.03), { vat: 1.5, total: 11.53 })
+  assert.deepEqual(at(0.1), { vat: 0.02, total: 0.12 })
+  assert.match(read('src', 'lib', 'supplierDues.ts'), /const \{ vat, total \} = invoiceTotals\(\[amount \?\? 0\]\)/)
+
+  const strip = between(SCREEN, 'const strip = statsError', 'const chipSet')
+  // The four amount cards: the total, two foot lines, the VAT then the units.
+  assert.equal((strip.match(/<Price value=\{stripAmount\(/g) ?? []).length, 2)
+  assert.equal((strip.match(/footLines=\{2\}/g) ?? []).length, 2)
+  assert.equal((strip.match(/<AmountFoot/g) ?? []).length, 2)
+  assert.match(strip, /<AmountFoot\s+amount=\{stats\.waiting_amount\}\s+units=\{unitsWords\(stats\.waiting_units, lang\)\}/)
+  assert.match(strip, /<AmountFoot\s+amount=\{stats\[`\$\{status\}_amount`\]\}\s+units=\{unitsInInvoicesWords\(/)
+  // The units card: no VAT line, one foot line.
+  const units = strip.slice(0, strip.indexOf('icon={<FileClock />}'))
+  assert.doesNotMatch(units, /AmountFoot|stripAmount|footLines/)
+  const foot = between(SCREEN, 'function AmountFoot(', '\n}\n')
+  assert.match(foot, /t\('supplierDuesStatVatPart'\)\.split\('\{vat\}'\)/)
+  assert.match(foot, /<span className="block">\s+\{before\}\s+<Price value=\{stripAmount\(amount\)\.vat\} \/>\s+\{after\}\s+<\/span>\s+<span className="block">\{units\}<\/span>/)
+  const enStart = TRANSLATIONS.indexOf('  en: {')
+  assert.ok(TRANSLATIONS.slice(0, enStart).includes("    supplierDuesStatVatPart: 'منها ضريبة {vat}',\n"))
+  assert.ok(TRANSLATIONS.slice(enStart).includes("    supplierDuesStatVatPart: 'incl. VAT {vat}',\n"))
+  // The installments' cards pass no footLines: one line, as before.
+  for (const file of ['InstallmentsDashboardTab.tsx', 'InstallmentsContractsTab.tsx', 'InstallmentsFinanciersTab.tsx'])
+    assert.doesNotMatch(read('src', 'components', 'installments', file), /footLines/, file)
 })

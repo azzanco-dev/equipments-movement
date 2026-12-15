@@ -3,6 +3,7 @@ import type { TranslationKey } from '@/i18n/translations'
 import {
   classOfPartyValue,
   isSupplierOwnerClass,
+  invoiceTotals,
   isUuid,
   rowStatus,
   type SupplierPaymentStatus,
@@ -453,4 +454,23 @@ export function supplierDuesOrder(
   if (key !== 'equipment_code') terms.push(term('equipment_code', true))
   terms.push(term('row_id', true))
   return terms
+}
+
+// --- The strip's amounts ---------------------------------------------------------------
+
+/**
+ * An amount card of the strip (owner 2026-12-15, «خليها كلها الاجمالي, ووضح
+ * في الكرت كم الضريبة»): the reader's amount before VAT turned into the
+ * total with VAT, and the VAT inside it. The VAT is 15% of the card's summed
+ * dues to the halala (`invoiceTotals`). On the invoiced cards it can differ
+ * by a halala or two from the sum of the invoices' own rounded VAT, and a
+ * card can hold part of an invoice (the month and the filters cut it), so
+ * the invoices' stored totals cannot be used here.
+ */
+export function stripAmount(amount: number | string | null | undefined): {
+  vat: number
+  total: number
+} {
+  const { vat, total } = invoiceTotals([amount ?? 0])
+  return { vat, total }
 }

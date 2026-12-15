@@ -308,7 +308,8 @@ test('the toolbar: the shared list state, the filter dialog, «تصدير» at t
   assert.match(strip, /\(\['unpaid', 'paid', 'held'\] as const\)\.map\(\(status\) => \(\s+<FigureCard/)
   assert.match(strip, /lg:grid-cols-5/)
   assert.match(strip, /t\('supplierDuesStatUnitsHint'\)\s+\.replace\('\{count\}', String\(stats\.units_with_hours\)\)\s+\.replace\('\{total\}', String\(stats\.units_total\)\)/)
-  assert.match(strip, /<Price value=\{stats\?\.waiting_amount \?\? 0\} \/>/)
+  // The total with VAT since 2026-12-15 («خليها كلها الاجمالي»).
+  assert.match(strip, /<Price value=\{stripAmount\(stats\?\.waiting_amount\)\.total\} \/>/)
 })
 
 test('the operations note: an icon with its text in the tooltip, after the adjusted-hours mark', () => {
