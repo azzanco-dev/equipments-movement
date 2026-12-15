@@ -50,6 +50,8 @@ export type {
 export { Card, SectionHeader } from './Card'
 export type { CardProps, SectionHeaderProps } from './Card'
 export { StatCard } from './StatCard'
+export { FigureCard, toneBox, toneInk } from './FigureCard'
+export type { FigureCardProps, FigureTone } from './FigureCard'
 export type { StatCardAccent } from './StatCard'
 export type { StatCardProps, StatCardTone } from './StatCard'
 export { PhotoGallery } from './PhotoGallery'

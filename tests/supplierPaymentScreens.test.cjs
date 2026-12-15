@@ -445,7 +445,7 @@ test('«السداد» on each unit row: the badge, the date under «مسدد»,
 test('the strip: the three payment cards from supplier_dues_stats, before VAT, in the drawn colours', () => {
   const strip = between(SCREEN, 'const strip = statsError', 'const chipSet')
   assert.match(strip, /\(\['unpaid', 'paid', 'held'\] as const\)\.map\(\(status\) => \(/)
-  assert.match(strip, /label=\{t\(SUPPLIER_PAYMENT_LABEL_KEYS\[status\]\)\}/)
+  assert.match(strip, /title=\{t\(SUPPLIER_PAYMENT_LABEL_KEYS\[status\]\)\}/)
   assert.match(strip, /tone=\{SUPPLIER_PAYMENT_TONE\[status\]\}/)
   assert.match(strip, /<Price value=\{stats\?\.\[`\$\{status\}_amount`\] \?\? 0\} \/>/)
   assert.match(strip, /unitsInInvoicesWords\(\s+stats\[`\$\{status\}_units`\],\s+stats\[`\$\{status\}_invoices`\],\s+lang,\s+\)/)
@@ -474,4 +474,44 @@ test('the export of «المفوتر»: the payment group last, its three column
   assert.equal(ar1('supplierExportPaidOn'), 'تاريخ السداد')
   assert.equal(ar1('supplierExportHoldNote'), 'ملاحظة الايقاف')
   assert.equal(ar1('supplierDuesPayColumn'), 'السداد')
+})
+
+// --- Three changes approved without a drawing («ابنيهم محليا», 2026-12-15) ---
+
+test('the strip is the installments figure cards, shared from the ui, the installments look unchanged', () => {
+  // Owner: «هل نقدر نسوي الكروت حق الموردين نفس تبع الاقساط؟ الوان هادية».
+  const card = read('src', 'components', 'ui', 'FigureCard.tsx')
+  const parts = read('src', 'components', 'installments', 'boardParts.tsx')
+  assert.match(read('src', 'components', 'ui', 'index.ts'), /export \{ FigureCard, toneBox, toneInk \} from '\.\/FigureCard'/)
+  // The installments screens import the same component through boardParts.
+  assert.match(parts, /export \{\s+FigureCard,\s+toneBox,\s+toneInk,\s+type FigureTone as BoardTone,\s+\} from '@\/components\/ui'/)
+  assert.doesNotMatch(parts, /function FigureCard\(|const TONE_CLASS/)
+  // The look of 2026-11-21, class for class.
+  for (const cls of [
+    "'flex min-w-0 flex-col gap-1.5 rounded-xl p-3'",
+    "'flex size-7 shrink-0 items-center justify-center rounded-md bg-bg [&>svg]:size-4'",
+    "cn('text-xs font-semibold', toneInk(tone))",
+    "cn('text-[11px]', toneInk(tone))",
+    "'whitespace-nowrap text-base font-bold tabular-nums'",
+    'className="text-[11px] text-muted"',
+    "neutral: { box: 'border bg-surface', ink: 'text-fg' }",
+    "info: { box: 'bg-info-soft', ink: 'text-info' }",
+  ])
+    assert.ok(card.includes(cls), cls)
+  // The loading state is optional and off by default; it keeps the height
+  // (a bar in the value's 24 px line and one in the foot's line).
+  assert.match(card, /loading = false,/)
+  assert.match(card, /<div className="flex h-6 items-center">/)
+  assert.match(card, /<p className="flex h-\[16\.5px\] items-center">/)
+  assert.doesNotMatch(card, /#[0-9a-f]{3,6}\b|gray-|slate-/)
+
+  const strip = between(SCREEN, 'const strip = statsError', 'const chipSet')
+  assert.match(strip, /tone="neutral"\s+icon=\{<Truck \/>\}\s+title=\{t\('supplierDuesStatUnits'\)\}/)
+  assert.match(strip, /tone="neutral"\s+icon=\{<FileClock \/>\}\s+title=\{t\('supplierWaitTab'\)\}/)
+  assert.match(strip, /value=\{stats\?\.units_total \?\? 0\}/)
+  assert.equal((strip.match(/loading=\{!stats\}/g) ?? []).length, 3)
+  assert.match(strip, /<ErrorState description=\{t\('supplierDuesStatsLoadError'\)\} onRetry=\{reload\} \/>/)
+  assert.match(strip, /className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5"/)
+  assert.match(SCREEN, /const STRIP_PAYMENT_ICON: Record<SupplierPaymentStatus, ReactNode> = \{\s+unpaid: <Hourglass \/>,\s+paid: <CircleCheck \/>,\s+held: <CirclePause \/>,\s+\}/)
+  assert.deepEqual(plain(lib.SUPPLIER_PAYMENT_TONE), { unpaid: 'info', paid: 'success', held: 'warning' })
 })

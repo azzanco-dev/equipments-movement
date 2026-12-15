@@ -1,13 +1,24 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import {
   AlertTriangle,
   Check,
+  CircleCheck,
+  CirclePause,
   Download,
+  FileClock,
+  Hourglass,
   MessageSquareText,
   Plus,
   Printer,
   ReceiptText,
+  Truck,
   X,
 } from 'lucide-react'
 import { usePermissions } from '@/auth/PermissionsContext'
@@ -50,7 +61,7 @@ import {
   PageHeader,
   PRIMARY_ACTIVE_TRIGGER,
   Select,
-  StatCard,
+  FigureCard,
   Tabs,
   TabsList,
   TabsTrigger,
@@ -130,6 +141,7 @@ import {
   supplierInvoicePath,
   unitsInInvoicesWords,
   unitsWords,
+  type SupplierPaymentStatus,
 } from '@/lib/supplierInvoices'
 import {
   countSupplierDues,
@@ -194,6 +206,15 @@ const EXCEL_ONLY: readonly ExportFileType[] = ['xlsx']
 /** «تحديد الكل» ticks at most this many units in one go (the rental
  *  contracts' rule, `RentalUnitsView`). */
 const SELECT_ALL_LIMIT = 500
+
+// The strip's payment icons, and its amounts a step smaller while five cards
+// share a row below `xl` (a long amount stays on the card).
+const STRIP_PAYMENT_ICON: Record<SupplierPaymentStatus, ReactNode> = {
+  unpaid: <Hourglass />,
+  paid: <CircleCheck />,
+  held: <CirclePause />,
+}
+const STRIP_AMOUNT = 'lg:text-sm xl:text-base'
 
 const CHIP_DOT: Record<SupplierDuesChipTone, string> = {
   neutral: 'bg-muted',
@@ -1116,17 +1137,20 @@ function SupplierDuesScreen({
   // units, then (stage 4, 0246) «بانتظار السداد», «مسدد» and «موقوف عن
   // السداد», each with its amount before VAT in the drawn colour and its
   // units in how many invoices.
+  // The strip (owner 2026-12-15, «هل نقدر نسوي الكروت حق الموردين نفس تبع
+  // الاقساط؟ الوان هادية»): the installments' tinted figure cards, the two
+  // month figures neutral, the three payment ones in their badge's tone.
   const strip = statsError ? (
     <ErrorState description={t('supplierDuesStatsLoadError')} onRetry={reload} />
   ) : (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-      <StatCard
-        label={t('supplierDuesStatUnits')}
+      <FigureCard
+        tone="neutral"
+        icon={<Truck />}
+        title={t('supplierDuesStatUnits')}
         loading={!stats}
-        value={
-          <span className="tabular-nums">{stats?.units_total ?? 0}</span>
-        }
-        hint={
+        value={stats?.units_total ?? 0}
+        foot={
           stats
             ? t('supplierDuesStatUnitsHint')
                 .replace('{count}', String(stats.units_with_hours))
@@ -1134,20 +1158,25 @@ function SupplierDuesScreen({
             : undefined
         }
       />
-      <StatCard
-        label={t('supplierWaitTab')}
+      <FigureCard
+        tone="neutral"
+        icon={<FileClock />}
+        title={t('supplierWaitTab')}
         loading={!stats}
+        valueClassName={STRIP_AMOUNT}
         value={<Price value={stats?.waiting_amount ?? 0} />}
-        hint={stats ? unitsWords(stats.waiting_units, lang) : undefined}
+        foot={stats ? unitsWords(stats.waiting_units, lang) : undefined}
       />
       {(['unpaid', 'paid', 'held'] as const).map((status) => (
-        <StatCard
+        <FigureCard
           key={status}
-          label={t(SUPPLIER_PAYMENT_LABEL_KEYS[status])}
-          loading={!stats}
           tone={SUPPLIER_PAYMENT_TONE[status]}
+          icon={STRIP_PAYMENT_ICON[status]}
+          title={t(SUPPLIER_PAYMENT_LABEL_KEYS[status])}
+          loading={!stats}
+          valueClassName={STRIP_AMOUNT}
           value={<Price value={stats?.[`${status}_amount`] ?? 0} />}
-          hint={
+          foot={
             stats
               ? unitsInInvoicesWords(
                   stats[`${status}_units`],

@@ -299,10 +299,11 @@ test('the toolbar: the shared list state, the filter dialog, «تصدير» at t
   assert.match(source, /\{tabCount\(counts\?\.all_count\)\}/)
   assert.match(source, /\{tabCount\(counts\?\.invoiced\)\}/)
   // The strip: the five drawn cards, the three payment ones from one map
-  // (stage 4).
+  // (stage 4), as the installments' figure cards since 2026-12-15.
   const strip = source.slice(source.indexOf('const strip'), source.indexOf('const chipSet'))
-  assert.equal((strip.match(/<StatCard/g) ?? []).length, 3)
-  assert.match(strip, /\(\['unpaid', 'paid', 'held'\] as const\)\.map\(\(status\) => \(\s+<StatCard/)
+  assert.equal((strip.match(/<FigureCard/g) ?? []).length, 3)
+  assert.doesNotMatch(strip, /<StatCard/)
+  assert.match(strip, /\(\['unpaid', 'paid', 'held'\] as const\)\.map\(\(status\) => \(\s+<FigureCard/)
   assert.match(strip, /lg:grid-cols-5/)
   assert.match(strip, /t\('supplierDuesStatUnitsHint'\)\s+\.replace\('\{count\}', String\(stats\.units_with_hours\)\)\s+\.replace\('\{total\}', String\(stats\.units_total\)\)/)
   assert.match(strip, /<Price value=\{stats\?\.waiting_amount \?\? 0\} \/>/)

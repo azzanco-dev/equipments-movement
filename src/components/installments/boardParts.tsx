@@ -20,69 +20,19 @@ import { Money, WhenBadge } from './cells'
 /**
  * The visual pieces of the unified installments page (owner 2026-11-21, the
  * Figma frames «الاقساط / الصفحة الموحدة»): the tinted figure cards of
- * design 1, the contract card with its ring of design 4 and the coloured
+ * design 1 (now in `@/components/ui/FigureCard`), the contract card with its ring of design 4 and the coloured
  * financier tile. Colours come from the tokens only.
  */
 
-export type BoardTone = 'danger' | 'warning' | 'info' | 'success' | 'neutral'
-
-const TONE_CLASS: Record<BoardTone, { box: string; ink: string }> = {
-  danger: { box: 'bg-danger-soft', ink: 'text-danger' },
-  warning: { box: 'bg-warning-soft', ink: 'text-warning' },
-  info: { box: 'bg-info-soft', ink: 'text-info' },
-  success: { box: 'bg-success-soft', ink: 'text-success' },
-  neutral: { box: 'border bg-surface', ink: 'text-fg' },
-}
-
-export const toneInk = (tone: BoardTone) => TONE_CLASS[tone].ink
-export const toneBox = (tone: BoardTone) => TONE_CLASS[tone].box
-
-/** A tinted figure card (design 1): the icon in a white tile, the title and
- *  its count in the tone, the amount large, a muted line under it. */
-export function FigureCard({
-  tone,
-  icon,
-  title,
-  sub,
-  value,
-  foot,
-}: {
-  tone: BoardTone
-  icon: ReactNode
-  title: ReactNode
-  sub?: ReactNode
-  value: ReactNode
-  foot?: ReactNode
-}) {
-  return (
-    <div
-      className={cn(
-        'flex min-w-0 flex-col gap-1.5 rounded-xl p-3',
-        toneBox(tone),
-      )}
-    >
-      <div className="flex items-start gap-2">
-        <span
-          className={cn(
-            'flex size-7 shrink-0 items-center justify-center rounded-md bg-bg [&>svg]:size-4',
-            toneInk(tone),
-          )}
-          aria-hidden="true"
-        >
-          {icon}
-        </span>
-        <div className="min-w-0">
-          <p className={cn('text-xs font-semibold', toneInk(tone))}>{title}</p>
-          {sub && <p className={cn('text-[11px]', toneInk(tone))}>{sub}</p>}
-        </div>
-      </div>
-      <div className="whitespace-nowrap text-base font-bold tabular-nums">
-        {value}
-      </div>
-      {foot && <p className="text-[11px] text-muted">{foot}</p>}
-    </div>
-  )
-}
+// The tinted figure card and its tone helpers live in the shared ui since
+// 2026-12-15 (the supplier page's strip uses them too); the installments
+// screens keep importing them from here.
+export {
+  FigureCard,
+  toneBox,
+  toneInk,
+  type FigureTone as BoardTone,
+} from '@/components/ui'
 
 /** A financier's coloured tile with the building icon (`tone` 1…6). */
 export function FinancierTile({
