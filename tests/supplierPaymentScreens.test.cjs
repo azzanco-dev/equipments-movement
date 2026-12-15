@@ -355,7 +355,8 @@ test('every key of the payment has Arabic and English, the Arabic without hamza 
   const ar1 = (key) => TRANSLATIONS.slice(0, enStart).match(new RegExp(`\\n    ${key}: '([^']*)'`))[1]
   assert.equal(ar1('supplierPayUnpaid'), 'بانتظار السداد')
   assert.equal(ar1('supplierPayPaid'), 'مسدد')
-  assert.equal(ar1('supplierPayHeld'), 'موقوف عن السداد')
+  // «وموقوف عن السداد خليه معلّق عن السداد» (owner 2026-12-15).
+  assert.equal(ar1('supplierPayHeld'), 'معلّق عن السداد')
   assert.equal(ar1('supplierPayRecord'), 'تسجيل السداد')
   assert.equal(ar1('supplierPayHold'), 'ايقاف السداد')
   assert.equal(ar1('supplierPayUndo'), 'التراجع عن السداد')
@@ -375,7 +376,7 @@ const dues = loadLib('supplierDues', { '@/lib/supplierInvoices': lib })
 const SCREEN = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
 const EXPORT = read('src', 'lib', 'supplierInvoicesExport.ts')
 
-test('the chips of «المفوتر»: الكل، بانتظار السداد، مسدد، موقوف عن السداد with their counts', () => {
+test('the chips of «المفوتر»: الكل، بانتظار السداد، مسدد، معلّق عن السداد with their counts', () => {
   assert.deepEqual(plain(dues.SUPPLIER_DUES_INVOICED_CHIPS), ['all', 'unpaid', 'paid', 'held'])
   assert.deepEqual(plain(dues.SUPPLIER_DUES_INVOICED_CHIP_LABEL_KEYS), {
     all: 'all',
@@ -616,6 +617,14 @@ test('the chips of «بانتظار الفوترة» in his words: جاهز لل
   assert.equal(value(en, 'supplierDuesNotDelivered'), 'Ready to deliver')
   assert.equal(value(en, 'supplierDuesHeldChip'), 'Suspended')
   assert.equal(value(en, 'supplierDuesStatUnitsHint'), 'Hours recorded for {count} of {total}')
-  // The payment wording stays: «موقوف عن السداد».
-  assert.equal(value(ar, 'supplierPayHeld'), 'موقوف عن السداد')
+  // The payment state's word: «وموقوف عن السداد خليه معلّق عن السداد»
+  // (owner 2026-12-15); the action words stay for now.
+  assert.equal(value(ar, 'supplierPayHeld'), 'معلّق عن السداد')
+  assert.equal(value(ar, 'supplierPayDoneHeld'), 'الفاتورة معلّقة عن السداد')
+  assert.equal(value(ar, 'supplierPayErrOnHold'), 'الفاتورة معلّقة عن السداد، الغ الايقاف اول.')
+  assert.equal(value(ar, 'supplierPayErrNotHeld'), 'الفاتورة غير معلّقة الان.')
+  assert.equal(value(en, 'supplierPayHeld'), 'Payment suspended')
+  assert.equal(value(ar, 'supplierPayHold'), 'ايقاف السداد')
+  assert.equal(value(ar, 'supplierPayRelease'), 'الغاء الايقاف')
+  assert.doesNotMatch(TRANSLATIONS, /\n    supplier\w+: '[^'\n]*موقوف[^'\n]*عن السداد/)
 })

@@ -983,7 +983,7 @@ function SupplierDuesScreen({
 
   // «السداد» (stage 4, 0246; `498:54956`): the payment state of the unit's
   // invoice in its badge, the payment date under «مسدد», the hold note under
-  // «موقوف عن السداد» in two lines at most (the whole note on hover). No
+  // «معلّق عن السداد» in two lines at most (the whole note on hover). No
   // action here: paying and holding are on the invoice page («مقترح: السداد
   // والايقاف من صفحة الفاتورة بس، مو من الصف»).
   const paymentCell = (row: SupplierDuesRow) => {
@@ -1200,7 +1200,7 @@ function SupplierDuesScreen({
   )
 
   // The chips of «بانتظار الفوترة» (the unit's way), or of «المفوتر» (the
-  // payment state, stage 4: الكل، بانتظار السداد، مسدد، موقوف عن السداد).
+  // payment state, stage 4: الكل، بانتظار السداد، مسدد، معلّق عن السداد).
   const chipSet = invoicedTab
     ? {
         value: invoicedChip as string,
