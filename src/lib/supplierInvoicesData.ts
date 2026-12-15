@@ -19,6 +19,7 @@ import {
   type SupplierDuesArgs,
   type SupplierDuesChip,
   type SupplierDuesCounts,
+  type SupplierDuesInvoicedChip,
   type SupplierDuesRow,
   type SupplierDuesStats,
   type SupplierDuesTab,
@@ -31,8 +32,10 @@ import {
   partyFilterArgs,
   SUPPLIER_PICK_MAX,
   type CreateSupplierInvoiceCall,
+  type SupplierInvoiceEvent,
   type SupplierInvoiceLine,
   type SupplierInvoiceRow,
+  SUPPLIER_INVOICE_EVENTS_LIMIT,
   type UpdateSupplierInvoiceCall,
   SUPPLIER_OWNER_CLASSES,
   SUPPLIER_OWNER_CLASS_LABEL_KEYS,
@@ -159,6 +162,10 @@ const DUES_SELECT = [
   'supplier_invoice_total',
   'supplier_invoice_supplier_amount',
   'supplier_invoice_file_path',
+  // 0246: the payment of the row's supplier invoice.
+  'supplier_invoice_payment_status',
+  'supplier_invoice_paid_on',
+  'supplier_invoice_hold_note',
 ].join(',')
 
 /** What the list, the counts and the export read: the month, the filters'
@@ -172,8 +179,10 @@ export interface SupplierDuesScope {
 
 export interface SupplierDuesRequest extends SupplierDuesScope {
   tab: SupplierDuesTab
-  /** «بانتظار الفوترة» only; «المفوتر» has no chip before stage 4. */
+  /** The chip of «بانتظار الفوترة». */
   chip: SupplierDuesChip
+  /** The chip of «المفوتر» (0246's payment state); absent = «الكل». */
+  invoicedChip?: SupplierDuesInvoicedChip
   sort: string
   direction: 'asc' | 'desc'
   /** «تحديد الكل»: only the rows that can be ticked (0245 `can_select`),
@@ -212,6 +221,12 @@ function duesQuery(
   )
   const filter = request.tab === 'waiting' ? chipFilter(request.chip) : null
   if (filter) query = query.eq(filter.column, filter.value)
+  if (
+    request.tab === 'invoiced' &&
+    request.invoicedChip &&
+    request.invoicedChip !== 'all'
+  )
+    query = query.eq('supplier_invoice_payment_status', request.invoicedChip)
   if (request.selectableOnly) query = query.eq('can_select', true)
   return query
 }
@@ -281,6 +296,9 @@ export async function fetchSupplierDuesCounts(
     held: Number(row?.held ?? 0),
     not_delivered: Number(row?.not_delivered ?? 0),
     invoiced: Number(row?.invoiced ?? 0),
+    invoiced_unpaid: Number(row?.invoiced_unpaid ?? 0),
+    invoiced_paid: Number(row?.invoiced_paid ?? 0),
+    invoiced_held: Number(row?.invoiced_held ?? 0),
   }
 }
 
@@ -307,6 +325,15 @@ export async function fetchSupplierDuesStats(
     invoiced_units: Number(row?.invoiced_units ?? 0),
     invoiced_amount: row?.invoiced_amount ?? 0,
     invoiced_invoices: Number(row?.invoiced_invoices ?? 0),
+    unpaid_units: Number(row?.unpaid_units ?? 0),
+    unpaid_amount: row?.unpaid_amount ?? 0,
+    unpaid_invoices: Number(row?.unpaid_invoices ?? 0),
+    paid_units: Number(row?.paid_units ?? 0),
+    paid_amount: row?.paid_amount ?? 0,
+    paid_invoices: Number(row?.paid_invoices ?? 0),
+    held_units: Number(row?.held_units ?? 0),
+    held_amount: row?.held_amount ?? 0,
+    held_invoices: Number(row?.held_invoices ?? 0),
   }
 }
 
@@ -576,6 +603,14 @@ const INVOICE_SELECT = [
   'created_by_name',
   'created_at',
   'updated_at',
+  // 0246: the payment.
+  'payment_status',
+  'paid_on',
+  'paid_at',
+  'paid_by_name',
+  'hold_note',
+  'held_at',
+  'held_by_name',
 ].join(',')
 
 // --- The Excel export (owner 2026-12-14, the dialogs `510:67131` / `510:68433`) ---
@@ -784,6 +819,77 @@ export async function removeSupplierInvoiceMonths(
       p_invoice_id: invoiceId,
       p_month_ids: [...monthIds],
     }),
+  )
+}
+
+// --- «السداد» (0246) -----------------------------------------------------------------
+
+/** «تسجيل السداد»: the whole invoice paid on a day (not after today). */
+export async function setSupplierInvoicePaid(
+  invoiceId: string,
+  paidOn: string,
+): Promise<RpcResult<null>> {
+  return asResult<null>(
+    await supabase.rpc('set_supplier_invoice_paid', {
+      p_invoice_id: invoiceId,
+      p_paid_on: paidOn,
+    }),
+  )
+}
+
+/** «التراجع عن السداد»: back to «بانتظار السداد». */
+export async function undoSupplierInvoicePaid(
+  invoiceId: string,
+): Promise<RpcResult<null>> {
+  return asResult<null>(
+    await supabase.rpc('undo_supplier_invoice_paid', {
+      p_invoice_id: invoiceId,
+    }),
+  )
+}
+
+/** «ايقاف السداد» with its note, and «تعديل الملاحظة» while held. */
+export async function setSupplierInvoiceHold(
+  invoiceId: string,
+  note: string,
+): Promise<RpcResult<null>> {
+  return asResult<null>(
+    await supabase.rpc('set_supplier_invoice_hold', {
+      p_invoice_id: invoiceId,
+      p_note: note,
+    }),
+  )
+}
+
+/** «الغاء الايقاف»: back to «بانتظار السداد» (the note stays in the log). */
+export async function releaseSupplierInvoiceHold(
+  invoiceId: string,
+): Promise<RpcResult<null>> {
+  return asResult<null>(
+    await supabase.rpc('release_supplier_invoice_hold', {
+      p_invoice_id: invoiceId,
+    }),
+  )
+}
+
+/** «سجل الفاتورة»: the latest events, newest first. Throws on a failure. */
+export async function fetchSupplierInvoiceEvents(
+  invoiceId: string,
+  signal?: AbortSignal,
+): Promise<SupplierInvoiceEvent[]> {
+  let query = supabase
+    .from('supplier_invoice_events')
+    .select('id,event_type,payload,actor_name,created_at')
+    .eq('invoice_id', invoiceId)
+    .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
+    .limit(SUPPLIER_INVOICE_EVENTS_LIMIT)
+  if (signal) query = query.abortSignal(signal)
+  return unwrapRows<SupplierInvoiceEvent>(
+    (await query) as unknown as {
+      data: SupplierInvoiceEvent[] | null
+      error: unknown
+    },
   )
 }
 

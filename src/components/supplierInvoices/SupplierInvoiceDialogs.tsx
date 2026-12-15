@@ -41,6 +41,7 @@ import {
   SUPPLIER_INVOICE_NUMBER_MAX,
   SUPPLIER_INVOICE_STALE_TOKENS,
   supplierInvoiceErrorMessage,
+  supplierInvoiceErrorText,
   supplierInvoiceErrorToken,
   updateSupplierInvoiceCall,
   type SupplierInvoiceFormValues,
@@ -372,7 +373,7 @@ export function DeleteSupplierInvoiceDialog({
   onRefused?: (message: TranslationKey) => void
 }) {
   const { t } = useI18n()
-  const [message, setMessage] = useState<TranslationKey | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
@@ -388,9 +389,9 @@ export function DeleteSupplierInvoiceDialog({
     const result = await deleteSupplierInvoice(invoice.id)
     setSaving(false)
     if (result.error) {
-      const key = supplierInvoiceErrorMessage(result.error)
-      setMessage(key)
-      onRefused?.(key)
+      // A paid invoice (0246) is named from the refusal's DETAIL.
+      setMessage(supplierInvoiceErrorText(result.error, t))
+      onRefused?.(supplierInvoiceErrorMessage(result.error))
       return
     }
     onDeleted()
@@ -435,7 +436,7 @@ export function DeleteSupplierInvoiceDialog({
     >
       {message && (
         <Notice tone="danger" size="compact">
-          {t(message)}
+          {message}
         </Notice>
       )}
     </Dialog>
@@ -508,7 +509,7 @@ export function AddSupplierInvoiceMonthsDialog({
     if (result.error) {
       setError(
         withUnitCode(
-          t(supplierInvoiceErrorMessage(result.error)),
+          supplierInvoiceErrorText(result.error, t),
           result.error,
           (id) => rows.find((row) => row.card_month_id === id)?.equipment_code,
         ),
@@ -640,7 +641,7 @@ export function RemoveSupplierInvoiceMonthsDialog({
     const result = await removeSupplierInvoiceMonths(invoiceId, [...picked])
     setSaving(false)
     if (result.error) {
-      setError(t(supplierInvoiceErrorMessage(result.error)))
+      setError(supplierInvoiceErrorText(result.error, t))
       return
     }
     onRemoved(result.data ?? picked.size)

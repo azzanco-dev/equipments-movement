@@ -244,9 +244,13 @@ test('the data layer: the page reads 0245\'s three readers; every sort ends in r
   assert.match(counts, /p_search: scope\.search\.trim\(\) \|\| null/)
   const stats = data.slice(data.indexOf('export async function fetchSupplierDuesStats'))
   assert.doesNotMatch(stats.slice(0, stats.indexOf('\n}\n')), /p_search/)
-  // Every column the page selects is a column of the 0245 view.
+  // Every column the page selects is a column of the view (0245, and the
+  // payment columns 0246 appends).
   const select = data.slice(data.indexOf('const DUES_SELECT'), data.indexOf("].join(',')", data.indexOf('const DUES_SELECT')))
-  const view = MIGRATION.slice(MIGRATION.indexOf('CREATE VIEW public.supplier_dues_unit_months'), MIGRATION.indexOf('COMMENT ON VIEW public.supplier_dues_unit_months'))
+  const M0246 = read('supabase', 'migrations', '20261215100000_0246_supplier_invoice_payment.sql')
+  const view =
+    MIGRATION.slice(MIGRATION.indexOf('CREATE VIEW public.supplier_dues_unit_months'), MIGRATION.indexOf('COMMENT ON VIEW public.supplier_dues_unit_months')) +
+    M0246.slice(M0246.indexOf('CREATE OR REPLACE VIEW public.supplier_dues_unit_months'), M0246.indexOf('COMMENT ON VIEW public.supplier_dues_unit_months'))
   for (const [, column] of select.matchAll(/'(\w+)'/g))
     assert.match(view, new RegExp(`\\b${column}\\b`), column)
   // The old reader stays for the new-invoice page only.

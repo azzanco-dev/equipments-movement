@@ -31,6 +31,11 @@ import {
 import { SupplierInvoiceFileButton } from '@/components/supplierInvoices/SupplierInvoiceFileButton'
 import { SupplierInvoiceLinesCard } from '@/components/supplierInvoices/SupplierInvoiceLinesCard'
 import {
+  SupplierInvoiceLogCard,
+  SupplierInvoicePaymentCard,
+  SupplierPaymentBadge,
+} from '@/components/supplierInvoices/SupplierInvoicePayment'
+import {
   Badge,
   Button,
   Card,
@@ -39,6 +44,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
   EmptyState,
   ErrorState,
@@ -58,6 +64,8 @@ import {
   compareSupplierAmount,
   formatAmount,
   partyNameOf,
+  paymentStatusOf,
+  supplierPaymentActions,
   toNumber,
 } from '@/lib/supplierInvoices'
 import {
@@ -109,6 +117,12 @@ function PageSkeleton({ label }: { label: string }) {
  * through the 0239 functions, which check `purchasing.manage` again. A unit
  * taken off, or the deleted invoice's units, wait again on «بانتظار
  * الفوترة».
+ *
+ * Stage 4 (0246, the frames `499:55979` / `499:56504` / `499:57024`): the
+ * payment badge beside «مسجلة», the card «السداد» above «بيانات الفاتورة»
+ * (its state and actions) and «سجل الفاتورة» under it. A paid invoice is
+ * frozen: «اضافة معدات», «شيل معدات» and «حذف الفاتورة» are off with the
+ * reason said in the menu; the header and the file stay editable.
  */
 export function SupplierInvoiceDetail(props: SupplierInvoiceDetailProps) {
   return (
@@ -137,9 +151,12 @@ function SupplierInvoiceDetailInner({
   const [loadError, setLoadError] = useState(false)
   const [dialog, setDialog] = useState<DialogKind | null>(null)
   const [actionError, setActionError] = useState<TranslationKey | null>(null)
+  // «سجل الفاتورة» is read again with the invoice.
+  const [logKey, setLogKey] = useState(0)
   const startRequest = useListRequest()
 
   const reload = useCallback(async () => {
+    setLogKey((key) => key + 1)
     setLoading(true)
     setLoadError(false)
     const signal = startRequest()
@@ -203,6 +220,10 @@ function SupplierInvoiceDetailInner({
     invoice.supplier_amount,
     invoice.total,
   )
+  const paymentStatus = paymentStatusOf(invoice.payment_status)
+  // A paid invoice is frozen (0246's guard): no unit added or removed, no
+  // deletion; the header and the file stay editable.
+  const frozen = !supplierPaymentActions(paymentStatus).changeUnits
 
   const done = (title: string) => {
     setDialog(null)
@@ -235,13 +256,14 @@ function SupplierInvoiceDetailInner({
         </DropdownMenuItem>
         <DropdownMenuItem
           icon={<ListPlus size={15} />}
+          disabled={frozen}
           onSelect={() => open('add')}
         >
           {t('supplierInvAddUnits')}
         </DropdownMenuItem>
         <DropdownMenuItem
           icon={<ListMinus size={15} />}
-          disabled={lines.length < 2}
+          disabled={frozen || lines.length < 2}
           onSelect={() => open('remove')}
         >
           {t('supplierInvRemoveUnits')}
@@ -249,10 +271,17 @@ function SupplierInvoiceDetailInner({
         <DropdownMenuItem
           icon={<Trash2 size={15} />}
           tone="danger"
+          disabled={frozen}
           onSelect={() => open('delete')}
         >
           {t('supplierInvDelete')}
         </DropdownMenuItem>
+        {/* Why the three are off, said plainly. */}
+        {frozen && (
+          <DropdownMenuLabel className="max-w-56 whitespace-normal">
+            {t('supplierPayFrozen')}
+          </DropdownMenuLabel>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   ) : null
@@ -292,9 +321,12 @@ function SupplierInvoiceDetailInner({
             </span>
           }
           badges={
-            <Badge tone="success" size="sm">
-              {t('supplierInvRecorded')}
-            </Badge>
+            <>
+              <SupplierPaymentBadge status={paymentStatus} />
+              <Badge tone="success" size="sm">
+                {t('supplierInvRecorded')}
+              </Badge>
+            </>
           }
           subtitle={partyName}
           actions={
@@ -355,88 +387,101 @@ function SupplierInvoiceDetailInner({
         <div className="min-w-0 xl:col-span-2">
           <SupplierInvoiceLinesCard lines={lines} subtotal={invoice.subtotal} />
         </div>
-        <Card className="space-y-3 p-4" as="section">
-          <SectionHeader title={t('supplierInvFactsCard')} />
-          <DescriptionList
-            items={[
-              {
-                key: 'number',
-                icon: <Hash size={16} aria-hidden="true" />,
-                label: t('supplierInvNumber'),
-                value: <bdi dir="ltr">{invoice.invoice_number}</bdi>,
-              },
-              {
-                key: 'date',
-                icon: <Calendar size={16} aria-hidden="true" />,
-                label: t('salesInvoiceDate'),
-                value: (
-                  <bdi dir="ltr" className="tabular-nums">
-                    {formatDate(invoice.invoice_date)}
-                  </bdi>
-                ),
-              },
-              {
-                key: 'party',
-                icon: <Building2 size={16} aria-hidden="true" />,
-                label: t('supplierWaitSupplier'),
-                value: partyName,
-              },
-              {
-                key: 'amount',
-                icon: <Wallet size={16} aria-hidden="true" />,
-                label: t('supplierInvAmount'),
-                value:
-                  invoice.supplier_amount === null ? (
-                    <span className="text-muted">
-                      {t('supplierInvAmountNotTyped')}
-                    </span>
-                  ) : (
-                    <span className="inline-flex flex-wrap items-baseline gap-1">
-                      <Price value={invoice.supplier_amount} />
-                      <span className="text-xs text-muted">
-                        {t('supplierInvIncVatShort')}
+        <div className="space-y-4">
+          <SupplierInvoicePaymentCard
+            invoice={invoice}
+            canManage={canManage}
+            onChanged={() => void reload()}
+          />
+          <Card className="space-y-3 p-4" as="section">
+            <SectionHeader title={t('supplierInvFactsCard')} />
+            <DescriptionList
+              items={[
+                {
+                  key: 'number',
+                  icon: <Hash size={16} aria-hidden="true" />,
+                  label: t('supplierInvNumber'),
+                  value: <bdi dir="ltr">{invoice.invoice_number}</bdi>,
+                },
+                {
+                  key: 'date',
+                  icon: <Calendar size={16} aria-hidden="true" />,
+                  label: t('salesInvoiceDate'),
+                  value: (
+                    <bdi dir="ltr" className="tabular-nums">
+                      {formatDate(invoice.invoice_date)}
+                    </bdi>
+                  ),
+                },
+                {
+                  key: 'party',
+                  icon: <Building2 size={16} aria-hidden="true" />,
+                  label: t('supplierWaitSupplier'),
+                  value: partyName,
+                },
+                {
+                  key: 'amount',
+                  icon: <Wallet size={16} aria-hidden="true" />,
+                  label: t('supplierInvAmount'),
+                  value:
+                    invoice.supplier_amount === null ? (
+                      <span className="text-muted">
+                        {t('supplierInvAmountNotTyped')}
                       </span>
+                    ) : (
+                      <span className="inline-flex flex-wrap items-baseline gap-1">
+                        <Price value={invoice.supplier_amount} />
+                        <span className="text-xs text-muted">
+                          {t('supplierInvIncVatShort')}
+                        </span>
+                      </span>
+                    ),
+                },
+                {
+                  key: 'created',
+                  icon: <UserRound size={16} aria-hidden="true" />,
+                  label: t('supplierInvCreatedBy'),
+                  value: (
+                    <span>
+                      {invoice.created_by_name || '—'}
+                      {' · '}
+                      <bdi dir="ltr" className="tabular-nums">
+                        {formatDate(invoice.created_at)}
+                      </bdi>
                     </span>
                   ),
-              },
-              {
-                key: 'created',
-                icon: <UserRound size={16} aria-hidden="true" />,
-                label: t('supplierInvCreatedBy'),
-                value: (
-                  <span>
-                    {invoice.created_by_name || '—'}
-                    {' · '}
-                    <bdi dir="ltr" className="tabular-nums">
-                      {formatDate(invoice.created_at)}
-                    </bdi>
-                  </span>
-                ),
-              },
-              {
-                key: 'file',
-                icon: <FileText size={16} aria-hidden="true" />,
-                label: t('salesInvoiceFile'),
-                value: invoice.file_name ? (
-                  <span className="flex flex-wrap items-baseline gap-x-2">
-                    <bdi dir="auto" className="break-all">
-                      {invoice.file_name}
-                    </bdi>
-                    <bdi dir="ltr" className="text-xs text-muted tabular-nums">
-                      {formatFileSize(invoice.file_size)}
-                    </bdi>
-                  </span>
-                ) : (
-                  <span className="text-muted">{t('salesInvoiceNoFile')}</span>
-                ),
-              },
-            ]}
-          />
-          <SupplierAmountNotice
-            supplierAmount={invoice.supplier_amount}
-            total={invoice.total}
-          />
-        </Card>
+                },
+                {
+                  key: 'file',
+                  icon: <FileText size={16} aria-hidden="true" />,
+                  label: t('salesInvoiceFile'),
+                  value: invoice.file_name ? (
+                    <span className="flex flex-wrap items-baseline gap-x-2">
+                      <bdi dir="auto" className="break-all">
+                        {invoice.file_name}
+                      </bdi>
+                      <bdi
+                        dir="ltr"
+                        className="text-xs text-muted tabular-nums"
+                      >
+                        {formatFileSize(invoice.file_size)}
+                      </bdi>
+                    </span>
+                  ) : (
+                    <span className="text-muted">
+                      {t('salesInvoiceNoFile')}
+                    </span>
+                  ),
+                },
+              ]}
+            />
+            <SupplierAmountNotice
+              supplierAmount={invoice.supplier_amount}
+              total={invoice.total}
+            />
+          </Card>
+          <SupplierInvoiceLogCard invoiceId={invoice.id} reloadKey={logKey} />
+        </div>
       </div>
 
       {/* On a phone the actions sit at the bottom. */}

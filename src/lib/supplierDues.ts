@@ -5,6 +5,7 @@ import {
   isSupplierOwnerClass,
   isUuid,
   rowStatus,
+  type SupplierPaymentStatus,
   type SupplierRowStatus,
   type SupplierWaitingRow,
 } from '@/lib/supplierInvoices'
@@ -68,6 +69,10 @@ export interface SupplierDuesRow
   supplier_invoice_total: Amount
   supplier_invoice_supplier_amount: Amount
   supplier_invoice_file_path: string | null
+  /** 0246: the payment of the row's supplier invoice (NULL off an invoice). */
+  supplier_invoice_payment_status: SupplierPaymentStatus | null
+  supplier_invoice_paid_on: string | null
+  supplier_invoice_hold_note: string | null
 }
 
 /** A row with a hours record: the one kind the selection, the delivery, the
@@ -180,7 +185,8 @@ export function chipFilter(
   return { column: 'due_state', value: chip }
 }
 
-/** One row of `supplier_dues_counts`. */
+/** One row of `supplier_dues_counts` (0246 adds the payment's three; they
+ *  add up to `invoiced`). */
 export interface SupplierDuesCounts {
   all_count: number
   no_hours: number
@@ -189,6 +195,9 @@ export interface SupplierDuesCounts {
   held: number
   not_delivered: number
   invoiced: number
+  invoiced_unpaid: number
+  invoiced_paid: number
+  invoiced_held: number
 }
 
 export function chipCount(
@@ -199,8 +208,8 @@ export function chipCount(
   return chip === 'all' ? counts.all_count : counts[chip]
 }
 
-/** One row of `supplier_dues_stats` (before VAT). The payment figures come
- *  with stage 4. */
+/** One row of `supplier_dues_stats` (amounts before VAT). 0246 adds the
+ *  payment's three cards: units, amount and invoices in each state. */
 export interface SupplierDuesStats {
   units_total: number
   units_with_hours: number
@@ -209,6 +218,67 @@ export interface SupplierDuesStats {
   invoiced_units: number
   invoiced_amount: Amount
   invoiced_invoices: number
+  unpaid_units: number
+  unpaid_amount: Amount
+  unpaid_invoices: number
+  paid_units: number
+  paid_amount: Amount
+  paid_invoices: number
+  held_units: number
+  held_amount: Amount
+  held_invoices: number
+}
+
+// --- The chips of «المفوتر» (stage 4, 0246) ------------------------------------------------
+
+/** «الكل», then the payment states in the drawing's order (`498:54956`). */
+export type SupplierDuesInvoicedChip = 'all' | SupplierPaymentStatus
+
+export const SUPPLIER_DUES_INVOICED_CHIPS: readonly SupplierDuesInvoicedChip[] = [
+  'all',
+  'unpaid',
+  'paid',
+  'held',
+]
+
+export const SUPPLIER_DUES_INVOICED_CHIP_LABEL_KEYS: Readonly<
+  Record<SupplierDuesInvoicedChip, TranslationKey>
+> = {
+  all: 'all',
+  unpaid: 'supplierPayUnpaid',
+  paid: 'supplierPayPaid',
+  held: 'supplierPayHeld',
+}
+
+/** The dots as drawn: blue waiting, green paid, amber held. */
+export const SUPPLIER_DUES_INVOICED_CHIP_TONE: Readonly<
+  Record<SupplierDuesInvoicedChip, SupplierDuesChipTone>
+> = {
+  all: 'neutral',
+  unpaid: 'info',
+  paid: 'success',
+  held: 'warning',
+}
+
+/** The chip of «المفوتر» in the URL (the same key as the other tab's; a
+ *  change of tab clears it). */
+export function readSupplierDuesInvoicedChip(
+  get: (name: string) => string | null,
+): SupplierDuesInvoicedChip {
+  const value = get(SUPPLIER_DUES_CHIP_KEY) as SupplierDuesInvoicedChip | null
+  return value && SUPPLIER_DUES_INVOICED_CHIPS.includes(value) ? value : 'all'
+}
+
+/** The count of a chip of «المفوتر». */
+export function invoicedChipCount(
+  counts: SupplierDuesCounts | null,
+  chip: SupplierDuesInvoicedChip,
+): number | null {
+  if (!counts) return null
+  if (chip === 'all') return counts.invoiced
+  if (chip === 'unpaid') return counts.invoiced_unpaid
+  if (chip === 'paid') return counts.invoiced_paid
+  return counts.invoiced_held
 }
 
 // --- The filters ---------------------------------------------------------------------------

@@ -744,6 +744,31 @@ export function suppliersWords(count: number, lang: Language): string {
   return `${count} مورد`
 }
 
+/** «فاتورة واحدة», «فاتورتين», «3 فواتير», «11 فاتورة». */
+export function invoicesWords(count: number, lang: Language): string {
+  if (lang === 'en') return `${count} ${count === 1 ? 'invoice' : 'invoices'}`
+  if (count === 1) return 'فاتورة واحدة'
+  if (count === 2) return 'فاتورتين'
+  if (count >= 3 && count <= 10) return `${count} فواتير`
+  return `${count} فاتورة`
+}
+
+/**
+ * The hint of a payment card on the supplier page (`498:53359`): «3 معدات في
+ * فاتورتين», «3 معدات في فاتورة واحدة»; one unit is «معدة واحدة» alone (its
+ * one invoice goes without saying), none «0 معدة».
+ */
+export function unitsInInvoicesWords(
+  units: number,
+  invoices: number,
+  lang: Language,
+): string {
+  if (units <= 1 || invoices < 1) return unitsWords(units, lang)
+  return lang === 'en'
+    ? `${unitsWords(units, lang)} in ${invoicesWords(invoices, lang)}`
+    : `${unitsWords(units, lang)} في ${invoicesWords(invoices, lang)}`
+}
+
 /**
  * The unit word after a figure (owner 2026-12-13, «عمود الساعات, اكتب جنبه
  * ساعة او يوم او حسب الوحدة»): what the supplier price counts — hours for an
@@ -1324,6 +1349,131 @@ export interface SupplierInvoiceRow {
   created_by_name: string | null
   created_at: string
   updated_at: string
+  /** 0246: the payment of the whole invoice. */
+  payment_status: SupplierPaymentStatus
+  paid_on: string | null
+  paid_at: string | null
+  paid_by_name: string | null
+  hold_note: string | null
+  held_at: string | null
+  held_by_name: string | null
+}
+
+// --- «السداد» (0246) ------------------------------------------------------------------
+
+/**
+ * The payment state of a supplier invoice (owner: «المفوتر بيكون له
+ * حالاتين, مسدد او موقوف عن السداد لسبب», and the waiting state «بانتظار
+ * السداد»: «اضفها»). Every unit of the invoice has its state («نعم»).
+ */
+export type SupplierPaymentStatus = 'unpaid' | 'paid' | 'held'
+
+export const SUPPLIER_PAYMENT_STATUSES: readonly SupplierPaymentStatus[] = [
+  'unpaid',
+  'paid',
+  'held',
+]
+
+export const SUPPLIER_PAYMENT_LABEL_KEYS: Readonly<
+  Record<SupplierPaymentStatus, TranslationKey>
+> = {
+  unpaid: 'supplierPayUnpaid',
+  paid: 'supplierPayPaid',
+  held: 'supplierPayHeld',
+}
+
+/** The drawn badge colours: blue waiting, green paid, amber held. */
+export const SUPPLIER_PAYMENT_TONE: Readonly<
+  Record<SupplierPaymentStatus, 'info' | 'success' | 'warning'>
+> = {
+  unpaid: 'info',
+  paid: 'success',
+  held: 'warning',
+}
+
+/** A value read from the database as a known state (an unknown one reads
+ *  as waiting, the default of every invoice). */
+export function paymentStatusOf(
+  value: string | null | undefined,
+): SupplierPaymentStatus {
+  return value === 'paid' || value === 'held' ? value : 'unpaid'
+}
+
+/** «ايقاف السداد»: the note is required, at most this many characters
+ *  (0246 `supplier_invoices_hold_note_check`). */
+export const SUPPLIER_HOLD_NOTE_MAX = 500
+
+/**
+ * What the payment state allows on the invoice page. A paid invoice is
+ * frozen: its units cannot be added or removed and it cannot be deleted
+ * (0246's guard, `supplier_invoice_paid`), since the payment is the whole
+ * total; its header and its file stay editable. A held one stays fully
+ * editable (a hold is usually what is missing on it).
+ */
+export function supplierPaymentActions(status: SupplierPaymentStatus) {
+  return {
+    pay: status === 'unpaid',
+    hold: status === 'unpaid',
+    undo: status === 'paid',
+    editNote: status === 'held',
+    release: status === 'held',
+    changeUnits: status !== 'paid',
+    remove: status !== 'paid',
+  }
+}
+
+/** One row of `supplier_invoice_events` (0246), «سجل الفاتورة». */
+export interface SupplierInvoiceEvent {
+  id: string
+  event_type: SupplierInvoiceEventType
+  payload: Record<string, unknown> | null
+  actor_name: string | null
+  created_at: string
+}
+
+export type SupplierInvoiceEventType =
+  | 'payment_paid'
+  | 'payment_undone'
+  | 'payment_held'
+  | 'hold_note_changed'
+  | 'hold_released'
+
+export const SUPPLIER_INVOICE_EVENT_LABEL_KEYS: Readonly<
+  Record<SupplierInvoiceEventType, TranslationKey>
+> = {
+  payment_paid: 'supplierPayEventPaid',
+  payment_undone: 'supplierPayEventUndone',
+  payment_held: 'supplierPayEventHeld',
+  hold_note_changed: 'supplierPayEventNote',
+  hold_released: 'supplierPayEventReleased',
+}
+
+/** The latest events the page shows. */
+export const SUPPLIER_INVOICE_EVENTS_LIMIT = 20
+
+/**
+ * The short detail of an event: the payment date for a payment and its undo,
+ * the note for a hold, a change of the note and a release (the note stays in
+ * the log after the release, as the drawing says).
+ */
+export function supplierInvoiceEventDetail(
+  event: Pick<SupplierInvoiceEvent, 'event_type' | 'payload'>,
+  formatDay: (day: string) => string,
+): string | null {
+  const payload = event.payload ?? {}
+  const text = (key: string) => {
+    const value = payload[key]
+    return typeof value === 'string' && value.trim() ? value.trim() : null
+  }
+  switch (event.event_type) {
+    case 'payment_paid':
+    case 'payment_undone': {
+      const day = text('paid_on')
+      return day ? formatDay(day) : null
+    }
+    default:
+      return text('note')
+  }
 }
 
 // --- «فاتورة مورد جديدة» --------------------------------------------------------------
@@ -1630,6 +1780,8 @@ export const SUPPLIER_INVOICE_ERROR_MESSAGES: Readonly<
   card_month_not_on_supplier_invoice: 'supplierInvErrNotOnInvoice',
   supplier_invoice_empty: 'supplierInvErrEmpty',
   invalid_file: 'supplierInvErrFile',
+  // 0246: a paid invoice is frozen (DETAIL = its number).
+  supplier_invoice_paid: 'supplierInvErrPaid',
 }
 
 /** The refusals after which the list of units is read again (another user
@@ -1702,6 +1854,88 @@ export function supplierInvoiceErrorMessage(
   if (token) return SUPPLIER_INVOICE_ERROR_MESSAGES[token]
   if (error?.code === '42501') return 'supplierInvErrManage'
   return fallback
+}
+
+/**
+ * The text of a refused invoice write: the token's message, and for a paid
+ * invoice (0246 `supplier_invoice_paid`) the invoice's number from the
+ * DETAIL («الفاتورة LB-0311 مسددة، تراجع عن السداد اول»).
+ */
+export function supplierInvoiceErrorText(
+  error: PostgresLikeError | null | undefined,
+  t: (key: TranslationKey) => string,
+  fallback: TranslationKey = 'supplierInvSaveFailed',
+): string {
+  const key = supplierInvoiceErrorMessage(error, fallback)
+  return withInvoiceNumber(t(key), error)
+}
+
+/** Fills «{number}» from the refusal's DETAIL, or drops it when absent. */
+export function withInvoiceNumber(
+  text: string,
+  error: PostgresLikeError | null | undefined,
+): string {
+  if (!text.includes('{number}')) return text
+  const number = (error?.details ?? '').trim()
+  return number
+    ? text.replace('{number}', `\u2066${number}\u2069`)
+    : text.replace(/\s*\{number\}/, '')
+}
+
+// --- Error tokens of the payment writers (0246) ----------------------------------------
+
+/**
+ * Every stable token `set_supplier_invoice_paid`, `undo_supplier_invoice_paid`,
+ * `set_supplier_invoice_hold` and `release_supplier_invoice_hold` raise →
+ * its safe message.
+ */
+export const SUPPLIER_PAYMENT_ERROR_MESSAGES: Readonly<
+  Record<string, TranslationKey>
+> = {
+  purchasing_manage_required: 'supplierPayErrManage',
+  supplier_invoice_not_found: 'supplierInvErrNotFound',
+  invalid_payment_date: 'supplierPayErrDate',
+  supplier_invoice_already_paid: 'supplierPayErrAlreadyPaid',
+  supplier_invoice_on_hold: 'supplierPayErrOnHold',
+  supplier_invoice_not_paid: 'supplierPayErrNotPaid',
+  hold_note_required: 'supplierPayErrNoteRequired',
+  invalid_hold_note: 'supplierPayErrNoteLong',
+  supplier_invoice_not_held: 'supplierPayErrNotHeld',
+}
+
+/** The tokens a payment dialog shows under its field. */
+export const SUPPLIER_PAYMENT_FIELD_TOKENS: Readonly<
+  Record<string, 'paid_on' | 'note'>
+> = {
+  invalid_payment_date: 'paid_on',
+  hold_note_required: 'note',
+  invalid_hold_note: 'note',
+}
+
+const PAYMENT_TOKENS_LONGEST_FIRST = Object.entries(
+  SUPPLIER_PAYMENT_ERROR_MESSAGES,
+).sort(([a], [b]) => b.length - a.length)
+
+/** The token of a refused payment write, or null. */
+export function supplierPaymentErrorToken(
+  error: PostgresLikeError | null | undefined,
+): string | null {
+  if (!error) return null
+  const text = errorText(error)
+  for (const [token] of PAYMENT_TOKENS_LONGEST_FIRST)
+    if (text.includes(token)) return token
+  return null
+}
+
+/** The safe message of a refused payment write: the token's, else the
+ *  fallback. */
+export function supplierPaymentErrorMessage(
+  error: PostgresLikeError | null | undefined,
+): TranslationKey {
+  const token = supplierPaymentErrorToken(error)
+  if (token) return SUPPLIER_PAYMENT_ERROR_MESSAGES[token]
+  if (error?.code === '42501') return 'supplierPayErrManage'
+  return 'supplierPayFailed'
 }
 
 /** The month record a refusal names in its DETAIL (the unit it is about). */

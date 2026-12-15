@@ -1,0 +1,370 @@
+// «السداد», stage 4 of the supplier page's screens over migration 0246 (the
+// approved frames `499:55979` / `499:56504` / `499:57024` the invoice page in
+// its three states, `499:57230` the dialogs; owner 2026-12-15, «مبدئيا خليه
+// موقوف عن السداد مع ملاحظة»: a hold carries a required note, no list of
+// reasons): the pure rules, the four writers and the log against 0246, the
+// payment card and its dialogs, the frozen paid invoice, every token of 0246
+// mapped, and the copy.
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const vm = require('node:vm')
+const ts = require('typescript')
+
+const ROOT = path.join(__dirname, '..')
+const read = (...parts) =>
+  fs.readFileSync(path.join(ROOT, ...parts), 'utf8').replace(/\r\n/g, '\n')
+
+function loadLib(name, modules = {}) {
+  const file = path.join(ROOT, 'src', 'lib', `${name}.ts`)
+  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2020,
+    },
+  }).outputText
+  const exports = {}
+  vm.runInNewContext(
+    code,
+    {
+      exports,
+      Map,
+      Set,
+      Array,
+      Object,
+      JSON,
+      Math,
+      Number,
+      String,
+      Date,
+      Intl,
+      URLSearchParams,
+      require(request) {
+        if (modules[request]) return modules[request]
+        throw new Error(`Unexpected runtime import: ${request}`)
+      },
+    },
+    { filename: file },
+  )
+  return exports
+}
+
+const plain = (value) => JSON.parse(JSON.stringify(value ?? null))
+const lib = loadLib('supplierInvoices')
+const MIGRATION = read(
+  'supabase',
+  'migrations',
+  '20261215100000_0246_supplier_invoice_payment.sql',
+)
+const PAYMENT = read('src', 'components', 'supplierInvoices', 'SupplierInvoicePayment.tsx')
+const DETAIL = read('src', 'screens', 'purchasing', 'SupplierInvoiceDetail.tsx')
+const DATA = read('src', 'lib', 'supplierInvoicesData.ts')
+const DIALOGS = read('src', 'components', 'supplierInvoices', 'SupplierInvoiceDialogs.tsx')
+const TRANSLATIONS = read('src', 'i18n', 'translations.ts')
+const between = (text, head, end) => {
+  const from = text.indexOf(head)
+  assert.ok(from >= 0, head)
+  const to = text.indexOf(end, from + head.length)
+  assert.ok(to > from, end)
+  return text.slice(from, to)
+}
+
+// --- The pure rules --------------------------------------------------------------------------
+
+test('the three states, their labels and their drawn colours', () => {
+  assert.deepEqual(plain(lib.SUPPLIER_PAYMENT_STATUSES), ['unpaid', 'paid', 'held'])
+  assert.deepEqual(plain(lib.SUPPLIER_PAYMENT_LABEL_KEYS), {
+    unpaid: 'supplierPayUnpaid',
+    paid: 'supplierPayPaid',
+    held: 'supplierPayHeld',
+  })
+  assert.deepEqual(plain(lib.SUPPLIER_PAYMENT_TONE), {
+    unpaid: 'info',
+    paid: 'success',
+    held: 'warning',
+  })
+  assert.equal(lib.paymentStatusOf('paid'), 'paid')
+  assert.equal(lib.paymentStatusOf('held'), 'held')
+  assert.equal(lib.paymentStatusOf('unpaid'), 'unpaid')
+  assert.equal(lib.paymentStatusOf(null), 'unpaid')
+  assert.equal(lib.paymentStatusOf('other'), 'unpaid')
+  // The same states and the note limit as 0246.
+  assert.match(MIGRATION, /CHECK \(payment_status IN \('unpaid', 'paid', 'held'\)\)/)
+  assert.equal(lib.SUPPLIER_HOLD_NOTE_MAX, 500)
+  assert.match(MIGRATION, /char_length\(hold_note\) BETWEEN 1 AND 500/)
+})
+
+test('what each state allows: a paid invoice is frozen, a held one is not', () => {
+  assert.deepEqual(plain(lib.supplierPaymentActions('unpaid')), {
+    pay: true,
+    hold: true,
+    undo: false,
+    editNote: false,
+    release: false,
+    changeUnits: true,
+    remove: true,
+  })
+  assert.deepEqual(plain(lib.supplierPaymentActions('paid')), {
+    pay: false,
+    hold: false,
+    undo: true,
+    editNote: false,
+    release: false,
+    changeUnits: false,
+    remove: false,
+  })
+  assert.deepEqual(plain(lib.supplierPaymentActions('held')), {
+    pay: false,
+    hold: false,
+    undo: false,
+    editNote: true,
+    release: true,
+    changeUnits: true,
+    remove: true,
+  })
+})
+
+test('the words of the payment cards: units in invoices', () => {
+  assert.equal(lib.invoicesWords(1, 'ar'), 'فاتورة واحدة')
+  assert.equal(lib.invoicesWords(2, 'ar'), 'فاتورتين')
+  assert.equal(lib.invoicesWords(3, 'ar'), '3 فواتير')
+  assert.equal(lib.invoicesWords(11, 'ar'), '11 فاتورة')
+  // As drawn on `498:53359`.
+  assert.equal(lib.unitsInInvoicesWords(3, 2, 'ar'), '3 معدات في فاتورتين')
+  assert.equal(lib.unitsInInvoicesWords(3, 1, 'ar'), '3 معدات في فاتورة واحدة')
+  assert.equal(lib.unitsInInvoicesWords(1, 1, 'ar'), 'معدة واحدة')
+  assert.equal(lib.unitsInInvoicesWords(0, 0, 'ar'), '0 معدة')
+  assert.equal(lib.unitsInInvoicesWords(2, 2, 'en'), '2 units in 2 invoices')
+})
+
+test('the log: one label per event of 0246, the date or the note as detail', () => {
+  const types = [...between(MIGRATION, 'CHECK (event_type IN (', '))').matchAll(/'(\w+)'/g)].map((m) => m[1])
+  assert.deepEqual(Object.keys(lib.SUPPLIER_INVOICE_EVENT_LABEL_KEYS).sort(), types.sort())
+  const day = (value) => `D:${value}`
+  assert.equal(lib.supplierInvoiceEventDetail({ event_type: 'payment_paid', payload: { paid_on: '2026-12-10', total: 1 } }, day), 'D:2026-12-10')
+  assert.equal(lib.supplierInvoiceEventDetail({ event_type: 'payment_undone', payload: { paid_on: '2026-12-10' } }, day), 'D:2026-12-10')
+  assert.equal(lib.supplierInvoiceEventDetail({ event_type: 'payment_held', payload: { note: ' ناقص كرت ' } }, day), 'ناقص كرت')
+  assert.equal(lib.supplierInvoiceEventDetail({ event_type: 'hold_note_changed', payload: { note: 'جديدة', old_note: 'قديمة' } }, day), 'جديدة')
+  // The note stays in the log after the release.
+  assert.equal(lib.supplierInvoiceEventDetail({ event_type: 'hold_released', payload: { note: 'ناقص كرت' } }, day), 'ناقص كرت')
+  assert.equal(lib.supplierInvoiceEventDetail({ event_type: 'payment_paid', payload: null }, day), null)
+})
+
+// --- Every token of 0246 ------------------------------------------------------------------
+
+test('every token the payment writers raise has its message, the field ones a field', () => {
+  const writers = ['set_supplier_invoice_paid', 'undo_supplier_invoice_paid', 'set_supplier_invoice_hold', 'release_supplier_invoice_hold']
+  const raised = new Set()
+  for (const name of writers) {
+    const body = between(MIGRATION, `CREATE FUNCTION public.${name}(`, '$$;')
+    for (const [, token] of body.matchAll(/RAISE EXCEPTION '(\w+)'/g)) raised.add(token)
+    // Every writer checks purchasing.manage first.
+    assert.match(body, /assert_purchasing_manage\(\)/, name)
+  }
+  raised.add('purchasing_manage_required')
+  for (const token of raised)
+    assert.ok(lib.SUPPLIER_PAYMENT_ERROR_MESSAGES[token], token)
+  assert.deepEqual(plain(lib.SUPPLIER_PAYMENT_FIELD_TOKENS), {
+    invalid_payment_date: 'paid_on',
+    hold_note_required: 'note',
+    invalid_hold_note: 'note',
+  })
+  // The longest token wins (supplier_invoice_already_paid is not «_paid»).
+  assert.equal(lib.supplierPaymentErrorToken({ message: 'supplier_invoice_already_paid' }), 'supplier_invoice_already_paid')
+  assert.equal(lib.supplierPaymentErrorMessage({ message: 'hold_note_required' }), 'supplierPayErrNoteRequired')
+  assert.equal(lib.supplierPaymentErrorMessage({ code: '42501', message: 'denied' }), 'supplierPayErrManage')
+  assert.equal(lib.supplierPaymentErrorMessage({ message: 'boom' }), 'supplierPayFailed')
+  assert.equal(lib.supplierPaymentErrorMessage(null), 'supplierPayFailed')
+})
+
+test('a paid invoice refused by the guard is named from its DETAIL', () => {
+  // 0246's guard raises supplier_invoice_paid with the number as DETAIL.
+  assert.match(between(MIGRATION, 'CREATE FUNCTION public.guard_supplier_invoice_paid()', '$$;'), /RAISE EXCEPTION 'supplier_invoice_paid'[\s\S]*?DETAIL = v_number/)
+  assert.equal(lib.SUPPLIER_INVOICE_ERROR_MESSAGES.supplier_invoice_paid, 'supplierInvErrPaid')
+  const t = (key) => (key === 'supplierInvErrPaid' ? 'الفاتورة {number} مسددة، تراجع عن السداد اول.' : key)
+  assert.equal(
+    lib.supplierInvoiceErrorText({ message: 'supplier_invoice_paid', details: 'LB-2026-0311' }, t),
+    'الفاتورة ⁦LB-2026-0311⁩ مسددة، تراجع عن السداد اول.',
+  )
+  assert.equal(
+    lib.supplierInvoiceErrorText({ message: 'supplier_invoice_paid' }, t),
+    'الفاتورة مسددة، تراجع عن السداد اول.',
+  )
+  // Other refusals keep their message.
+  assert.equal(lib.supplierInvoiceErrorText({ message: 'supplier_invoice_empty' }, t), 'supplierInvErrEmpty')
+  // The add, remove and delete dialogs show it.
+  assert.equal((DIALOGS.match(/supplierInvoiceErrorText\(result\.error, t\)/g) ?? []).length, 3)
+  assert.doesNotMatch(DIALOGS, /\{t\(message\)\}\s*<\/Notice>\s*<\/Dialog>/)
+})
+
+// --- The data side ---------------------------------------------------------------------------
+
+test('the four writers and the log call 0246 with its argument names', () => {
+  for (const [fn, rpc, args] of [
+    ['setSupplierInvoicePaid', 'set_supplier_invoice_paid', ['p_invoice_id', 'p_paid_on']],
+    ['undoSupplierInvoicePaid', 'undo_supplier_invoice_paid', ['p_invoice_id']],
+    ['setSupplierInvoiceHold', 'set_supplier_invoice_hold', ['p_invoice_id', 'p_note']],
+    ['releaseSupplierInvoiceHold', 'release_supplier_invoice_hold', ['p_invoice_id']],
+  ]) {
+    const body = between(DATA, `export async function ${fn}(`, '\n}\n')
+    assert.match(body, new RegExp(`supabase\\.rpc\\('${rpc}'`), fn)
+    const signature = between(MIGRATION, `CREATE FUNCTION public.${rpc}(`, ')')
+    for (const arg of args) {
+      assert.match(body, new RegExp(`${arg}:`), `${fn} ${arg}`)
+      assert.match(signature, new RegExp(arg), `${rpc} ${arg}`)
+    }
+  }
+  const log = between(DATA, 'export async function fetchSupplierInvoiceEvents(', '\n}\n')
+  assert.match(log, /from\('supplier_invoice_events'\)/)
+  assert.match(log, /\.order\('created_at', \{ ascending: false \}\)\s*\.order\('id', \{ ascending: false \}\)/)
+  assert.match(log, /\.limit\(SUPPLIER_INVOICE_EVENTS_LIMIT\)/)
+  for (const column of ['id', 'event_type', 'payload', 'actor_name', 'created_at'])
+    assert.match(between(MIGRATION, 'CREATE TABLE public.supplier_invoice_events', ');'), new RegExp(`\\b${column}\\b`))
+  // The invoice page reads the payment columns of supplier_invoice_list.
+  const select = between(DATA, 'const INVOICE_SELECT = [', "].join(',')")
+  const view = between(MIGRATION, 'CREATE OR REPLACE VIEW public.supplier_invoice_list', 'COMMENT ON VIEW public.supplier_invoice_list')
+  for (const column of ['payment_status', 'paid_on', 'paid_at', 'paid_by_name', 'hold_note', 'held_at', 'held_by_name']) {
+    assert.match(select, new RegExp(`'${column}'`), column)
+    assert.match(view, new RegExp(`\\b${column}\\b`), column)
+  }
+})
+
+// --- The invoice page ------------------------------------------------------------------------
+
+test('the page: the badge beside «مسجلة», the card above the facts, the log under them', () => {
+  assert.match(DETAIL, /<SupplierPaymentBadge status=\{paymentStatus\} \/>\s*<Badge tone="success" size="sm">\s*\{t\('supplierInvRecorded'\)\}/)
+  const side = DETAIL.slice(DETAIL.indexOf('<SupplierInvoicePaymentCard'))
+  assert.ok(side.indexOf('<SupplierInvoicePaymentCard') < side.indexOf("t('supplierInvFactsCard')"))
+  assert.ok(side.indexOf("t('supplierInvFactsCard')") < side.indexOf('<SupplierInvoiceLogCard'))
+  assert.match(DETAIL, /<SupplierInvoicePaymentCard\s+invoice=\{invoice\}\s+canManage=\{canManage\}\s+onChanged=\{\(\) => void reload\(\)\}/)
+  // The log is read again with the invoice.
+  assert.match(DETAIL, /const reload = useCallback\(async \(\) => \{\s+setLogKey\(\(key\) => key \+ 1\)/)
+  assert.match(DETAIL, /<SupplierInvoiceLogCard invoiceId=\{invoice\.id\} reloadKey=\{logKey\} \/>/)
+})
+
+test('a paid invoice: add, remove and delete are off with the reason; the header and the file stay', () => {
+  assert.match(DETAIL, /const frozen = !supplierPaymentActions\(paymentStatus\)\.changeUnits/)
+  const menu = between(DETAIL, 'const optionsMenu = canManage ? (', ') : null')
+  const item = (key) => between(menu, '<DropdownMenuItem', `{t('${key}')}`).split('<DropdownMenuItem').pop()
+  assert.doesNotMatch(item('supplierInvEdit'), /disabled/)
+  assert.match(item('supplierInvAddUnits'), /disabled=\{frozen\}/)
+  assert.match(item('supplierInvRemoveUnits'), /disabled=\{frozen \|\| lines\.length < 2\}/)
+  assert.match(item('supplierInvDelete'), /disabled=\{frozen\}/)
+  assert.match(menu, /\{frozen && \(\s*<DropdownMenuLabel[^>]*>\s*\{t\('supplierPayFrozen'\)\}/)
+  // The file button is not tied to the payment.
+  assert.doesNotMatch(between(DETAIL, 'actions={', 'optionsMenu}'), /frozen|paymentStatus/)
+})
+
+test('the card: each state shows what the drawing shows, the actions only with purchasing.manage', () => {
+  const card = between(PAYMENT, 'export function SupplierInvoicePaymentCard(', '\ntype Refused')
+  // Waiting: the state and the amount due with VAT; «تسجيل السداد», «ايقاف السداد».
+  assert.match(card, /label: t\('supplierPayState'\),\s+value: t\('supplierPayUnpaid'\)/)
+  assert.match(card, /label: t\('supplierPayAmountDue'\)[\s\S]*?<Price value=\{invoice\.total\} \/>[\s\S]*?t\('supplierPayWithVat'\)/)
+  // Paid: the date, the amount in full, who recorded it.
+  assert.match(card, /label: t\('supplierPayDate'\)[\s\S]*?formatDate\(invoice\.paid_on\)/)
+  assert.match(card, /t\('supplierPayFull'\)/)
+  assert.match(card, /label: t\('supplierPayRecordedBy'\),\s+value: byLine\(invoice\.paid_by_name, invoice\.paid_at\)/)
+  // Held: the note in an amber notice, who held it.
+  assert.match(card, /status === 'held' && invoice\.hold_note && \(\s*<Notice\s+tone="warning"/)
+  assert.match(card, /label: t\('supplierPayHeldBy'\),\s+value: byLine\(invoice\.held_by_name, invoice\.held_at\)/)
+  // The buttons follow supplierPaymentActions, all behind canManage.
+  const buttons = between(card, '{canManage && (\n        <div', '</div>\n      )}')
+  for (const [flag, key] of [
+    ['pay', 'supplierPayRecord'],
+    ['hold', 'supplierPayHold'],
+    ['undo', 'supplierPayUndo'],
+    ['release', 'supplierPayRelease'],
+    ['editNote', 'supplierPayEditNote'],
+  ])
+    assert.match(buttons, new RegExp(`\\{actions\\.${flag} && \\([\\s\\S]*?t\\('${key}'\\)`), flag)
+  assert.match(card, /\{canManage && \(\s*<>\s*<PayDialog/)
+  // The undo and the release ask a confirmation.
+  assert.match(card, /<ConfirmDialog\s+open=\{dialog === 'undo'\}[\s\S]*?undoSupplierInvoicePaid\(invoice\.id\)/)
+  assert.match(card, /<ConfirmDialog\s+open=\{dialog === 'release'\}[\s\S]*?releaseSupplierInvoiceHold\(invoice\.id\)/)
+})
+
+test('the dialogs: a date not after today, a required note of 500 at most, no list of reasons', () => {
+  const pay = between(PAYMENT, 'function PayDialog(', '\n/** «ايقاف السداد»')
+  assert.match(pay, /if \(!paidOn \|\| paidOn > saudiDateKey\(\)\) \{\s+setFieldError\('supplierPayErrDate'\)/)
+  assert.match(pay, /max=\{today\}/)
+  assert.match(pay, /setSupplierInvoicePaid\(invoice\.id, paidOn\)/)
+  assert.match(pay, /<Price value=\{invoice\.total\} \/>/)
+  assert.match(pay, /t\('supplierPayWholeNotice'\)\.replace\('\{units\}', units\)/)
+  const hold = between(PAYMENT, 'function HoldDialog(', '\n/**\n * «سجل الفاتورة»')
+  assert.match(hold, /setFieldError\('supplierPayErrNoteRequired'\)/)
+  assert.match(hold, /trimmed\.length > SUPPLIER_HOLD_NOTE_MAX/)
+  assert.match(hold, /<Field\s+label=\{t\('supplierPayNote'\)\}\s+required/)
+  assert.match(hold, /maxLength=\{SUPPLIER_HOLD_NOTE_MAX\}/)
+  assert.match(hold, /setSupplierInvoiceHold\(invoice\.id, trimmed\)/)
+  // «تعديل الملاحظة» opens the same dialog on the stored note.
+  assert.match(hold, /setNote\(editing \? \(invoice\.hold_note \?\? ''\) : ''\)/)
+  assert.doesNotMatch(PAYMENT, /<Select|RadioGroup|reason_code|holdReason/)
+  // Both say they are for the whole invoice and how many units it has.
+  assert.match(PAYMENT, /const units = unitsWords\(invoice\.units, lang\)/)
+  assert.match(hold, /t\('supplierPayHoldNotice'\)\.replace\('\{units\}', units\)/)
+})
+
+test('a refusal: under its field, else a toast and a reload when the state moved', () => {
+  const refused = between(PAYMENT, 'const refused = (', '\n  const done')
+  assert.match(refused, /STALE_TOKENS\.includes\(token\)[\s\S]*?setDialog\(null\)[\s\S]*?tone: 'danger'[\s\S]*?onChanged\(\)/)
+  assert.match(refused, /SUPPLIER_PAYMENT_FIELD_TOKENS\[token\]/)
+  for (const token of ['supplier_invoice_not_found', 'supplier_invoice_already_paid', 'supplier_invoice_on_hold', 'supplier_invoice_not_paid', 'supplier_invoice_not_held'])
+    assert.match(between(PAYMENT, 'const STALE_TOKENS = [', ']'), new RegExp(`'${token}'`))
+  const confirm = between(PAYMENT, 'const confirm = async (', '\n  const facts')
+  assert.match(confirm, /if \(saving\) return/)
+  assert.match(confirm, /toast\(\{\s+title: t\(supplierPaymentErrorMessage\(result\.error\)\),\s+tone: 'danger',\s+\}\)/)
+})
+
+test('the log card: newest first, an error state with a retry, empty said plainly', () => {
+  const log = PAYMENT.slice(PAYMENT.indexOf('export function SupplierInvoiceLogCard('))
+  assert.match(log, /fetchSupplierInvoiceEvents\(invoiceId, signal\)/)
+  assert.match(log, /SUPPLIER_INVOICE_EVENT_LABEL_KEYS\[event\.event_type\]/)
+  assert.match(log, /supplierInvoiceEventDetail\(event, formatDate\)/)
+  assert.match(log, /t\('supplierPayLogError'\)/)
+  assert.match(log, /t\('retry'\)/)
+  assert.match(log, /emptyLabel=\{t\('supplierPayLogEmpty'\)\}/)
+  assert.match(log, /\[load, reloadKey, retry\]/)
+})
+
+// --- The copy -------------------------------------------------------------------------------
+
+function block(lang) {
+  const start = TRANSLATIONS.indexOf(lang === 'ar' ? '  ar: {' : '  en: {')
+  assert.ok(start >= 0, lang)
+  return TRANSLATIONS.slice(start)
+}
+
+test('every key of the payment has Arabic and English, the Arabic without hamza on alif', () => {
+  const keys = new Set()
+  for (const source of [PAYMENT, DETAIL, read('src', 'lib', 'supplierInvoices.ts')])
+    for (const [, key] of source.matchAll(/'(supplierPay\w+|supplierInvErrPaid)'/g)) keys.add(key)
+  assert.ok(keys.size > 40, String(keys.size))
+  const ar = block('ar')
+  const en = block('en')
+  const enStart = TRANSLATIONS.indexOf('  en: {')
+  for (const key of keys) {
+    const arMatch = TRANSLATIONS.slice(0, enStart).match(new RegExp(`\\n    ${key}: '([^']*)'`))
+    const enMatch = en.match(new RegExp(`\\n    ${key}: '([^']*)'`))
+    assert.ok(arMatch, `ar ${key}`)
+    assert.ok(enMatch, `en ${key}`)
+    assert.doesNotMatch(arMatch[1], /[أإآ]/, key)
+  }
+  assert.ok(ar)
+  // His words and the drawn ones.
+  const ar1 = (key) => TRANSLATIONS.slice(0, enStart).match(new RegExp(`\\n    ${key}: '([^']*)'`))[1]
+  assert.equal(ar1('supplierPayUnpaid'), 'بانتظار السداد')
+  assert.equal(ar1('supplierPayPaid'), 'مسدد')
+  assert.equal(ar1('supplierPayHeld'), 'موقوف عن السداد')
+  assert.equal(ar1('supplierPayRecord'), 'تسجيل السداد')
+  assert.equal(ar1('supplierPayHold'), 'ايقاف السداد')
+  assert.equal(ar1('supplierPayUndo'), 'التراجع عن السداد')
+  assert.equal(ar1('supplierPayRelease'), 'الغاء الايقاف')
+  assert.equal(ar1('supplierPayEditNote'), 'تعديل الملاحظة')
+  assert.equal(ar1('supplierPayLog'), 'سجل الفاتورة')
+  assert.equal(ar1('supplierPayReleaseDesc'), 'ترجع الفاتورة {number} الى بانتظار السداد، وتبقى ملاحظة الايقاف في سجلها.')
+  assert.equal(ar1('supplierPayHoldNotice'), 'يوقف سداد الفاتورة كلها: {units}.')
+  assert.equal(ar1('supplierPayNoteHint'), 'اكتب سبب الايقاف، حتى 500 حرف. تظهر الملاحظة في صفحة الفاتورة وفي المفوتر.')
+  assert.equal(ar1('supplierInvErrPaid'), 'الفاتورة {number} مسددة، تراجع عن السداد اول.')
+  assert.equal(ar1('supplierPayFrozen'), 'الفاتورة مسددة، تراجع عن السداد اول')
+})
