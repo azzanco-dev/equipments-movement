@@ -1458,7 +1458,10 @@ const SUPPLIER_DUES_SEARCH_PLACEHOLDER: DataListConfig['searchPlaceholder'] = {
   en: 'Search by unit, plate or company number',
 }
 
-/** «بانتظار الفوترة»: by the unit's number (the drawing's sort button). */
+/** «بانتظار الفوترة»: by the unit's number (the drawing's sort button); every
+ *  sortable column of the table is in the menu too (owner 2026-12-15, «نبغى
+ *  نضيف فرز الاعمدة, مثل فرز فاتورة المبيعات, الاجراءات حسب التسليم»). The
+ *  order of each key: `supplierDuesOrder` in `src/lib/supplierDues.ts`. */
 export const supplierDuesWaitingListConfig: DataListConfig = {
   id: 'supplierDuesWaiting',
   searchPlaceholder: SUPPLIER_DUES_SEARCH_PLACEHOLDER,
@@ -1468,7 +1471,10 @@ export const supplierDuesWaitingListConfig: DataListConfig = {
   filterFields: SUPPLIER_DUES_FILTER_FIELDS,
   sortableFields: [
     { key: 'equipment_code', label: { ar: 'رقم المعدة', en: 'Unit number' } },
+    { key: 'project', label: 'supplierDuesSortProject' },
     { key: 'due_amount', label: 'supplierWaitDue' },
+    { key: 'sales_invoice', label: 'supplierWaitSalesInvoice' },
+    { key: 'actions', label: 'supplierDuesSortDelivery' },
   ],
 }
 
@@ -1487,7 +1493,9 @@ export const supplierDuesInvoicedListConfig: DataListConfig = {
       label: { ar: 'فاتورة المورد', en: 'Supplier invoice' },
     },
     { key: 'equipment_code', label: { ar: 'رقم المعدة', en: 'Unit number' } },
+    { key: 'project', label: 'supplierDuesSortProject' },
     { key: 'due_amount', label: 'supplierWaitDue' },
+    { key: 'payment', label: 'supplierExportPayStatus' },
   ],
 }
 

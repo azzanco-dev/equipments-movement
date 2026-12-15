@@ -439,7 +439,7 @@ test('«السداد» on each unit row: the badge, the date under «مسدد»,
   // No payment action on the row (the drawing's proposal: from the invoice page only).
   assert.doesNotMatch(cell, /onClick|setSupplierInvoice|Button/)
   const columns = between(SCREEN, 'const invoicedColumns: DataTableColumn', 'const banded')
-  assert.match(columns, /key: 'payment',\s+header: t\('supplierDuesPayColumn'\),\s+width: '16%',\s+cell: paymentCell,\s+\},\s+\]$/m)
+  assert.match(columns, /key: 'payment',\s+header: t\('supplierDuesPayColumn'\),\s+sortLabel: t\('supplierExportPayStatus'\),\s+sortable: true,\s+width: '16%',\s+cell: paymentCell,\s+\},\s+\]$/m)
 })
 
 test('the strip: the three payment cards from supplier_dues_stats, before VAT, in the drawn colours', () => {
@@ -514,4 +514,73 @@ test('the strip is the installments figure cards, shared from the ui, the instal
   assert.match(strip, /className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5"/)
   assert.match(SCREEN, /const STRIP_PAYMENT_ICON: Record<SupplierPaymentStatus, ReactNode> = \{\s+unpaid: <Hourglass \/>,\s+paid: <CircleCheck \/>,\s+held: <CirclePause \/>,\s+\}/)
   assert.deepEqual(plain(lib.SUPPLIER_PAYMENT_TONE), { unpaid: 'info', paid: 'success', held: 'warning' })
+})
+
+test('the column sorts: server-side orders over the view\'s real columns, each ending in row_id', () => {
+  // Owner 2026-12-15: «نبغى نضيف فرز الاعمدة, مثل فرز فاتورة المبيعات,
+  // الاجراءات حسب التسليم».
+  const order = (sort, dir) =>
+    plain(dues.supplierDuesOrder(sort, dir)).map(
+      (o) => `${o.column} ${o.ascending ? 'asc' : 'desc'}${o.nullsFirst ? ' nullsfirst' : ''}`,
+    )
+  const tail = ['equipment_code asc', 'row_id asc']
+  assert.deepEqual(order('equipment_code', 'desc'), ['equipment_code desc', 'row_id asc'])
+  assert.deepEqual(order('nonsense', 'asc'), ['equipment_code asc', 'row_id asc'])
+  assert.deepEqual(order('due_amount', 'desc'), ['due_amount desc', ...tail])
+  assert.deepEqual(order('project', 'asc'), ['company_name_ar asc', 'project_name_ar asc', ...tail])
+  assert.deepEqual(order('project', 'desc'), ['company_name_ar desc', 'project_name_ar desc', ...tail])
+  assert.deepEqual(order('sales_invoice', 'asc'), ['sales_invoice_number asc', ...tail])
+  // «الاجراءات حسب التسليم»: to deliver, delivered (oldest first), nothing to
+  // do; the other way: the newest delivered first.
+  assert.deepEqual(order('actions', 'asc'), ['not_delivered desc', 'delivered_at asc', ...tail])
+  assert.deepEqual(order('actions', 'desc'), ['delivered_at desc', 'not_delivered desc', ...tail])
+  // «السداد»: unpaid, held, paid (by the date), and back.
+  assert.deepEqual(order('payment', 'asc'), [
+    'supplier_invoice_paid_on asc nullsfirst',
+    'supplier_invoice_payment_status desc',
+    ...tail,
+  ])
+  assert.deepEqual(order('payment', 'desc'), [
+    'supplier_invoice_paid_on desc',
+    'supplier_invoice_payment_status asc',
+    ...tail,
+  ])
+  // Empty values last everywhere but the payment's own step.
+  for (const sort of dues.SUPPLIER_DUES_SORTS)
+    for (const dir of ['asc', 'desc'])
+      for (const o of dues.supplierDuesOrder(sort, dir))
+        if (o.column !== 'supplier_invoice_paid_on') assert.equal(o.nullsFirst, false, `${sort} ${dir} ${o.column}`)
+  // 'unpaid' > 'held' > … : «بانتظار السداد» before «موقوف» when descending.
+  assert.ok('unpaid' > 'held')
+  // Every ordered column is a column of the view (a wrong name is a refusal
+  // at run time, not a compile error).
+  const view = between(MIGRATION, 'CREATE OR REPLACE VIEW public.supplier_dues_unit_months', 'COMMENT ON VIEW public.supplier_dues_unit_months')
+  const select = view.slice(view.lastIndexOf('\nSELECT'))
+  for (const sort of dues.SUPPLIER_DUES_SORTS)
+    for (const dir of ['asc', 'desc'])
+      for (const { column } of dues.supplierDuesOrder(sort, dir))
+        assert.match(select, new RegExp(`(\\bb\\.${column},|AS ${column}\\b|\\bb\\.${column}\\n)`), column)
+
+  // The headers and the menu: the same keys on each tab.
+  const configs = read('src', 'lib', 'listConfigs.ts')
+  const keysOf = (name) => {
+    const block = between(configs, `export const ${name}: DataListConfig = {`, '\n}\n')
+    return [...block.slice(block.indexOf('sortableFields')).matchAll(/key: '(\w+)'/g)].map((m) => m[1])
+  }
+  assert.deepEqual(keysOf('supplierDuesWaitingListConfig'), ['equipment_code', 'project', 'due_amount', 'sales_invoice', 'actions'])
+  assert.deepEqual(keysOf('supplierDuesInvoicedListConfig'), ['supplier_invoice_number', 'equipment_code', 'project', 'due_amount', 'payment'])
+  for (const key of [...keysOf('supplierDuesWaitingListConfig'), ...keysOf('supplierDuesInvoicedListConfig')])
+    assert.ok(dues.SUPPLIER_DUES_SORTS.includes(key), key)
+  const waiting = between(SCREEN, 'const waitingColumns: DataTableColumn', 'const invoicedColumns')
+  const project = between(SCREEN, 'const projectColumn: DataTableColumn', 'cell:')
+  assert.match(project, /sortLabel: t\('supplierDuesSortProject'\),\s+sortable: true,/)
+  assert.match(waiting, /key: 'sales_invoice',\s+header: t\('supplierWaitSalesInvoice'\),\s+sortable: true,/)
+  assert.match(waiting, /key: 'actions',\s+header: t\('supplierWaitActions'\),[\s\S]*?sortLabel: t\('supplierDuesSortDelivery'\),\s+sortable: true,/)
+  // «الساعات» does not sort: the cell shows hours or days by the price unit,
+  // and the view has no column of the figure shown (a migration).
+  assert.doesNotMatch(between(SCREEN, 'const hoursColumn', 'const salesInvoiceOf'), /sortable/)
+  const enStart = TRANSLATIONS.indexOf('  en: {')
+  const ar1 = (key) => TRANSLATIONS.slice(0, enStart).match(new RegExp(`\\n    ${key}: '([^']*)'`))[1]
+  assert.equal(ar1('supplierDuesSortProject'), 'الشركة والمشروع')
+  assert.equal(ar1('supplierDuesSortDelivery'), 'حالة التسليم')
 })

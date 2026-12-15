@@ -366,3 +366,87 @@ export function bandedInvoiceRows(
   }
   return banded
 }
+
+// --- The order ---------------------------------------------------------------------------
+
+/**
+ * The sorts of the two tabs (owner 2026-12-15, «نبغى نضيف فرز الاعمدة, مثل
+ * فرز فاتورة المبيعات, الاجراءات حسب التسليم»), each a column key of the
+ * table: «المعدة», «المستحق», «فاتورة المورد» (stage 3), and since then
+ * «المشروع» (the company's name, then the project's), «فاتورة المبيعات»,
+ * «الاجراءات» by the delivery and «السداد». Anything else falls back to the
+ * unit's number.
+ */
+export const SUPPLIER_DUES_SORTS = [
+  'equipment_code',
+  'due_amount',
+  'supplier_invoice_number',
+  'project',
+  'sales_invoice',
+  'actions',
+  'payment',
+] as const
+export type SupplierDuesSort = (typeof SUPPLIER_DUES_SORTS)[number]
+
+/** One `order` of the reader: a real column of `supplier_dues_unit_months`. */
+export interface SupplierDuesOrderTerm {
+  column: string
+  ascending: boolean
+  nullsFirst: boolean
+}
+
+const term = (
+  column: string,
+  ascending: boolean,
+  nullsFirst = false,
+): SupplierDuesOrderTerm => ({ column, ascending, nullsFirst })
+
+/**
+ * The reader's order for a sort and a direction: the chosen terms, then the
+ * unit's number, then `row_id` (a page never repeats or skips a row). Empty
+ * values go last in both directions. Two sorts are made of several columns
+ * (PostgREST orders by columns, not expressions):
+ * - «الاجراءات» ascending: the units to deliver first (`not_delivered`), then
+ *   the delivered ones by `delivered_at`, then the rows with nothing to do;
+ *   descending: the newest delivered first, then the units to deliver, then
+ *   the rest.
+ * - «السداد» ascending: بانتظار السداد، موقوف عن السداد، مسدد (by the payment
+ *   date) — the unpaid and held rows have no `paid_on`, and «unpaid» sorts
+ *   after «held» —; descending the other way round, the newest paid first.
+ */
+export function supplierDuesOrder(
+  sort: string,
+  direction: 'asc' | 'desc',
+): SupplierDuesOrderTerm[] {
+  const asc = direction === 'asc'
+  const key: SupplierDuesSort = (SUPPLIER_DUES_SORTS as readonly string[]).includes(sort)
+    ? (sort as SupplierDuesSort)
+    : 'equipment_code'
+  const terms: SupplierDuesOrderTerm[] =
+    key === 'equipment_code'
+      ? [term('equipment_code', asc)]
+      : key === 'due_amount'
+        ? [term('due_amount', asc)]
+        : key === 'supplier_invoice_number'
+          ? [term('supplier_invoice_number', asc)]
+          : key === 'project'
+            ? [term('company_name_ar', asc), term('project_name_ar', asc)]
+            : key === 'sales_invoice'
+              ? [term('sales_invoice_number', asc)]
+              : key === 'actions'
+                ? asc
+                  ? [term('not_delivered', false), term('delivered_at', true)]
+                  : [term('delivered_at', false), term('not_delivered', false)]
+                : asc
+                  ? [
+                      term('supplier_invoice_paid_on', true, true),
+                      term('supplier_invoice_payment_status', false),
+                    ]
+                  : [
+                      term('supplier_invoice_paid_on', false),
+                      term('supplier_invoice_payment_status', true),
+                    ]
+  if (key !== 'equipment_code') terms.push(term('equipment_code', true))
+  terms.push(term('row_id', true))
+  return terms
+}

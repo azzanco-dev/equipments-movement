@@ -807,6 +807,9 @@ function SupplierDuesScreen({
     // «المشروع وامر الشراء»: the project, the company, the PO pill.
     key: 'project',
     header: t('supplierWaitProjectPo'),
+    // Sorted by the company's name, then the project's (2026-12-15).
+    sortLabel: t('supplierDuesSortProject'),
+    sortable: true,
     width: '22%',
     cell: (row) => (
       <span className="flex flex-col items-start gap-0.5 whitespace-normal text-start">
@@ -943,6 +946,7 @@ function SupplierDuesScreen({
     {
       key: 'sales_invoice',
       header: t('supplierWaitSalesInvoice'),
+      sortable: true,
       hideBelow: 'lg',
       width: '15%',
       cell: (row) =>
@@ -955,6 +959,9 @@ function SupplierDuesScreen({
     {
       key: 'actions',
       header: t('supplierWaitActions'),
+      // «الاجراءات حسب التسليم» (owner 2026-12-15).
+      sortLabel: t('supplierDuesSortDelivery'),
+      sortable: true,
       width: '6.5rem',
       cell: (row) =>
         isRecordedRow(row) ? (
@@ -1072,6 +1079,8 @@ function SupplierDuesScreen({
     {
       key: 'payment',
       header: t('supplierDuesPayColumn'),
+      sortLabel: t('supplierExportPayStatus'),
+      sortable: true,
       width: '16%',
       cell: paymentCell,
     },

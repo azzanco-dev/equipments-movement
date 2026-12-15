@@ -16,6 +16,7 @@ import {
 import {
   chipFilter,
   supplierDuesArgs,
+  supplierDuesOrder,
   type SupplierDuesArgs,
   type SupplierDuesChip,
   type SupplierDuesCounts,
@@ -192,9 +193,6 @@ export interface SupplierDuesRequest extends SupplierDuesScope {
   selectableOnly?: boolean
 }
 
-/** The sorts the page allows; anything else falls back to the unit code. */
-const DUES_SORTS = ['equipment_code', 'due_amount', 'supplier_invoice_number']
-
 function duesRpc(
   scope: SupplierDuesScope,
   options: { count?: 'exact'; head?: boolean } = {},
@@ -231,21 +229,21 @@ function duesQuery(
   return query
 }
 
-/** The order: the chosen sort, then the unit code, then `row_id` (the
- *  reader's own order), so a page never repeats or skips a row. */
+/** The order of `supplierDuesOrder`: the chosen sort's columns, then the
+ *  unit code, then `row_id` (the reader's own order), so a page never
+ *  repeats or skips a row. */
 function ordered<Q extends { order: (column: string, options: object) => Q }>(
   query: Q,
   sort: string,
   direction: 'asc' | 'desc',
 ): Q {
-  const column = DUES_SORTS.includes(sort) ? sort : 'equipment_code'
-  let next = query.order(column, {
-    ascending: direction === 'asc',
-    nullsFirst: false,
-  })
-  if (column !== 'equipment_code')
-    next = next.order('equipment_code', { ascending: true, nullsFirst: false })
-  return next.order('row_id', { ascending: true })
+  let next = query
+  for (const { column, ascending, nullsFirst } of supplierDuesOrder(
+    sort,
+    direction,
+  ))
+    next = next.order(column, { ascending, nullsFirst })
+  return next
 }
 
 /**

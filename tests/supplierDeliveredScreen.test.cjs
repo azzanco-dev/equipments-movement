@@ -234,8 +234,10 @@ test('the grouped cells hold every piece of the list, and the sorts stay on the 
   assert.ok(due.indexOf("t('supplierWaitWithoutAdditional')") < due.indexOf('<Badge tone={SUPPLIER_STATUS_TONES[status]} size="sm">'))
   assert.match(due, /const status = duesBadgeStatus\(row\)/)
   assert.match(due, /t\('supplierWaitHeld'\)/)
-  // Only the unit and the due sort on «بانتظار الفوترة».
-  assert.equal((waiting.match(/sortable: true/g) ?? []).length, 1)
+  // Sortable on «بانتظار الفوترة» since 2026-12-15 («نبغى نضيف فرز
+  // الاعمدة … الاجراءات حسب التسليم»): the due, the sales invoice and the
+  // actions here, the unit and the project in their shared columns.
+  assert.equal((waiting.match(/sortable: true/g) ?? []).length, 3)
   // «فاتورة المبيعات»: the green box, a press opens the file.
   assert.match(screen, /<WaitingSalesInvoiceCell[\s\S]*?filePath=\{row\.sales_invoice_file_path \?\? null\}[\s\S]*?wrap/)
   assert.match(col('sales_invoice'), /salesInvoiceOf\(row\) \?\? <span className="text-muted">—<\/span>/)

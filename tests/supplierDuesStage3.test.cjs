@@ -238,7 +238,9 @@ test('the data layer: the page reads 0245\'s three readers; every sort ends in r
   assert.match(query, /const filter = request\.tab === 'waiting' \? chipFilter\(request\.chip\) : null/)
   assert.match(query, /if \(filter\) query = query\.eq\(filter\.column, filter\.value\)/)
   const ordered = data.slice(data.indexOf('function ordered'), data.indexOf('export async function fetchSupplierDuesPage'))
-  assert.match(ordered, /'row_id'/)
+  assert.match(ordered, /of supplierDuesOrder\(\s+sort,\s+direction,\s+\)\)\s+next = next\.order\(column, \{ ascending, nullsFirst \}\)/)
+  const lib = read('src', 'lib', 'supplierDues.ts')
+  assert.match(lib, /terms\.push\(term\('row_id', true\)\)\n  return terms/)
   // The counts follow the search; the figures over the page do not (0245).
   const counts = data.slice(data.indexOf('export async function fetchSupplierDuesCounts'), data.indexOf('export async function fetchSupplierDuesStats'))
   assert.match(counts, /p_search: scope\.search\.trim\(\) \|\| null/)
