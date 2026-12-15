@@ -149,7 +149,13 @@ test('«خيارات»: green once delivered, grey otherwise, the menu by the ro
   assert.match(menu, /\{actions\.undo && \(\s+<DropdownMenuItem\s+icon=\{<Undo2 size=\{15\} \/>\}\s+onSelect=\{\(\) => onUndo\(row\)\}/)
   // Nothing allowed (no purchasing.manage): the light green mark when
   // delivered, else nothing.
-  assert.match(cell, /if \(!actions\.menu\)\s+return deliveredText \? \(\s+<Badge size="sm" tone="success">\s+\{deliveredText\}/)
+  const reader = cell.slice(cell.indexOf('if (!actions.menu) {'), cell.indexOf('<DropdownMenu>'))
+  assert.match(reader, /if \(!deliveredText\) return null/)
+  assert.match(reader, /<Badge size="sm" tone="success">\s+\{deliveredText\}/)
+  // Who delivered it, one hover or focus away, only when the name is known.
+  assert.match(reader, /return by \? \(\s+<Tooltip content=\{t\('supplierDelivBy'\)\.replace\('\{name\}', by\)\}>\s+<span\s+tabIndex=\{0\}/)
+  assert.match(reader, /\) : \(\s+badge\s+\)/)
+  assert.ok(cell.indexOf('const by = row.delivered_by_name || null') < cell.indexOf('if (!actions.menu) {'))
   // The shared Button's light green kind, tokens only.
   const button = read('src', 'components', 'ui', 'Button.tsx')
   assert.match(button, /export type ButtonVariant = 'primary' \| 'outline' \| 'ghost' \| 'danger' \| 'success'/)

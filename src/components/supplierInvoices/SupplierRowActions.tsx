@@ -26,7 +26,7 @@ import { rowActions } from '@/lib/supplierInvoices'
  * delivered, «سُلم في {date}», «بواسطة: …» and «تراجع عن التسليم» — each only
  * when the row allows it (`rowActions`); nothing allowed, no button. Without
  * `purchasing.manage` a delivered row shows the light green «سُلم في {date}»
- * and any other row nothing.
+ * (its tooltip «بواسطة: …» when the name is known) and any other row nothing.
  */
 export function SupplierRowActions({
   row,
@@ -65,14 +65,30 @@ export function SupplierRowActions({
     </>
   ) : null
 
-  if (!actions.menu)
-    return deliveredText ? (
+  const by = row.delivered_by_name || null
+  if (!actions.menu) {
+    if (!deliveredText) return null
+    const badge = (
       <Badge size="sm" tone="success">
         {deliveredText}
       </Badge>
-    ) : null
+    )
+    // A reader still learns who delivered it: «بواسطة: …» on hover or
+    // keyboard focus (the lead's go of 2026-12-15).
+    return by ? (
+      <Tooltip content={t('supplierDelivBy').replace('{name}', by)}>
+        <span
+          tabIndex={0}
+          className="inline-flex rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          {badge}
+        </span>
+      </Tooltip>
+    ) : (
+      badge
+    )
+  }
 
-  const by = row.delivered_by_name || null
   return (
     <DropdownMenu>
       <Tooltip content={deliveredText} disabled={!deliveredText}>
