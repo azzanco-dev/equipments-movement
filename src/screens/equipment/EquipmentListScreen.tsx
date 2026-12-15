@@ -218,7 +218,12 @@ export function EquipmentListScreen(_props: EquipmentListScreenProps = {}) {
 
   // The state select's counts: the units under the other filters beside the
   // search (not the search itself), one head count per choice. A failed
-  // count shows no number.
+  // count shows no number. The counts by state read the view
+  // `equipment_state_rows` (migration 0248, owner 2026-12-15, «ليش صفحة
+  // المعدات تثقل على الكل؟»): it computes every unit's state in one pass and
+  // carries the list's filter columns under the same names. Counting on
+  // `equipment` by the computed field ran the state once per unit for each
+  // of the five counts (about 7 s each when sent together).
   const countFilters = useMemo(
     () => withoutStateFilter(list.filters),
     [list.filters],
@@ -226,17 +231,19 @@ export function EquipmentListScreen(_props: EquipmentListScreenProps = {}) {
   useEffect(() => {
     const controller = new AbortController()
     setStateCounts({})
-    const base = () =>
+    const base = (table: 'equipment' | 'equipment_state_rows') =>
       applyListFilters(
-        supabase.from('equipment').select('id', { count: 'exact', head: true }),
+        supabase.from(table).select('id', { count: 'exact', head: true }),
         countFilters,
         ALLOWED_FILTERS,
       )
     for (const choice of ['all', ...STATE_CHOICES] as const) {
       const request =
         choice === 'all'
-          ? base()
-          : base().in('equipment_state', [...STATE_CHOICE_VALUES[choice]])
+          ? base('equipment')
+          : base('equipment_state_rows').in('equipment_state', [
+              ...STATE_CHOICE_VALUES[choice],
+            ])
       void request.abortSignal(controller.signal).then(({ count, error }) => {
         if (controller.signal.aborted || error || count === null) return
         setStateCounts((current) => ({ ...current, [choice]: count }))
