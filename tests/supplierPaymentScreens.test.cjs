@@ -664,8 +664,8 @@ test('the amount cards show the total with VAT and the VAT inside it; the units 
   assert.match(foot, /t\('supplierDuesStatVatPart'\)\.split\('\{vat\}'\)/)
   assert.match(foot, /<span className="block">\s+\{before\}\s+<Price value=\{stripAmount\(amount\)\.vat\} \/>\s+\{after\}\s+<\/span>\s+<span className="block">\{units\}<\/span>/)
   const enStart = TRANSLATIONS.indexOf('  en: {')
-  assert.ok(TRANSLATIONS.slice(0, enStart).includes("    supplierDuesStatVatPart: 'منها ضريبة {vat}',\n"))
-  assert.ok(TRANSLATIONS.slice(enStart).includes("    supplierDuesStatVatPart: 'incl. VAT {vat}',\n"))
+  assert.ok(TRANSLATIONS.slice(0, enStart).includes("    supplierDuesStatVatPart: 'الضريبة: {vat}',\n"))
+  assert.ok(TRANSLATIONS.slice(enStart).includes("    supplierDuesStatVatPart: 'VAT: {vat}',\n"))
   // The installments' cards pass no footLines: one line, as before.
   for (const file of ['InstallmentsDashboardTab.tsx', 'InstallmentsContractsTab.tsx', 'InstallmentsFinanciersTab.tsx'])
     assert.doesNotMatch(read('src', 'components', 'installments', file), /footLines/, file)
