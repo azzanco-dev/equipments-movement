@@ -393,8 +393,8 @@ test('the stage-2 copy: one Arabic and one English block, his words, no hamza-al
   // Invoice 000283: typed 11,499.84 against 10,000.00 + VAT 1,500.00.
   const c = lib.compareSupplierAmount('11499.84', '11500.00')
   assert.equal(c.kind, 'less')
-  assert.equal(ar.get('supplierInvDiffLess').replace('{amount}', lib.formatAmount(c.value)), 'ينقص 0.16 عن المحسوب')
-  assert.equal(ar.get('supplierInvAmountLess').replace('{amount}', lib.formatAmount(c.value)), 'مبلغ المورد ينقص 0.16 عن المحسوب. راجع الساعات او السعر.')
+  assert.equal(ar.get('supplierInvDiffLess').replace('{amount}', lib.formatAmount(c.value)), 'ينقص 0.16 عن المستحق')
+  assert.equal(ar.get('supplierInvAmountLess').replace('{amount}', lib.formatAmount(c.value)), 'مبلغ المورد ينقص 0.16 عن المستحق. راجع الساعات او السعر.')
   assert.equal(ar.get('supplierInvStaysWaiting'), 'تبقى بانتظار فاتورة المورد')
   // Every key the stage-2 files and the lib use exists.
   const all = new Map([...blockEntries(read('src', 'i18n', 'translations.ts'))])

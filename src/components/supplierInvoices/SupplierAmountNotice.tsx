@@ -8,7 +8,7 @@ import {
 
 /**
  * The supplier's amount against the computed invoice total WITH VAT (both
- * include it since 2026-12-14): a warning naming the difference («مبلغ المورد يزيد 1,200.00 عن المحسوب»)
+ * include it since 2026-12-14): a warning naming the difference («مبلغ المورد يزيد 1,200.00 عن المستحق»)
  * that never blocks a save; nothing when they match or no amount is typed.
  */
 export function SupplierAmountNotice({
@@ -40,7 +40,7 @@ export function SupplierAmountNotice({
   )
 }
 
-/** The short hint under the supplier's amount («يزيد 1,200.00 عن المحسوب»). */
+/** The short hint under the supplier's amount («يزيد 1,200.00 عن المستحق»). */
 export function supplierAmountHintKey(
   supplierAmount: SupplierInvoiceRow['supplier_amount'],
   total: SupplierInvoiceRow['total'],
