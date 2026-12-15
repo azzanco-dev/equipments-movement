@@ -584,3 +584,17 @@ test('the column sorts: server-side orders over the view\'s real columns, each e
   assert.equal(ar1('supplierDuesSortProject'), 'الشركة والمشروع')
   assert.equal(ar1('supplierDuesSortDelivery'), 'حالة التسليم')
 })
+
+test('«جاهز للفوترة» is «بانتظار الفوترة» on the supplier page (the chip, the badge, the export)', () => {
+  // Owner 2026-12-15: «وجاهز للفوترة خليه بانتظار الفوترة».
+  const enStart = TRANSLATIONS.indexOf('  en: {')
+  assert.ok(TRANSLATIONS.slice(0, enStart).includes("    supplierWaitStatusReady: 'بانتظار الفوترة',\n"))
+  assert.ok(TRANSLATIONS.slice(enStart).includes("    supplierWaitStatusReady: 'Waiting for invoicing',\n"))
+  // No supplier key keeps the old word.
+  assert.doesNotMatch(TRANSLATIONS, /\n    supplier\w+: '[^'\n]*جاهز للفوترة/)
+  assert.equal(dues.SUPPLIER_DUES_CHIP_LABEL_KEYS.ready, 'supplierWaitStatusReady')
+  assert.equal(lib.SUPPLIER_STATUS_LABEL_KEYS.ready, 'supplierWaitStatusReady')
+  assert.match(EXPORT, /value: \(row\) => t\(SUPPLIER_STATUS_LABEL_KEYS\[duesBadgeStatus\(row\)\]\)/)
+  // The tab keeps its name.
+  assert.ok(TRANSLATIONS.slice(0, enStart).includes("    supplierWaitTab: 'بانتظار الفوترة',\n"))
+})
