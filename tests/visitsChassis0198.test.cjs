@@ -58,7 +58,9 @@ test('no later migration re-creates the view without the chassis', () => {
 test('the visits lists select and search the chassis', () => {
   const s = read('src', 'lib', 'visitsList.ts')
   const select = s.slice(s.indexOf('export const EQUIPMENT_VISITS_SELECT'))
-  assert.match(select.slice(0, select.indexOf('\n\n')), /,equipment_chassis_number'/)
+  // The chassis column is selected (`last_created_at` follows it since
+  // 2026-11-28).
+  assert.match(select.slice(0, select.indexOf('\n\n')), /,equipment_chassis_number[,']/)
   const fields = s.slice(s.indexOf('export const VISIT_SEARCH_FIELDS'))
   const list = fields.slice(0, fields.indexOf('] as const'))
   assert.match(list, /'equipment_plate_number',[\s\S]*'equipment_chassis_number',/)
