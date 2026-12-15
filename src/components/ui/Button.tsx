@@ -3,7 +3,7 @@ import { Slot } from 'radix-ui'
 import { Loader2 } from 'lucide-react'
 import { cn } from './cn'
 
-export type ButtonVariant = 'primary' | 'outline' | 'ghost' | 'danger'
+export type ButtonVariant = 'primary' | 'outline' | 'ghost' | 'danger' | 'success'
 export type ButtonSize = 'sm' | 'md'
 
 const base =
@@ -15,6 +15,11 @@ const variants: Record<ButtonVariant, string> = {
   ghost: 'text-fg hover:bg-surface-hover',
   danger:
     'border border-transparent bg-danger-soft text-danger hover:border-danger',
+  // Owner 2026-12-15 («لون اخضر اذا تم التسليم ورمادي اذا ماتم»; the library's
+  // «زر» النوع=نجاح): light green, never a saturated fill. Hover lays 8% of
+  // the success colour over the soft fill.
+  success:
+    'border border-success bg-success-soft text-success hover:bg-[color-mix(in_srgb,var(--success)_8%,var(--success-soft))]',
 }
 
 const sizes: Record<ButtonSize, string> = {

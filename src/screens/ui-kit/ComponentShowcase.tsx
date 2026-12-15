@@ -106,6 +106,7 @@ export function ButtonsShowcase() {
         <Button variant="danger" icon={<Trash2 size={15} />}>
           حذف
         </Button>
+        <Button variant="success">سُلم</Button>
       </Row>
       <Row label="مع ايقونة">
         <Button variant="primary" icon={<LogIn size={16} />}>
@@ -136,6 +137,12 @@ export function ButtonsShowcase() {
           معطل
         </Button>
         <Button variant="outline" disabled>
+          معطل
+        </Button>
+        <Button variant="success" size="sm">
+          خيارات
+        </Button>
+        <Button variant="success" size="sm" disabled>
           معطل
         </Button>
       </Row>
