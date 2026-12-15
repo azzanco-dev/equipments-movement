@@ -180,7 +180,9 @@ test('the grouped cells hold every piece of the list, and the sorts stay on the 
     /template=\{t\('supplierWaitAdditional'\)\}\s+value=\{supplierAdditional\}/,
     /\{canManage && !invoicedTab && recorded && !row\.supplier_invoice_id && \(\s+<IconButton/,
     /onClick=\{\(\) => setEditing\(recorded\)\}/,
-    /<Price\s+value=\{row\.supplier_price\}\s+unit=\{row\.supplier_rate_unit \?\? undefined\}/,
+    // Stage 2 (0244): the price through SupplierPrice, with the struck PO
+    // price while a month price applies.
+    /<SupplierPrice\s+price=\{row\.supplier_price\}\s+unit=\{row\.supplier_rate_unit\}\s+poPrice=\{shownMonthPrice\(row\)\?\.poPrice \?\? null\}/,
     /t\('supplierWaitAdditionalPrice'\)[\s\S]*?value=\{row\.supplier_additional_amount\}/,
   ])
     assert.match(hours, piece)
@@ -229,7 +231,11 @@ test('«بانتظار الفوترة» fits the content width: the frame\'s sha
   assert.match(columns, /<PoPill\s+className="mt-0\.5 whitespace-nowrap"/)
   assert.match(columns, /<span className="whitespace-nowrap font-semibold">\s+<Price value=\{row\.due_amount\} \/>/)
   assert.match(hours, /<span className="whitespace-nowrap">\s+<SupplierQuantity/)
-  assert.match(hours, /<span className="whitespace-nowrap">\s+<Price\s+value=\{row\.supplier_price\}/)
+  assert.match(hours, /<SupplierPrice\s+price=\{row\.supplier_price\}/)
+  assert.match(
+    read('src', 'components', 'supplierInvoices', 'SupplierPrice.tsx'),
+    /<span className="whitespace-nowrap">\s+<Price value=\{price\}/,
+  )
   assert.doesNotMatch(columns, /!whitespace-normal/)
   assert.match(screen, /canOpenPage=\{canOpenSalesInvoice\}\s+wrap\s+\/>/)
   // The tick without end padding.

@@ -272,6 +272,7 @@ test('the statement keeps none of the client side', () => {
     'chassis',
     'code',
     'days',
+    'discount',
     'group',
     'key',
     'number',

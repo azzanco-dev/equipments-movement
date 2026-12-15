@@ -35,6 +35,7 @@ import {
   QuantityPhrase,
   SupplierQuantity,
 } from '@/components/supplierInvoices/SupplierQuantity'
+import { SupplierPrice } from '@/components/supplierInvoices/SupplierPrice'
 import { SupplierStatementPrintSheet } from '@/components/supplierInvoices/SupplierStatementPrintSheet'
 import { WaitingSalesInvoiceCell } from '@/components/supplierInvoices/WaitingSalesInvoiceCell'
 import {
@@ -112,6 +113,7 @@ import {
   rowFigures,
   selectionActions,
   selectionSummary,
+  shownMonthPrice,
   SUPPLIER_INVOICE_NEW_PATH,
   SUPPLIER_STATUS_LABEL_KEYS,
   SUPPLIER_STATUS_TONES,
@@ -713,12 +715,13 @@ function SupplierDuesScreen({
             {row.has_supplier_po ? '—' : t('supplierDuesNoPrice')}
           </span>
         ) : (
-          <span className="whitespace-nowrap">
-            <Price
-              value={row.supplier_price}
-              unit={row.supplier_rate_unit ?? undefined}
-            />
-          </span>
+          // 0244: a lower month price shows the «سعر الشهر» badge and the
+          // PO price struck under it (U097 of `498:53359`).
+          <SupplierPrice
+            price={row.supplier_price}
+            unit={row.supplier_rate_unit}
+            poPrice={shownMonthPrice(row)?.poPrice ?? null}
+          />
         )}
         {row.supplier_additional_amount !== null && (
           <span className="inline-flex flex-wrap items-baseline gap-x-1 text-xs text-muted">

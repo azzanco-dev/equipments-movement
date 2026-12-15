@@ -37,6 +37,7 @@ import {
   SUPPLIER_OWNER_CLASSES,
   SUPPLIER_OWNER_CLASS_LABEL_KEYS,
   type SupplierFiguresCall,
+  type SupplierMonthPriceCall,
   type SupplierTransferCandidate,
   type SupplierWaitingRow,
 } from '@/lib/supplierInvoices'
@@ -114,6 +115,17 @@ const WAITING_SELECT = [
   'blocked_reason',
   'supplier_invoice_id',
   'supplier_invoice_number',
+  // 0244 «سعر الشهر»: both readers carry these names (the new-invoice page
+  // reads supplier_invoice_waiting_units, the page supplier_dues_units).
+  'supplier_po_price',
+  'supplier_month_price',
+  'supplier_month_price_reason',
+  'supplier_month_price_note',
+  'supplier_month_price_applied',
+  'supplier_month_price_updated_at',
+  'supplier_month_price_updated_by_name',
+  'supplier_due_basic_at_po_price',
+  'supplier_month_discount',
 ].join(',')
 
 // --- «استحقاقات وفواتير الموردين», stage 3 (0245) ---------------------------------------
@@ -375,6 +387,28 @@ export async function fetchSupplierTransferCandidates(
 }
 
 /** Saves «ساعات المورد» of one unit-month. True when something changed. */
+/** «ايجار هذا الشهر» (0244): sets, changes or clears (NULL price) one
+ *  month's lower supplier price; returns whether anything changed. */
+export async function setCardMonthSupplierPrice(
+  call: SupplierMonthPriceCall,
+): Promise<RpcResult<boolean>> {
+  const { data, error } = await supabase.rpc(
+    'set_card_month_supplier_price',
+    call,
+  )
+  if (error)
+    return {
+      data: null,
+      error: {
+        code: error.code,
+        message: error.message,
+        details: error.details,
+        hint: error.hint,
+      },
+    }
+  return { data: data === true, error: null }
+}
+
 export async function setCardMonthSupplierFigures(
   call: SupplierFiguresCall,
 ): Promise<RpcResult<boolean>> {
@@ -625,6 +659,12 @@ const LINE_SELECT = [
   'amount_basic',
   'amount_additional',
   'amount',
+  // 0244: the frozen PO price, month price and reason, and the basic due at
+  // the PO price (NULL on lines added before 0244 or with no month price).
+  'po_price',
+  'month_price',
+  'month_price_reason',
+  'amount_basic_at_po_price',
   'equipment:equipment_id(type,plate_number)',
   'project:project_id(name_ar,name_en)',
 ].join(',')

@@ -7,10 +7,11 @@
  *
  * Stage 3 adds «ملاحظة التشغيل» (the operations note) and reads the
  * invoice's figures from the row. A month with no hours record («بدون
- * ساعات») is a row with its state and no figure or due. Left out until
- * their stages: «سعر الشهر» (the one-month price) and the payment group
- * («حالة السداد», «تاريخ السداد», «ملاحظة الايقاف»). Pure: no spreadsheet
- * library, no client.
+ * ساعات») is a row with its state and no figure or due. Stage 2 adds «سعر
+ * الشهر» (0244's one-month price) after «سعر الايجار», which is then the PO
+ * price. Left out until its stage: the payment group («حالة السداد»,
+ * «تاريخ السداد», «ملاحظة الايقاف»). Pure: no spreadsheet library, no
+ * client.
  */
 import type { Language, TranslationKey } from '@/i18n/translations'
 import { formatDate } from '@/lib/dateFormat'
@@ -137,11 +138,23 @@ function unitColumns<T extends SupplierDuesRow>(
       value: (row) => figuresOf(row)?.supplierAdditional ?? null,
     },
     {
+      // The PO line's price (the frozen one once invoiced); the same as the
+      // price the dues use unless the month has a lower month price.
       key: 'price',
       group: due,
       header: t('supplierExportPrice'),
       width: 14,
-      value: (row) => amount(row.supplier_price),
+      value: (row) => amount(row.supplier_po_price ?? row.supplier_price),
+    },
+    {
+      // «سعر الشهر» (0244): the one-month price the dues use, empty when
+      // the month follows its PO price.
+      key: 'month_price',
+      group: due,
+      header: t('supplierExportMonthPrice'),
+      width: 14,
+      value: (row) =>
+        row.supplier_month_price_applied ? amount(row.supplier_price) : null,
     },
     {
       key: 'rate_unit',

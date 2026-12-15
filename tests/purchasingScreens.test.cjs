@@ -360,6 +360,12 @@ test('every stable token of migrations 0136 to 0189 is known and mapped', () => 
     /RAISE EXCEPTION 'invalid_additional_shift_amount'/,
   )
   raised.add('invalid_additional_shift_amount')
+  // 0244: the PO line guard of a month price («سعر الشهر»).
+  assert.match(
+    read('supabase', 'migrations', '20261213120000_0244_supplier_month_price.sql'),
+    /RAISE EXCEPTION 'supplier_month_price_conflict'/,
+  )
+  raised.add('supplier_month_price_conflict')
   assert.deepEqual(
     [...raised].sort(),
     [...purchasing.SUPPLIER_PO_ERROR_TOKENS].sort(),

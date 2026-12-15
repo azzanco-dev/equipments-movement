@@ -90,6 +90,9 @@ import {
   SUPPLIER_DAYS_MAX,
   SUPPLIER_FIGURES_NOTE_MAX,
   SUPPLIER_FIGURES_REASONS,
+  SUPPLIER_MONTH_PRICE_MAX,
+  SUPPLIER_MONTH_PRICE_REASONS,
+  parseMonthPrice,
   SUPPLIER_HOURS_MAX,
   SUPPLIER_INVOICE_NUMBER_MAX,
 } from '@/lib/supplierInvoices'
@@ -2048,6 +2051,33 @@ export const supplierFiguresFormSchema = z
       else if (form.target_blocked)
         issue('target', form.target_blocked as TranslationKey)
     }
+  })
+
+/**
+ * «ايجار هذا الشهر» (0244; `490:48101` / `490:48199`): empty = the PO price
+ * (clears a month price); else a number above 0 with up to two decimals,
+ * strictly below the PO line's price, with «سبب التخفيض»; the note at most
+ * 500 characters. The database checks the same (0244's tokens).
+ */
+export const supplierMonthPriceFormSchema = z
+  .object({
+    price: z.string(),
+    reason: z.string(),
+    note: z.string(),
+    po_price: z.number().nullable(),
+  })
+  .superRefine((form, context) => {
+    const issue = (path: string, message: TranslationKey) =>
+      context.addIssue({ code: z.ZodIssueCode.custom, path: [path], message })
+    if (form.note.trim().length > 500) issue('note', 'supplierPriceErrNoteTooLong')
+    const price = parseMonthPrice(form.price)
+    if (price === null) return
+    if (Number.isNaN(price) || price <= 0 || price > SUPPLIER_MONTH_PRICE_MAX)
+      issue('price', 'supplierPriceErrNumber')
+    else if (form.po_price !== null && price >= form.po_price)
+      issue('price', 'supplierPriceErrNotLower')
+    if (!(SUPPLIER_MONTH_PRICE_REASONS as readonly string[]).includes(form.reason))
+      issue('reason', 'supplierPriceErrReasonRequired')
   })
 
 /** The supplier's own amount: empty (not typed), or 0 or more with up to two

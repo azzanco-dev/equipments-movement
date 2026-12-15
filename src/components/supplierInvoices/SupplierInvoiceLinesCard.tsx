@@ -10,6 +10,7 @@ import {
   QuantityPhrase,
   SupplierQuantity,
 } from '@/components/supplierInvoices/SupplierQuantity'
+import { SupplierPrice } from '@/components/supplierInvoices/SupplierPrice'
 import { useI18n } from '@/i18n/I18nContext'
 import { localizedName } from '@/lib/localizedName'
 import { invoiceMonthShort } from '@/lib/salesInvoices'
@@ -30,7 +31,8 @@ const isTotal = (row: LineRow): row is { id: '__total__' } =>
  * «معدات الفاتورة» (the frame `462:9435`): the FROZEN lines of a supplier
  * invoice — the unit with its type, the project, the month, the supplier's
  * hours («ساعات المورد» at the moment the month was added) with «اضافي N»,
- * the supplier price with its unit and the additional shift's amount, and
+ * the supplier price with its unit (a month price of 0244 with its «سعر
+ * الشهر» badge and the PO price struck) and the additional shift's amount, and
  * the due with its basic + additional parts — closed by the total row. The
  * amounts never change with a later price: they were computed on saving.
  */
@@ -113,7 +115,16 @@ export function SupplierInvoiceLinesCard({
         const additional = toNumber(row.additional_amount)
         return (
           <span className="flex flex-col items-end">
-            <Price value={row.price} unit={row.rate_unit ?? undefined} />
+            {/* 0244: the frozen month price with the PO price struck. */}
+            <SupplierPrice
+              price={row.price}
+              unit={row.rate_unit}
+              poPrice={
+                toNumber(row.month_price) !== null
+                  ? toNumber(row.po_price)
+                  : null
+              }
+            />
             {additional !== null && lineQuantity(row).additional > 0 && (
               <span className="inline-flex items-baseline gap-1 text-xs text-muted">
                 {t('supplierInvLineAdditionalPrice')}

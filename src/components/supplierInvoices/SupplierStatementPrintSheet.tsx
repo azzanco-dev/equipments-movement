@@ -27,6 +27,7 @@ import {
   SUPPLIER_VAT_RATE,
   type Statement,
   type StatementLine,
+  type SupplierMonthPriceReason,
   type SupplierWaitingRow,
 } from '@/lib/supplierInvoices'
 import type { StatementSupplier } from '@/lib/supplierInvoicesData'
@@ -83,6 +84,13 @@ export interface SupplierStatementPrintSheetProps {
 }
 
 /** Bilingual like the PO sheet: every label in Arabic, then in English. */
+/** The discount row's name (0244, `491:48834`; «اخرى» reads «خصم على
+ *  الايجار», the proposal in the drawing's notes). */
+const DISCOUNT_KEYS: Readonly<Record<SupplierMonthPriceReason, TranslationKey>> = {
+  early_payment: 'supplierStmtEarlyDiscount',
+  other: 'supplierStmtRentDiscount',
+}
+
 const ar = (key: TranslationKey) => translations.ar[key]
 const en = (key: TranslationKey) => translations.en[key]
 
@@ -226,7 +234,17 @@ function StatementTable({
                   <bdi dir="ltr" className="block font-semibold">
                     {line.code ?? '—'}
                   </bdi>
-                  {(line.type || identifier) && (
+                  {line.discount ? (
+                    // 0244: the month price's discount row (`491:48834`):
+                    // the reason in both languages under the unit number.
+                    <span className="flex flex-wrap items-center justify-center gap-x-1.5 text-[9px] leading-[13px]">
+                      <bdi>{ar(DISCOUNT_KEYS[line.discount])}</bdi>
+                      <span aria-hidden="true" className="size-[3px] rounded-full bg-muted" />
+                      <bdi dir="ltr" className="text-muted">
+                        {en(DISCOUNT_KEYS[line.discount])}
+                      </bdi>
+                    </span>
+                  ) : (line.type || identifier) && (
                     <span className="flex flex-wrap items-center justify-center gap-x-1.5 text-[9px] leading-[13px] text-muted">
                       {line.type && <bdi>{line.type}</bdi>}
                       {line.type && identifier && (
@@ -237,14 +255,20 @@ function StatementTable({
                   )}
                 </td>
                 <td className={`${cell} px-1.5`}>
-                  <span className="block">{ar(unitKey)}</span>
-                  <bdi dir="ltr" className="block text-[9px] leading-[13px] text-muted">
-                    {en(unitKey)}
-                  </bdi>
+                  {line.discount ? (
+                    <span className="text-muted">—</span>
+                  ) : (
+                    <>
+                      <span className="block">{ar(unitKey)}</span>
+                      <bdi dir="ltr" className="block text-[9px] leading-[13px] text-muted">
+                        {en(unitKey)}
+                      </bdi>
+                    </>
+                  )}
                 </td>
                 <td className={cell}>
                   {line.quantity === null ? (
-                    <span className="text-muted">—</span>
+                    <span className={line.discount ? undefined : 'text-muted'}>—</span>
                   ) : (
                     <bdi dir="ltr" className="tabular-nums">
                       {formatFigure(line.quantity)}
@@ -252,7 +276,7 @@ function StatementTable({
                   )}
                 </td>
                 <td className={cell}>
-                  <Money value={line.unitPrice} />
+                  {line.discount ? <span>—</span> : <Money value={line.unitPrice} />}
                 </td>
                 <td className={cell}>
                   <Money value={line.amount} />

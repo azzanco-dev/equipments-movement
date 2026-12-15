@@ -798,6 +798,9 @@ export const SUPPLIER_PO_FORM_MESSAGES: Readonly<
   // unit, so its message stands at the top (the line dialogs map it to the
   // field first).
   invalid_additional_shift_amount: 'supplierPoAdditionalAmountInvalid',
+  // 0244: the PO line guard — a new price or unit would leave a month price
+  // («سعر الشهر») of an uninvoiced month no longer lower or in another unit.
+  supplier_month_price_conflict: 'supplierPoErrorMonthPriceConflict',
 }
 
 /** Every stable token of migrations 0136–0189 the client maps, for the tests. */
@@ -832,6 +835,7 @@ export const SUPPLIER_PO_ERROR_TOKENS: readonly string[] = [
   'po_not_approved', // 0189 return_supplier_po_approval
   'po_number_issued', // 0193 delete_supplier_po
   'invalid_additional_shift_amount', // 0235; per unit since 2026-12-09 (create, add, update a line, set_supplier_po_line_additional_amount)
+  'supplier_month_price_conflict', // 0244 the PO line guard (price / unit of a line)
 ]
 
 function errorText(error: PostgresLikeError): string {

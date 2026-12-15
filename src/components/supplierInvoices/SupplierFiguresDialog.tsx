@@ -20,6 +20,7 @@ import {
   firstErrorField,
   mapDatabaseErrorToField,
   supplierFiguresFormSchema,
+  supplierMonthPriceFormSchema,
   validateWithSchema,
   type FieldErrors,
 } from '@/lib/formValidation'
@@ -27,8 +28,13 @@ import {
   CANDIDATE_BLOCKED_LABEL_KEYS,
   candidateValue,
   currentlyMovedParts,
+  formatAmount,
   formatFigure,
+  formatPriceShort,
   hasAdditional,
+  initialMonthPrice,
+  monthPriceChanged,
+  monthPricePreview,
   movedParts,
   quantityWords,
   rowFigures,
@@ -36,21 +42,30 @@ import {
   SUPPLIER_FIGURES_NOTE_MAX,
   SUPPLIER_FIGURES_REASONS,
   SUPPLIER_FIGURES_REASON_LABEL_KEYS,
+  SUPPLIER_MONTH_PRICE_FIELD_RULES,
+  SUPPLIER_MONTH_PRICE_REASONS,
+  SUPPLIER_MONTH_PRICE_REASON_LABEL_KEYS,
   supplierFiguresCall,
   supplierFiguresErrorMessage,
+  supplierMonthPriceCall,
+  supplierMonthPriceErrorMessage,
   targetBaseAfter,
   toNumber,
   typedFigures,
   type SupplierFiguresFormValues,
+  type SupplierMonthPriceFormValues,
   type SupplierTransferCandidate,
   type SupplierWaitingRow,
 } from '@/lib/supplierInvoices'
 import {
   fetchSupplierTransferCandidates,
   setCardMonthSupplierFigures,
+  setCardMonthSupplierPrice,
 } from '@/lib/supplierInvoicesData'
+import { SUPPLIER_PO_PER_UNIT_KEYS } from '@/lib/purchasing'
 
 type Errors = FieldErrors<SupplierFiguresFormValues>
+type PriceErrors = FieldErrors<SupplierMonthPriceFormValues>
 
 /** The form's starting values for a row. */
 function initialValues(row: SupplierWaitingRow): SupplierFiguresFormValues {
@@ -86,6 +101,15 @@ function monthNumbers(month: string): string {
  * cannot receive marked with why) and one line saying how many hours go
  * where; an optional note. Saves through `set_card_month_supplier_figures`;
  * every refusal token lands on its field or as a safe form message.
+ *
+ * Stage 2 of the screens (0244; `490:48031` / `490:48101` / `490:48199`):
+ * under the figures, «ايجار هذا الشهر (اختياري)» — one month's supplier
+ * price below the PO price, with «سبب التخفيض» and an optional note once a
+ * price is typed, and the due it gives against the PO price's. Saved through
+ * `set_card_month_supplier_price` after the figures (each part only when it
+ * changed; emptying the field clears the month price). When the figures save
+ * and the price is refused, the dialog stays open on the price's message and
+ * closing it still reloads the page.
  */
 export function SupplierFiguresDialog({
   row,
@@ -104,6 +128,13 @@ export function SupplierFiguresDialog({
   const [errors, setErrors] = useState<Errors>({})
   const [formError, setFormError] = useState<TranslationKey | null>(null)
   const [saving, setSaving] = useState(false)
+  const [price, setPrice] = useState<SupplierMonthPriceFormValues | null>(null)
+  const [priceErrors, setPriceErrors] = useState<PriceErrors>({})
+  // What is stored now (the row's, then what this dialog saved): a part is
+  // written only when it differs.
+  const savedFiguresRef = useRef<string>('')
+  const savedPriceRef = useRef<SupplierMonthPriceFormValues | null>(null)
+  const savedSomethingRef = useRef(false)
   const [candidates, setCandidates] = useState<SupplierTransferCandidate[]>([])
   const [candidatesState, setCandidatesState] = useState<
     'idle' | 'loading' | 'error' | 'ready'
@@ -122,7 +153,16 @@ export function SupplierFiguresDialog({
 
   useEffect(() => {
     if (!row) return
-    setValues(initialValues(row))
+    const start = initialValues(row)
+    const startPrice = initialMonthPrice(row)
+    setValues(start)
+    setPrice(startPrice)
+    setPriceErrors({})
+    savedFiguresRef.current = JSON.stringify(
+      supplierFiguresCall(row.card_month_id, start),
+    )
+    savedPriceRef.current = startPrice
+    savedSomethingRef.current = false
     setErrors({})
     setFormError(null)
     setCandidates([])
@@ -202,7 +242,7 @@ export function SupplierFiguresDialog({
     [target, toOption],
   )
 
-  if (!row || !values || !figures) return null
+  if (!row || !values || !figures || !price) return null
 
   const set = <K extends keyof SupplierFiguresFormValues>(
     key: K,
@@ -211,6 +251,32 @@ export function SupplierFiguresDialog({
     setValues((current) => (current ? { ...current, [key]: value } : current))
     setErrors((current) => ({ ...current, [key]: undefined }))
     setFormError(null)
+  }
+
+  const setPriceValue = <K extends keyof SupplierMonthPriceFormValues>(
+    key: K,
+    value: SupplierMonthPriceFormValues[K],
+  ) => {
+    setPrice((current) => (current ? { ...current, [key]: value } : current))
+    setPriceErrors((current) => ({ ...current, [key]: undefined }))
+    setFormError(null)
+  }
+
+  // The month price needs a priced PO line (0244 refuses the others).
+  const poPrice = price.po_price
+  const priceUnit = row.supplier_rate_unit
+  const showPrice = poPrice !== null && priceUnit !== null
+  const poPriceText =
+    poPrice === null
+      ? ''
+      : `${formatPriceShort(poPrice)}${priceUnit ? ` ${t(SUPPLIER_PO_PER_UNIT_KEYS[priceUnit])}` : ''}`
+  const pricePreview = monthPricePreview(row, price, values.base)
+  const priceTyped = price.price.trim() !== ''
+
+  const close = (open: boolean) => {
+    if (saving || open) return
+    if (savedSomethingRef.current) onSaved(true)
+    else onOpenChange(false)
   }
 
   const moved = movedParts(values)
@@ -248,7 +314,15 @@ export function SupplierFiguresDialog({
           : null,
     }
     const found = validateWithSchema(supplierFiguresFormSchema, checked)
+    const foundPrice = showPrice
+      ? validateWithSchema(supplierMonthPriceFormSchema, price)
+      : {}
     setErrors(found)
+    setPriceErrors(foundPrice)
+    const focus = (field: string) =>
+      rootRef.current
+        ?.querySelector<HTMLElement>(`[data-field="${field}"] input, [data-field="${field}"] textarea, [data-field="${field}"] button`)
+        ?.focus()
     const first = firstErrorField(found, [
       'base',
       'additional',
@@ -257,45 +331,92 @@ export function SupplierFiguresDialog({
       'note',
     ])
     if (first) {
-      rootRef.current
-        ?.querySelector<HTMLElement>(`[data-field="${String(first)}"] input, [data-field="${String(first)}"] textarea, [data-field="${String(first)}"] button`)
-        ?.focus()
+      focus(String(first))
+      return
+    }
+    const firstPrice = firstErrorField(foundPrice, ['price', 'reason', 'note'])
+    if (firstPrice) {
+      focus(`month_${String(firstPrice)}`)
+      return
+    }
+    const figuresCall = supplierFiguresCall(row.card_month_id, checked)
+    const figuresChanged =
+      JSON.stringify(figuresCall) !== savedFiguresRef.current
+    const priceChanged =
+      showPrice &&
+      savedPriceRef.current !== null &&
+      monthPriceChanged(savedPriceRef.current, price)
+    if (!figuresChanged && !priceChanged) {
+      close(false)
       return
     }
     setSaving(true)
     setFormError(null)
-    const result = await setCardMonthSupplierFigures(
-      supplierFiguresCall(row.card_month_id, checked),
-    )
-    setSaving(false)
-    if (result.error) {
-      const mapped = mapDatabaseErrorToField(
-        result.error,
-        SUPPLIER_FIGURES_FIELD_RULES,
-      )
-      if (mapped) setErrors(mapped)
-      else setFormError(supplierFiguresErrorMessage(result.error))
-      return
+    let changed = savedSomethingRef.current
+    if (figuresChanged) {
+      const result = await setCardMonthSupplierFigures(figuresCall)
+      if (result.error) {
+        setSaving(false)
+        const mapped = mapDatabaseErrorToField(
+          result.error,
+          SUPPLIER_FIGURES_FIELD_RULES,
+        )
+        if (mapped) setErrors(mapped)
+        else setFormError(supplierFiguresErrorMessage(result.error))
+        return
+      }
+      savedFiguresRef.current = JSON.stringify(figuresCall)
+      if (result.data) changed = savedSomethingRef.current = true
     }
-    onSaved(result.data)
+    if (priceChanged) {
+      const result = await setCardMonthSupplierPrice(
+        supplierMonthPriceCall(row.card_month_id, price),
+      )
+      if (result.error) {
+        setSaving(false)
+        const mapped = mapDatabaseErrorToField(
+          result.error,
+          SUPPLIER_MONTH_PRICE_FIELD_RULES,
+        )
+        // «اكتب سعرا اقل من سعر امر الشراء (14,500)»: the PO price of the
+        // refusal is the one shown in the field's placeholder.
+        if (mapped) setPriceErrors(mapped)
+        else setFormError(supplierMonthPriceErrorMessage(result.error))
+        if (changed && mapped) setFormError('supplierPriceFiguresSaved')
+        return
+      }
+      savedPriceRef.current = price
+      if (result.data) changed = true
+    }
+    setSaving(false)
+    onSaved(changed)
   }
 
   const errorText = (key: keyof SupplierFiguresFormValues) =>
     errors[key] ? t(errors[key] as TranslationKey) : undefined
+  const priceErrorText = (key: keyof SupplierMonthPriceFormValues) => {
+    const found = priceErrors[key] as TranslationKey | undefined
+    if (!found) return undefined
+    return t(found).replace('{price}', poPrice === null ? '' : formatPriceShort(poPrice))
+  }
+  const optionalLabel = (key: TranslationKey) => (
+    <>
+      {t(key)}{' '}
+      <span className="text-xs font-normal text-muted">({t('optional')})</span>
+    </>
+  )
 
   return (
     <Dialog
       open
-      onOpenChange={(open) => {
-        if (!saving) onOpenChange(open)
-      }}
+      onOpenChange={close}
       title={t(days ? 'supplierFigTitleDays' : 'supplierFigTitle')}
       description={t('supplierFigDesc')}
       footer={
         <>
           <Button
             variant="outline"
-            onClick={() => onOpenChange(false)}
+            onClick={() => close(false)}
             disabled={saving}
           >
             {t('cancel')}
@@ -308,7 +429,10 @@ export function SupplierFiguresDialog({
     >
       <div ref={rootRef} className="flex flex-col gap-4">
         {formError && (
-          <Notice tone="danger" size="compact">
+          <Notice
+            tone={formError === 'supplierPriceFiguresSaved' ? 'warning' : 'danger'}
+            size="compact"
+          >
             {t(formError)}
           </Notice>
         )}
@@ -404,6 +528,80 @@ export function SupplierFiguresDialog({
             </>
           )}
         </div>
+
+        {showPrice && (
+          <div className="flex flex-col gap-3">
+            <div data-field="month_price">
+              <Field
+                label={optionalLabel('supplierPriceLabel')}
+                hint={
+                  pricePreview
+                    ? t('supplierPricePreview')
+                        .replace('{due}', formatAmount(pricePreview.due))
+                        .replace('{po}', formatAmount(pricePreview.poDue))
+                        .replace('{discount}', formatAmount(pricePreview.discount))
+                    : t('supplierPriceHint')
+                }
+                error={priceErrorText('price')}
+              >
+                {(control) => (
+                  <Input
+                    {...control}
+                    value={price.price}
+                    inputMode="decimal"
+                    dir="ltr"
+                    className="text-end tabular-nums"
+                    placeholder={t('supplierPricePlaceholder').replace(
+                      '{price}',
+                      poPriceText,
+                    )}
+                    onChange={(event) => setPriceValue('price', event.target.value)}
+                  />
+                )}
+              </Field>
+            </div>
+            {priceTyped && (
+              <div className="grid grid-cols-2 gap-3">
+                <div data-field="month_reason">
+                  <Field
+                    label={t('supplierPriceReason')}
+                    required
+                    error={priceErrorText('reason')}
+                  >
+                    {(control) => (
+                      <Select
+                        {...control}
+                        value={price.reason}
+                        onValueChange={(value) => setPriceValue('reason', value)}
+                        placeholder={t('supplierPriceReasonPlaceholder')}
+                        options={SUPPLIER_MONTH_PRICE_REASONS.map((reason) => ({
+                          value: reason,
+                          label: t(SUPPLIER_MONTH_PRICE_REASON_LABEL_KEYS[reason]),
+                        }))}
+                      />
+                    )}
+                  </Field>
+                </div>
+                <div data-field="month_note">
+                  <Field
+                    label={optionalLabel('supplierPriceNote')}
+                    error={priceErrorText('note')}
+                  >
+                    {(control) => (
+                      <Input
+                        {...control}
+                        value={price.note}
+                        maxLength={SUPPLIER_FIGURES_NOTE_MAX}
+                        placeholder={t('optional')}
+                        onChange={(event) => setPriceValue('note', event.target.value)}
+                      />
+                    )}
+                  </Field>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         <div data-field="reason">
           <Field
