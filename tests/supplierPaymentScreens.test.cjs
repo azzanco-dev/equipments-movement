@@ -598,3 +598,24 @@ test('«جاهز للفوترة» is «بانتظار الفوترة» on the su
   // The tab keeps its name.
   assert.ok(TRANSLATIONS.slice(0, enStart).includes("    supplierWaitTab: 'بانتظار الفوترة',\n"))
 })
+
+test('the chips of «بانتظار الفوترة» in his words: جاهز للتسليم، معلّقة، ساعاتها مقيّدة', () => {
+  // Owner 2026-12-15: «لم يسلم الكرت خليه جاهز للتسليم», «موقوفة خليها
+  // معلّقة», «انكتبت ساعاتها خليها ساعاتها مقيّدة» (the shadda kept).
+  const enStart = TRANSLATIONS.indexOf('  en: {')
+  const ar = TRANSLATIONS.slice(0, enStart)
+  const en = TRANSLATIONS.slice(enStart)
+  const value = (text, key) => text.match(new RegExp(`\\n    ${key}: '([^']*)'`))[1]
+  assert.deepEqual(
+    Array.from(dues.SUPPLIER_DUES_CHIPS, (chip) =>
+      chip === 'all' ? 'الكل' : value(ar, dues.SUPPLIER_DUES_CHIP_LABEL_KEYS[chip]),
+    ),
+    ['الكل', 'بدون ساعات', 'الساعات تنتظر الاعتماد', 'بانتظار الفوترة', 'جاهز للتسليم', 'معلّقة'],
+  )
+  assert.equal(value(ar, 'supplierDuesStatUnitsHint'), 'ساعاتها مقيّدة {count} من {total}')
+  assert.equal(value(en, 'supplierDuesNotDelivered'), 'Ready to deliver')
+  assert.equal(value(en, 'supplierDuesHeldChip'), 'Suspended')
+  assert.equal(value(en, 'supplierDuesStatUnitsHint'), 'Hours recorded for {count} of {total}')
+  // The payment wording stays: «موقوف عن السداد».
+  assert.equal(value(ar, 'supplierPayHeld'), 'موقوف عن السداد')
+})

@@ -153,8 +153,8 @@ export const SUPPLIER_DUES_CHIP_LABEL_KEYS: Readonly<
 export type SupplierDuesChipTone = 'neutral' | 'success' | 'warning' | 'info'
 
 /** The dots as drawn: grey for the waiting states, green «بانتظار الفوترة»
- *  («جاهز للفوترة» until 2026-12-15), blue «لم يُسلّم الكرت» (something
- *  still to do), amber «موقوفة». */
+ *  («جاهز للفوترة» until 2026-12-15), blue «جاهز للتسليم» («لم يُسلّم
+ *  الكرت» until then; something still to do), amber «معلّقة» («موقوفة»). */
 export const SUPPLIER_DUES_CHIP_TONE: Readonly<
   Record<SupplierDuesChip, SupplierDuesChipTone>
 > = {
@@ -174,7 +174,7 @@ export function readSupplierDuesChip(
 }
 
 /** The server filter of a chip: `due_state` for a state, `not_delivered`
- *  for «لم يُسلّم الكرت», none for «الكل». */
+ *  for «جاهز للتسليم», none for «الكل». */
 export function chipFilter(
   chip: SupplierDuesChip,
 ):

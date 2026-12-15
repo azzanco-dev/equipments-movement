@@ -359,10 +359,12 @@ test('the stage-3 copy: both languages, his words, no hamza-alif in the new Arab
     ['supplierDuesNoHours', 'بدون ساعات'],
     ['supplierDuesNoSupplierPo', 'بدون امر شراء'],
     // His wording keeps its marks.
-    ['supplierDuesNotDelivered', 'لم يُسلّم الكرت'],
-    ['supplierDuesHeldChip', 'موقوفة'],
+    // Owner 2026-12-15: «لم يسلم الكرت خليه جاهز للتسليم», «موقوفة خليها معلّقة».
+    ['supplierDuesNotDelivered', 'جاهز للتسليم'],
+    ['supplierDuesHeldChip', 'معلّقة'],
     ['supplierDuesStatUnits', 'معدات الموردين في الشهر'],
-    ['supplierDuesStatUnitsHint', 'انكتبت ساعاتها {count} من {total}'],
+    // «انكتبت ساعاتها خليها ساعاتها مقيّدة».
+    ['supplierDuesStatUnitsHint', 'ساعاتها مقيّدة {count} من {total}'],
     ['supplierExportOpsNote', 'ملاحظة التشغيل'],
   ])
     assert.ok(tr.includes(`${key}: '${ar}',`), key)
