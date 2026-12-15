@@ -404,6 +404,10 @@ export function visitPeriodOrFilter(filters: readonly ListFilter[]): {
 export const adminVisitsListConfig: DataListConfig = {
   ...visitsListConfig,
   id: 'logsVisits',
+  // Owner 2026-12-15 («خلي الفرز الافتراضي للدخوليات بالانشاء»): the visits of
+  // /logs open on «الانشاء», the visit's latest registration (its exit's,
+  // else its entry's), newest first. The homes' visits keep the entry time.
+  defaultSort: 'last_created_at',
   filterFields: [
     {
       key: 'entry_at',

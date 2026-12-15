@@ -563,7 +563,10 @@ export const logsListConfig: DataListConfig = {
   id: 'logs',
   searchPlaceholder: movementSearchPlaceholder,
   searchFields: movementSearchFields,
-  defaultSort: 'recorded_at',
+  // Owner 2026-12-15 («خلي الفرز الافتراضي للدخوليات بالانشاء»): the page
+  // opens on the newest REGISTERED movement first (`created_at`); it was the
+  // movement's own time (`recorded_at`), still one press away in the sort.
+  defaultSort: 'created_at',
   defaultDirection: 'desc',
   filterFields: [
     {

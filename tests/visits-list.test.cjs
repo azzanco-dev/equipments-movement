@@ -404,7 +404,9 @@ test('the admin visits filters are an allowlist of movement_visits columns', () 
     ],
   )
   // Search and sort are the home tab's, so the two views never diverge.
-  assert.equal(adminVisitsListConfig.defaultSort, 'entry_at')
+  // Owner 2026-12-15: «خلي الفرز الافتراضي للدخوليات بالانشاء».
+  assert.equal(adminVisitsListConfig.defaultSort, 'last_created_at')
+  assert.equal(adminVisitsListConfig.defaultDirection, 'desc')
   assert.equal(adminVisitsListConfig.defaultDirection, 'desc')
   assert.notEqual(adminVisitsListConfig.id, visitsListConfig.id)
 })
