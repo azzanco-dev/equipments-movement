@@ -1,0 +1,298 @@
+import type { ListFilter } from '@/components/data-list/types'
+import type { TranslationKey } from '@/i18n/translations'
+import {
+  classOfPartyValue,
+  isSupplierOwnerClass,
+  isUuid,
+  rowStatus,
+  type SupplierRowStatus,
+  type SupplierWaitingRow,
+} from '@/lib/supplierInvoices'
+
+/**
+ * «استحقاقات وفواتير الموردين», stage 3 (owner 2026-12-14; the approved
+ * frames `498:53359` / `498:54198` «بانتظار الفوترة», `498:54956` /
+ * `498:55463` «المفوتر», `501:58886` the filter dialog) — the PURE side of
+ * the page over migration 0245: the row of `supplier_dues_unit_months`, the
+ * state chips, the multi-select filters turned into the readers' arguments,
+ * and the figures of the summary strip. No client here.
+ */
+
+type Amount = number | string | null
+
+/** `due_state` of 0245: the chip a row belongs to. */
+export type SupplierDueState =
+  | 'no_hours'
+  | 'awaiting_approval'
+  | 'ready'
+  | 'held'
+  | 'invoiced'
+
+/**
+ * One row of `supplier_dues_unit_months` (0245): the columns of the old
+ * reader (`SupplierWaitingRow`) with the same names, then the new ones.
+ * `card_month_id` is NULL on a month with no hours record («بدون ساعات»):
+ * such a row is shown, never ticked, delivered, exported as a due or sent
+ * to a new invoice; `row_id` keys every row.
+ */
+export interface SupplierDuesRow
+  extends Omit<SupplierWaitingRow, 'card_month_id'> {
+  card_month_id: string | null
+  /** The frozen line amount once on a supplier invoice. */
+  invoiced_amount: Amount
+  /** The month record id, else the slot id «<card id>:YYYY-MM». */
+  row_id: string
+  /** A hours record exists for the month. */
+  recorded: boolean
+  has_supplier_po: boolean
+  supplier_invoiced: boolean
+  due_state: SupplierDueState
+  /** The amount the list shows, before VAT; NULL without a record. */
+  due_amount: Amount
+  due_without_additional: boolean
+  can_select: boolean
+  can_invoice: boolean
+  can_deliver: boolean
+  not_delivered: boolean
+  delivered_at: string | null
+  delivered_by_name: string | null
+  sales_invoice_id: string | null
+  sales_invoice_number: string | null
+  sales_invoice_file_path: string | null
+  /** What operations typed on the hours page (the record's note, else
+   *  «ملاحظة بدون ساعات» of 0232). */
+  operations_note: string | null
+  supplier_invoice_date: string | null
+  supplier_invoice_subtotal: Amount
+  supplier_invoice_vat_amount: Amount
+  supplier_invoice_total: Amount
+  supplier_invoice_supplier_amount: Amount
+  supplier_invoice_file_path: string | null
+}
+
+/** A row with a hours record: the one kind the selection, the delivery, the
+ *  statement and the supplier's figures take. */
+export type SupplierDuesRecordedRow = SupplierDuesRow & { card_month_id: string }
+
+export function isRecordedRow(
+  row: SupplierDuesRow,
+): row is SupplierDuesRecordedRow {
+  return row.card_month_id !== null
+}
+
+/** The box of a row can be ticked (0245 `can_select`: the «مستخلص» and
+ *  «تسليم الكرت»; a row with no record never). */
+export function canSelectDue(
+  row: SupplierDuesRow,
+): row is SupplierDuesRecordedRow {
+  return isRecordedRow(row) && row.can_select === true
+}
+
+/**
+ * The badge of a row: the old reader's status (`rowStatus`), and a month
+ * with no hours on no supplier PO reads «بدون امر شراء» (the note of
+ * `498:53359`: «واذا ما عليها امر شراء مورد يصير البادج بدون امر شراء»).
+ */
+export function duesBadgeStatus(row: SupplierDuesRow): SupplierRowStatus {
+  if (row.blocked_reason === 'no_hours' && !row.has_supplier_po)
+    return 'no_supplier_po'
+  return rowStatus(row as SupplierWaitingRow)
+}
+
+// --- The tabs ----------------------------------------------------------------------------
+
+/** «بانتظار الفوترة» (no `tab`) or «المفوتر» (`tab=invoices`, the value
+ *  the old invoices tab used, so links to it keep working). */
+export type SupplierDuesTab = 'waiting' | 'invoiced'
+
+export function parseSupplierDuesTab(params: {
+  get(name: string): string | null
+}): SupplierDuesTab {
+  return params.get('tab') === 'invoices' ? 'invoiced' : 'waiting'
+}
+
+// --- The chips of «بانتظار الفوترة» ------------------------------------------------------
+
+/** The chips in the drawing's order; «الكل» first, the page opens on it. */
+export type SupplierDuesChip =
+  | 'all'
+  | 'no_hours'
+  | 'awaiting_approval'
+  | 'ready'
+  | 'not_delivered'
+  | 'held'
+
+export const SUPPLIER_DUES_CHIPS: readonly SupplierDuesChip[] = [
+  'all',
+  'no_hours',
+  'awaiting_approval',
+  'ready',
+  'not_delivered',
+  'held',
+]
+
+/** The URL key of the chosen chip (absent = «الكل»). */
+export const SUPPLIER_DUES_CHIP_KEY = 'state'
+
+export const SUPPLIER_DUES_CHIP_LABEL_KEYS: Readonly<
+  Record<SupplierDuesChip, TranslationKey>
+> = {
+  all: 'all',
+  no_hours: 'supplierDuesNoHours',
+  awaiting_approval: 'supplierWaitStatusNotApproved',
+  ready: 'supplierWaitStatusReady',
+  not_delivered: 'supplierDuesNotDelivered',
+  held: 'supplierDuesHeldChip',
+}
+
+export type SupplierDuesChipTone = 'neutral' | 'success' | 'warning' | 'info'
+
+/** The dots as drawn: grey for the waiting states, green «جاهز للفوترة»,
+ *  blue «لم يُسلّم الكرت» (something still to do), amber «موقوفة». */
+export const SUPPLIER_DUES_CHIP_TONE: Readonly<
+  Record<SupplierDuesChip, SupplierDuesChipTone>
+> = {
+  all: 'neutral',
+  no_hours: 'neutral',
+  awaiting_approval: 'neutral',
+  ready: 'success',
+  not_delivered: 'info',
+  held: 'warning',
+}
+
+export function readSupplierDuesChip(
+  get: (name: string) => string | null,
+): SupplierDuesChip {
+  const value = get(SUPPLIER_DUES_CHIP_KEY) as SupplierDuesChip | null
+  return value && SUPPLIER_DUES_CHIPS.includes(value) ? value : 'all'
+}
+
+/** The server filter of a chip: `due_state` for a state, `not_delivered`
+ *  for «لم يُسلّم الكرت», none for «الكل». */
+export function chipFilter(
+  chip: SupplierDuesChip,
+):
+  | { column: 'due_state'; value: SupplierDueState }
+  | { column: 'not_delivered'; value: true }
+  | null {
+  if (chip === 'all') return null
+  if (chip === 'not_delivered') return { column: 'not_delivered', value: true }
+  return { column: 'due_state', value: chip }
+}
+
+/** One row of `supplier_dues_counts`. */
+export interface SupplierDuesCounts {
+  all_count: number
+  no_hours: number
+  awaiting_approval: number
+  ready: number
+  held: number
+  not_delivered: number
+  invoiced: number
+}
+
+export function chipCount(
+  counts: SupplierDuesCounts | null,
+  chip: SupplierDuesChip,
+): number | null {
+  if (!counts) return null
+  return chip === 'all' ? counts.all_count : counts[chip]
+}
+
+/** One row of `supplier_dues_stats` (before VAT). The payment figures come
+ *  with stage 4. */
+export interface SupplierDuesStats {
+  units_total: number
+  units_with_hours: number
+  waiting_units: number
+  waiting_amount: Amount
+  invoiced_units: number
+  invoiced_amount: Amount
+  invoiced_invoices: number
+}
+
+// --- The filters ---------------------------------------------------------------------------
+
+/** The filter fields of the dialog: the supplier (the lessors and the owner
+ *  classes together), the company and the project, each a multi-select. */
+export const SUPPLIER_DUES_FILTER_KEYS = {
+  party: 'party',
+  company: 'company_id',
+  project: 'project_id',
+} as const
+
+/** The arguments of the three readers. NULL = all. */
+export interface SupplierDuesArgs {
+  p_lessor_ids: string[] | null
+  p_owner_classes: string[] | null
+  p_company_ids: string[] | null
+  p_project_ids: string[] | null
+}
+
+function valuesOf(filters: readonly ListFilter[], field: string): string[] {
+  const values: string[] = []
+  for (const filter of filters) {
+    if (filter.field !== field) continue
+    if (filter.operator !== 'in' && filter.operator !== 'eq') continue
+    for (const value of filter.value.split(','))
+      if (value.trim() && !values.includes(value.trim()))
+        values.push(value.trim())
+  }
+  return values
+}
+
+/**
+ * The page's filters as the readers' arrays: a supplier value is a lessor
+ * id or `class:<owner class>` (a row matches either list); malformed values
+ * are dropped, so a hand-typed URL never reaches the database.
+ */
+export function supplierDuesArgs(
+  filters: readonly ListFilter[],
+): SupplierDuesArgs {
+  const K = SUPPLIER_DUES_FILTER_KEYS
+  const lessors: string[] = []
+  const classes: string[] = []
+  for (const value of valuesOf(filters, K.party)) {
+    const ownerClass = classOfPartyValue(value)
+    if (ownerClass !== null) {
+      if (isSupplierOwnerClass(ownerClass)) classes.push(ownerClass)
+    } else if (isUuid(value)) lessors.push(value)
+  }
+  const companies = valuesOf(filters, K.company).filter(isUuid)
+  const projects = valuesOf(filters, K.project).filter(isUuid)
+  return {
+    p_lessor_ids: lessors.length ? lessors : null,
+    p_owner_classes: classes.length ? classes : null,
+    p_company_ids: companies.length ? companies : null,
+    p_project_ids: projects.length ? projects : null,
+  }
+}
+
+/** A stable key of the arguments (the effects' dependency). */
+export function argsKey(args: SupplierDuesArgs): string {
+  return JSON.stringify(args)
+}
+
+// --- «المفوتر» ---------------------------------------------------------------------------
+
+/**
+ * The rows of «المفوتر» whose supplier invoice is the second, fourth …
+ * of the page (the proposal on `498:54956`, «كل فاتورة ثانية بخلفية رمادية
+ * فاتحة عشان يبان وين تخلص الفاتورة»): their ids, for a light grey band.
+ * Only meaningful while the list is sorted by the invoice number.
+ */
+export function bandedInvoiceRows(
+  rows: readonly Pick<SupplierDuesRow, 'row_id' | 'supplier_invoice_id'>[],
+): Set<string> {
+  const banded = new Set<string>()
+  let previous: string | null | undefined
+  let index = -1
+  for (const row of rows) {
+    if (row.supplier_invoice_id !== previous) {
+      index += 1
+      previous = row.supplier_invoice_id
+    }
+    if (index % 2 === 1) banded.add(row.row_id)
+  }
+  return banded
+}

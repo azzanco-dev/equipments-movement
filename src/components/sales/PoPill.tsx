@@ -42,15 +42,26 @@ export function PoPill({
   href,
   onNavigate,
   muted = false,
+  neutral = false,
+  ariaLabel,
   className,
 }: {
   number: string
   href?: string
   onNavigate?: () => void
   muted?: boolean
+  /** The grey pill whatever the number (a supplier invoice's number on
+   *  «المفوتر», `498:54956`). */
+  neutral?: boolean
+  /** The link's accessible name when the number alone does not say it. */
+  ariaLabel?: string
   className?: string
 }) {
-  const style = muted ? MUTED_PILL_STYLE : poPillStyle(number)
+  const style = muted
+    ? MUTED_PILL_STYLE
+    : neutral
+      ? DRAFT_PILL_STYLE
+      : poPillStyle(number)
   if (!href)
     return (
       <span className={`${PILL} ${className ?? ''}`} style={style}>
@@ -61,6 +72,7 @@ export function PoPill({
     <AppLink
       href={href}
       onNavigate={onNavigate}
+      aria-label={ariaLabel}
       className={`${PILL} underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring ${className ?? ''}`}
       style={style}
     >

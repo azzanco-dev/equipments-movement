@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import {
   AlertTriangle,
   Check,
   Download,
+  MessageSquareText,
   Pencil,
   Plus,
   Printer,
@@ -11,13 +12,15 @@ import {
   X,
 } from 'lucide-react'
 import { usePermissions } from '@/auth/PermissionsContext'
-import { AsyncSearchSelect } from '@/components/AsyncSearchSelect'
 import { DataListPagination } from '@/components/data-list/DataListPagination'
+import { DataListToolbar } from '@/components/data-list/DataListToolbar'
 import {
   ExportDialog,
   type ExportCollected,
 } from '@/components/data-list/ExportDialog'
-import { useListRequest } from '@/components/data-list/useListRequest'
+import { countActiveFilters } from '@/components/data-list/FilterBar'
+import { useCompanyProjectFilters } from '@/components/data-list/relationFilters'
+import { useDataListState } from '@/components/data-list/useDataListState'
 import { Price } from '@/components/purchasing/Price'
 import {
   olderMonthKeys,
@@ -25,21 +28,21 @@ import {
 } from '@/components/sales/CardMonthPicker'
 import { PoPill } from '@/components/sales/PoPill'
 import { UnitIdentityCell } from '@/components/sales/UnitIdentityCell'
+import { AdjustedHoursMark } from '@/components/supplierInvoices/AdjustedHoursMark'
+import { DeliveredCell } from '@/components/supplierInvoices/DeliveredCell'
 import { SupplierFiguresDialog } from '@/components/supplierInvoices/SupplierFiguresDialog'
-import { SupplierInvoicesList } from '@/components/supplierInvoices/SupplierInvoicesList'
 import {
   QuantityPhrase,
   SupplierQuantity,
 } from '@/components/supplierInvoices/SupplierQuantity'
 import { SupplierStatementPrintSheet } from '@/components/supplierInvoices/SupplierStatementPrintSheet'
 import { WaitingSalesInvoiceCell } from '@/components/supplierInvoices/WaitingSalesInvoiceCell'
-import { AdjustedHoursMark } from '@/components/supplierInvoices/AdjustedHoursMark'
-import { DeliveredCell } from '@/components/supplierInvoices/DeliveredCell'
 import {
   AppLink,
   Badge,
   Button,
   Checkbox,
+  cn,
   ConfirmDialog,
   DataTable,
   EmptyState,
@@ -47,8 +50,8 @@ import {
   IconButton,
   PageHeader,
   PRIMARY_ACTIVE_TRIGGER,
-  SearchInput,
   Select,
+  StatCard,
   Tabs,
   TabsList,
   TabsTrigger,
@@ -58,6 +61,11 @@ import {
   type DataTableColumn,
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
+import type { ExportFileType, ExportScope } from '@/lib/exportOptions'
+import {
+  supplierDuesInvoicedListConfig,
+  supplierDuesWaitingListConfig,
+} from '@/lib/listConfigs'
 import { localizedName } from '@/lib/localizedName'
 import {
   currentSaudiMonthKey,
@@ -68,58 +76,68 @@ import {
   type MonthKey,
 } from '@/lib/sales'
 import { fetchEarliestCardDay } from '@/lib/salesData'
-import type { ExportFileType, ExportScope } from '@/lib/exportOptions'
+import {
+  argsKey,
+  bandedInvoiceRows,
+  canSelectDue,
+  chipCount,
+  duesBadgeStatus,
+  isRecordedRow,
+  parseSupplierDuesTab,
+  readSupplierDuesChip,
+  SUPPLIER_DUES_CHIP_KEY,
+  SUPPLIER_DUES_CHIP_LABEL_KEYS,
+  SUPPLIER_DUES_CHIP_TONE,
+  SUPPLIER_DUES_CHIPS,
+  SUPPLIER_DUES_FILTER_KEYS,
+  supplierDuesArgs,
+  type SupplierDuesChip,
+  type SupplierDuesChipTone,
+  type SupplierDuesCounts,
+  type SupplierDuesRecordedRow,
+  type SupplierDuesRow,
+  type SupplierDuesStats,
+} from '@/lib/supplierDues'
 import {
   SUPPLIER_INVOICED_EXPORT_FILE_NAME,
   SUPPLIER_WAITING_EXPORT_FILE_NAME,
   supplierInvoicedExportColumns,
   supplierWaitingExportColumns,
-  type SupplierInvoicedExportRow,
+  type SupplierDuesExportRow,
 } from '@/lib/supplierInvoicesExport'
 import {
-  canSelect,
   deliveryTargets,
-  parseSupplierInvoiceListQuery,
-  parseSupplierTab,
-  parseSupplierWaitingQuery,
   partyNameOf,
   refusedMonthId,
   rowFigures,
-  rowStatus,
   selectionActions,
   selectionSummary,
-  shownDue,
-  SUPPLIER_STATUS_LABEL_KEYS,
   SUPPLIER_INVOICE_NEW_PATH,
+  SUPPLIER_STATUS_LABEL_KEYS,
   SUPPLIER_STATUS_TONES,
-  SUPPLIER_TAB_PARAM,
-  SUPPLIER_TAB_SCOPED_PARAMS,
-  SUPPLIER_WAITING_PARAMS,
-  supplierInvoiceNewHref,
   supplierDeliveredErrorMessage,
+  supplierInvoiceNewHref,
+  supplierInvoicePath,
   unitsWords,
-  type SupplierWaitingRow,
 } from '@/lib/supplierInvoices'
 import {
-  companyOptionLoader,
-  companyProjectOptionLoader,
-  countSupplierInvoices,
-  countSupplierMonthUnits,
-  fetchFilterNames,
-  fetchPartyWaitingRows,
+  countSupplierDues,
   fetchStatementSupplier,
-  fetchSupplierMonthUnitsByIds,
-  fetchSupplierMonthUnitsPage,
-  fetchSupplierWaitingPage,
+  fetchSupplierDuesByMonthIds,
+  fetchSupplierDuesCounts,
+  fetchSupplierDuesExportPage,
+  fetchSupplierDuesPage,
+  fetchSupplierDuesStats,
   setSupplierDelivered,
+  supplierPartyFilter,
   type StatementSupplier,
-  supplierPartyOptionLoader,
+  type SupplierDuesRequest,
 } from '@/lib/supplierInvoicesData'
 
 export interface SupplierInvoicesScreenProps {
   /** Opens a supplier PO page; absent when the shell does not open it. */
   onOpenPo?: (id: string) => void
-  /** Opens a supplier invoice page (stage 2). */
+  /** Opens a supplier invoice page. */
   onOpenInvoice?: (id: string) => void
   /** «فاتورة مورد جديدة» / «تسجيل فاتورة المورد»: the shell opens the new
    *  invoice page (`purchasing.manage`). */
@@ -130,32 +148,34 @@ export interface SupplierInvoicesScreenProps {
 }
 
 /**
- * «فواتير الموردين» (/purchasing/invoices, migration 0239, the Figma section
- * the owner approved; stage 1 of the screens, 2026-12-13): «بانتظار الفوترة»,
- * the SECOND MODEL (`466:10137`) — ONE flat list of the parties' unit-months
- * of a work month over `supplier_invoice_waiting_units`, searched by code /
- * plate / «ترقيم الشركة», filtered by supplier (the lessors and the owner
- * classes تكوين / F / B), company and project (the project follows the
- * company), sorted and paged in the database; the month from the presets
- * («شهر اقدم» for the older ones). A row that cannot go on an invoice shows
- * why and its box is locked; the ticked rows give the selection bar (one
- * supplier per invoice). «ساعات المورد» opens «تعديل ساعات المورد» for
- * `purchasing.manage` only (the pencil); a changed row carries the adjusted-hours
- * mark (`AdjustedHoursMark`, the «!» beside the supplier's figure) holding
- * the client's figures and the lines naming the other unit.
- * Everything is in the URL, so Back restores it.
+ * «استحقاقات وفواتير الموردين» (/purchasing/invoices; stage 3 of the reworked
+ * page over migration 0245, the frames the owner approved: `498:53359` /
+ * `498:54198` «بانتظار الفوترة», `498:54956` / `498:55463` «المفوتر»,
+ * `501:58886` the filter dialog). EVERY supplier unit of the work month,
+ * one row per card-month over `supplier_dues_units`: the month tabs, the
+ * summary strip (`supplier_dues_stats`, before VAT), the two tabs with their
+ * counts and, on «بانتظار الفوترة», the state chips
+ * (`supplier_dues_counts`), then the shared toolbar (search, the filter
+ * dialog with the supplier, company and project multi-selects, the sort,
+ * «تصدير»). The rows, the counts and the strip are three reads that run side
+ * by side; a page or a sort change reads the rows only, the search adds the
+ * counts, the month or a filter all three. A month with no hours record
+ * («بدون ساعات») is shown with a dash and is never ticked. Everything is in
+ * the URL, so Back restores it.
  */
 export function SupplierInvoicesScreen(props: SupplierInvoicesScreenProps) {
   // The toasts sit above the selection bar pinned to the bottom (the frame
   // `474:10908`: the bar's total stays readable).
   return (
     <ToastProvider viewportClassName="bottom-24">
-      <SupplierWaitingScreen {...props} />
+      <SupplierDuesScreen {...props} />
     </ToastProvider>
   )
 }
 
-const P = SUPPLIER_WAITING_PARAMS
+/** The URL key of the work month (`YYYY-MM`). */
+const MONTH_KEY = 'month'
+const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/
 
 /** The page's export writes the Excel file only (the approved dialog). */
 const EXCEL_ONLY: readonly ExportFileType[] = ['xlsx']
@@ -164,7 +184,23 @@ const EXCEL_ONLY: readonly ExportFileType[] = ['xlsx']
  *  contracts' rule, `RentalUnitsView`). */
 const SELECT_ALL_LIMIT = 500
 
-function SupplierWaitingScreen({
+const CHIP_DOT: Record<SupplierDuesChipTone, string> = {
+  neutral: 'bg-muted',
+  success: 'bg-success',
+  warning: 'bg-warning',
+  info: 'bg-info',
+}
+const CHIP_ACTIVE: Record<SupplierDuesChipTone, string> = {
+  neutral:
+    'data-[state=active]:border-fg data-[state=active]:bg-surface-hover data-[state=active]:text-fg',
+  success:
+    'data-[state=active]:border-success data-[state=active]:bg-success-soft data-[state=active]:text-success',
+  warning:
+    'data-[state=active]:border-warning data-[state=active]:bg-warning-soft data-[state=active]:text-warning',
+  info: 'data-[state=active]:border-info data-[state=active]:bg-info-soft data-[state=active]:text-info',
+}
+
+function SupplierDuesScreen({
   onOpenPo,
   onOpenInvoice,
   canCreate = false,
@@ -176,19 +212,17 @@ function SupplierWaitingScreen({
   const toast = useToast()
   const pathname = usePathname()
   const params = useSearchParams()
-  const query = useMemo(() => parseSupplierWaitingQuery(params), [params])
-  // Stage 2: the tab «الفواتير» (`?tab=invoices`), its own sorts.
-  const tab = parseSupplierTab(params)
-  const invoiceQuery = useMemo(
-    () => parseSupplierInvoiceListQuery(params),
-    [params],
+
+  // --- The URL: the month, the tab, the chip; the list state (search, the
+  // filters, the sort, the page) through the shared hook.
+  const tab = parseSupplierDuesTab(params)
+  const invoicedTab = tab === 'invoiced'
+  const list = useDataListState(
+    invoicedTab ? supplierDuesInvoicedListConfig : supplierDuesWaitingListConfig,
   )
-
-  const currentMonth = currentSaudiMonthKey()
-  const presets = useMemo(() => presetMonthKeys(currentMonth), [currentMonth])
-  // The previous month by default: the month whose hours arrive now.
-  const month: MonthKey = query.month ?? presets[1]
-
+  const chip: SupplierDuesChip = invoicedTab
+    ? 'all'
+    : readSupplierDuesChip((name) => params.get(name))
   const setParams = useCallback(
     (values: Record<string, string | number | null>) => {
       const next = new URLSearchParams(params.toString())
@@ -206,6 +240,15 @@ function SupplierWaitingScreen({
     [params, pathname],
   )
 
+  const currentMonth = currentSaudiMonthKey()
+  const presets = useMemo(() => presetMonthKeys(currentMonth), [currentMonth])
+  const requestedMonth = params.get(MONTH_KEY) ?? ''
+  // The previous month by default: the month whose hours arrive now.
+  const month: MonthKey = MONTH_PATTERN.test(requestedMonth)
+    ? (requestedMonth as MonthKey)
+    : presets[1]
+  const monthStart = monthStartOf(month)
+
   // --- The month tabs: the presets, then «شهر اقدم» down to the first card.
   const [earliestMonth, setEarliestMonth] = useState<MonthKey | null>(null)
   useEffect(() => {
@@ -222,148 +265,130 @@ function SupplierWaitingScreen({
   const older = olderMonthKeys(earliestMonth, currentMonth)
   const monthTab = presets.includes(month) ? month : 'older'
 
-  // --- The search box: typed here, written to the URL ~300 ms later.
-  const [searchInput, setSearchInput] = useState(query.search)
-  const typing = useRef(false)
-  useEffect(() => {
-    if (!typing.current) setSearchInput(query.search)
-  }, [query.search])
-  useEffect(() => {
-    if (!typing.current) return
-    const timer = window.setTimeout(() => {
-      typing.current = false
-      setParams({ [P.search]: searchInput.trim() || null, [P.page]: null })
-    }, 300)
-    return () => window.clearTimeout(timer)
-  }, [searchInput, setParams])
-
-  // --- The filters' names (restored from the URL).
-  const [names, setNames] = useState({ party: '', company: '', project: '' })
-  useEffect(() => {
-    let live = true
-    fetchFilterNames(
-      {
-        party: query.party,
-        companyId: query.company,
-        projectId: query.project,
-      },
-      lang,
-      t,
-    )
-      .then((found) => {
-        if (live) setNames(found)
-      })
-      .catch(() => undefined)
-    return () => {
-      live = false
-    }
-  }, [query.party, query.company, query.project, lang, t])
-  const loadParties = useMemo(() => supplierPartyOptionLoader(t), [t])
-  const loadCompanies = useMemo(() => companyOptionLoader(lang), [lang])
-  const loadProjects = useMemo(
-    () => companyProjectOptionLoader(lang, query.company),
-    [lang, query.company],
+  // --- The filters: the dialog's three multi-selects, as the readers'
+  // arrays (stable while the URL's filters do not change).
+  const args = useMemo(() => supplierDuesArgs(list.filters), [list.filters])
+  const filtersKey = argsKey(args)
+  const companyProjectFilters = useCompanyProjectFilters()
+  const asyncFields = useMemo(
+    () => ({
+      ...companyProjectFilters,
+      [SUPPLIER_DUES_FILTER_KEYS.party]: supplierPartyFilter(t),
+    }),
+    [companyProjectFilters, t],
   )
 
-  // --- The rows.
-  const [rows, setRows] = useState<SupplierWaitingRow[]>([])
+  // A write (the delivery, the supplier's figures) reads all three again.
+  const [reloadKey, setReloadKey] = useState(0)
+  const reload = useCallback(() => setReloadKey((key) => key + 1), [])
+
+  // --- The summary strip: the month and the filters only.
+  const [stats, setStats] = useState<SupplierDuesStats | null>(null)
+  const [statsError, setStatsError] = useState(false)
+  useEffect(() => {
+    const controller = new AbortController()
+    setStats(null)
+    setStatsError(false)
+    fetchSupplierDuesStats(
+      { monthStart, args },
+      controller.signal,
+    )
+      .then((next) => {
+        if (!controller.signal.aborted) setStats(next)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setStatsError(true)
+      })
+    return () => controller.abort()
+  }, [monthStart, args, reloadKey])
+
+  // --- The counts of the tabs and the chips: plus the search.
+  const [counts, setCounts] = useState<SupplierDuesCounts | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    setCounts(null)
+    fetchSupplierDuesCounts(
+      { monthStart, args, search: list.search },
+      controller.signal,
+    )
+      .then((next) => {
+        if (!controller.signal.aborted) setCounts(next)
+      })
+      // A failed count leaves the chips without their numbers; the list
+      // keeps its own error state.
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [monthStart, args, list.search, reloadKey])
+
+  // --- The rows: plus the tab, the chip, the sort and the page.
+  const [rows, setRows] = useState<SupplierDuesRow[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
-  const [salesInvoicesFailed, setSalesInvoicesFailed] = useState(false)
-  const [deliveriesFailed, setDeliveriesFailed] = useState(false)
-  const startRequest = useListRequest()
-  const fetchRows = useCallback(async () => {
-    const signal = startRequest()
+  useEffect(() => {
+    const controller = new AbortController()
     setLoading(true)
     setLoadError(false)
-    try {
-      const page = await fetchSupplierWaitingPage(
-        {
-          monthStart: monthStartOf(month),
-          search: query.search,
-          party: query.party,
-          companyId: query.company,
-          projectId: query.project,
-          sort: query.sort,
-          direction: query.direction,
-          page: query.page,
-          pageSize: query.pageSize,
-        },
-        signal,
-      )
-      if (signal.aborted) return
-      setRows(page.rows)
-      setTotal(page.count)
-      setSalesInvoicesFailed(page.salesInvoicesFailed)
-      setDeliveriesFailed(page.deliveriesFailed)
-    } catch {
-      if (signal.aborted) return
-      setLoadError(true)
-      setRows([])
-      setTotal(0)
-    }
-    setLoading(false)
-  }, [month, query, startRequest])
-
-  useEffect(() => {
-    if (tab === 'waiting') void fetchRows()
-  }, [fetchRows, tab])
-
-  // --- The tabs' counts: the waiting units of the month (known once its tab
-  // read them unfiltered), the month's invoices (a head count).
-  const [waitingCount, setWaitingCount] = useState<{
-    month: string
-    count: number
-  } | null>(null)
-  useEffect(() => {
-    if (tab !== 'waiting' || loading || loadError) return
-    if (!query.search && !query.party && !query.company && !query.project)
-      setWaitingCount({ month, count: total })
-  }, [
-    tab,
-    loading,
-    loadError,
-    total,
-    month,
-    query.search,
-    query.party,
-    query.company,
-    query.project,
-  ])
-  const [invoiceCount, setInvoiceCount] = useState<{
-    month: string
-    count: number
-  } | null>(null)
-  useEffect(() => {
-    let live = true
-    countSupplierInvoices(monthStartOf(month))
-      .then((count) => {
-        if (live) setInvoiceCount({ month, count })
+    fetchSupplierDuesPage(
+      {
+        monthStart,
+        args,
+        search: list.search,
+        tab,
+        chip,
+        sort: list.sort,
+        direction: list.direction,
+        page: list.page,
+        pageSize: list.pageSize,
+      },
+      controller.signal,
+    )
+      .then((page) => {
+        if (controller.signal.aborted) return
+        setRows(page.rows)
+        setTotal(page.count)
+        setLoading(false)
       })
-      .catch(() => undefined)
-    return () => {
-      live = false
-    }
-  }, [month])
-  const onInvoiceCount = useCallback(
-    (count: number | null) => {
-      if (count !== null) setInvoiceCount({ month, count })
-    },
-    [month],
-  )
+      .catch(() => {
+        if (controller.signal.aborted) return
+        setLoadError(true)
+        setRows([])
+        setTotal(0)
+        setLoading(false)
+      })
+    return () => controller.abort()
+  }, [
+    monthStart,
+    args,
+    list.search,
+    tab,
+    chip,
+    list.sort,
+    list.direction,
+    list.page,
+    list.pageSize,
+    reloadKey,
+  ])
+
   const changeTab = (next: string) =>
     setParams({
-      [SUPPLIER_TAB_PARAM]: next === 'invoices' ? 'invoices' : null,
-      ...Object.fromEntries(
-        SUPPLIER_TAB_SCOPED_PARAMS.map((key) => [key, null]),
-      ),
+      tab: next === 'invoiced' ? 'invoices' : null,
+      [SUPPLIER_DUES_CHIP_KEY]: null,
+      sort: null,
+      dir: null,
+      page: null,
+    })
+  const changeChip = (next: SupplierDuesChip) =>
+    setParams({
+      [SUPPLIER_DUES_CHIP_KEY]: next === 'all' ? null : next,
+      page: null,
     })
 
-  // --- The selection: kept across pages and filters, cleared with the month.
-  const [selected, setSelected] = useState<Map<string, SupplierWaitingRow>>(
-    () => new Map(),
-  )
+  // --- The selection: kept across pages, chips and filters, cleared with
+  // the month; only rows with a hours record (keyed by their record id).
+  const [selected, setSelected] = useState<
+    Map<string, SupplierDuesRecordedRow>
+  >(() => new Map())
   useEffect(() => {
     setSelected(new Map())
   }, [month])
@@ -373,16 +398,16 @@ function SupplierWaitingScreen({
       if (!current.size) return current
       let changed = false
       const next = new Map(current)
-      for (const row of rows)
-        if (next.has(row.card_month_id)) {
-          if (!canSelect(row)) next.delete(row.card_month_id)
-          else next.set(row.card_month_id, row)
-          changed = true
-        }
+      for (const row of rows) {
+        if (!isRecordedRow(row) || !next.has(row.card_month_id)) continue
+        if (row.can_select !== true) next.delete(row.card_month_id)
+        else next.set(row.card_month_id, row)
+        changed = true
+      }
       return changed ? next : current
     })
   }, [rows])
-  const toggle = (row: SupplierWaitingRow, on: boolean) =>
+  const toggle = (row: SupplierDuesRecordedRow, on: boolean) =>
     setSelected((current) => {
       const next = new Map(current)
       if (on) next.set(row.card_month_id, row)
@@ -391,18 +416,11 @@ function SupplierWaitingScreen({
     })
   // «تحديد الكل» (owner 2026-12-14, «معتمد» on `505:61592`): the box in the
   // tick column's header ticks every row that can be ticked under the month,
-  // the search and the filters, on every page (the first 500); a second press
-  // clears. A tick it adds or removes by hand makes it the half state. The
-  // rows read for it are the list's own, so the bar's total and the
-  // delivery marks hold for the rows of the other pages too.
+  // the search, the filters and the chip, on every page (the first 500); a
+  // second press clears. The rows read for it are the list's own, so the
+  // bar's total and the delivery marks hold for the other pages' rows too.
   const [selectingAll, setSelectingAll] = useState(false)
-  const listKey = [
-    month,
-    query.search,
-    query.party,
-    query.company,
-    query.project,
-  ].join('|')
+  const listKey = [month, list.search, filtersKey, chip].join('|')
   const [allTicked, setAllTicked] = useState<{
     key: string
     ids: string[]
@@ -410,18 +428,18 @@ function SupplierWaitingScreen({
   const selectAll = async () => {
     setSelectingAll(true)
     try {
-      const page = await fetchSupplierWaitingPage({
-        monthStart: monthStartOf(month),
-        search: query.search,
-        party: query.party,
-        companyId: query.company,
-        projectId: query.project,
-        sort: query.sort,
-        direction: query.direction,
+      const page = await fetchSupplierDuesPage({
+        monthStart,
+        args,
+        search: list.search,
+        tab: 'waiting',
+        chip,
+        sort: list.sort,
+        direction: list.direction,
         page: 1,
         pageSize: SELECT_ALL_LIMIT,
       })
-      const tickable = page.rows.filter(canSelect)
+      const tickable = page.rows.filter(canSelectDue)
       setSelected(new Map(tickable.map((row) => [row.card_month_id, row])))
       setAllTicked({
         key: listKey,
@@ -441,7 +459,7 @@ function SupplierWaitingScreen({
       setSelectingAll(false)
     }
   }
-  const tickableOnPage = rows.filter(canSelect)
+  const tickableOnPage = rows.filter(canSelectDue)
   const allBox: boolean | 'indeterminate' = (() => {
     if (!selected.size) return false
     const all =
@@ -456,18 +474,18 @@ function SupplierWaitingScreen({
       ? true
       : 'indeterminate'
   })()
-  const summary = selectionSummary([...selected.values()])
+  const picked = [...selected.values()]
+  const summary = selectionSummary(picked)
   const mixed = summary.parties.length > 1
-  const actions = selectionActions([...selected.values()])
+  const actions = selectionActions(picked)
 
-  // --- «تم التسليم» (owner 2026-12-13, «اخر عمود يكون تم التسليم, بحيث
-  // الموظف اذا ارسل يحط تم التسليم»; 0242): a row's button, the bar's button
-  // for the ticked rows not marked yet, and the undo through the mark's menu
-  // after a confirm. Every write reads the list again.
+  // --- «تسليم الكرت» (owner 2026-12-13; 0242): a row's button, the bar's
+  // button for the ticked rows not marked yet, and the undo through the
+  // mark's menu after a confirm. Every write reads the page again.
   const [delivering, setDelivering] = useState<Set<string>>(() => new Set())
-  const [undoRow, setUndoRow] = useState<SupplierWaitingRow | null>(null)
+  const [undoRow, setUndoRow] = useState<SupplierDuesRecordedRow | null>(null)
   const [undoing, setUndoing] = useState(false)
-  const toDeliver = deliveryTargets([...selected.values()])
+  const toDeliver = deliveryTargets(picked)
   const codeOf = (id: string | null) =>
     id
       ? (rows.find((row) => row.card_month_id === id)?.equipment_code ??
@@ -500,7 +518,7 @@ function SupplierWaitingScreen({
         ),
         tone: 'success',
       })
-    void fetchRows()
+    reload()
   }
   const undoDelivered = async () => {
     if (!undoRow) return
@@ -517,40 +535,37 @@ function SupplierWaitingScreen({
         tone: 'success',
       })
     setUndoRow(null)
-    void fetchRows()
+    reload()
   }
 
   // --- «طباعة مستخلص» (owner 2026-12-13): the ticked units of one supplier,
-  // read again (their figures may have changed since the page loaded) with
-  // the supplier's name and bank account, then printed through the browser.
-  // Reads only; nothing is written.
+  // read again by their record ids (their figures may have changed since the
+  // page loaded) with the supplier's name and bank account, then printed
+  // through the browser. Reads only; nothing is written.
   const [statement, setStatement] = useState<{
-    rows: SupplierWaitingRow[]
+    rows: SupplierDuesRecordedRow[]
     supplier: StatementSupplier | null
   } | null>(null)
   const [preparing, setPreparing] = useState(false)
   const printStatement = async () => {
-    const picked = [...selected.values()]
     const first = picked[0]
     if (!first || actions.print !== 'ok') return
     setPreparing(true)
     try {
       const [fresh, supplier] = await Promise.all([
-        fetchPartyWaitingRows(summary.parties[0], monthStartOf(month)),
+        fetchSupplierDuesByMonthIds(monthStart, [...selected.keys()]),
         first.lessor_id
           ? fetchStatementSupplier(first.lessor_id)
           : Promise.resolve(null),
       ])
-      const rows = fresh.filter(
-        (row) => selected.has(row.card_month_id) && canSelect(row),
-      )
-      if (!rows.length) {
+      const printable = fresh.filter(canSelectDue)
+      if (!printable.length) {
         toast({ title: t('supplierStmtNothing'), tone: 'warning' })
         return
       }
-      if (rows.length < picked.length)
+      if (printable.length < picked.length)
         toast({ title: t('supplierStmtSomeLeft'), tone: 'warning' })
-      setStatement({ rows, supplier })
+      setStatement({ rows: printable, supplier })
     } catch {
       toast({ title: t('supplierStmtFailed'), tone: 'danger' })
     } finally {
@@ -558,95 +573,94 @@ function SupplierWaitingScreen({
     }
   }
 
-  // --- «تصدير» (owner 2026-12-14, «مهمة زيادة, استخراج اكسل للفواتير» then
-  // «مبدئيا التصدير في فواتير الموردين»; the dialogs `510:67131` /
-  // `510:68433`): the approved export dialog, Excel only, one row per unit of
-  // the month on either tab, for every reader of the page. The current scope
-  // follows the tab's search and filters; «كل السجلات» keeps the month. With
-  // ticked rows on «بانتظار الفوترة» the dialog offers «المحدد فقط» (the
-  // proposal `510:68934`). Every read throws on failure: no short file.
+  // --- «تصدير» (owner 2026-12-14; the dialogs `510:67131` / `510:68433`):
+  // the approved export dialog, Excel only, one row per unit of the tab. The
+  // current scope follows the search, the filters and the chip; «كل
+  // السجلات» keeps the month and the tab. With ticked rows on «بانتظار
+  // الفوترة» the dialog offers «المحدد فقط». Every read throws on failure:
+  // no short file.
   const [exportOpen, setExportOpen] = useState(false)
-  const invoicedTab = tab === 'invoices'
   const exportColumns = useMemo(
     () =>
-      (invoicedTab
+      invoicedTab
         ? supplierInvoicedExportColumns(t, lang)
-        : supplierWaitingExportColumns(t, lang)) as ReturnType<
-        typeof supplierInvoicedExportColumns
-      >,
+        : supplierWaitingExportColumns(t, lang),
     [invoicedTab, t, lang],
   )
   const exportRequest = useCallback(
-    (scope: ExportScope) => {
+    (scope: ExportScope): SupplierDuesRequest => {
       const current = scope === 'current'
       return {
-        monthStart: monthStartOf(month),
-        invoiced: invoicedTab,
-        search: current ? query.search : '',
-        party: current ? query.party : '',
-        companyId: current && !invoicedTab ? query.company : '',
-        projectId: current && !invoicedTab ? query.project : '',
-        sort: query.sort,
-        direction: query.direction,
+        monthStart,
+        args: current ? args : supplierDuesArgs([]),
+        search: current ? list.search : '',
+        tab,
+        chip: current ? chip : 'all',
+        sort: list.sort,
+        direction: list.direction,
       }
     },
-    [month, invoicedTab, query],
+    [monthStart, args, list.search, tab, chip, list.sort, list.direction],
   )
   const countExportRows = useCallback(
     (scope: ExportScope, signal: AbortSignal) =>
-      countSupplierMonthUnits(exportRequest(scope), signal),
+      countSupplierDues(exportRequest(scope), signal),
     [exportRequest],
   )
   const collectExportRows = useCallback(
     async (
       scope: ExportScope,
       maxRows: number,
-    ): Promise<ExportCollected<SupplierInvoicedExportRow>> => {
+    ): Promise<ExportCollected<SupplierDuesExportRow>> => {
       const { collectAllPages, OUTSIDE_EXPORT_PAGE_SIZE } =
         await import('@/lib/adminHomeExport')
       const request = exportRequest(scope)
-      const collected = await collectAllPages<SupplierInvoicedExportRow>(
+      const collected = await collectAllPages<SupplierDuesExportRow>(
         (page, pageSize) =>
-          fetchSupplierMonthUnitsPage(request, page, pageSize),
+          fetchSupplierDuesExportPage(request, page, pageSize),
         { pageSize: OUTSIDE_EXPORT_PAGE_SIZE, maxRows },
       )
       return { ...collected, columns: exportColumns }
     },
     [exportRequest, exportColumns],
   )
-  const exportFilters = invoicedTab
-    ? Number(Boolean(query.party))
-    : [query.party, query.company, query.project].filter(Boolean).length
-  const exportTabName = t(invoicedTab ? 'supplierInvTab' : 'supplierWaitTab')
+  const exportFilters =
+    countActiveFilters(list.filters) + (chip === 'all' ? 0 : 1)
+  const exportTabName = t(invoicedTab ? 'supplierDuesInvoicedTab' : 'supplierWaitTab')
+  const exportFileName = invoicedTab
+    ? SUPPLIER_INVOICED_EXPORT_FILE_NAME
+    : SUPPLIER_WAITING_EXPORT_FILE_NAME
 
   // --- «تعديل ساعات المورد».
-  const [editing, setEditing] = useState<SupplierWaitingRow | null>(null)
+  const [editing, setEditing] = useState<SupplierDuesRecordedRow | null>(null)
 
   const filtered =
-    Boolean(query.search) ||
-    Boolean(query.party) ||
-    Boolean(query.company) ||
-    Boolean(query.project)
+    Boolean(list.search) || list.filters.length > 0 || chip !== 'all'
 
-  // The second model of «بانتظار الفوترة» (owner 2026-12-14, «معتمد» on the
-  // frames `492:49316` at 1440 and `493:51613` at the 976 content; «خلي
-  // فيقما يسوي نموذج ثاني لفواتير الموردين, يستوعب البيانات ويكون فيه زر تم
-  // التسليم مايكون في المزيد»): six grouped columns plus the tick, each cell
-  // two or three lines, no sideways scroll from the 976 content width up.
-  // Long names wrap; numbers, amounts, PO pills and status badges do not.
-  const hoursCell = (row: SupplierWaitingRow) => {
-    const figures = rowFigures(row)
-    const supplierAdditional = figures.supplierAdditional ?? 0
-    const clientAdditional = figures.clientAdditional ?? 0
+  // The second model of the table (owner 2026-12-14, «معتمد» on the frames
+  // `492:49316` / `493:51613`, carried into `498:53359` / `498:54956`):
+  // grouped columns, each cell two or three lines, no sideways scroll from
+  // the 976 content width up. Long names wrap; numbers, amounts, PO pills
+  // and status badges do not.
+  const hoursCell = (row: SupplierDuesRow) => {
+    const recorded = isRecordedRow(row) ? row : null
+    const figures = recorded ? rowFigures(recorded) : null
+    const supplierAdditional = figures?.supplierAdditional ?? 0
+    const clientAdditional = figures?.clientAdditional ?? 0
+    const note = row.operations_note?.trim()
     return (
       <span className="flex flex-col items-start gap-0.5 whitespace-normal text-start">
-        {/* The hours, the additional, the adjusted-hours mark and the pencil
-            on one line (the mark holds the client's figures and why). */}
+        {/* The hours and the additional, then in a fixed order: the
+            adjusted-hours mark, the operations note, the pencil. */}
         <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
-          <span className="whitespace-nowrap">
-            <SupplierQuantity value={figures.supplier} days={figures.days} />
-          </span>
-          {(supplierAdditional > 0 || clientAdditional > 0) && (
+          {figures ? (
+            <span className="whitespace-nowrap">
+              <SupplierQuantity value={figures.supplier} days={figures.days} />
+            </span>
+          ) : (
+            <span className="text-muted">—</span>
+          )}
+          {figures && (supplierAdditional > 0 || clientAdditional > 0) && (
             <span className="whitespace-nowrap text-xs text-muted">
               <QuantityPhrase
                 template={t('supplierWaitAdditional')}
@@ -655,8 +669,32 @@ function SupplierWaitingScreen({
               />
             </span>
           )}
-          {row.supplier_figures_differ && <AdjustedHoursMark row={row} />}
-          {canManage && !row.supplier_invoice_id && (
+          {recorded?.supplier_figures_differ && (
+            <AdjustedHoursMark row={recorded} />
+          )}
+          {note && (
+            <Tooltip
+              content={
+                <span className="block whitespace-pre-line text-start">
+                  {t('supplierDuesOpsNote')}
+                  {'\n'}
+                  {note}
+                </span>
+              }
+            >
+              <button
+                type="button"
+                className="inline-flex size-6 items-center justify-center rounded-md text-muted hover:bg-surface-hover hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
+                aria-label={t('supplierDuesOpsNoteFor').replace(
+                  '{code}',
+                  row.equipment_code ?? '',
+                )}
+              >
+                <MessageSquareText size={14} aria-hidden="true" />
+              </button>
+            </Tooltip>
+          )}
+          {canManage && !invoicedTab && recorded && !row.supplier_invoice_id && (
             <IconButton
               variant="ghost"
               size="sm"
@@ -665,13 +703,15 @@ function SupplierWaitingScreen({
                 '{code}',
                 row.equipment_code ?? '',
               )}
-              onClick={() => setEditing(row)}
+              onClick={() => setEditing(recorded)}
             />
           )}
         </span>
         {/* The supplier's price, then its additional price. */}
         {row.supplier_price === null ? (
-          <span className="text-muted">—</span>
+          <span className="text-xs text-muted">
+            {row.has_supplier_po ? '—' : t('supplierDuesNoPrice')}
+          </span>
         ) : (
           <span className="whitespace-nowrap">
             <Price
@@ -695,7 +735,79 @@ function SupplierWaitingScreen({
     )
   }
 
-  const columns: DataTableColumn<SupplierWaitingRow>[] = [
+  const unitColumn: DataTableColumn<SupplierDuesRow> = {
+    // «المعدة»: the number and the plate, the type, the supplier.
+    key: 'equipment_code',
+    header: t('supplierWaitUnit'),
+    sortable: true,
+    width: '18%',
+    cell: (row) => (
+      <span className="flex flex-col whitespace-normal text-start">
+        <UnitIdentityCell
+          code={row.equipment_code}
+          type={row.equipment_type}
+          plate={row.equipment_plate_number}
+          chassis={row.equipment_chassis_number}
+          companyNumber={row.contractor_equipment_code}
+          wrapType
+        />
+        <span className="text-xs text-muted">{partyNameOf(row, t)}</span>
+      </span>
+    ),
+  }
+  const projectColumn: DataTableColumn<SupplierDuesRow> = {
+    // «المشروع وامر الشراء»: the project, the company, the PO pill.
+    key: 'project',
+    header: t('supplierWaitProjectPo'),
+    width: '19%',
+    cell: (row) => (
+      <span className="flex flex-col items-start gap-0.5 whitespace-normal text-start">
+        <span className="font-semibold">
+          {localizedName(lang, row.project_name_ar, row.project_name_en) ||
+            '—'}
+        </span>
+        <span className="text-xs text-muted">
+          {localizedName(lang, row.company_name_ar, row.company_name_en)}
+        </span>
+        {row.supplier_po_number ? (
+          <PoPill
+            className="mt-0.5 whitespace-nowrap"
+            number={row.supplier_po_number}
+            href={
+              onOpenPo && row.supplier_po_id
+                ? `/purchasing/${row.supplier_po_id}`
+                : undefined
+            }
+            onNavigate={
+              onOpenPo && row.supplier_po_id
+                ? () => onOpenPo(row.supplier_po_id as string)
+                : undefined
+            }
+          />
+        ) : (
+          <span className="text-muted">—</span>
+        )}
+      </span>
+    ),
+  }
+  const hoursColumn: DataTableColumn<SupplierDuesRow> = {
+    key: 'hours',
+    header: t('supplierWaitHoursPrice'),
+    width: '16%',
+    cell: hoursCell,
+  }
+  const salesInvoiceOf = (row: SupplierDuesRow) =>
+    row.sales_invoice_id && row.sales_invoice_number ? (
+      <WaitingSalesInvoiceCell
+        id={row.sales_invoice_id}
+        number={row.sales_invoice_number}
+        filePath={row.sales_invoice_file_path ?? null}
+        canOpenPage={canOpenSalesInvoice}
+        wrap
+      />
+    ) : null
+
+  const waitingColumns: DataTableColumn<SupplierDuesRow>[] = [
     {
       key: 'select',
       header: (
@@ -719,9 +831,11 @@ function SupplierWaitingScreen({
       headerClassName: 'pe-0',
       cell: (row) => (
         <Checkbox
-          checked={selected.has(row.card_month_id)}
-          disabled={!canSelect(row)}
-          onCheckedChange={(on) => toggle(row, on === true)}
+          checked={isRecordedRow(row) && selected.has(row.card_month_id)}
+          disabled={!canSelectDue(row)}
+          onCheckedChange={(on) => {
+            if (canSelectDue(row)) toggle(row, on === true)
+          }}
           aria-label={t('supplierWaitSelectUnit').replace(
             '{code}',
             row.equipment_code ?? '',
@@ -729,92 +843,30 @@ function SupplierWaitingScreen({
         />
       ),
     },
-    // «المعدة»: the number and the plate, the type, the supplier. Sorts by
-    // the number (the list's default sort).
-    {
-      key: 'equipment_code',
-      header: t('supplierWaitUnit'),
-      sortable: true,
-      width: '18%',
-      cell: (row) => (
-        <span className="flex flex-col whitespace-normal text-start">
-          <UnitIdentityCell
-            code={row.equipment_code}
-            type={row.equipment_type}
-            plate={row.equipment_plate_number}
-            chassis={row.equipment_chassis_number}
-            companyNumber={row.contractor_equipment_code}
-            wrapType
-          />
-          <span className="text-xs text-muted">{partyNameOf(row, t)}</span>
-        </span>
-      ),
-    },
-    // «المشروع وامر الشراء»: the project, the company, the PO pill.
-    {
-      key: 'project',
-      header: t('supplierWaitProjectPo'),
-      width: '19%',
-      cell: (row) => (
-        <span className="flex flex-col items-start gap-0.5 whitespace-normal text-start">
-          <span className="font-semibold">
-            {localizedName(lang, row.project_name_ar, row.project_name_en) ||
-              '—'}
-          </span>
-          <span className="text-xs text-muted">
-            {localizedName(lang, row.company_name_ar, row.company_name_en)}
-          </span>
-          {row.supplier_po_number ? (
-            <PoPill
-              className="mt-0.5 whitespace-nowrap"
-              number={row.supplier_po_number}
-              href={
-                onOpenPo && row.supplier_po_id
-                  ? `/purchasing/${row.supplier_po_id}`
-                  : undefined
-              }
-              onNavigate={
-                onOpenPo && row.supplier_po_id
-                  ? () => onOpenPo(row.supplier_po_id as string)
-                  : undefined
-              }
-            />
-          ) : (
-            <span className="text-muted">—</span>
-          )}
-        </span>
-      ),
-    },
-    // «الساعات والسعر».
-    {
-      key: 'hours',
-      header: t('supplierWaitHoursPrice'),
-      width: '16%',
-      cell: hoursCell,
-    },
+    unitColumn,
+    projectColumn,
+    hoursColumn,
     // «المستحق والحالة»: the amount first (one start edge down the page, so
-    // the amounts compare), «من غير الاضافي» when it applies, the status.
-    // Sorts by the due.
+    // the amounts compare), «من غير الاضافي» when it applies, the badge.
     {
-      key: 'supplier_due_total',
+      key: 'due_amount',
       header: t('supplierWaitDueStatus'),
       sortLabel: t('supplierWaitDue'),
       sortable: true,
       width: '16%',
       cell: (row) => {
-        const due = shownDue(row)
-        const status = rowStatus(row)
+        const status = duesBadgeStatus(row)
         const held = row.display_status === 'held'
         return (
           <span className="flex flex-col items-start gap-0.5 whitespace-normal text-start">
-            {due.value === null ? (
+            {row.due_amount === null ? (
               <span className="text-muted">—</span>
             ) : (
               <span className="whitespace-nowrap font-semibold">
-                <Price value={due.value} />
+                <Price value={row.due_amount} />
               </span>
             )}
-            {due.value !== null && due.withoutAdditional && (
+            {row.due_without_additional && (
               <span className="text-xs text-warning">
                 {t('supplierWaitWithoutAdditional')}
               </span>
@@ -822,7 +874,7 @@ function SupplierWaitingScreen({
             <Badge tone={SUPPLIER_STATUS_TONES[status]} size="sm">
               {t(SUPPLIER_STATUS_LABEL_KEYS[status])}
             </Badge>
-            {held && status !== 'no_timesheet' && (
+            {held && row.recorded && status !== 'no_timesheet' && (
               <span className="text-xs text-muted">
                 {t('supplierWaitHeld').replace(
                   '{reason}',
@@ -838,48 +890,107 @@ function SupplierWaitingScreen({
         )
       },
     },
-    // Owner 2026-12-13 («اضف عمود رقم فاتورة المبيعات, وقابل للضغط view»,
-    // then «خلي رقم فاتورة المبيعات في مربع اخضر بالايقونة نفس الي في ساعاات
-    // التشغيل» / «واذا ضغط عليها يعرض الملف»): the client's invoice (0236)
-    // the month is on, in the hours page's green box; a press opens its file
-    // (its page when it has none). A long number wraps inside the box.
+    // Owner 2026-12-13: the client's invoice the month is on, in the hours
+    // page's green box; a press opens its file (its page when it has none).
     {
       key: 'sales_invoice',
       header: t('supplierWaitSalesInvoice'),
       hideBelow: 'lg',
       width: '15%',
       cell: (row) =>
-        row.sales_invoice_id && row.sales_invoice_number ? (
-          <WaitingSalesInvoiceCell
-            id={row.sales_invoice_id}
-            number={row.sales_invoice_number}
-            filePath={row.sales_invoice_file_path ?? null}
-            canOpenPage={canOpenSalesInvoice}
-            wrap
-          />
-        ) : (
-          <span className="text-muted">
-            {salesInvoicesFailed && row.status === 'invoiced' ? '؟' : '—'}
-          </span>
-        ),
+        salesInvoiceOf(row) ?? <span className="text-muted">—</span>,
     },
     // «التسليم» (0242): the button in the row, the mark with its menu, «—».
     {
       key: 'delivered',
       header: t('supplierWaitDeliveryColumn'),
       width: '16%',
+      cell: (row) =>
+        isRecordedRow(row) ? (
+          <DeliveredCell
+            row={row}
+            failed={false}
+            canManage={canManage}
+            busy={delivering.has(row.card_month_id)}
+            onDeliver={(target) => void deliver([target.card_month_id])}
+            onUndo={(target) => setUndoRow(target as SupplierDuesRecordedRow)}
+          />
+        ) : (
+          <span className="text-muted">—</span>
+        ),
+    },
+  ]
+
+  // «المفوتر» (owner 2026-12-14, «المفوتر خليه يظهر المعدات, بدال الفواتير,
+  // ونبغى نضيف عمود فاتورة المبيعات برضه»): one row per invoiced unit, no
+  // tick and no pencil (nothing acts on several units here, and the hours
+  // do not change after the invoice). «السداد» comes with stage 4.
+  const invoicedColumns: DataTableColumn<SupplierDuesRow>[] = [
+    unitColumn,
+    projectColumn,
+    hoursColumn,
+    {
+      key: 'due_amount',
+      header: t('supplierWaitDue'),
+      sortable: true,
+      width: '14%',
+      cell: (row) =>
+        row.due_amount === null ? (
+          <span className="text-muted">—</span>
+        ) : (
+          <span className="whitespace-nowrap font-semibold">
+            <Price value={row.due_amount} />
+          </span>
+        ),
+    },
+    // «الفواتير»: the supplier invoice's number in a pill that opens its
+    // page, then the sales invoice's green box or «بدون فاتورة مبيعات».
+    {
+      key: 'supplier_invoice_number',
+      header: t('supplierDuesInvoicesColumn'),
+      sortLabel: t('supplierExportInvNumber'),
+      sortable: true,
+      width: '17%',
       cell: (row) => (
-        <DeliveredCell
-          row={row}
-          failed={deliveriesFailed}
-          canManage={canManage}
-          busy={delivering.has(row.card_month_id)}
-          onDeliver={(target) => void deliver([target.card_month_id])}
-          onUndo={setUndoRow}
-        />
+        <span className="flex flex-col items-start gap-1.5 whitespace-normal text-start">
+          {row.supplier_invoice_id && row.supplier_invoice_number ? (
+            <PoPill
+              neutral
+              className="whitespace-nowrap"
+              number={row.supplier_invoice_number}
+              ariaLabel={t('supplierDuesOpenInvoice').replace(
+                '{number}',
+                row.supplier_invoice_number,
+              )}
+              href={supplierInvoicePath(row.supplier_invoice_id)}
+              onNavigate={
+                onOpenInvoice
+                  ? () => onOpenInvoice(row.supplier_invoice_id as string)
+                  : undefined
+              }
+            />
+          ) : (
+            <span className="text-muted">—</span>
+          )}
+          {salesInvoiceOf(row) ?? (
+            <span className="text-xs text-muted">
+              {t('supplierDuesNoSalesInvoice')}
+            </span>
+          )}
+        </span>
       ),
     },
   ]
+
+  // Every second supplier invoice on a light grey band while the list is
+  // sorted by the invoice (the proposal on `498:54956`).
+  const banded = useMemo(
+    () =>
+      invoicedTab && list.sort === 'supplier_invoice_number'
+        ? bandedInvoiceRows(rows)
+        : new Set<string>(),
+    [invoicedTab, list.sort, rows],
+  )
 
   const monthBar = (
     <div className="flex min-w-0 max-w-full items-center gap-2 overflow-x-auto">
@@ -887,8 +998,8 @@ function SupplierWaitingScreen({
         value={monthTab}
         onValueChange={(next) =>
           setParams({
-            [P.month]: next === 'older' ? (older[0] ?? month) : next,
-            [P.page]: null,
+            [MONTH_KEY]: next === 'older' ? (older[0] ?? month) : next,
+            page: null,
           })
         }
         className="shrink-0"
@@ -917,9 +1028,7 @@ function SupplierWaitingScreen({
           aria-label={t('cardMonthOlder')}
           className="w-[170px] shrink-0"
           value={month}
-          onValueChange={(next) =>
-            setParams({ [P.month]: next, [P.page]: null })
-          }
+          onValueChange={(next) => setParams({ [MONTH_KEY]: next, page: null })}
           options={(older.includes(month) ? older : [month, ...older]).map(
             (key) => ({ value: key, label: monthLabel(key, lang) }),
           )}
@@ -927,6 +1036,82 @@ function SupplierWaitingScreen({
       )}
     </div>
   )
+
+  // The summary strip (`498:53359`): «معدات الموردين في الشهر» with how many
+  // have their hours, and «بانتظار الفوترة» with its amount before VAT and
+  // its units. The three payment cards come with stage 4; until then the
+  // strip keeps the drawing's card width.
+  const strip = statsError ? (
+    <ErrorState description={t('supplierDuesStatsLoadError')} onRetry={reload} />
+  ) : (
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <StatCard
+        label={t('supplierDuesStatUnits')}
+        loading={!stats}
+        value={
+          <span className="tabular-nums">{stats?.units_total ?? 0}</span>
+        }
+        hint={
+          stats
+            ? t('supplierDuesStatUnitsHint')
+                .replace('{count}', String(stats.units_with_hours))
+                .replace('{total}', String(stats.units_total))
+            : undefined
+        }
+      />
+      <StatCard
+        label={t('supplierWaitTab')}
+        loading={!stats}
+        value={<Price value={stats?.waiting_amount ?? 0} />}
+        hint={stats ? unitsWords(stats.waiting_units, lang) : undefined}
+      />
+    </div>
+  )
+
+  const chips = (
+    <Tabs
+      value={chip}
+      onValueChange={(next) => changeChip(next as SupplierDuesChip)}
+      className="max-w-full"
+    >
+      <TabsList variant="chips" aria-label={t('supplierDuesChipsLabel')}>
+        {SUPPLIER_DUES_CHIPS.map((value) => {
+          const tone = SUPPLIER_DUES_CHIP_TONE[value]
+          const count = chipCount(counts, value)
+          return (
+            <TabsTrigger
+              key={value}
+              value={value}
+              className={cn(
+                'bg-bg text-fg hover:bg-surface-hover data-[state=active]:font-semibold',
+                CHIP_ACTIVE[tone],
+              )}
+            >
+              {value === chip ? (
+                <Check size={14} aria-hidden="true" />
+              ) : (
+                <span
+                  aria-hidden="true"
+                  className={cn('size-2 rounded-full', CHIP_DOT[tone])}
+                />
+              )}
+              {t(SUPPLIER_DUES_CHIP_LABEL_KEYS[value])}
+              {count !== null && (
+                <span className="text-xs tabular-nums opacity-70">
+                  {count}
+                </span>
+              )}
+            </TabsTrigger>
+          )
+        })}
+      </TabsList>
+    </Tabs>
+  )
+
+  const tabCount = (count: number | undefined) =>
+    count === undefined ? null : (
+      <span className="text-xs tabular-nums text-muted">{count}</span>
+    )
 
   return (
     <div className="space-y-4 pb-24">
@@ -945,147 +1130,68 @@ function SupplierWaitingScreen({
         }
       />
 
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <Tabs value={tab} onValueChange={changeTab}>
-          <TabsList variant="underline" aria-label={t('supplierInvoices')}>
-            <TabsTrigger value="waiting">
-              <span className="inline-flex items-center gap-2">
-                {t('supplierWaitTab')}
-                {waitingCount?.month === month && (
-                  <span className="text-xs tabular-nums text-muted">
-                    {waitingCount.count}
-                  </span>
-                )}
-              </span>
-            </TabsTrigger>
-            <TabsTrigger value="invoices">
-              <span className="inline-flex items-center gap-2">
-                {t('supplierInvTab')}
-                {invoiceCount?.month === month && (
-                  <span className="text-xs tabular-nums text-muted">
-                    {invoiceCount.count}
-                  </span>
-                )}
-              </span>
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
-        {monthBar}
-      </div>
+      {monthBar}
+      {strip}
 
-      {/* The search, the filters and, at the end of the row, «تصدير» (the
-          drawing's «شريط الادوات والتصدير»). */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div
-          className={
-            tab === 'waiting'
-              ? 'grid min-w-0 flex-1 gap-3 md:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))]'
-              : 'grid min-w-0 flex-1 gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]'
-          }
-        >
-          <SearchInput
-            value={searchInput}
-            onValueChange={(value) => {
-              typing.current = true
-              setSearchInput(value)
-            }}
-            placeholder={t(
-              tab === 'waiting' ? 'supplierWaitSearch' : 'supplierInvSearch',
-            )}
-            aria-label={t(
-              tab === 'waiting' ? 'supplierWaitSearch' : 'supplierInvSearch',
-            )}
-          />
-          <AsyncSearchSelect
-            value={query.party}
-            selectedOption={
-              query.party ? { value: query.party, label: names.party } : null
-            }
-            onChange={(value, option) => {
-              setNames((current) => ({
-                ...current,
-                party: String(option?.label ?? ''),
-              }))
-              setParams({ [P.party]: value || null, [P.page]: null })
-            }}
-            loadOptions={loadParties}
-            placeholder={t('supplierWaitSupplier')}
-          />
-          {tab === 'waiting' && (
-            <>
-              <AsyncSearchSelect
-                value={query.company}
-                selectedOption={
-                  query.company
-                    ? { value: query.company, label: names.company }
-                    : null
-                }
-                onChange={(value, option) => {
-                  setNames((current) => ({
-                    ...current,
-                    company: String(option?.label ?? ''),
-                    project: '',
-                  }))
-                  setParams({
-                    [P.company]: value || null,
-                    [P.project]: null,
-                    [P.page]: null,
-                  })
-                }}
-                loadOptions={loadCompanies}
-                placeholder={t('supplierWaitCompany')}
-              />
-              <AsyncSearchSelect
-                key={query.company || 'none'}
-                value={query.project}
-                selectedOption={
-                  query.project
-                    ? { value: query.project, label: names.project }
-                    : null
-                }
-                onChange={(value, option) => {
-                  setNames((current) => ({
-                    ...current,
-                    project: String(option?.label ?? ''),
-                  }))
-                  setParams({ [P.project]: value || null, [P.page]: null })
-                }}
-                loadOptions={loadProjects}
-                placeholder={t('supplierWaitProjectFilter')}
-                disabled={!query.company}
-              />
-            </>
-          )}
-        </div>
-        <Button
-          size="sm"
-          variant="outline"
-          icon={<Download size={14} aria-hidden="true" />}
-          onClick={() => setExportOpen(true)}
-          disabled={tab === 'waiting' && loadError}
-        >
-          {t('exportButton')}
-        </Button>
-      </div>
-      <ExportDialog<SupplierInvoicedExportRow>
+      <Tabs value={tab} onValueChange={changeTab}>
+        <TabsList variant="underline" aria-label={t('supplierInvoices')}>
+          <TabsTrigger value="waiting">
+            <span className="inline-flex items-center gap-2">
+              {t('supplierWaitTab')}
+              {tabCount(counts?.all_count)}
+            </span>
+          </TabsTrigger>
+          <TabsTrigger value="invoiced">
+            <span className="inline-flex items-center gap-2">
+              {t('supplierDuesInvoicedTab')}
+              {tabCount(counts?.invoiced)}
+            </span>
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
+
+      {!invoicedTab && chips}
+
+      {/* The search, the filter dialog, the sort and, at the end of the row,
+          «تصدير» (the drawing's «شريط الادوات والتصدير»). */}
+      <DataListToolbar
+        config={
+          invoicedTab
+            ? supplierDuesInvoicedListConfig
+            : supplierDuesWaitingListConfig
+        }
+        search={list.searchInput}
+        onSearch={list.setSearchInput}
+        sort={list.sort}
+        direction={list.direction}
+        onSort={list.setSort}
+        filterFields={supplierDuesWaitingListConfig.filterFields}
+        filters={list.filters}
+        onFilters={list.setFilters}
+        asyncFields={asyncFields}
+        actions={
+          <Button
+            size="sm"
+            variant="outline"
+            icon={<Download size={14} aria-hidden="true" />}
+            onClick={() => setExportOpen(true)}
+            disabled={loadError}
+          >
+            {t('exportButton')}
+          </Button>
+        }
+      />
+      <ExportDialog<SupplierDuesExportRow>
         open={exportOpen}
         onOpenChange={setExportOpen}
-        listId={
-          invoicedTab
-            ? SUPPLIER_INVOICED_EXPORT_FILE_NAME
-            : SUPPLIER_WAITING_EXPORT_FILE_NAME
-        }
+        listId={exportFileName}
         title={exportTabName}
-        fileName={`${
-          invoicedTab
-            ? SUPPLIER_INVOICED_EXPORT_FILE_NAME
-            : SUPPLIER_WAITING_EXPORT_FILE_NAME
-        }-${month}`}
+        fileName={`${exportFileName}-${month}`}
         columns={exportColumns}
         contextLabel={t('supplierExportContext')
           .replace('{tab}', exportTabName)
           .replace('{month}', monthLabel(month, lang))}
-        search={query.search}
+        search={list.search}
         activeFilters={exportFilters}
         countRows={countExportRows}
         collectRows={collectExportRows}
@@ -1096,12 +1202,12 @@ function SupplierWaitingScreen({
                 count: selected.size,
                 collectRows: async (maxRows) => {
                   const ids = [...selected.keys()]
-                  const rows = await fetchSupplierMonthUnitsByIds(
-                    monthStartOf(month),
+                  const found = await fetchSupplierDuesByMonthIds(
+                    monthStart,
                     ids.slice(0, maxRows),
                   )
                   return {
-                    rows: rows.map((row) => ({ ...row, invoice: null })),
+                    rows: found,
                     columns: exportColumns,
                     total: ids.length,
                     capped: ids.length > maxRows,
@@ -1112,43 +1218,33 @@ function SupplierWaitingScreen({
         }
       />
 
-      {tab === 'invoices' ? (
-        <SupplierInvoicesList
-          monthStart={monthStartOf(month)}
-          query={invoiceQuery}
-          setParams={setParams}
-          onOpenInvoice={onOpenInvoice}
-          onCount={onInvoiceCount}
-        />
-      ) : loadError ? (
-        <ErrorState
-          description={t('supplierWaitLoadError')}
-          onRetry={() => void fetchRows()}
-        />
+      {loadError ? (
+        <ErrorState description={t('supplierWaitLoadError')} onRetry={reload} />
       ) : !loading && rows.length === 0 ? (
         <EmptyState
           icon={<ReceiptText size={28} aria-hidden="true" />}
           title={t(
-            filtered ? 'supplierWaitEmptyFiltered' : 'supplierWaitEmpty',
+            filtered
+              ? 'supplierWaitEmptyFiltered'
+              : invoicedTab
+                ? 'supplierDuesEmptyInvoiced'
+                : 'supplierWaitEmpty',
           )}
         />
       ) : (
         <DataTable
           size="md"
-          columns={columns}
+          columns={invoicedTab ? invoicedColumns : waitingColumns}
           rows={rows}
-          rowKey={(row) => row.card_month_id}
+          rowKey={(row) => row.row_id}
+          rowClassName={(row) =>
+            banded.has(row.row_id) ? 'bg-surface' : undefined
+          }
           loading={loading}
           loadingRows={8}
-          caption={t('supplierWaitTab')}
-          sort={{ key: query.sort, direction: query.direction }}
-          onSortChange={(key, direction) =>
-            setParams({
-              [P.sort]: key === 'equipment_code' ? null : key,
-              [P.direction]: direction === 'asc' ? null : direction,
-              [P.page]: null,
-            })
-          }
+          caption={exportTabName}
+          sort={{ key: list.sort, direction: list.direction }}
+          onSortChange={(key, direction) => list.setSort(key, direction)}
           cellTextClassName="text-[13px]"
           cellClassName="py-2"
         />
@@ -1161,7 +1257,7 @@ function SupplierWaitingScreen({
           الضريبة» and the amount; ticked rows of more than one supplier add
           «اختر معدات مورد واحد!» and turn off the print and the register.
           On a phone a spacer under the list keeps the last row reachable. */}
-      {tab === 'waiting' && summary.count > 0 && (
+      {!invoicedTab && summary.count > 0 && (
         <>
           <div aria-hidden="true" className="h-24 md:hidden" />
           <div
@@ -1265,18 +1361,13 @@ function SupplierWaitingScreen({
           </div>
         </>
       )}
-      {tab === 'waiting' && !loadError && total > 0 && (
+      {!loadError && total > 0 && (
         <DataListPagination
-          page={query.page}
-          pageSize={query.pageSize}
+          page={list.page}
+          pageSize={list.pageSize}
           total={total}
-          onPage={(page) => setParams({ [P.page]: page === 1 ? null : page })}
-          onPageSize={(size) =>
-            setParams({
-              [P.pageSize]: size === 20 ? null : size,
-              [P.page]: null,
-            })
-          }
+          onPage={list.setPage}
+          onPageSize={list.setPageSize}
         />
       )}
 
@@ -1297,7 +1388,7 @@ function SupplierWaitingScreen({
       {statement && (
         <SupplierStatementPrintSheet
           rows={statement.rows}
-          monthStart={monthStartOf(month)}
+          monthStart={monthStart}
           supplier={statement.supplier}
           onDone={() => setStatement(null)}
         />
@@ -1312,7 +1403,7 @@ function SupplierWaitingScreen({
         onSaved={(changed) => {
           setEditing(null)
           if (changed) toast({ title: t('supplierFigSaved'), tone: 'success' })
-          void fetchRows()
+          reload()
         }}
       />
     </div>

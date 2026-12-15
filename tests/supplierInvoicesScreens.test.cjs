@@ -148,56 +148,6 @@ const formValues = (overrides = {}) => ({
 
 // --- URL state ---------------------------------------------------------------------------
 
-test('the URL state falls back on anything malformed', () => {
-  const id = '22222222-2222-4222-8222-222222222222'
-  assert.deepEqual(plain(lib.parseSupplierWaitingQuery(params(''))), {
-    month: null,
-    search: '',
-    party: '',
-    company: '',
-    project: '',
-    sort: 'equipment_code',
-    direction: 'asc',
-    page: 1,
-    pageSize: 20,
-  })
-  const parsed = lib.parseSupplierWaitingQuery(
-    params({
-      month: '2026-11',
-      q: 'U09',
-      party: 'class:takween',
-      company: id,
-      project: id,
-      sort: 'supplier_due_total',
-      dir: 'desc',
-      page: '3',
-      size: '50',
-    }),
-  )
-  assert.equal(parsed.month, '2026-11')
-  assert.equal(parsed.party, 'class:takween')
-  assert.equal(parsed.project, id)
-  assert.equal(parsed.sort, 'supplier_due_total')
-  assert.equal(parsed.pageSize, 50)
-  const bad = lib.parseSupplierWaitingQuery(
-    params({
-      month: '2026-13',
-      party: 'class:alazani',
-      project: id,
-      sort: 'drop table',
-      page: '-1',
-      size: '7',
-    }),
-  )
-  assert.equal(bad.month, null)
-  // «العزاني» never comes here; a project only under its company.
-  assert.equal(bad.party, '')
-  assert.equal(bad.project, '')
-  assert.equal(bad.sort, 'equipment_code')
-  assert.equal(bad.page, 1)
-  assert.equal(bad.pageSize, 20)
-})
-
 test('the supplier filter: a lessor id or an owner class, never both', () => {
   const id = '33333333-3333-4333-8333-333333333333'
   assert.deepEqual(plain(lib.partyFilterArgs(id)), {
@@ -534,28 +484,25 @@ test('«فواتير الموردين» is a page of «الفواتير» (2026-
   assert.match(app, /page === 'purchasing\/invoices' && \(\s+<SupplierInvoicesScreen/)
 })
 
-test('the project filter offers the projects of the company\'s cards, never company_projects', () => {
+test('the filters: the shared company and project multi-selects, never company_projects', () => {
   const data = read('src', 'lib', 'supplierInvoicesData.ts')
-  const start = data.indexOf('export function companyProjectOptionLoader(')
-  const loader = data.slice(start, data.indexOf('\n}\n', start))
-  // The cards the units are on: an inner embed through the card's project key,
-  // filtered to the chosen company, one card per project, 20 projects at most.
-  assert.match(loader, /if \(!companyId\) return \[\]/)
-  assert.match(loader, /\.select\('id,name_ar,name_en,equipment_cards!project_id!inner\(id\)'\)/)
-  assert.match(loader, /\.eq\('equipment_cards\.company_id', companyId\)/)
-  assert.match(loader, /\.limit\(1, \{ foreignTable: 'equipment_cards' \}\)/)
-  assert.match(loader, /\.limit\(20\)/)
+  // Stage 3 (`501:58886`): the company and the project are the shared async
+  // multi-selects over every company and project; the supplier is this
+  // page's own (the lessors and the owner classes together).
+  const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
+  assert.match(screen, /\.\.\.companyProjectFilters,\s+\[SUPPLIER_DUES_FILTER_KEYS\.party\]: supplierPartyFilter\(t\),/)
+  assert.doesNotMatch(screen, /companyProjectOptionLoader|query\.company/)
+  assert.doesNotMatch(data, /export function companyProjectOptionLoader/)
   // The link table never restricts company and project (AGENTS.md): no
   // loader or name lookup of this page reads it.
   const code = data.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '')
   assert.doesNotMatch(code, /company_projects/)
-  // A project restored from the URL is read by its id alone.
-  const names = data.slice(data.indexOf('export async function fetchFilterNames('))
-  assert.match(names, /\.from\(table\)\s+\.select\('id,name_ar,name_en'\)\s+\.eq\('id', id\)/)
-  // «المشروع يتبع الشركة»: the field opens only after a company is chosen.
-  const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
-  assert.match(screen, /companyProjectOptionLoader\(lang, query\.company\)/)
-  assert.match(screen, /disabled=\{!query\.company\}/)
+  // A party restored from the URL is named: owner classes by their label,
+  // lessors by one read of their ids.
+  const party = data.slice(data.indexOf('export function supplierPartyFilter('))
+  assert.match(party, /loadOptions: supplierPartyOptionLoader\(t\)/)
+  assert.match(party, /if \(isUuid\(value\) && lessors\.length < 100\) lessors\.push\(value\)/)
+  assert.match(party, /resolveOptions:/)
 })
 
 // --- The screens -----------------------------------------------------------------------------
@@ -563,15 +510,18 @@ test('the project filter offers the projects of the company\'s cards, never comp
 test('the screens: server-side list, purchasing.manage pencil, shared pieces, no raw colours', () => {
   for (const parts of NEW_FILES) assert.ok(exists(...parts), parts.join('/'))
   const data = read('src', 'lib', 'supplierInvoicesData.ts')
-  assert.match(data, /rpc\(\s+'supplier_invoice_waiting_units'/)
-  assert.match(data, /\{ count: 'exact' \}/)
+  // Stage 3: the page reads 0245's three readers, paged on the server.
+  assert.match(data, /supabase\.rpc\(\s+'supplier_dues_units'/)
+  assert.match(data, /supabase\.rpc\('supplier_dues_counts'/)
+  assert.match(data, /supabase\.rpc\('supplier_dues_stats'/)
+  assert.match(data, /duesQuery\(request, \{ count: 'exact' \}\)\.select\(DUES_SELECT\)/)
   assert.match(data, /\.range\(from, from \+ request\.pageSize - 1\)/)
   assert.match(data, /'supplier_transfer_candidates'/)
   assert.match(data, /'set_card_month_supplier_figures'/)
   assert.doesNotMatch(data, /select\('\*'\)/)
   const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
   assert.match(screen, /can\('purchasing\.manage'\)/)
-  assert.match(screen, /canManage && !row\.supplier_invoice_id && \(/)
+  assert.match(screen, /canManage && !invoicedTab && recorded && !row\.supplier_invoice_id && \(/)
   assert.match(screen, /<ErrorState/)
   assert.match(screen, /viewportClassName="bottom-24"/)
   assert.match(screen, /<PoPill/)

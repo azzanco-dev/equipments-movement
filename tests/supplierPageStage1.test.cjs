@@ -28,11 +28,12 @@ test('«تحديد الكل» ticks every tickable row of the filtered month, th
   const source = screen()
   assert.match(source, /const SELECT_ALL_LIMIT = 500/)
   const selectAll = source.slice(source.indexOf('const selectAll = async'), source.indexOf('const tickableOnPage'))
-  // The list's own reader, under the month, the search and the filters, page 1 of 500.
-  assert.match(selectAll, /fetchSupplierWaitingPage\(\{\s+monthStart: monthStartOf\(month\),\s+search: query\.search,\s+party: query\.party,\s+companyId: query\.company,\s+projectId: query\.project,/)
+  // The list's own reader (0245), under the month, the filters, the search
+  // and the chip, page 1 of 500.
+  assert.match(selectAll, /fetchSupplierDuesPage\(\{\s+monthStart,\s+args,\s+search: list\.search,\s+tab: 'waiting',\s+chip,/)
   assert.match(selectAll, /page: 1,\s+pageSize: SELECT_ALL_LIMIT,/)
-  // Only the rows that can be ticked.
-  assert.match(selectAll, /const tickable = page\.rows\.filter\(canSelect\)/)
+  // Only the rows that can be ticked (never a month with no hours record).
+  assert.match(selectAll, /const tickable = page\.rows\.filter\(canSelectDue\)/)
   // More than 500: the capped toast; a failed read: the load error, nothing ticked.
   assert.match(selectAll, /if \(page\.count > page\.rows\.length\)\s+toast\(\{\s+title: t\('rentalUnitsSelectAllCapped'\)/)
   assert.match(selectAll, /catch \{\s+toast\(\{ title: t\('supplierWaitLoadError'\), tone: 'danger' \}\)/)
@@ -94,45 +95,54 @@ test('the export columns follow the drawing, less the ones whose data comes late
     'equipment_code', 'plate', 'type', 'supplier', 'client', 'project', 'po_number', 'month',
     'hours', 'additional', 'price', 'rate_unit', 'due',
   ])
-  assert.deepEqual(keysOf(follow), ['sales_invoice', 'delivered_at'])
+  // Stage 3 (0245): «ملاحظة التشغيل» joins «المتابعة» (`510:67131`).
+  assert.deepEqual(keysOf(follow), ['sales_invoice', 'delivered_at', 'operations_note'])
   assert.deepEqual(keysOf(waiting), ['status'])
   assert.deepEqual(keysOf(invoiced), [
     'invoice_number', 'invoice_date', 'invoice_subtotal', 'invoice_vat', 'invoice_total', 'invoice_supplier_amount',
   ])
-  // 16 and 21 columns; the basic ones are the drawing's.
-  assert.equal(keysOf(unit).length + keysOf(follow).length + keysOf(waiting).length, 16)
-  assert.equal(keysOf(unit).length + keysOf(follow).length + keysOf(invoiced).length, 21)
+  // 17 and 22 columns; the basic ones are the drawing's.
+  assert.equal(keysOf(unit).length + keysOf(follow).length + keysOf(waiting).length, 17)
+  assert.equal(keysOf(unit).length + keysOf(follow).length + keysOf(invoiced).length, 22)
   const mandatory = [...lib.matchAll(/key: '(\w+)',\s+mandatory: true,/g)].map((m) => m[1])
   assert.deepEqual(mandatory, ['equipment_code', 'supplier', 'month', 'due', 'invoice_number'])
-  // Not yet: the month price, the operations note, the payment group.
-  assert.doesNotMatch(lib, /key: '(month_price|ops_note|payment\w*|paid_at|hold_reason)'/)
-  assert.doesNotMatch(lib, /supplier_month_price|operations_note/)
+  // Not yet: the month price (stage 2 of the screens), the payment group.
+  assert.doesNotMatch(lib, /key: '(month_price|payment\w*|paid_at|hold_reason)'/)
+  assert.doesNotMatch(lib, /supplier_month_price/)
   // Numbers stay numbers; the two dates are days, no time.
   assert.match(lib, /key: 'delivered_at',[\s\S]*?formatDate\(saudiDateKey\(row\.delivered_at\)\)/)
-  assert.match(lib, /key: 'invoice_date',[\s\S]*?formatDate\(row\.invoice\.invoice_date\)/)
+  assert.match(lib, /key: 'invoice_date',[\s\S]*?formatDate\(row\.supplier_invoice_date\)/)
   assert.doesNotMatch(lib, /type: 'date'/)
-  assert.match(lib, /value: \(row\) => shownDue\(row\)\.value,/)
+  // The due is the reader's `due_amount`; a month with no hours record has
+  // no figures and no due (its state still shows).
+  assert.match(lib, /value: \(row\) => amount\(row\.due_amount\),/)
+  assert.match(lib, /function figuresOf\(row: SupplierDuesRow\) \{\s+return row\.recorded \? rowFigures\(row as SupplierWaitingRow\) : null/)
+  assert.match(lib, /value: \(row\) => figuresOf\(row\)\?\.supplier \?\? null,/)
 })
 
 test('the export reads the tab under its search and filters, and throws on any failed read', () => {
   const data = read('src', 'lib', 'supplierInvoicesData.ts')
-  const block = data.slice(data.indexOf('// --- The Excel export'), data.indexOf("/** How many invoices the month has"))
-  assert.match(block, /query = request\.invoiced\s+\? query\.not\('supplier_invoice_id', 'is', null\)\s+: query\.is\('supplier_invoice_id', null\)/)
-  assert.match(block, /SUPPLIER_INVOICED_EXPORT_SEARCH_FIELDS = \[\s+'supplier_invoice_number',\s+'party_name',\s+\]/)
-  // The facts are read a hundred rows at a time and a failure is NOT swallowed.
-  assert.match(block, /await attachSalesInvoices\(chunk\)\s+await attachDeliveries\(chunk\)/)
-  assert.doesNotMatch(block, /catch/)
+  const block = data.slice(data.indexOf('// --- The Excel export'), data.indexOf('// --- The supplier filter of the dialog'))
+  // The page's own reader (0245): the tab, the chip, the order; the delivery
+  // mark and the sales invoice come with the row, so no second read.
+  assert.match(block, /duesQuery\(request, \{ count: 'exact', head: true \}\)/)
+  assert.match(block, /fetchSupplierDuesPage\(\{ \.\.\.request, page, pageSize \}\)/)
+  assert.doesNotMatch(block, /attachSalesInvoices|attachDeliveries|catch/)
   assert.match(block, /if \(error\) throw error/)
+  const query = data.slice(data.indexOf('function duesQuery('), data.indexOf('function ordered'))
+  assert.match(query, /\.eq\(\s+'supplier_invoiced',\s+request\.tab === 'invoiced',\s+\)/)
 
   const source = screen()
-  assert.match(source, /<ExportDialog<SupplierInvoicedExportRow>/)
+  assert.match(source, /<ExportDialog<SupplierDuesExportRow>/)
   assert.match(source, /fileTypes=\{EXCEL_ONLY\}/)
-  assert.match(source, /collectAllPages<SupplierInvoicedExportRow>\(/)
-  assert.match(source, /search: current \? query\.search : '',/)
+  assert.match(source, /collectAllPages<SupplierDuesExportRow>\(/)
+  assert.match(source, /search: current \? list\.search : '',/)
+  assert.match(source, /chip: current \? chip : 'all',/)
   // For every reader: the button is not gated by a permission.
   assert.match(source, /<Button\s+size="sm"\s+variant="outline"\s+icon=\{<Download size=\{14\} aria-hidden="true" \/>\}\s+onClick=\{\(\) => setExportOpen\(true\)\}/)
-  // «المحدد فقط» only on «بانتظار الفوترة» with ticked rows.
+  // «المحدد فقط» only on «بانتظار الفوترة» with ticked rows, read by their ids.
   assert.match(source, /selectedOnly=\{\s+!invoicedTab && selected\.size > 0/)
+  assert.match(source, /await fetchSupplierDuesByMonthIds\(\s+monthStart,\s+ids\.slice\(0, maxRows\),/)
 })
 
 test('the export dialog takes «المحدد فقط» as an optional prop, passed by the supplier page alone', () => {

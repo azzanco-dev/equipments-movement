@@ -333,19 +333,15 @@ test('the file name and the sales invoice page', () => {
 
 // --- Data layer ------------------------------------------------------------------------
 
-test('the data layer only reads: the sales invoice numbers and the supplier identity', () => {
+test('the data layer only reads: the sales invoice with the row, and the supplier identity', () => {
   const source = read('src', 'lib', 'supplierInvoicesData.ts')
-  const attach = source.slice(
-    source.indexOf('export async function attachSalesInvoices'),
-    source.indexOf('export interface StatementSupplier'),
-  )
-  assert.match(attach, /\.from\('sales_invoice_lines'\)/)
-  // The file path too (owner 2026-12-13, «واذا ضغط عليها يعرض الملف»).
-  assert.match(attach, /invoice:invoice_id\(id,invoice_number,file_path\)/)
-  assert.match(attach, /row\.sales_invoice_file_path = invoice\.file_path/)
-  assert.match(attach, /\.in\('card_month_id', ids\)/)
-  // Only the months invoiced to the client are asked for.
-  assert.match(attach, /row\.status === 'invoiced'/)
+  // Stage 3 (0245): the client's invoice the month is on comes with the row
+  // of supplier_dues_units (the number and the file, owner 2026-12-13, «واذا
+  // ضغط عليها يعرض الملف»), so no read beside the list and no «؟».
+  assert.doesNotMatch(source, /attachSalesInvoices|salesInvoicesFailed/)
+  const select = source.slice(source.indexOf('const DUES_SELECT'), source.indexOf("].join(',')", source.indexOf('const DUES_SELECT')))
+  for (const column of ['sales_invoice_id', 'sales_invoice_number', 'sales_invoice_file_path'])
+    assert.match(select, new RegExp(`'${column}'`), column)
   const supplier = source.slice(
     source.indexOf('export async function fetchStatementSupplier'),
     source.indexOf('/** The units the dialog offers'),
@@ -354,14 +350,7 @@ test('the data layer only reads: the sales invoice numbers and the supplier iden
   assert.match(supplier, /\.from\('lessors'\)\s*\.select\('name,bank_name,iban'\)/)
   // The month's effective standard hours, for a month price's «سعر الوحدة».
   assert.match(source, /'supplier_rate_unit',\n  'standard_hours',\n/)
-  for (const part of [attach, supplier])
-    assert.doesNotMatch(part, /\.(insert|update|upsert|delete|rpc)\(/)
-  // A failed number read does not fail the list; the column marks it.
-  const page = source.slice(
-    source.indexOf('export async function fetchSupplierWaitingPage'),
-    source.indexOf('export async function attachSalesInvoices'),
-  )
-  assert.match(page, /salesInvoicesFailed = true/)
+  assert.doesNotMatch(supplier, /\.(insert|update|upsert|delete|rpc)\(/)
 })
 
 test('the 0236 policies let purchasing.view read the sales invoices', () => {
@@ -532,17 +521,19 @@ test('the column: the hours page\'s green box; a press opens the file, else the 
 
 test('the selection bar: «طباعة مستخلص» for one supplier, registering only when every row is ready', () => {
   const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
-  assert.match(screen, /disabled=\{!canSelect\(row\)\}/)
+  // A month with no hours record is never ticked (0245 `can_select`).
+  assert.match(screen, /disabled=\{!canSelectDue\(row\)\}/)
   assert.doesNotMatch(screen, /\bcanTick\b/)
-  assert.match(screen, /const actions = selectionActions\(/)
+  assert.match(screen, /const actions = selectionActions\(picked\)/)
   assert.match(screen, /disabled=\{actions\.print !== 'ok' \|\| preparing\}/)
   assert.match(screen, /\{t\('supplierStmtPrint'\)\}/)
   assert.match(screen, /actions\.register === 'mixed' \?/)
   assert.match(screen, /actions\.register === 'not_ready' \?/)
   assert.match(screen, /t\('supplierWaitRegisterNotReady'\)/)
-  // The rows are read again before printing, the ready-to-print ones kept.
-  assert.match(screen, /fetchPartyWaitingRows\(summary\.parties\[0\], monthStartOf\(month\)\)/)
-  assert.match(screen, /selected\.has\(row\.card_month_id\) && canSelect\(row\)/)
+  // The ticked rows are read again by their ids before printing, the
+  // ready-to-print ones kept.
+  assert.match(screen, /fetchSupplierDuesByMonthIds\(monthStart, \[\.\.\.selected\.keys\(\)\]\)/)
+  assert.match(screen, /const printable = fresh\.filter\(canSelectDue\)/)
   assert.match(screen, /<SupplierStatementPrintSheet/)
 })
 

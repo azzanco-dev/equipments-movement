@@ -23,82 +23,12 @@ import type {
 
 export const SUPPLIER_INVOICES_PATH = '/purchasing/invoices'
 
-/** The URL parameters of «بانتظار الفوترة» (Back restores them). */
-export const SUPPLIER_WAITING_PARAMS = {
-  month: 'month',
-  search: 'q',
-  party: 'party',
-  company: 'company',
-  project: 'project',
-  sort: 'sort',
-  direction: 'dir',
-  page: 'page',
-  pageSize: 'size',
-} as const
-
 const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function isUuid(value: string | null | undefined): value is string {
   return Boolean(value && UUID.test(value))
-}
-
-/** The sorts of the list: the unit code (the function's own order) or the
- *  supplier due. */
-export type SupplierWaitingSort = 'equipment_code' | 'supplier_due_total'
-export const SUPPLIER_WAITING_SORTS: readonly SupplierWaitingSort[] = [
-  'equipment_code',
-  'supplier_due_total',
-]
-
-export const SUPPLIER_WAITING_PAGE_SIZES = [20, 50, 100, 200, 350, 500] as const
-
-export interface SupplierWaitingQuery {
-  /** `YYYY-MM`, or null for the default month. */
-  month: string | null
-  search: string
-  /** A lessor id, or `class:<owner class>`, or ''. */
-  party: string
-  company: string
-  project: string
-  sort: SupplierWaitingSort
-  direction: 'asc' | 'desc'
-  page: number
-  pageSize: number
-}
-
-/** Reads the list's state from its URL; anything malformed falls back. */
-export function parseSupplierWaitingQuery(params: {
-  get(name: string): string | null
-}): SupplierWaitingQuery {
-  const P = SUPPLIER_WAITING_PARAMS
-  const month = params.get(P.month) ?? ''
-  const party = params.get(P.party) ?? ''
-  const company = params.get(P.company) ?? ''
-  const project = params.get(P.project) ?? ''
-  const sort = params.get(P.sort) ?? ''
-  const page = Number(params.get(P.page))
-  const size = Number(params.get(P.pageSize))
-  return {
-    month: MONTH_KEY.test(month) ? month : null,
-    search: (params.get(P.search) ?? '').slice(0, 100),
-    party:
-      isUuid(party) || isSupplierOwnerClass(classOfPartyValue(party))
-        ? party
-        : '',
-    company: isUuid(company) ? company : '',
-    // A project only under its company (the project follows the company).
-    project: isUuid(company) && isUuid(project) ? project : '',
-    sort: (SUPPLIER_WAITING_SORTS as readonly string[]).includes(sort)
-      ? (sort as SupplierWaitingSort)
-      : 'equipment_code',
-    direction: params.get(P.direction) === 'desc' ? 'desc' : 'asc',
-    page: Number.isSafeInteger(page) && page > 0 ? page : 1,
-    pageSize: (SUPPLIER_WAITING_PAGE_SIZES as readonly number[]).includes(size)
-      ? size
-      : 20,
-  }
 }
 
 // --- The party: a lessor or an owner class -------------------------------------------
@@ -173,13 +103,17 @@ export function partyNameOf(
 
 export type SupplierRateUnit = 'month' | 'week' | 'day' | 'hour'
 
-/** `blocked_reason` of `supplier_invoice_waiting_units`. */
+/** `blocked_reason` of `supplier_invoice_waiting_units`; 0245's
+ *  `supplier_dues_unit_months` adds `no_hours` (no hours record) and
+ *  `no_supplier_po` (approved hours, no supplier PO line). */
 export type SupplierBlockedReason =
   | 'not_approved'
   | 'po_not_approved'
   | 'no_timesheet'
   | 'no_supplier_price'
   | 'additional_missing'
+  | 'no_hours'
+  | 'no_supplier_po'
 
 type Amount = number | string | null
 
@@ -397,6 +331,8 @@ export const SUPPLIER_STATUS_LABEL_KEYS: Readonly<
   no_timesheet: 'supplierWaitStatusNoTimesheet',
   no_supplier_price: 'supplierWaitStatusNoPrice',
   additional_missing: 'supplierWaitStatusAdditionalMissing',
+  no_hours: 'supplierDuesNoHours',
+  no_supplier_po: 'supplierDuesNoSupplierPo',
 }
 
 export const SUPPLIER_STATUS_TONES: Readonly<
@@ -409,6 +345,9 @@ export const SUPPLIER_STATUS_TONES: Readonly<
   no_timesheet: 'warning',
   no_supplier_price: 'warning',
   additional_missing: 'warning',
+  // Grey, as drawn (`498:53359`: U140 «بدون ساعات», U141 «بدون امر شراء»).
+  no_hours: 'neutral',
+  no_supplier_po: 'neutral',
 }
 
 /** A row can be ticked for «تسجيل فاتورة المورد» when nothing blocks it. */
@@ -1078,27 +1017,6 @@ export function supplierInvoicePath(id: string): string {
   return `${SUPPLIER_INVOICES_PATH}/${encodeURIComponent(id)}`
 }
 
-/** The two tabs of the page; «بانتظار الفوترة» is the default (no param). */
-export type SupplierInvoicesTab = 'waiting' | 'invoices'
-export const SUPPLIER_TAB_PARAM = 'tab'
-
-export function parseSupplierTab(params: {
-  get(name: string): string | null
-}): SupplierInvoicesTab {
-  return params.get(SUPPLIER_TAB_PARAM) === 'invoices' ? 'invoices' : 'waiting'
-}
-
-/** The parameters only «بانتظار الفوترة» reads; a tab change drops them with
- *  the search, the order and the page (the month and the supplier stay). */
-export const SUPPLIER_TAB_SCOPED_PARAMS: readonly string[] = [
-  SUPPLIER_WAITING_PARAMS.search,
-  SUPPLIER_WAITING_PARAMS.company,
-  SUPPLIER_WAITING_PARAMS.project,
-  SUPPLIER_WAITING_PARAMS.sort,
-  SUPPLIER_WAITING_PARAMS.direction,
-  SUPPLIER_WAITING_PARAMS.page,
-]
-
 // --- «الفواتير» --------------------------------------------------------------------------
 
 /** One row of the view `supplier_invoice_list`. */
@@ -1130,62 +1048,6 @@ export interface SupplierInvoiceRow {
   created_by_name: string | null
   created_at: string
   updated_at: string
-}
-
-/** The sorts of «الفواتير» (the frame: the invoice date, newest first). */
-export type SupplierInvoiceSort =
-  | 'invoice_date'
-  | 'invoice_number'
-  | 'party_name'
-  | 'month_from'
-  | 'units'
-  | 'subtotal'
-  | 'total'
-  | 'updated_at'
-export const SUPPLIER_INVOICE_SORTS: readonly SupplierInvoiceSort[] = [
-  'invoice_date',
-  'invoice_number',
-  'party_name',
-  'month_from',
-  'units',
-  'subtotal',
-  'total',
-  'updated_at',
-]
-
-export interface SupplierInvoiceListQuery {
-  month: string | null
-  search: string
-  party: string
-  sort: SupplierInvoiceSort
-  direction: 'asc' | 'desc'
-  page: number
-  pageSize: number
-}
-
-/** «الفواتير» reads the same parameter names as the waiting tab (the tab
- *  change drops the scoped ones), with its own sorts; the invoice date,
- *  newest first, by default. */
-export function parseSupplierInvoiceListQuery(params: {
-  get(name: string): string | null
-}): SupplierInvoiceListQuery {
-  const P = SUPPLIER_WAITING_PARAMS
-  const waiting = parseSupplierWaitingQuery(params)
-  const sort = params.get(P.sort) ?? ''
-  const known = (SUPPLIER_INVOICE_SORTS as readonly string[]).includes(sort)
-  return {
-    month: waiting.month,
-    search: waiting.search,
-    party: waiting.party,
-    sort: known ? (sort as SupplierInvoiceSort) : 'invoice_date',
-    direction: known
-      ? params.get(P.direction) === 'asc'
-        ? 'asc'
-        : 'desc'
-      : 'desc',
-    page: waiting.page,
-    pageSize: waiting.pageSize,
-  }
 }
 
 // --- «فاتورة مورد جديدة» --------------------------------------------------------------

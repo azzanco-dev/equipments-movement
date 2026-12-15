@@ -2,12 +2,15 @@
  * The Excel columns of the supplier page (owner 2026-12-14, «مهمة زيادة,
  * استخراج اكسل للفواتير» then «مبدئيا التصدير في فواتير الموردين»; the
  * approved dialogs `510:67131` «بانتظار الفوترة» and `510:68433` «المفوتر»):
- * one row per unit of the month, in the drawing's groups and order.
+ * one row per unit of the month (a row of 0245's `supplier_dues_units`), in
+ * the drawing's groups and order.
  *
- * Stage 1 writes only the columns whose data exists today. Left out until
- * their stages: «سعر الشهر» (the one-month price), «ملاحظة التشغيل» (the
- * operations note) and the payment group («حالة السداد», «تاريخ السداد»,
- * «سبب الايقاف»). Pure: no spreadsheet library, no client.
+ * Stage 3 adds «ملاحظة التشغيل» (the operations note) and reads the
+ * invoice's figures from the row. A month with no hours record («بدون
+ * ساعات») is a row with its state and no figure or due. Left out until
+ * their stages: «سعر الشهر» (the one-month price) and the payment group
+ * («حالة السداد», «تاريخ السداد», «ملاحظة الايقاف»). Pure: no spreadsheet
+ * library, no client.
  */
 import type { Language, TranslationKey } from '@/i18n/translations'
 import { formatDate } from '@/lib/dateFormat'
@@ -15,21 +18,22 @@ import type { ExcelColumn } from '@/lib/excelSheet'
 import { SUPPLIER_PO_RATE_UNIT_LABEL_KEYS } from '@/lib/purchasing'
 import { monthLabel, type MonthKey } from '@/lib/sales'
 import { saudiDateKey } from '@/lib/saudiTime'
+import { duesBadgeStatus, type SupplierDuesRow } from '@/lib/supplierDues'
 import {
   partyNameOf,
   rowFigures,
-  rowStatus,
-  shownDue,
   SUPPLIER_STATUS_LABEL_KEYS,
-  type SupplierInvoiceRow,
   type SupplierWaitingRow,
 } from '@/lib/supplierInvoices'
 
 type Translate = (key: TranslationKey) => string
 
-/** A unit of «الفواتير» with the supplier invoice it is on. */
-export type SupplierInvoicedExportRow = SupplierWaitingRow & {
-  invoice: SupplierInvoiceRow | null
+/** A row of the export: a unit-month of either tab. */
+export type SupplierDuesExportRow = SupplierDuesRow
+
+/** The supplier's figures of a row with a hours record; none without. */
+function figuresOf(row: SupplierDuesRow) {
+  return row.recorded ? rowFigures(row as SupplierWaitingRow) : null
 }
 
 export const SUPPLIER_WAITING_EXPORT_FILE_NAME = 'supplier-dues-waiting'
@@ -50,7 +54,7 @@ function amount(value: number | string | null | undefined): number | null {
 }
 
 /** «المعدة والمشروع» then «الساعات والمستحق»: the columns both tabs share. */
-function unitColumns<T extends SupplierWaitingRow>(
+function unitColumns<T extends SupplierDuesRow>(
   t: Translate,
   lang: Language,
 ): ExcelColumn<T>[] {
@@ -123,14 +127,14 @@ function unitColumns<T extends SupplierWaitingRow>(
       group: due,
       header: t('supplierExportHours'),
       width: 10,
-      value: (row) => rowFigures(row).supplier,
+      value: (row) => figuresOf(row)?.supplier ?? null,
     },
     {
       key: 'additional',
       group: due,
       header: t('supplierExportAdditional'),
       width: 10,
-      value: (row) => rowFigures(row).supplierAdditional,
+      value: (row) => figuresOf(row)?.supplierAdditional ?? null,
     },
     {
       key: 'price',
@@ -150,20 +154,22 @@ function unitColumns<T extends SupplierWaitingRow>(
           : '',
     },
     {
-      // The amount the list shows: the basic alone while the additional
-      // amount is missing.
+      // The amount the list shows (0245 `due_amount`): the frozen line
+      // amount once invoiced, the basic alone while the additional amount is
+      // missing; empty without a hours record.
       key: 'due',
       mandatory: true,
       group: due,
       header: t('supplierExportDue'),
       width: 16,
-      value: (row) => shownDue(row).value,
+      value: (row) => amount(row.due_amount),
     },
   ]
 }
 
-/** «فاتورة المبيعات» and «تاريخ التسليم» of «المتابعة». */
-function followColumns<T extends SupplierWaitingRow>(
+/** «فاتورة المبيعات», «تاريخ التسليم» and «ملاحظة التشغيل» of
+ *  «المتابعة». */
+function followColumns<T extends SupplierDuesRow>(
   t: Translate,
 ): ExcelColumn<T>[] {
   const follow = t('supplierExportGroupFollow')
@@ -186,46 +192,55 @@ function followColumns<T extends SupplierWaitingRow>(
       value: (row) =>
         row.delivered_at ? formatDate(saudiDateKey(row.delivered_at)) : '',
     },
+    {
+      // What operations typed on the hours page (0245 `operations_note`).
+      key: 'operations_note',
+      group: follow,
+      header: t('supplierExportOpsNote'),
+      width: 36,
+      value: (row) => row.operations_note?.trim() ?? '',
+    },
   ]
 }
 
-/** «بانتظار الفوترة»: 16 columns (the drawing's 18 less the two to come). */
+/** «بانتظار الفوترة»: 17 columns (the drawing's 18 less «سعر الشهر»). */
 export function supplierWaitingExportColumns(
   t: Translate,
   lang: Language,
-): ExcelColumn<SupplierWaitingRow>[] {
+): ExcelColumn<SupplierDuesExportRow>[] {
   const follow = t('supplierExportGroupFollow')
   return [
-    ...unitColumns<SupplierWaitingRow>(t, lang),
+    ...unitColumns<SupplierDuesExportRow>(t, lang),
     {
+      // The row's badge: «بدون ساعات», «بدون امر شراء», the old states.
       key: 'status',
       group: follow,
       header: t('supplierExportStatus'),
       width: 22,
-      value: (row) => t(SUPPLIER_STATUS_LABEL_KEYS[rowStatus(row)]),
+      value: (row) => t(SUPPLIER_STATUS_LABEL_KEYS[duesBadgeStatus(row)]),
     },
-    ...followColumns<SupplierWaitingRow>(t),
+    ...followColumns<SupplierDuesExportRow>(t),
   ]
 }
 
-/** «الفواتير», one row per unit: 21 columns (the drawing's 26 less the
- *  five to come). The invoice's figures repeat on each of its units. */
+/** «المفوتر», one row per unit: 22 columns (the drawing's 26 less «سعر
+ *  الشهر» and the payment's three). The invoice's figures repeat on each of
+ *  its units. */
 export function supplierInvoicedExportColumns(
   t: Translate,
   lang: Language,
-): ExcelColumn<SupplierInvoicedExportRow>[] {
+): ExcelColumn<SupplierDuesExportRow>[] {
   const invoice = t('supplierExportGroupInvoice')
   return [
-    ...unitColumns<SupplierInvoicedExportRow>(t, lang),
-    ...followColumns<SupplierInvoicedExportRow>(t),
+    ...unitColumns<SupplierDuesExportRow>(t, lang),
+    ...followColumns<SupplierDuesExportRow>(t),
     {
       key: 'invoice_number',
       mandatory: true,
       group: invoice,
       header: t('supplierExportInvNumber'),
       width: 20,
-      value: (row) =>
-        row.invoice?.invoice_number ?? row.supplier_invoice_number ?? '',
+      value: (row) => row.supplier_invoice_number ?? '',
     },
     {
       key: 'invoice_date',
@@ -234,28 +249,28 @@ export function supplierInvoicedExportColumns(
       width: 14,
       align: 'center',
       value: (row) =>
-        row.invoice?.invoice_date ? formatDate(row.invoice.invoice_date) : '',
+        row.supplier_invoice_date ? formatDate(row.supplier_invoice_date) : '',
     },
     {
       key: 'invoice_subtotal',
       group: invoice,
       header: t('supplierExportInvSubtotal'),
       width: 16,
-      value: (row) => amount(row.invoice?.subtotal),
+      value: (row) => amount(row.supplier_invoice_subtotal),
     },
     {
       key: 'invoice_vat',
       group: invoice,
       header: t('supplierExportInvVat'),
       width: 14,
-      value: (row) => amount(row.invoice?.vat_amount),
+      value: (row) => amount(row.supplier_invoice_vat_amount),
     },
     {
       key: 'invoice_total',
       group: invoice,
       header: t('supplierExportInvTotal'),
       width: 16,
-      value: (row) => amount(row.invoice?.total),
+      value: (row) => amount(row.supplier_invoice_total),
     },
     {
       // What the supplier wrote (the total with VAT, 0243); empty when not typed.
@@ -263,7 +278,7 @@ export function supplierInvoicedExportColumns(
       group: invoice,
       header: t('supplierExportInvSupplierAmount'),
       width: 18,
-      value: (row) => amount(row.invoice?.supplier_amount),
+      value: (row) => amount(row.supplier_invoice_supplier_amount),
     },
   ]
 }

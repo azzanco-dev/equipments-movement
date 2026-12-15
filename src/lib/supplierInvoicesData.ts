@@ -1,8 +1,9 @@
 import type { AsyncSearchSelectOption } from '@/components/AsyncSearchSelect'
+import type { FilterBarAsyncField } from '@/components/data-list/FilterBar'
 import type { Language, TranslationKey } from '@/i18n/translations'
 import type { PostgresLikeError } from '@/lib/formValidation'
 import { localizedName } from '@/lib/localizedName'
-import { buildSearchFilter, COMPANY_PROJECT_SEARCH_FIELDS } from '@/lib/search'
+import { buildSearchFilter } from '@/lib/search'
 import { supabase } from '@/lib/supabase'
 import { unwrapRows } from '@/lib/supabaseResult'
 import {
@@ -13,32 +14,43 @@ import {
   salesInvoiceFilePath,
 } from '@/lib/salesInvoices'
 import {
+  chipFilter,
+  supplierDuesArgs,
+  type SupplierDuesArgs,
+  type SupplierDuesChip,
+  type SupplierDuesCounts,
+  type SupplierDuesRow,
+  type SupplierDuesStats,
+  type SupplierDuesTab,
+} from '@/lib/supplierDues'
+import {
+  classOfPartyValue,
+  isSupplierOwnerClass,
+  isUuid,
   PARTY_CLASS_PREFIX,
   partyFilterArgs,
   SUPPLIER_PICK_MAX,
   type CreateSupplierInvoiceCall,
   type SupplierInvoiceLine,
   type SupplierInvoiceRow,
-  type SupplierInvoiceSort,
   type UpdateSupplierInvoiceCall,
   SUPPLIER_OWNER_CLASSES,
   SUPPLIER_OWNER_CLASS_LABEL_KEYS,
   type SupplierFiguresCall,
   type SupplierTransferCandidate,
   type SupplierWaitingRow,
-  type SupplierWaitingSort,
 } from '@/lib/supplierInvoices'
-import type { SupplierInvoicedExportRow } from '@/lib/supplierInvoicesExport'
 
 /**
- * «فواتير الموردين» (0239) — the DATA side: «بانتظار الفوترة» over
- * `supplier_invoice_waiting_units(month, lessor, owner_class, company,
- * project)` with the search, the order and the page applied on top by
- * PostgREST (RLS: `purchasing.view`), the dialog's units over
- * `supplier_transfer_candidates(month)`, the selectors of the filters, and
- * the call of the SECURITY DEFINER `set_card_month_supplier_figures`
- * (`purchasing.manage`). Every read throws on a failure, so a screen shows
- * its error state, never an empty list.
+ * «فواتير الموردين» (0239) and «استحقاقات وفواتير الموردين» (0245) — the
+ * DATA side: the page's two tabs over `supplier_dues_units` with its chip
+ * counts (`supplier_dues_counts`) and its summary strip
+ * (`supplier_dues_stats`), the search, the order and the page applied on
+ * top by PostgREST (the view's gate: `purchasing.view`); the new invoice
+ * page's units over `supplier_invoice_waiting_units`; the dialog's units
+ * over `supplier_transfer_candidates(month)`; the selectors of the filters;
+ * and the calls of the SECURITY DEFINER writers. Every read throws on a
+ * failure, so a screen shows its error state, never an empty list.
  */
 
 export type RpcResult<T> =
@@ -104,140 +116,214 @@ const WAITING_SELECT = [
   'supplier_invoice_number',
 ].join(',')
 
-/** The search box matches the unit code, the plate and «ترقيم الشركة». */
-export const SUPPLIER_WAITING_SEARCH_FIELDS = [
-  'equipment_code',
-  'equipment_plate_number',
-  'contractor_equipment_code',
-] as const
+// --- «استحقاقات وفواتير الموردين», stage 3 (0245) ---------------------------------------
 
-export interface SupplierWaitingRequest {
+/** The columns of `supplier_dues_unit_months` the page reads: the old
+ *  reader's, then 0245's own (the delivery mark and the sales invoice come
+ *  with the row, no second read). */
+const DUES_SELECT = [
+  WAITING_SELECT,
+  'invoiced_amount',
+  'row_id',
+  'recorded',
+  'has_supplier_po',
+  'supplier_invoiced',
+  'due_state',
+  'due_amount',
+  'due_without_additional',
+  'can_select',
+  'can_invoice',
+  'can_deliver',
+  'not_delivered',
+  'delivered_at',
+  'delivered_by_name',
+  'sales_invoice_id',
+  'sales_invoice_number',
+  'sales_invoice_file_path',
+  'operations_note',
+  'supplier_invoice_date',
+  'supplier_invoice_subtotal',
+  'supplier_invoice_vat_amount',
+  'supplier_invoice_total',
+  'supplier_invoice_supplier_amount',
+  'supplier_invoice_file_path',
+].join(',')
+
+/** What the list, the counts and the export read: the month, the filters'
+ *  arrays and the search. */
+export interface SupplierDuesScope {
   /** The first day of the work month, `YYYY-MM-01`. */
   monthStart: string
+  args: SupplierDuesArgs
   search: string
-  party: string
-  companyId: string
-  projectId: string
-  sort: SupplierWaitingSort
+}
+
+export interface SupplierDuesRequest extends SupplierDuesScope {
+  tab: SupplierDuesTab
+  /** «بانتظار الفوترة» only; «المفوتر» has no chip before stage 4. */
+  chip: SupplierDuesChip
+  sort: string
   direction: 'asc' | 'desc'
-  page: number
-  pageSize: number
+}
+
+/** The sorts the page allows; anything else falls back to the unit code. */
+const DUES_SORTS = ['equipment_code', 'due_amount', 'supplier_invoice_number']
+
+function duesRpc(
+  scope: SupplierDuesScope,
+  options: { count?: 'exact'; head?: boolean } = {},
+) {
+  return supabase.rpc(
+    'supplier_dues_units',
+    {
+      p_month: scope.monthStart,
+      ...scope.args,
+      p_search: scope.search.trim() || null,
+    },
+    options,
+  )
+}
+
+/** The tab and the chip as PostgREST filters on the reader. */
+function duesQuery(
+  request: Omit<SupplierDuesRequest, 'sort' | 'direction'>,
+  options: { count?: 'exact'; head?: boolean } = {},
+) {
+  let query = duesRpc(request, options).eq(
+    'supplier_invoiced',
+    request.tab === 'invoiced',
+  )
+  const filter = request.tab === 'waiting' ? chipFilter(request.chip) : null
+  if (filter) query = query.eq(filter.column, filter.value)
+  return query
+}
+
+/** The order: the chosen sort, then the unit code, then `row_id` (the
+ *  reader's own order), so a page never repeats or skips a row. */
+function ordered<Q extends { order: (column: string, options: object) => Q }>(
+  query: Q,
+  sort: string,
+  direction: 'asc' | 'desc',
+): Q {
+  const column = DUES_SORTS.includes(sort) ? sort : 'equipment_code'
+  let next = query.order(column, {
+    ascending: direction === 'asc',
+    nullsFirst: false,
+  })
+  if (column !== 'equipment_code')
+    next = next.order('equipment_code', { ascending: true, nullsFirst: false })
+  return next.order('row_id', { ascending: true })
 }
 
 /**
- * One page of «بانتظار الفوترة»: the unit-months of the month not on a
- * supplier invoice yet, with the exact count of the filtered list.
+ * One page of a tab over `supplier_dues_units` (0245; the view's gate:
+ * `purchasing.view`), with the exact count of the filtered tab. Throws on a
+ * failure, so the page shows its error state, never an empty list.
  */
-export async function fetchSupplierWaitingPage(
-  request: SupplierWaitingRequest,
+export async function fetchSupplierDuesPage(
+  request: SupplierDuesRequest & { page: number; pageSize: number },
   signal?: AbortSignal,
-): Promise<{
-  rows: SupplierWaitingRow[]
-  count: number
-  /** The sales invoice numbers could not be read (the column says so). */
-  salesInvoicesFailed: boolean
-  /** The «تم التسليم» marks could not be read (the column says so). */
-  deliveriesFailed: boolean
-}> {
-  const party = partyFilterArgs(request.party)
-  let filters = supabase
-    .rpc(
-      'supplier_invoice_waiting_units',
-      {
-        p_month: request.monthStart,
-        p_lessor_id: party.p_lessor_id,
-        p_owner_class: party.p_owner_class,
-        p_company_id: request.companyId || null,
-        p_project_id: request.projectId || null,
-      },
-      { count: 'exact' },
-    )
-    // «بانتظار الفوترة»: a month already on a supplier invoice is done.
-    .is('supplier_invoice_id', null)
-  const searchFilter = buildSearchFilter(
-    SUPPLIER_WAITING_SEARCH_FIELDS,
-    request.search,
-  )
-  if (searchFilter) filters = filters.or(searchFilter)
-  const ascending = request.direction === 'asc'
-  let query = filters
-    .select(WAITING_SELECT)
-    .order(request.sort, { ascending, nullsFirst: false })
-    .order('equipment_code', { ascending: true })
-    .order('card_month_id', { ascending: true })
+): Promise<{ rows: SupplierDuesRow[]; count: number }> {
   const from = (request.page - 1) * request.pageSize
-  query = query.range(from, from + request.pageSize - 1)
+  let query = ordered(
+    duesQuery(request, { count: 'exact' }).select(DUES_SELECT),
+    request.sort,
+    request.direction,
+  ).range(from, from + request.pageSize - 1)
   if (signal) query = query.abortSignal(signal)
   const { data, error, count } = await query
   if (error) throw error
-  const rows = (data ?? []) as unknown as SupplierWaitingRow[]
-  let salesInvoicesFailed = false
-  try {
-    await attachSalesInvoices(rows, signal)
-  } catch {
-    if (signal?.aborted) throw new Error('aborted')
-    salesInvoicesFailed = true
+  return {
+    rows: (data ?? []) as unknown as SupplierDuesRow[],
+    count: count ?? 0,
   }
-  let deliveriesFailed = false
-  try {
-    await attachDeliveries(rows, signal)
-  } catch {
-    if (signal?.aborted) throw new Error('aborted')
-    deliveriesFailed = true
+}
+
+/** The chips' counts and the tabs' counts (`supplier_dues_counts`) under
+ *  the month, the filters and the search. Throws on a failure. */
+export async function fetchSupplierDuesCounts(
+  scope: SupplierDuesScope,
+  signal?: AbortSignal,
+): Promise<SupplierDuesCounts> {
+  let query = supabase.rpc('supplier_dues_counts', {
+    p_month: scope.monthStart,
+    ...scope.args,
+    p_search: scope.search.trim() || null,
+  })
+  if (signal) query = query.abortSignal(signal)
+  const rows = unwrapRows<SupplierDuesCounts>(
+    (await query) as unknown as { data: SupplierDuesCounts[] | null; error: unknown },
+  )
+  const row = rows[0]
+  return {
+    all_count: Number(row?.all_count ?? 0),
+    no_hours: Number(row?.no_hours ?? 0),
+    awaiting_approval: Number(row?.awaiting_approval ?? 0),
+    ready: Number(row?.ready ?? 0),
+    held: Number(row?.held ?? 0),
+    not_delivered: Number(row?.not_delivered ?? 0),
+    invoiced: Number(row?.invoiced ?? 0),
   }
-  return { rows, count: count ?? 0, salesInvoicesFailed, deliveriesFailed }
+}
+
+/** The summary strip (`supplier_dues_stats`) under the month and the
+ *  filters only (not the search, not a chip). Throws on a failure. */
+export async function fetchSupplierDuesStats(
+  scope: Omit<SupplierDuesScope, 'search'>,
+  signal?: AbortSignal,
+): Promise<SupplierDuesStats> {
+  let query = supabase.rpc('supplier_dues_stats', {
+    p_month: scope.monthStart,
+    ...scope.args,
+  })
+  if (signal) query = query.abortSignal(signal)
+  const rows = unwrapRows<SupplierDuesStats>(
+    (await query) as unknown as { data: SupplierDuesStats[] | null; error: unknown },
+  )
+  const row = rows[0]
+  return {
+    units_total: Number(row?.units_total ?? 0),
+    units_with_hours: Number(row?.units_with_hours ?? 0),
+    waiting_units: Number(row?.waiting_units ?? 0),
+    waiting_amount: row?.waiting_amount ?? 0,
+    invoiced_units: Number(row?.invoiced_units ?? 0),
+    invoiced_amount: row?.invoiced_amount ?? 0,
+    invoiced_invoices: Number(row?.invoiced_invoices ?? 0),
+  }
 }
 
 /**
- * «تم التسليم» (0242; owner 2026-12-13): the marks of the page's months, read
- * beside the list from `card_month_supplier_deliveries` (RLS:
- * `purchasing.view`), then the pressers' names from `profile_names`. A failed
- * name read leaves the name out; a failed mark read throws.
+ * Unit-months of the month read again by their record ids, a hundred at a
+ * time, in the list's default order: «تحديد الكل»'s fresh figures are not
+ * needed here, but «طباعة مستخلص» and «المحدد فقط» need them. Only rows
+ * with a record have an id. Throws on any failed read.
  */
-export async function attachDeliveries(
-  rows: SupplierWaitingRow[],
-  signal?: AbortSignal,
-): Promise<void> {
-  for (const row of rows) {
-    row.delivered_at = null
-    row.delivered_by_name = null
+export async function fetchSupplierDuesByMonthIds(
+  monthStart: string,
+  ids: readonly string[],
+): Promise<SupplierDuesRow[]> {
+  const rows: SupplierDuesRow[] = []
+  const scope: SupplierDuesScope = {
+    monthStart,
+    args: supplierDuesArgs([]),
+    search: '',
   }
-  if (!rows.length) return
-  let query = supabase
-    .from('card_month_supplier_deliveries')
-    .select('card_month_id,created_by,created_at')
-    .in(
-      'card_month_id',
-      rows.map((row) => row.card_month_id),
+  for (let from = 0; from < ids.length; from += 100) {
+    const chunk = unwrapRows<SupplierDuesRow>(
+      (await duesRpc(scope)
+        .in('card_month_id', ids.slice(from, from + 100))
+        .select(DUES_SELECT)) as unknown as {
+        data: SupplierDuesRow[] | null
+        error: unknown
+      },
     )
-  if (signal) query = query.abortSignal(signal)
-  const marks = unwrapRows<{
-    card_month_id: string
-    created_by: string | null
-    created_at: string
-  }>(
-    (await query) as unknown as {
-      data: { card_month_id: string; created_by: string | null; created_at: string }[] | null
-      error: unknown
-    },
+    rows.push(...chunk)
+  }
+  return rows.sort(
+    (a, b) =>
+      (a.equipment_code ?? '').localeCompare(b.equipment_code ?? '') ||
+      a.row_id.localeCompare(b.row_id),
   )
-  if (!marks.length) return
-  const names = new Map<string, string>()
-  const people = [...new Set(marks.map((mark) => mark.created_by).filter(Boolean))] as string[]
-  if (people.length) {
-    let who = supabase.from('profile_names').select('id,full_name').in('id', people)
-    if (signal) who = who.abortSignal(signal)
-    const { data } = await who
-    for (const person of (data ?? []) as { id: string; full_name: string | null }[])
-      if (person.full_name) names.set(person.id, person.full_name)
-  }
-  const byMonth = new Map(marks.map((mark) => [mark.card_month_id, mark]))
-  for (const row of rows) {
-    const mark = byMonth.get(row.card_month_id)
-    if (!mark) continue
-    row.delivered_at = mark.created_at
-    row.delivered_by_name = mark.created_by ? (names.get(mark.created_by) ?? null) : null
-  }
 }
 
 /** `set_card_month_supplier_delivered` (0242): sets (true) or removes
@@ -252,57 +338,6 @@ export async function setSupplierDelivered(
       p_delivered: delivered,
     }),
   )
-}
-
-/**
- * «فاتورة المبيعات» (owner 2026-12-13, «اضف عمود رقم فاتورة المبيعات»): the
- * sales invoice (0236) each month of the page is on, read in one query from
- * `sales_invoice_lines` with its invoice — RLS lets `sales.view` OR
- * `purchasing.view` read both tables, so a purchasing user sees the number.
- * Only the months invoiced to the client are asked for. Sets the three
- * fields (id, number, the file path) on the rows in place; throws when the
- * read fails.
- */
-export async function attachSalesInvoices(
-  rows: SupplierWaitingRow[],
-  signal?: AbortSignal,
-): Promise<void> {
-  const ids = rows
-    .filter((row) => row.status === 'invoiced')
-    .map((row) => row.card_month_id)
-  for (const row of rows) {
-    row.sales_invoice_id = null
-    row.sales_invoice_number = null
-    row.sales_invoice_file_path = null
-  }
-  if (!ids.length) return
-  let query = supabase
-    .from('sales_invoice_lines')
-    .select('card_month_id,invoice:invoice_id(id,invoice_number,file_path)')
-    .in('card_month_id', ids)
-  if (signal) query = query.abortSignal(signal)
-  const lines = unwrapRows<{
-    card_month_id: string
-    invoice: { id: string; invoice_number: string; file_path: string | null } | null
-  }>(
-    (await query) as unknown as {
-      data:
-        | {
-            card_month_id: string
-            invoice: { id: string; invoice_number: string; file_path: string | null } | null
-          }[]
-        | null
-      error: unknown
-    },
-  )
-  const byMonth = new Map(lines.map((line) => [line.card_month_id, line.invoice]))
-  for (const row of rows) {
-    const invoice = byMonth.get(row.card_month_id)
-    if (!invoice) continue
-    row.sales_invoice_id = invoice.id
-    row.sales_invoice_number = invoice.invoice_number
-    row.sales_invoice_file_path = invoice.file_path
-  }
 }
 
 /** The supplier on the «مستخلص» (owner 2026-12-13): the name and the bank
@@ -395,62 +430,6 @@ export function supplierPartyOptionLoader(
 }
 
 type NamedRow = { id: string; name_ar: string | null; name_en: string | null }
-
-/** The company filter: every company, searched by name, 20 at most. */
-export function companyOptionLoader(
-  lang: Language,
-): (query: string) => Promise<AsyncSearchSelectOption[]> {
-  return async (query) => {
-    let request = supabase
-      .from('companies')
-      .select('id,name_ar,name_en')
-      .order(lang === 'ar' ? 'name_ar' : 'name_en')
-      .order('id')
-      .limit(20)
-    const searchFilter = buildSearchFilter(COMPANY_PROJECT_SEARCH_FIELDS, query)
-    if (searchFilter) request = request.or(searchFilter)
-    return unwrapRows<NamedRow>(await request).map((row) => ({
-      value: row.id,
-      label: localizedName(lang, row.name_ar, row.name_en),
-    }))
-  }
-}
-
-/**
- * The project filter: the projects of the chosen company only (the frame:
- * «المشروع يتبع الشركة»), searched by name, 20 at most — the projects where
- * that company's units actually are: a project with at least one
- * `equipment_cards` row of the company (an inner embed through the card's
- * one `project_id` key, one card per project, so 20 rows are 20 projects;
- * RLS of the cards: `purchasing.view` or `sales.view`). NOT
- * `company_projects`: company and project are independent selections at
- * entry and that link table never restricts them (AGENTS.md); on production
- * 30 of the 84 company / project pairs of the cards had no link row
- * (2026-12-13), so it would hide real pairs.
- */
-export function companyProjectOptionLoader(
-  lang: Language,
-  companyId: string,
-): (query: string) => Promise<AsyncSearchSelectOption[]> {
-  return async (query) => {
-    if (!companyId) return []
-    let request = supabase
-      .from('projects')
-      .select('id,name_ar,name_en,equipment_cards!project_id!inner(id)')
-      .eq('equipment_cards.company_id', companyId)
-      .limit(1, { foreignTable: 'equipment_cards' })
-      .order(lang === 'ar' ? 'name_ar' : 'name_en')
-      .order('id')
-      .limit(20)
-    const searchFilter = buildSearchFilter(COMPANY_PROJECT_SEARCH_FIELDS, query)
-    if (searchFilter) request = request.or(searchFilter)
-    // The map reads only the three name fields, which drops the embed.
-    return unwrapRows<NamedRow>(await request).map((row) => ({
-      value: row.id,
-      label: localizedName(lang, row.name_ar, row.name_en),
-    }))
-  }
-}
 
 /** The names of the filters restored from the URL (one bounded read each). */
 export async function fetchFilterNames(
@@ -559,246 +538,70 @@ const INVOICE_SELECT = [
   'updated_at',
 ].join(',')
 
-/** The search of «الفواتير»: the supplier's number or the supplier. */
-export const SUPPLIER_INVOICE_SEARCH_FIELDS = [
-  'invoice_number',
-  'party_name',
-] as const
-
-export interface SupplierInvoiceListRequest {
-  /** The first day of the work month the invoices cover, `YYYY-MM-01`. */
-  monthStart: string
-  search: string
-  party: string
-  sort: SupplierInvoiceSort
-  direction: 'asc' | 'desc'
-  page: number
-  pageSize: number
-}
-
-/**
- * One page of «الفواتير» over the view `supplier_invoice_list` (RLS:
- * `purchasing.view`): the invoices with a unit of the month (`month_list`
- * contains it), of one supplier if chosen, searched, sorted and paged by
- * PostgREST, with the exact count.
- */
-export async function fetchSupplierInvoicePage(
-  request: SupplierInvoiceListRequest,
-  signal?: AbortSignal,
-): Promise<{ rows: SupplierInvoiceRow[]; count: number }> {
-  let query = supabase
-    .from('supplier_invoice_list')
-    .select(INVOICE_SELECT, { count: 'exact' })
-    .contains('month_list', [request.monthStart])
-  const party = partyFilterArgs(request.party)
-  if (party.p_lessor_id) query = query.eq('lessor_id', party.p_lessor_id)
-  else if (party.p_owner_class)
-    query = query.eq('owner_class', party.p_owner_class)
-  const searchFilter = buildSearchFilter(
-    SUPPLIER_INVOICE_SEARCH_FIELDS,
-    request.search,
-  )
-  if (searchFilter) query = query.or(searchFilter)
-  const ascending = request.direction === 'asc'
-  query = query
-    .order(request.sort, { ascending, nullsFirst: false })
-    .order('created_at', { ascending: false })
-    .order('id', { ascending: true })
-  const from = (request.page - 1) * request.pageSize
-  query = query.range(from, from + request.pageSize - 1)
-  if (signal) query = query.abortSignal(signal)
-  const { data, error, count } = await query
-  if (error) throw error
-  return {
-    rows: (data ?? []) as unknown as SupplierInvoiceRow[],
-    count: count ?? 0,
-  }
-}
-
 // --- The Excel export (owner 2026-12-14, the dialogs `510:67131` / `510:68433`) ---
 
-/** The search of the export of «الفواتير»: the invoice's number or the
- *  supplier, as the tab's own search box. */
-export const SUPPLIER_INVOICED_EXPORT_SEARCH_FIELDS = [
-  'supplier_invoice_number',
-  'party_name',
-] as const
-
-/** What one export reads: the month, and for the current scope the tab's
- *  search and filters (all empty for «كل السجلات»). */
-export interface SupplierMonthUnitsRequest {
-  monthStart: string
-  /** «الفواتير» (units on a supplier invoice) or «بانتظار الفوترة». */
-  invoiced: boolean
-  search: string
-  party: string
-  companyId: string
-  projectId: string
-  sort: SupplierWaitingSort
-  direction: 'asc' | 'desc'
-}
-
-/** The month's unit rows of one tab over `supplier_invoice_waiting_units`,
- *  filtered as the tab filters them. */
-function monthUnitsQuery(
-  request: SupplierMonthUnitsRequest,
-  options: { count?: 'exact'; head?: boolean } = {},
-) {
-  const party = partyFilterArgs(request.party)
-  let query = supabase.rpc(
-    'supplier_invoice_waiting_units',
-    {
-      p_month: request.monthStart,
-      p_lessor_id: party.p_lessor_id,
-      p_owner_class: party.p_owner_class,
-      p_company_id: request.companyId || null,
-      p_project_id: request.projectId || null,
-    },
-    options,
-  )
-  query = request.invoiced
-    ? query.not('supplier_invoice_id', 'is', null)
-    : query.is('supplier_invoice_id', null)
-  const searchFilter = buildSearchFilter(
-    request.invoiced
-      ? SUPPLIER_INVOICED_EXPORT_SEARCH_FIELDS
-      : SUPPLIER_WAITING_SEARCH_FIELDS,
-    request.search,
-  )
-  return searchFilter ? query.or(searchFilter) : query
-}
-
-/** The export's count: the unit rows the export will walk. */
-export async function countSupplierMonthUnits(
-  request: SupplierMonthUnitsRequest,
+/** The export's count: the unit rows of the tab the export will walk. */
+export async function countSupplierDues(
+  request: SupplierDuesRequest,
   signal?: AbortSignal,
 ): Promise<number> {
-  let query = monthUnitsQuery(request, { count: 'exact', head: true })
+  let query = duesQuery(request, { count: 'exact', head: true }).select(
+    'row_id',
+  )
   if (signal) query = query.abortSignal(signal)
   const { error, count } = await query
   if (error) throw error
   return count ?? 0
 }
 
-/** Attaches the sales invoices and the delivery marks a hundred rows at a
- *  time; a failed read THROWS (the export never writes a short file). */
-async function attachExportFacts(rows: SupplierWaitingRow[]): Promise<void> {
-  for (let from = 0; from < rows.length; from += 100) {
-    const chunk = rows.slice(from, from + 100)
-    await attachSalesInvoices(chunk)
-    await attachDeliveries(chunk)
-  }
-}
-
-/** The supplier invoices of the rows, by id, for «الفواتير». */
-async function invoicesOf(
-  rows: readonly SupplierWaitingRow[],
-): Promise<Map<string, SupplierInvoiceRow>> {
-  const ids = [
-    ...new Set(
-      rows
-        .map((row) => row.supplier_invoice_id)
-        .filter((id): id is string => Boolean(id)),
-    ),
-  ]
-  const found = new Map<string, SupplierInvoiceRow>()
-  for (let from = 0; from < ids.length; from += 100) {
-    const invoices = unwrapRows<SupplierInvoiceRow>(
-      (await supabase
-        .from('supplier_invoice_list')
-        .select(INVOICE_SELECT)
-        .in('id', ids.slice(from, from + 100))) as unknown as {
-        data: SupplierInvoiceRow[] | null
-        error: unknown
-      },
-    )
-    for (const invoice of invoices) found.set(invoice.id, invoice)
-  }
-  return found
-}
-
-/** One page of the export: the rows in the list's order with their sales
- *  invoice, delivery mark and (for «الفواتير») supplier invoice. Throws on
- *  any failed read. */
-export async function fetchSupplierMonthUnitsPage(
-  request: SupplierMonthUnitsRequest,
+/** One page of the export, in the list's order. Throws on any failed read
+ *  (the export never writes a short file). */
+export async function fetchSupplierDuesExportPage(
+  request: SupplierDuesRequest,
   page: number,
   pageSize: number,
-): Promise<{ rows: SupplierInvoicedExportRow[]; total: number }> {
-  const ascending = request.direction === 'asc'
-  const from = (page - 1) * pageSize
-  const { data, error, count } = await monthUnitsQuery(request, {
-    count: 'exact',
-  })
-    .select(WAITING_SELECT)
-    .order(request.invoiced ? 'equipment_code' : request.sort, {
-      ascending: request.invoiced ? true : ascending,
-      nullsFirst: false,
-    })
-    .order('equipment_code', { ascending: true })
-    .order('card_month_id', { ascending: true })
-    .range(from, from + pageSize - 1)
-  if (error) throw error
-  const rows = (data ?? []) as unknown as SupplierWaitingRow[]
-  await attachExportFacts(rows)
-  const invoices = request.invoiced ? await invoicesOf(rows) : new Map()
+): Promise<{ rows: SupplierDuesRow[]; total: number }> {
+  const result = await fetchSupplierDuesPage({ ...request, page, pageSize })
+  return { rows: result.rows, total: result.count }
+}
+
+// --- The supplier filter of the dialog -------------------------------------------------
+
+/**
+ * The dialog's supplier field (`501:58886`): the owner classes and the
+ * lessors in one multi-select (`supplierPartyOptionLoader`), and the names
+ * of the values restored from the URL (an owner class by its label, the
+ * lessors in one bounded `in` read; a failed read leaves them unnamed).
+ */
+export function supplierPartyFilter(
+  t: (key: TranslationKey) => string,
+): FilterBarAsyncField {
   return {
-    rows: rows.map((row) => ({
-      ...row,
-      invoice: row.supplier_invoice_id
-        ? (invoices.get(row.supplier_invoice_id) ?? null)
-        : null,
-    })),
-    total: count ?? 0,
+    loadOptions: supplierPartyOptionLoader(t),
+    resolveOptions: async (values) => {
+      const options: AsyncSearchSelectOption[] = []
+      const lessors: string[] = []
+      for (const value of values) {
+        const ownerClass = classOfPartyValue(value)
+        if (ownerClass === null) {
+          if (isUuid(value) && lessors.length < 100) lessors.push(value)
+        } else if (isSupplierOwnerClass(ownerClass))
+          options.push({
+            value,
+            label: t(SUPPLIER_OWNER_CLASS_LABEL_KEYS[ownerClass]),
+          })
+      }
+      if (lessors.length) {
+        const { data } = await supabase
+          .from('lessors')
+          .select('id,name')
+          .in('id', lessors)
+        for (const lessor of (data ?? []) as { id: string; name: string }[])
+          options.push({ value: lessor.id, label: lessor.name })
+      }
+      return options
+    },
   }
-}
-
-/** «المحدد فقط»: the ticked unit-months of the month, read again a hundred
- *  at a time, in the list's default order. Throws on any failed read. */
-export async function fetchSupplierMonthUnitsByIds(
-  monthStart: string,
-  ids: readonly string[],
-): Promise<SupplierWaitingRow[]> {
-  const rows: SupplierWaitingRow[] = []
-  for (let from = 0; from < ids.length; from += 100) {
-    const chunk = unwrapRows<SupplierWaitingRow>(
-      (await supabase
-        .rpc('supplier_invoice_waiting_units', {
-          p_month: monthStart,
-          p_lessor_id: null,
-          p_owner_class: null,
-          p_company_id: null,
-          p_project_id: null,
-        })
-        .in('card_month_id', ids.slice(from, from + 100))
-        .select(WAITING_SELECT)) as unknown as {
-        data: SupplierWaitingRow[] | null
-        error: unknown
-      },
-    )
-    rows.push(...chunk)
-  }
-  await attachExportFacts(rows)
-  return rows.sort(
-    (a, b) =>
-      (a.equipment_code ?? '').localeCompare(b.equipment_code ?? '') ||
-      a.card_month_id.localeCompare(b.card_month_id),
-  )
-}
-
-/** How many invoices the month has (the other tab's count). */
-export async function countSupplierInvoices(
-  monthStart: string,
-  signal?: AbortSignal,
-): Promise<number> {
-  let query = supabase
-    .from('supplier_invoice_list')
-    .select('id', { count: 'exact', head: true })
-    .contains('month_list', [monthStart])
-  if (signal) query = query.abortSignal(signal)
-  const { error, count } = await query
-  if (error) throw error
-  return count ?? 0
 }
 
 const LINE_SELECT = [

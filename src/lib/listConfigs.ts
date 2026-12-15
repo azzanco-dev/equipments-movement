@@ -1417,6 +1417,81 @@ export const salesInvoicesListConfig: DataListConfig = {
 }
 
 /**
+ * «استحقاقات وفواتير الموردين» (/purchasing/invoices, stage 3 over 0245; the
+ * approved frames `498:53359` and `498:54956`): the toolbar and the filter
+ * dialog of both tabs. The search goes to the reader's `p_search` (unit
+ * code, plate, «ترقيم الشركة», the supplier, the supplier and sales
+ * invoice numbers), so `searchFields` stays empty. The filters (`501:58886`)
+ * are three multi-selects searched on the server through `asyncFields`: the
+ * supplier (the lessors and the owner classes تكوين / F / B together), the
+ * company and the project. Every sort ends in `row_id` in the reader.
+ */
+const SUPPLIER_DUES_FILTER_FIELDS: DataListConfig['filterFields'] = [
+  {
+    key: 'party',
+    label: 'supplierWaitSupplier',
+    type: 'select',
+    operators: ['in'],
+    options: [],
+    multiple: true,
+  },
+  {
+    key: 'company_id',
+    label: 'supplierWaitCompany',
+    type: 'select',
+    operators: ['in'],
+    options: [],
+    multiple: true,
+  },
+  {
+    key: 'project_id',
+    label: 'supplierWaitProjectFilter',
+    type: 'select',
+    operators: ['in'],
+    options: [],
+    multiple: true,
+  },
+]
+
+const SUPPLIER_DUES_SEARCH_PLACEHOLDER: DataListConfig['searchPlaceholder'] = {
+  ar: 'ابحث برقم المعدة او اللوحة او ترقيم الشركة',
+  en: 'Search by unit, plate or company number',
+}
+
+/** «بانتظار الفوترة»: by the unit's number (the drawing's sort button). */
+export const supplierDuesWaitingListConfig: DataListConfig = {
+  id: 'supplierDuesWaiting',
+  searchPlaceholder: SUPPLIER_DUES_SEARCH_PLACEHOLDER,
+  searchFields: [],
+  defaultSort: 'equipment_code',
+  defaultDirection: 'asc',
+  filterFields: SUPPLIER_DUES_FILTER_FIELDS,
+  sortableFields: [
+    { key: 'equipment_code', label: { ar: 'رقم المعدة', en: 'Unit number' } },
+    { key: 'due_amount', label: 'supplierWaitDue' },
+  ],
+}
+
+/** «المفوتر»: by the supplier invoice's number first, so the units of one
+ *  invoice follow each other (the proposal on `498:54956`). */
+export const supplierDuesInvoicedListConfig: DataListConfig = {
+  id: 'supplierDuesInvoiced',
+  searchPlaceholder: SUPPLIER_DUES_SEARCH_PLACEHOLDER,
+  searchFields: [],
+  defaultSort: 'supplier_invoice_number',
+  defaultDirection: 'asc',
+  filterFields: SUPPLIER_DUES_FILTER_FIELDS,
+  sortableFields: [
+    {
+      key: 'supplier_invoice_number',
+      label: { ar: 'فاتورة المورد', en: 'Supplier invoice' },
+    },
+    { key: 'equipment_code', label: { ar: 'رقم المعدة', en: 'Unit number' } },
+    { key: 'due_amount', label: 'supplierWaitDue' },
+  ],
+}
+
+/**
  * Settings › «اسناد الشركات والمشاريع» (`user_assignment_list`, migration
  * 0212, owner 2026-11-24, design approved in Figma): the FOREMEN only (owner
  * the same day, «ضمن الفورمينس فقط»: the screen always keeps

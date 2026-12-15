@@ -67,7 +67,6 @@ const ID2 = '66666666-7777-4888-9999-000000000000'
 const NEW_FILES = [
   ['src', 'screens', 'purchasing', 'SupplierInvoiceNewScreen.tsx'],
   ['src', 'screens', 'purchasing', 'SupplierInvoiceDetail.tsx'],
-  ['src', 'components', 'supplierInvoices', 'SupplierInvoicesList.tsx'],
   ['src', 'components', 'supplierInvoices', 'SupplierUnitsPicker.tsx'],
   ['src', 'components', 'supplierInvoices', 'SupplierInvoiceDialogs.tsx'],
   ['src', 'components', 'supplierInvoices', 'SupplierInvoiceLinesCard.tsx'],
@@ -85,39 +84,8 @@ const raisedIn = (body) =>
 
 // --- The URL state -------------------------------------------------------------------------
 
-test('the tab: «الفواتير» only for ?tab=invoices, the scoped params drop on a change', () => {
-  assert.equal(lib.parseSupplierTab(params({ tab: 'invoices' })), 'invoices')
-  assert.equal(lib.parseSupplierTab(params({ tab: 'other' })), 'waiting')
-  assert.equal(lib.parseSupplierTab(params({})), 'waiting')
-  const scoped = plain(lib.SUPPLIER_TAB_SCOPED_PARAMS)
-  for (const key of ['q', 'company', 'project', 'sort', 'dir', 'page'])
-    assert.ok(scoped.includes(key), key)
-  // The month and the supplier stay across the tabs.
-  assert.ok(!scoped.includes('month'))
-  assert.ok(!scoped.includes('party'))
-})
-
-test('the invoice list: the invoice date newest first by default, only its own sorts', () => {
-  const base = plain(lib.parseSupplierInvoiceListQuery(params({})))
-  assert.equal(base.sort, 'invoice_date')
-  assert.equal(base.direction, 'desc')
-  assert.equal(base.page, 1)
-  assert.equal(base.pageSize, 20)
-  const sorted = plain(
-    lib.parseSupplierInvoiceListQuery(params({ sort: 'total', dir: 'asc', page: '3' })),
-  )
-  assert.equal(sorted.sort, 'total')
-  assert.equal(sorted.direction, 'asc')
-  assert.equal(sorted.page, 3)
-  // A waiting-tab sort the view lacks falls back with its direction.
-  const foreign = plain(
-    lib.parseSupplierInvoiceListQuery(params({ sort: 'equipment_code', dir: 'asc' })),
-  )
-  assert.equal(foreign.sort, 'invoice_date')
-  assert.equal(foreign.direction, 'desc')
-  for (const sort of lib.SUPPLIER_INVOICE_SORTS)
-    assert.match(MIGRATION.slice(MIGRATION.indexOf('VIEW public.supplier_invoice_list')), new RegExp(`\\b${sort}\\b`))
-})
+// Stage 3 (0245) replaced the invoices tab by «المفوتر», unit rows read
+// with the page's other tab: its URL rules are in supplierDuesStage3.test.cjs.
 
 test('the new page: the selection bar\'s link round-trips; anything malformed is dropped', () => {
   const href = lib.supplierInvoiceNewHref({ party: ID, month: '2026-11', pick: [ID, ID2] })
@@ -309,8 +277,8 @@ test('the invoice page needs purchasing.view; the new page purchasing.manage too
 test('the screens: server-side list, real links, gated writes, shared pieces, no raw colours', () => {
   for (const parts of NEW_FILES) assert.ok(exists(...parts), parts.join('/'))
   const data = read('src', 'lib', 'supplierInvoicesData.ts')
+  // The invoice page reads its own row of the list view.
   assert.match(data, /from\('supplier_invoice_list'\)/)
-  assert.match(data, /\.contains\('month_list', \[request\.monthStart\]\)/)
   assert.doesNotMatch(data, /select\('\*'\)/)
   for (const name of [
     'create_supplier_invoice',
@@ -325,13 +293,9 @@ test('the screens: server-side list, real links, gated writes, shared pieces, no
   assert.match(data, /isStorageSizeRefusal\(/)
   assert.match(data, /SUPPLIER_INVOICE_BUCKET = 'supplier-invoices'/)
 
-  const list = read('src', 'components', 'supplierInvoices', 'SupplierInvoicesList.tsx')
-  assert.match(list, /rowHref=\{\(row\) => supplierInvoicePath\(row\.id\)\}/)
-  assert.match(list, /<ErrorState/)
-  assert.match(list, /<DataListPagination/)
-
   const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
-  assert.match(screen, /<SupplierInvoicesList/)
+  // «المفوتر» links each unit's supplier invoice to its page.
+  assert.match(screen, /href=\{supplierInvoicePath\(row\.supplier_invoice_id\)\}/)
   assert.match(screen, /<AppLink href=\{SUPPLIER_INVOICE_NEW_PATH\}>/)
   assert.match(screen, /supplierInvoiceNewHref\(\{/)
   // Mixed suppliers (or, since 2026-12-13, a ticked row waiting for its

@@ -81,22 +81,16 @@ test('every token of set_card_month_supplier_delivered has its own safe message'
   assert.equal(lib.supplierDeliveredErrorMessage(null), 'supplierDelivFailed')
 })
 
-test('the data layer reads the marks beside the list, then the names, and writes through the function', () => {
+test('the data layer reads the marks with the row (0245) and writes through the function', () => {
   const source = read('src', 'lib', 'supplierInvoicesData.ts')
-  const attach = source.slice(
-    source.indexOf('export async function attachDeliveries'),
-    source.indexOf('export async function setSupplierDelivered'),
-  )
-  assert.match(attach, /\.from\('card_month_supplier_deliveries'\)\s+\.select\('card_month_id,created_by,created_at'\)/)
-  assert.match(attach, /\.from\('profile_names'\)\.select\('id,full_name'\)/)
-  assert.doesNotMatch(attach, /\.(insert|update|upsert|delete|rpc)\(/)
-  // A failed mark read does not fail the list; the column marks it.
-  assert.match(source, /await attachDeliveries\(rows, signal\)[\s\S]*?deliveriesFailed = true/)
+  // Stage 3: the mark and its presser's name come with the row of
+  // supplier_dues_units; no second read beside the list.
+  assert.doesNotMatch(source, /attachDeliveries|card_month_supplier_deliveries/)
+  const select = source.slice(source.indexOf('const DUES_SELECT'), source.indexOf("].join(',')", source.indexOf('const DUES_SELECT')))
+  for (const column of ['delivered_at', 'delivered_by_name', 'can_deliver', 'not_delivered'])
+    assert.match(select, new RegExp(`'${column}'`), column)
   const write = source.slice(source.indexOf('export async function setSupplierDelivered'))
   assert.match(write, /supabase\.rpc\('set_card_month_supplier_delivered', \{\s+p_month_ids: \[\.\.\.monthIds\],\s+p_delivered: delivered,/)
-  // The list's reader is unchanged: the marks are not part of its select.
-  const select = source.slice(source.indexOf('const WAITING_SELECT'))
-  assert.doesNotMatch(select.slice(0, select.indexOf('\n\n')), /deliver/)
 })
 
 // The second model (owner 2026-12-14, «معتمد» on the frames 492:49316 /
@@ -134,70 +128,79 @@ test('«التسليم»: the button in the row, the mark with its menu, «—»
 
 test('the screen: six grouped columns, «التسليم» last, the bar button before «طباعة مستخلص», the confirm, a reload after each write', () => {
   const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
-  const columns = screen.slice(screen.indexOf('const columns: DataTableColumn'), screen.indexOf('const monthBar'))
-  const keys = [...columns.matchAll(/^    \{\n      key: '([a-z_]+)'/gm)].map((m) => m[1])
-  assert.deepEqual(keys, ['select', 'equipment_code', 'project', 'hours', 'supplier_due_total', 'sales_invoice', 'delivered'])
+  const columns = screen.slice(screen.indexOf('const waitingColumns: DataTableColumn'), screen.indexOf('const invoicedColumns'))
+  const keys = [...columns.matchAll(/^    \{\n      key: '([a-z_]+)'|^    (unitColumn|projectColumn|hoursColumn),$/gm)].map((m) => m[1] ?? m[2])
+  assert.deepEqual(keys, ['select', 'unitColumn', 'projectColumn', 'hoursColumn', 'due_amount', 'sales_invoice', 'delivered'])
   assert.doesNotMatch(screen, /DeliveredMenu|DeliveredMark|key: 'actions'|key: 'po'|key: 'status'|key: 'supplier_price'/)
   assert.match(columns, /header: t\('supplierWaitDeliveryColumn'\)/)
-  assert.match(columns, /<DeliveredCell\s+row=\{row\}\s+failed=\{deliveriesFailed\}\s+canManage=\{canManage\}\s+busy=\{delivering\.has\(row\.card_month_id\)\}\s+onDeliver=\{\(target\) => void deliver\(\[target\.card_month_id\]\)\}\s+onUndo=\{setUndoRow\}/)
-  const bar = screen.slice(screen.indexOf("{tab === 'waiting' && summary.count > 0 && ("))
+  // A month with no hours record has no delivery: a dash.
+  assert.match(columns, /isRecordedRow\(row\) \? \(\s+<DeliveredCell\s+row=\{row\}\s+failed=\{false\}\s+canManage=\{canManage\}\s+busy=\{delivering\.has\(row\.card_month_id\)\}\s+onDeliver=\{\(target\) => void deliver\(\[target\.card_month_id\]\)\}/)
+  const bar = screen.slice(screen.indexOf('{!invoicedTab && summary.count > 0 && ('))
   const button = bar.indexOf("{t('supplierWaitDeliver')}")
   assert.ok(button > 0 && button < bar.indexOf("{t('supplierStmtPrint')}"))
   assert.match(bar, /\{canManage &&\s+\(toDeliver\.length \? \(/)
   assert.match(bar, /onClick=\{\(\) => void deliver\(toDeliver\)\}/)
   assert.match(bar, /t\('supplierDelivNothing'\)/)
-  assert.match(screen, /const toDeliver = deliveryTargets\(\[\.\.\.selected\.values\(\)\]\)/)
+  assert.match(screen, /const toDeliver = deliveryTargets\(picked\)/)
   assert.match(screen, /await setSupplierDelivered\(ids, true\)/)
   assert.match(screen, /await setSupplierDelivered\(\[undoRow\.card_month_id\], false\)/)
+  // Each write reads the rows, the counts and the strip again.
   const writes = screen.slice(screen.indexOf('const deliver = async'), screen.indexOf('const hoursCell'))
-  assert.equal((writes.match(/void fetchRows\(\)/g) ?? []).length, 2)
+  assert.equal((writes.match(/\breload\(\)/g) ?? []).length, 2)
   assert.match(screen, /<ConfirmDialog\s+open=\{undoRow !== null\}/)
   assert.match(screen, /title=\{t\('supplierDelivUndoTitle'\)\}/)
   assert.match(screen, /confirmLabel=\{t\('supplierDelivUndoConfirm'\)\}/)
   assert.match(screen, /title: t\(supplierDeliveredErrorMessage\(error\)\)/)
 })
 
-test('the grouped cells hold every piece of the list, and both sorts stay on the headers', () => {
+test('the grouped cells hold every piece of the list, and the sorts stay on the headers', () => {
   const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
-  const columns = screen.slice(screen.indexOf('const columns: DataTableColumn'), screen.indexOf('const monthBar'))
+  const part = (from, to) => screen.slice(screen.indexOf(from), screen.indexOf(to, screen.indexOf(from)))
+  const unit = part('const unitColumn', 'const projectColumn')
+  const project = part('const projectColumn', 'const hoursColumn')
+  const waiting = part('const waitingColumns: DataTableColumn', 'const invoicedColumns')
   const col = (key) => {
-    const from = columns.indexOf(`key: '${key}'`)
-    const next = columns.indexOf('\n    {\n      key:', from)
-    return columns.slice(from, next < 0 ? undefined : next)
+    const from = waiting.indexOf(`key: '${key}'`)
+    const next = waiting.indexOf('\n    {\n      key:', from)
+    return waiting.slice(from, next < 0 ? undefined : next)
   }
   // «المعدة»: the identity, the type, the supplier; sorts by the number.
-  assert.match(col('equipment_code'), /sortable: true/)
-  assert.match(col('equipment_code'), /<UnitIdentityCell[\s\S]*?wrapType[\s\S]*?partyNameOf\(row, t\)/)
+  assert.match(unit, /key: 'equipment_code',[\s\S]*?sortable: true/)
+  assert.match(unit, /<UnitIdentityCell[\s\S]*?wrapType[\s\S]*?partyNameOf\(row, t\)/)
   // «المشروع وامر الشراء»: project, company, the PO pill (a real link).
-  assert.match(col('project'), /header: t\('supplierWaitProjectPo'\)/)
-  assert.match(col('project'), /row\.project_name_ar[\s\S]*?row\.company_name_ar[\s\S]*?<PoPill[\s\S]*?href=\{\s+onOpenPo && row\.supplier_po_id\s+\? `\/purchasing\/\$\{row\.supplier_po_id\}`/)
-  // «الساعات والسعر»: hours, additional, pencil (purchasing.manage, not on an
-  // invoice), the adjusted-hours mark before the pencil (it holds the client's
-  // figures, `AdjustedHoursMark`), the price and its additional.
-  const hours = screen.slice(screen.indexOf('const hoursCell'), screen.indexOf('const columns: DataTableColumn'))
-  assert.match(col('hours'), /header: t\('supplierWaitHoursPrice'\)/)
+  assert.match(project, /header: t\('supplierWaitProjectPo'\)/)
+  assert.match(project, /row\.project_name_ar[\s\S]*?row\.company_name_ar[\s\S]*?<PoPill[\s\S]*?href=\{\s+onOpenPo && row\.supplier_po_id\s+\? `\/purchasing\/\$\{row\.supplier_po_id\}`/)
+  // «الساعات والسعر»: hours, additional, then in a fixed order the
+  // adjusted-hours mark, the operations note and the pencil (purchasing.manage,
+  // «بانتظار الفوترة», a recorded month not on an invoice); the price and its
+  // additional. A month with no record shows a dash.
+  const hours = part('const hoursCell', 'const unitColumn')
   for (const piece of [
     /<SupplierQuantity value=\{figures\.supplier\} days=\{figures\.days\} \/>/,
     /template=\{t\('supplierWaitAdditional'\)\}\s+value=\{supplierAdditional\}/,
-    /\{canManage && !row\.supplier_invoice_id && \(\s+<IconButton/,
-    /onClick=\{\(\) => setEditing\(row\)\}/,
-    /\{row\.supplier_figures_differ && <AdjustedHoursMark row=\{row\} \/>\}\s+\{canManage && !row\.supplier_invoice_id && \(/,
+    /\{canManage && !invoicedTab && recorded && !row\.supplier_invoice_id && \(\s+<IconButton/,
+    /onClick=\{\(\) => setEditing\(recorded\)\}/,
     /<Price\s+value=\{row\.supplier_price\}\s+unit=\{row\.supplier_rate_unit \?\? undefined\}/,
     /t\('supplierWaitAdditionalPrice'\)[\s\S]*?value=\{row\.supplier_additional_amount\}/,
   ])
     assert.match(hours, piece)
-  // «المستحق والحالة»: the amount first, its note, the status and the hold;
+  const mark = hours.indexOf('<AdjustedHoursMark row={recorded} />')
+  const note = hours.indexOf('<MessageSquareText')
+  const pencil = hours.indexOf('<IconButton')
+  assert.ok(mark > 0 && mark < note && note < pencil)
+  // «المستحق والحالة»: the amount first, its note, the badge and the hold;
   // sorts by the due.
-  const due = col('supplier_due_total')
+  const due = col('due_amount')
   assert.match(due, /header: t\('supplierWaitDueStatus'\),\s+sortLabel: t\('supplierWaitDue'\),\s+sortable: true/)
-  assert.ok(due.indexOf('<Price value={due.value} />') < due.indexOf("t('supplierWaitWithoutAdditional')"))
+  assert.ok(due.indexOf('<Price value={row.due_amount} />') < due.indexOf("t('supplierWaitWithoutAdditional')"))
   assert.ok(due.indexOf("t('supplierWaitWithoutAdditional')") < due.indexOf('<Badge tone={SUPPLIER_STATUS_TONES[status]} size="sm">'))
+  assert.match(due, /const status = duesBadgeStatus\(row\)/)
   assert.match(due, /t\('supplierWaitHeld'\)/)
-  // Only the two headers sort, the two sorts the list offers.
-  assert.equal((columns.match(/sortable: true/g) ?? []).length, 2)
-  assert.deepEqual([...lib.SUPPLIER_WAITING_SORTS], ['equipment_code', 'supplier_due_total'])
+  // Only the unit and the due sort on «بانتظار الفوترة».
+  assert.equal((waiting.match(/sortable: true/g) ?? []).length, 1)
   // «فاتورة المبيعات»: the green box, a press opens the file.
-  assert.match(col('sales_invoice'), /<WaitingSalesInvoiceCell[\s\S]*?filePath=\{row\.sales_invoice_file_path \?\? null\}[\s\S]*?wrap/)
+  assert.match(screen, /<WaitingSalesInvoiceCell[\s\S]*?filePath=\{row\.sales_invoice_file_path \?\? null\}[\s\S]*?wrap/)
+  assert.match(col('sales_invoice'), /salesInvoiceOf\(row\) \?\? <span className="text-muted">—<\/span>/)
 })
 
 // --- No sideways scroll from the 976 content width up (owner 2026-12-13,
@@ -208,25 +211,27 @@ test('the grouped cells hold every piece of the list, and both sorts stay on the
 // 150 / 150 / 150 / 154), at 1136 196 / 211 / 177 / 179 / 165 / 177.
 test('«بانتظار الفوترة» fits the content width: the frame\'s shares, wrapping names, numbers on one line', () => {
   const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
-  const columns = screen.slice(screen.indexOf('const columns: DataTableColumn'), screen.indexOf('const monthBar'))
+  const columns = screen.slice(screen.indexOf('const unitColumn'), screen.indexOf('const invoicedColumns'))
+  // unit, project, hours (shared), then the tick, the due, the sales invoice,
+  // the delivery of «بانتظار الفوترة».
   assert.deepEqual(
     [...columns.matchAll(/width: '([^']+)'/g)].map((m) => m[1]),
-    ['2.5rem', '18%', '19%', '16%', '16%', '15%', '16%'],
+    ['18%', '19%', '16%', '2.5rem', '16%', '15%', '16%'],
   )
   assert.doesNotMatch(columns, /min-w-|minWidth|truncate-safe|max-w-\[/)
-  const table = screen.slice(screen.indexOf('<DataTable\n          size="md"\n          columns={columns}'))
+  const table = screen.slice(screen.indexOf('<DataTable\n          size="md"'))
   const props = table.slice(0, table.indexOf('/>'))
-  assert.doesNotMatch(props, /className=|min-w|overflow/)
+  assert.doesNotMatch(props, /\sclassName=|min-w|overflow/)
   assert.match(props, /cellTextClassName="text-\[13px\]"\s+cellClassName="py-2"/)
-  const hours = screen.slice(screen.indexOf('const hoursCell'), screen.indexOf('const columns: DataTableColumn'))
+  const hours = screen.slice(screen.indexOf('const hoursCell'), screen.indexOf('const unitColumn'))
   // Names wrap; the figures, amounts and pills stay on one line.
   assert.match(columns, /<span className="flex flex-col whitespace-normal text-start">\s+<UnitIdentityCell/)
   assert.match(columns, /<PoPill\s+className="mt-0\.5 whitespace-nowrap"/)
-  assert.match(columns, /<span className="whitespace-nowrap font-semibold">\s+<Price value=\{due\.value\} \/>/)
+  assert.match(columns, /<span className="whitespace-nowrap font-semibold">\s+<Price value=\{row\.due_amount\} \/>/)
   assert.match(hours, /<span className="whitespace-nowrap">\s+<SupplierQuantity/)
   assert.match(hours, /<span className="whitespace-nowrap">\s+<Price\s+value=\{row\.supplier_price\}/)
   assert.doesNotMatch(columns, /!whitespace-normal/)
-  assert.match(columns, /canOpenPage=\{canOpenSalesInvoice\}\s+wrap\s+\/>/)
+  assert.match(screen, /canOpenPage=\{canOpenSalesInvoice\}\s+wrap\s+\/>/)
   // The tick without end padding.
   assert.match(columns, /width: '2\.5rem',[\s\S]*?className: 'pe-0',\s+headerClassName: 'pe-0',/)
   // The shared parts wrap only where this table asks.
@@ -272,12 +277,17 @@ test('Arabic and English keys together, his wording kept, no hamza alif in the n
     assert.ok(Object.values(lib.SUPPLIER_DELIVERED_ERROR_MESSAGES).includes(key), key)
 })
 
-test('the «الفواتير» tab fits too: the supplier name and the months wrap instead of a 16rem cut', () => {
-  const list = read('src', 'components', 'supplierInvoices', 'SupplierInvoicesList.tsx')
-  const columns = list.slice(list.indexOf('const columns: DataTableColumn'), list.indexOf('const filtered'))
-  assert.doesNotMatch(columns, /width: '|min-w-|truncate-safe|max-w-\[/)
-  assert.match(columns, /<span className="whitespace-normal">\{partyNameOf\(row, t\)\}<\/span>/)
-  assert.match(columns, /<span className="whitespace-normal">\s+\{invoiceMonthsRange\(row\.month_from, row\.month_to, lang\)\}/)
+test('«المفوتر» fits too: the shared unit, project and hours columns, then the due and the two invoices', () => {
+  const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
+  const columns = screen.slice(screen.indexOf('const invoicedColumns: DataTableColumn'), screen.indexOf('const banded'))
+  assert.deepEqual(
+    [...columns.matchAll(/width: '([^']+)'/g)].map((m) => m[1]),
+    ['14%', '17%'],
+  )
+  assert.match(columns, /^    unitColumn,\n    projectColumn,\n    hoursColumn,$/m)
+  assert.doesNotMatch(columns, /min-w-|truncate-safe|max-w-\[|<Checkbox/)
+  // No tick, no pencil, no «التسليم» on «المفوتر».
+  assert.doesNotMatch(columns, /key: 'select'|key: 'delivered'/)
 })
 
 // The adjusted-hours mark (owner 2026-12-14: «مو شرط كلمة معدلة تظهر … بحيث

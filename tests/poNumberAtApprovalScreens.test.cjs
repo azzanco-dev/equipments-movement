@@ -139,8 +139,12 @@ test('a draft reference pill is grey on every screen that draws the PO pill', ()
     pill,
     /return isSupplierPoDraftRef\(number\) \? DRAFT_PILL_STYLE : PO_PILL_STYLE/,
   )
-  // The other side's PO stays muted whatever its number.
-  assert.match(pill, /muted \? MUTED_PILL_STYLE : poPillStyle\(number\)/)
+  // The other side's PO stays muted whatever its number; a supplier
+  // invoice's number (`neutral`, «المفوتر») is grey.
+  assert.match(
+    pill,
+    /muted\s+\? MUTED_PILL_STYLE\s+: neutral\s+\? DRAFT_PILL_STYLE\s+: poPillStyle\(number\)/,
+  )
   for (const screen of ['PoUnitsList.tsx', 'SiteUnitsScreen.tsx']) {
     const src = read('src', 'screens', 'purchasing', screen)
     assert.match(src, /style=\{poPillStyle\(row\.po_number\)\}/, screen)
