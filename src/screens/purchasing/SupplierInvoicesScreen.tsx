@@ -418,9 +418,11 @@ function SupplierDuesScreen({
     })
   // «تحديد الكل» (owner 2026-12-14, «معتمد» on `505:61592`): the box in the
   // tick column's header ticks every row that can be ticked under the month,
-  // the search, the filters and the chip, on every page (the first 500); a
-  // second press clears. The rows read for it are the list's own, so the
-  // bar's total and the delivery marks hold for the other pages' rows too.
+  // the search, the filters and the chip, on every page (the first 500
+  // TICKABLE rows: the read asks the server for `can_select` rows only, so
+  // rows without hours never use up the cap); a second press clears. The
+  // rows read for it are the list's own, so the bar's total and the delivery
+  // marks hold for the other pages' rows too.
   const [selectingAll, setSelectingAll] = useState(false)
   const listKey = [month, list.search, filtersKey, chip].join('|')
   const [allTicked, setAllTicked] = useState<{
@@ -440,6 +442,7 @@ function SupplierDuesScreen({
         direction: list.direction,
         page: 1,
         pageSize: SELECT_ALL_LIMIT,
+        selectableOnly: true,
       })
       const tickable = page.rows.filter(canSelectDue)
       setSelected(new Map(tickable.map((row) => [row.card_month_id, row])))

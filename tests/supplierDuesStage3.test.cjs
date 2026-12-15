@@ -356,3 +356,29 @@ test('the stage-3 copy: both languages, his words, no hamza-alif in the new Arab
   ])
     assert.ok(tr.includes(`${key}: '${ar}',`), key)
 })
+
+// The lead's review of stage 3 (2026-12-15): «تحديد الكل» read the first 500
+// rows of the list and only then kept the tickable ones, so rows without
+// hours (369 of 394 in November) could push tickable rows past the cap while
+// the box looked complete. The read now asks the server for `can_select`
+// rows only; the 500 cap and its toast count tickable rows.
+test('«تحديد الكل» reads only the tickable rows on the server, up to 500', () => {
+  const data = read('src', 'lib', 'supplierInvoicesData.ts')
+  const query = data.slice(data.indexOf('function duesQuery'), data.indexOf('function ordered'))
+  assert.match(query, /if \(request\.selectableOnly\) query = query\.eq\('can_select', true\)/)
+  // The filter sits in the query that also carries the count, so the cap's
+  // toast compares the tickable count with the rows read.
+  assert.match(data, /duesQuery\(request, \{ count: 'exact' \}\)\.select\(DUES_SELECT\)/)
+  const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
+  const selectAll = screen.slice(screen.indexOf('const selectAll = async'), screen.indexOf('const tickableOnPage'))
+  assert.match(selectAll, /pageSize: SELECT_ALL_LIMIT,\s+selectableOnly: true,/)
+  assert.match(selectAll, /if \(page\.count > page\.rows\.length\)\s+toast\(/)
+  assert.match(screen, /const SELECT_ALL_LIMIT = 500/)
+  // The other reads of the list never filter on it.
+  assert.equal([...screen.matchAll(/selectableOnly/g)].length, 1)
+  // 0245 returns the column the filter reads.
+  assert.match(
+    read('supabase', 'migrations', '20261214100000_0245_supplier_dues_readers.sql'),
+    /\bsel\.can_select,/,
+  )
+})

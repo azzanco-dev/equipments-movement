@@ -176,6 +176,11 @@ export interface SupplierDuesRequest extends SupplierDuesScope {
   chip: SupplierDuesChip
   sort: string
   direction: 'asc' | 'desc'
+  /** «تحديد الكل»: only the rows that can be ticked (0245 `can_select`),
+   *  filtered on the server so the 500 cap counts tickable rows only (the
+   *  lead's review of stage 3, 2026-12-15: November already had 369 rows
+   *  without hours on «الكل»). */
+  selectableOnly?: boolean
 }
 
 /** The sorts the page allows; anything else falls back to the unit code. */
@@ -207,6 +212,7 @@ function duesQuery(
   )
   const filter = request.tab === 'waiting' ? chipFilter(request.chip) : null
   if (filter) query = query.eq(filter.column, filter.value)
+  if (request.selectableOnly) query = query.eq('can_select', true)
   return query
 }
 
