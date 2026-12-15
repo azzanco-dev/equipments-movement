@@ -415,7 +415,7 @@ const term = (
  *   the delivered ones by `delivered_at`, then the rows with nothing to do;
  *   descending: the newest delivered first, then the units to deliver, then
  *   the rest.
- * - «السداد» ascending: بانتظار السداد، معلّق عن السداد، مسدد (by the payment
+ * - «السداد» ascending: المتبقي للسداد، معلّق عن السداد، مسدد (by the payment
  *   date) — the unpaid and held rows have no `paid_on`, and «unpaid» sorts
  *   after «held» —; descending the other way round, the newest paid first.
  */

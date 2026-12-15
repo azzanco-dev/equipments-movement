@@ -1167,7 +1167,7 @@ function SupplierDuesScreen({
 
   // The summary strip (`498:53359`): «معدات الموردين في الشهر» with how many
   // have their hours, «بانتظار الفوترة» with its amount before VAT and its
-  // units, then (stage 4, 0246) «بانتظار السداد», «مسدد» and «موقوف عن
+  // units, then (stage 4, 0246) «المتبقي للسداد», «مسدد» and «موقوف عن
   // السداد», each with its amount before VAT in the drawn colour and its
   // units in how many invoices.
   // The strip (owner 2026-12-15, «هل نقدر نسوي الكروت حق الموردين نفس تبع
@@ -1236,7 +1236,7 @@ function SupplierDuesScreen({
   )
 
   // The chips of «بانتظار الفوترة» (the unit's way), or of «المفوتر» (the
-  // payment state, stage 4: الكل، بانتظار السداد، مسدد، معلّق عن السداد).
+  // payment state, stage 4: الكل، المتبقي للسداد، مسدد، معلّق عن السداد).
   const chipSet = invoicedTab
     ? {
         value: invoicedChip as string,

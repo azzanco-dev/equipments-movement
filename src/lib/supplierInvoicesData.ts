@@ -835,7 +835,7 @@ export async function setSupplierInvoicePaid(
   )
 }
 
-/** «التراجع عن السداد»: back to «بانتظار السداد». */
+/** «التراجع عن السداد»: back to «المتبقي للسداد». */
 export async function undoSupplierInvoicePaid(
   invoiceId: string,
 ): Promise<RpcResult<null>> {
@@ -859,7 +859,7 @@ export async function setSupplierInvoiceHold(
   )
 }
 
-/** «الغاء الايقاف»: back to «بانتظار السداد» (the note stays in the log). */
+/** «الغاء الايقاف»: back to «المتبقي للسداد» (the note stays in the log). */
 export async function releaseSupplierInvoiceHold(
   invoiceId: string,
 ): Promise<RpcResult<null>> {

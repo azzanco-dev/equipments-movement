@@ -61,7 +61,7 @@ import {
 
 /**
  * «السداد» of a supplier invoice (stage 4 over 0246; the frames `499:55979`
- * «بانتظار السداد», `499:56504` «مسدد», `499:57024` «موقوف عن السداد» and
+ * «المتبقي للسداد», `499:56504` «مسدد», `499:57024` «موقوف عن السداد» and
  * `499:57230` the dialogs, with their notes). The whole invoice is paid on
  * one date for its total with VAT («ايوه», no part payment); a hold carries
  * a required note and no list of reasons (owner 2026-12-15, «مبدئيا خليه
