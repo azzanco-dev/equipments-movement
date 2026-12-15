@@ -3616,7 +3616,6 @@ export const translations = {
     supplierFigNoteHint: 'تظهر عند المعدة في بانتظار الفوترة',
     supplierFigNoticeFine: 'الساعات المخصومة ما تروح لاي معدة، وفاتورة العميل تبقى على ساعاته',
     supplierFigNoticeOtherUnit: 'الساعات المخصومة تروح للمعدة الثانية في نفس الشهر، وفاتورة العميل تبقى على ساعاته',
-    supplierFigEditFor: 'تعديل ساعات المورد: {code}',
     supplierFigChanged: 'معدلة',
     supplierFigMarkFine: 'تعويض مخالفة: خصم {quantity}',
     supplierFigMarkGave: 'تعويض معدة اخرى: {quantity} الى {code}',
@@ -3750,7 +3749,10 @@ export const translations = {
     supplierWaitProjectPo: 'المشروع وامر الشراء',
     supplierWaitHoursPrice: 'الساعات والسعر',
     supplierWaitDueStatus: 'المستحق والحالة',
-    supplierWaitDeliveryColumn: 'التسليم',
+    // «الاجراءات» (owner 2026-12-15, «اقصد قائمة منسدلة», «خليه زر خيارات»).
+    supplierWaitActions: 'الاجراءات',
+    supplierWaitOptions: 'خيارات',
+    supplierWaitOptionsDelivered: 'خيارات {code}، سُلم في {date}',
     // The action and the mark (owner 2026-12-14: «تم التسليم = تسليم الكرت»,
     // «تم التسليم (بعد) = سُلمت في ززز», then «سلمت = سلم»: the card is
     // masculine; his damma kept).
@@ -8601,7 +8603,6 @@ export const translations = {
     supplierFigNoteHint: 'Shown on the unit in Waiting for invoicing',
     supplierFigNoticeFine: 'The deducted hours go to no unit; the client invoice keeps its hours',
     supplierFigNoticeOtherUnit: 'The deducted hours go to the other unit in the same month; the client invoice keeps its hours',
-    supplierFigEditFor: 'Edit supplier hours: {code}',
     supplierFigChanged: 'Changed',
     supplierFigMarkFine: 'Fine compensation: {quantity} deducted',
     supplierFigMarkGave: 'Compensation for another unit: {quantity} went to {code}',
@@ -8734,7 +8735,9 @@ export const translations = {
     supplierWaitProjectPo: 'Project and PO',
     supplierWaitHoursPrice: 'Hours and price',
     supplierWaitDueStatus: 'Due and status',
-    supplierWaitDeliveryColumn: 'Delivery',
+    supplierWaitActions: 'Actions',
+    supplierWaitOptions: 'Options',
+    supplierWaitOptionsDelivered: 'Options for {code}, delivered on {date}',
     supplierWaitDeliver: 'Deliver card',
     supplierWaitDeliveredOn: 'Delivered on {date}',
     supplierDelivOptionsFor: 'Options for {code}',

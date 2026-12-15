@@ -521,7 +521,8 @@ test('the screens: server-side list, purchasing.manage pencil, shared pieces, no
   assert.doesNotMatch(data, /select\('\*'\)/)
   const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
   assert.match(screen, /can\('purchasing\.manage'\)/)
-  assert.match(screen, /canManage && !invoicedTab && recorded && !row\.supplier_invoice_id && \(/)
+  // «تعديل ساعات المورد» lives in the row's «خيارات» since 2026-12-15.
+  assert.match(screen, /<SupplierRowActions[\s\S]*?onEdit=\{setEditing\}/)
   assert.match(screen, /<ErrorState/)
   assert.match(screen, /viewportClassName="bottom-24"/)
   assert.match(screen, /<PoPill/)

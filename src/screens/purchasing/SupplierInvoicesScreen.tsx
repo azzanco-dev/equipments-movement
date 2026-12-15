@@ -5,7 +5,6 @@ import {
   Check,
   Download,
   MessageSquareText,
-  Pencil,
   Plus,
   Printer,
   ReceiptText,
@@ -29,13 +28,13 @@ import {
 import { PoPill } from '@/components/sales/PoPill'
 import { UnitIdentityCell } from '@/components/sales/UnitIdentityCell'
 import { AdjustedHoursMark } from '@/components/supplierInvoices/AdjustedHoursMark'
-import { DeliveredCell } from '@/components/supplierInvoices/DeliveredCell'
 import { SupplierFiguresDialog } from '@/components/supplierInvoices/SupplierFiguresDialog'
 import {
   QuantityPhrase,
   SupplierQuantity,
 } from '@/components/supplierInvoices/SupplierQuantity'
 import { SupplierPrice } from '@/components/supplierInvoices/SupplierPrice'
+import { SupplierRowActions } from '@/components/supplierInvoices/SupplierRowActions'
 import { SupplierStatementPrintSheet } from '@/components/supplierInvoices/SupplierStatementPrintSheet'
 import { WaitingSalesInvoiceCell } from '@/components/supplierInvoices/WaitingSalesInvoiceCell'
 import {
@@ -48,7 +47,6 @@ import {
   DataTable,
   EmptyState,
   ErrorState,
-  IconButton,
   PageHeader,
   PRIMARY_ACTIVE_TRIGGER,
   Select,
@@ -656,7 +654,8 @@ function SupplierDuesScreen({
     return (
       <span className="flex flex-col items-start gap-0.5 whitespace-normal text-start">
         {/* The hours and the additional, then in a fixed order: the
-            adjusted-hours mark, the operations note, the pencil. */}
+            adjusted-hours mark, the operations note («تعديل ساعات المورد»
+            lives in the row's «خيارات» since 2026-12-15). */}
         <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
           {figures ? (
             <span className="whitespace-nowrap">
@@ -699,18 +698,6 @@ function SupplierDuesScreen({
               </button>
             </Tooltip>
           )}
-          {canManage && !invoicedTab && recorded && !row.supplier_invoice_id && (
-            <IconButton
-              variant="ghost"
-              size="sm"
-              icon={<Pencil size={14} aria-hidden="true" />}
-              label={t('supplierFigEditFor').replace(
-                '{code}',
-                row.equipment_code ?? '',
-              )}
-              onClick={() => setEditing(recorded)}
-            />
-          )}
         </span>
         {/* The supplier's price, then its additional price. */}
         {row.supplier_price === null ? (
@@ -746,7 +733,7 @@ function SupplierDuesScreen({
     key: 'equipment_code',
     header: t('supplierWaitUnit'),
     sortable: true,
-    width: '18%',
+    width: '21%',
     cell: (row) => (
       <span className="flex flex-col whitespace-normal text-start">
         <UnitIdentityCell
@@ -765,7 +752,7 @@ function SupplierDuesScreen({
     // «المشروع وامر الشراء»: the project, the company, the PO pill.
     key: 'project',
     header: t('supplierWaitProjectPo'),
-    width: '19%',
+    width: '22%',
     cell: (row) => (
       <span className="flex flex-col items-start gap-0.5 whitespace-normal text-start">
         <span className="font-semibold">
@@ -906,24 +893,29 @@ function SupplierDuesScreen({
       cell: (row) =>
         salesInvoiceOf(row) ?? <span className="text-muted">—</span>,
     },
-    // «التسليم» (0242): the button in the row, the mark with its menu, «—».
+    // «الاجراءات» (owner 2026-12-15, the frames `515:69388` / `515:69876`):
+    // one «خيارات» per row with something to do, green once delivered; the
+    // freed width went to the unit and the project. A month with no hours
+    // record has nothing: an empty cell.
     {
-      key: 'delivered',
-      header: t('supplierWaitDeliveryColumn'),
-      width: '16%',
+      key: 'actions',
+      header: t('supplierWaitActions'),
+      width: '6.5rem',
       cell: (row) =>
         isRecordedRow(row) ? (
-          <DeliveredCell
+          <SupplierRowActions
             row={row}
-            failed={false}
             canManage={canManage}
-            busy={delivering.has(row.card_month_id)}
+            busy={
+              delivering.has(row.card_month_id) ||
+              (undoing && undoRow?.card_month_id === row.card_month_id)
+            }
+            days={rowFigures(row).days}
+            onEdit={setEditing}
             onDeliver={(target) => void deliver([target.card_month_id])}
-            onUndo={(target) => setUndoRow(target as SupplierDuesRecordedRow)}
+            onUndo={setUndoRow}
           />
-        ) : (
-          <span className="text-muted">—</span>
-        ),
+        ) : null,
     },
   ]
 

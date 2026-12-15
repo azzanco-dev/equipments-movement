@@ -403,6 +403,29 @@ export function canDeliver(row: SupplierWaitingRow): boolean {
   return canSelect(row) && !row.delivered_at
 }
 
+/** What the row's «خيارات» menu holds (owner 2026-12-15, «الفكرة منه يكون
+ *  جامع تسليم الكرت وتعديل الساعات … اقصد قائمة منسدلة»), all of it under
+ *  `purchasing.manage`: «تعديل ساعات المورد» on a month not on a supplier
+ *  invoice, «تسليم الكرت» where the button stood (`canDeliver`), «تراجع عن
+ *  التسليم» on a delivered month. `menu` is false when nothing is left: no
+ *  button then. */
+export interface SupplierRowActionSet {
+  edit: boolean
+  deliver: boolean
+  undo: boolean
+  menu: boolean
+}
+
+export function rowActions(
+  row: SupplierWaitingRow,
+  canManage: boolean,
+): SupplierRowActionSet {
+  const edit = canManage && !row.supplier_invoice_id
+  const deliver = canManage && canDeliver(row)
+  const undo = canManage && Boolean(row.delivered_at)
+  return { edit, deliver, undo, menu: edit || deliver || undo }
+}
+
 /** The ticked rows the bar's «تم التسليم» marks: the ones not marked yet. */
 export function deliveryTargets(rows: readonly SupplierWaitingRow[]): string[] {
   return rows.filter(canDeliver).map((row) => row.card_month_id)

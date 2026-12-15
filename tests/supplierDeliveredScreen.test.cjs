@@ -1,9 +1,10 @@
 // «تم التسليم» on the supplier invoices' «بانتظار الفوترة» (owner 2026-12-13,
 // «اخر عمود يكون تم التسليم, بحيث الموظف اذا ارسل يحط تم التسليم»; migration
 // 0242; since 2026-12-14 the second model, the frames 492:49316 / 493:51613):
-// the last column «التسليم» in its states, the bar's bulk action, the undo
-// through the mark's menu and a confirm, the marks read beside the list with the presser's name, and a safe
-// message for every token of the writer.
+// since 2026-12-15 the row's «خيارات» (green once delivered) and its menu,
+// the bar's bulk action, the undo through the menu and a confirm, the marks
+// read with the row and the presser's name, and a safe message for every
+// token of the writer.
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
@@ -93,48 +94,79 @@ test('the data layer reads the marks with the row (0245) and writes through the 
   assert.match(write, /supabase\.rpc\('set_card_month_supplier_delivered', \{\s+p_month_ids: \[\.\.\.monthIds\],\s+p_delivered: delivered,/)
 })
 
-// The second model (owner 2026-12-14, «معتمد» on the frames 492:49316 /
-// 493:51613; «خلي فيقما يسوي نموذج ثاني لفواتير الموردين, يستوعب البيانات
-// ويكون فيه زر تم التسليم مايكون في المزيد»): the button in the row, the mark
-// opening «بواسطة» and the undo, no three dots.
-test('«التسليم»: the button in the row, the mark with its menu, «—» or «؟»', () => {
-  const cell = read('src', 'components', 'supplierInvoices', 'DeliveredCell.tsx')
-  assert.doesNotMatch(cell, /MoreHorizontal|DeliveredMenu|DeliveredMark/)
-  const notMarked = cell.slice(cell.indexOf('if (!row.delivered_at) {'), cell.indexOf('const undo = canManage'))
-  // The marks could not be read: «؟», never a button.
-  assert.match(notMarked, /if \(failed\) return <span className="text-muted">؟<\/span>/)
-  assert.ok(notMarked.indexOf('if (failed)') < notMarked.indexOf('<Button'))
-  assert.match(notMarked, /if \(canManage && canDeliver\(row\)\)\s+return \(\s+<Button\s+variant="outline"\s+size="sm"\s+icon=\{<Check size=\{14\} aria-hidden="true" \/>\}\s+loading=\{busy\}/)
-  assert.match(notMarked, /onClick=\{\(\) => onDeliver\(row\)\}\s+>\s+\{t\('supplierWaitDeliver'\)\}/)
-  assert.match(notMarked, /return <span className="text-muted">—<\/span>/)
-  const marked = cell.slice(cell.indexOf('const undo = canManage'))
-  // «سُلم في {date}» (owner 2026-12-14, «تم التسليم (بعد) = سُلمت في ززز»): one
-  // line in the mark, no check icon and no date line under it; a narrow column
-  // moves the whole date to a second line inside the mark.
-  assert.match(marked, /t\('supplierWaitDeliveredOn'\)\.split\('\{date\}'\)/)
-  assert.match(marked, /const deliveredOn = formatDate\(saudiDateKey\(row\.delivered_at\)\)/)
-  assert.match(marked, /<bdi dir="ltr" className="whitespace-nowrap tabular-nums">\s+\{deliveredOn\}/)
-  assert.match(marked, /tone="success"\s+className="min-w-0 !shrink !whitespace-normal text-start"/)
-  assert.doesNotMatch(marked, /<Check|flex-col/)
-  // Nothing to offer: the mark alone, no menu.
-  assert.match(marked, /if \(!undo && !by\) return mark\(false\)/)
-  assert.match(marked, /<DropdownMenuTrigger asChild>\s+<button[\s\S]*?label=\{t\('supplierDelivOptionsFor'\)|aria-label=\{t\('supplierDelivOptionsFor'\)/)
-  assert.match(marked, /\{mark\(true\)\}/)
-  assert.match(marked, /ChevronDown/)
-  assert.match(marked, /t\('supplierDelivBy'\)\.replace\('\{name\}', by\)/)
-  assert.match(marked, /\{undo && \([\s\S]*?onSelect=\{\(\) => onUndo\(row\)\}[\s\S]*?\{t\('supplierDelivUndo'\)\}/)
-  assert.doesNotMatch(marked, /onDeliver/)
+// The row's «خيارات» (owner 2026-12-15: «الفكرة منه يكون جامع تسليم الكرت
+// وتعديل الساعات … اقصد قائمة منسدلة», «خليه زر خيارات», «لون اخضر اذا تم
+// التسليم ورمادي اذا ماتم»; the frames 515:69388 / 515:69876, «ابني في
+// اللوكل»): one button and its menu replace the column «التسليم» and the pencil.
+test('rowActions: the three menu shapes, nothing without purchasing.manage', () => {
+  const plainSet = (value) => JSON.parse(JSON.stringify(value))
+  // Can be delivered, not delivered yet: edit and deliver.
+  assert.deepEqual(plainSet(lib.rowActions(row(), true)), { edit: true, deliver: true, undo: false, menu: true })
+  // Delivered: edit and undo.
+  assert.deepEqual(
+    plainSet(lib.rowActions(row({ delivered_at: '2026-12-12T08:00:00Z' }), true)),
+    { edit: true, deliver: false, undo: true, menu: true },
+  )
+  // Cannot be delivered (a draft PO, hours awaiting approval …): edit only.
+  for (const reason of ['po_not_approved', 'not_approved', 'no_timesheet', 'no_supplier_price'])
+    assert.deepEqual(
+      plainSet(lib.rowActions(row({ blocked_reason: reason }), true)),
+      { edit: true, deliver: false, undo: false, menu: true },
+      reason,
+    )
+  // Without the permission: no action and no button.
+  for (const r of [row(), row({ delivered_at: '2026-12-12T08:00:00Z' })])
+    assert.deepEqual(plainSet(lib.rowActions(r, false)), { edit: false, deliver: false, undo: false, menu: false })
 })
 
-test('the screen: six grouped columns, «التسليم» last, the bar button before «طباعة مستخلص», the confirm, a reload after each write', () => {
+test('«خيارات»: green once delivered, grey otherwise, the menu by the row, the badge without the permission', () => {
+  const cell = read('src', 'components', 'supplierInvoices', 'SupplierRowActions.tsx')
+  assert.ok(!fs.existsSync(path.join(ROOT, 'src', 'components', 'supplierInvoices', 'DeliveredCell.tsx')))
+  assert.match(cell, /const actions = rowActions\(row, canManage\)/)
+  // The colour is the delivery state; the name says it too.
+  assert.match(cell, /variant=\{deliveredOn \? 'success' : 'outline'\}\s+size="sm"\s+loading=\{busy\}/)
+  assert.match(cell, /t\('supplierWaitOptionsDelivered'\)\s+\.replace\('\{code\}', code\)\s+\.replace\('\{date\}', deliveredOn\)/)
+  assert.match(cell, /: t\('supplierDelivOptionsFor'\)\.replace\('\{code\}', code\)/)
+  assert.match(cell, /\{t\('supplierWaitOptions'\)\}\s+\{\/\*[\s\S]*?\*\/\}\s+\{!busy && \(\s+<ChevronDown/)
+  // The date one hover away on the green button.
+  assert.match(cell, /<Tooltip content=\{deliveredText\} disabled=\{!deliveredText\}>\s+<DropdownMenuTrigger asChild>\s+<Button/)
+  assert.match(cell, /const deliveredOn = row\.delivered_at\s+\? formatDate\(saudiDateKey\(row\.delivered_at\)\)/)
+  assert.match(cell, /t\('supplierWaitDeliveredOn'\)\.split\('\{date\}'\)/)
+  assert.match(cell, /<bdi dir="ltr" className="whitespace-nowrap tabular-nums">\s+\{deliveredOn\}/)
+  // The menu: edit, deliver; once delivered the date and the name as labels,
+  // then the undo.
+  const menu = cell.slice(cell.indexOf('<DropdownMenuContent>'))
+  const order = [
+    "t(days ? 'supplierFigTitleDays' : 'supplierFigTitle')",
+    "{t('supplierWaitDeliver')}",
+    '<DropdownMenuLabel>{deliveredText}</DropdownMenuLabel>',
+    "t('supplierDelivBy').replace('{name}', by)",
+    "{t('supplierDelivUndo')}",
+  ].map((piece) => menu.indexOf(piece))
+  assert.ok(order.every((at, i) => at > 0 && (i === 0 || at > order[i - 1])), String(order))
+  assert.match(menu, /\{actions\.edit && \(\s+<DropdownMenuItem\s+icon=\{<Pencil size=\{15\} \/>\}\s+onSelect=\{\(\) => onEdit\(row\)\}/)
+  assert.match(menu, /\{actions\.deliver && \(\s+<DropdownMenuItem\s+icon=\{<Check size=\{15\} \/>\}\s+onSelect=\{\(\) => onDeliver\(row\)\}/)
+  assert.match(menu, /\{actions\.undo && \(\s+<DropdownMenuItem\s+icon=\{<Undo2 size=\{15\} \/>\}\s+onSelect=\{\(\) => onUndo\(row\)\}/)
+  // Nothing allowed (no purchasing.manage): the light green mark when
+  // delivered, else nothing.
+  assert.match(cell, /if \(!actions\.menu\)\s+return deliveredText \? \(\s+<Badge size="sm" tone="success">\s+\{deliveredText\}/)
+  // The shared Button's light green kind, tokens only.
+  const button = read('src', 'components', 'ui', 'Button.tsx')
+  assert.match(button, /export type ButtonVariant = 'primary' \| 'outline' \| 'ghost' \| 'danger' \| 'success'/)
+  assert.match(button, /success:\s+'border border-success bg-success-soft text-success hover:bg-\[color-mix\(in_srgb,var\(--success\)_8%,var\(--success-soft\)\)\]'/)
+  assert.match(read('src', 'screens', 'ui-kit', 'ComponentShowcase.tsx'), /<Button variant="success"/)
+})
+
+test('the screen: six grouped columns, «الاجراءات» last, the bar button before «طباعة مستخلص», the confirm, a reload after each write', () => {
   const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
   const columns = screen.slice(screen.indexOf('const waitingColumns: DataTableColumn'), screen.indexOf('const invoicedColumns'))
   const keys = [...columns.matchAll(/^    \{\n      key: '([a-z_]+)'|^    (unitColumn|projectColumn|hoursColumn),$/gm)].map((m) => m[1] ?? m[2])
-  assert.deepEqual(keys, ['select', 'unitColumn', 'projectColumn', 'hoursColumn', 'due_amount', 'sales_invoice', 'delivered'])
-  assert.doesNotMatch(screen, /DeliveredMenu|DeliveredMark|key: 'actions'|key: 'po'|key: 'status'|key: 'supplier_price'/)
-  assert.match(columns, /header: t\('supplierWaitDeliveryColumn'\)/)
-  // A month with no hours record has no delivery: a dash.
-  assert.match(columns, /isRecordedRow\(row\) \? \(\s+<DeliveredCell\s+row=\{row\}\s+failed=\{false\}\s+canManage=\{canManage\}\s+busy=\{delivering\.has\(row\.card_month_id\)\}\s+onDeliver=\{\(target\) => void deliver\(\[target\.card_month_id\]\)\}/)
+  assert.deepEqual(keys, ['select', 'unitColumn', 'projectColumn', 'hoursColumn', 'due_amount', 'sales_invoice', 'actions'])
+  assert.doesNotMatch(screen, /DeliveredCell|DeliveredMenu|DeliveredMark|key: 'delivered'|key: 'po'|key: 'status'|key: 'supplier_price'/)
+  assert.match(columns, /header: t\('supplierWaitActions'\)/)
+  // A month with no hours record has nothing to do: an empty cell. A row's
+  // button spins while its delivery (or its undo) is written.
+  assert.match(columns, /isRecordedRow\(row\) \? \(\s+<SupplierRowActions\s+row=\{row\}\s+canManage=\{canManage\}\s+busy=\{\s+delivering\.has\(row\.card_month_id\) \|\|\s+\(undoing && undoRow\?\.card_month_id === row\.card_month_id\)\s+\}\s+days=\{rowFigures\(row\)\.days\}\s+onEdit=\{setEditing\}\s+onDeliver=\{\(target\) => void deliver\(\[target\.card_month_id\]\)\}\s+onUndo=\{setUndoRow\}\s+\/>\s+\) : null,/)
   const bar = screen.slice(screen.indexOf('{!invoicedTab && summary.count > 0 && ('))
   const button = bar.indexOf("{t('supplierWaitDeliver')}")
   assert.ok(button > 0 && button < bar.indexOf("{t('supplierStmtPrint')}"))
@@ -171,15 +203,13 @@ test('the grouped cells hold every piece of the list, and the sorts stay on the 
   assert.match(project, /header: t\('supplierWaitProjectPo'\)/)
   assert.match(project, /row\.project_name_ar[\s\S]*?row\.company_name_ar[\s\S]*?<PoPill[\s\S]*?href=\{\s+onOpenPo && row\.supplier_po_id\s+\? `\/purchasing\/\$\{row\.supplier_po_id\}`/)
   // «الساعات والسعر»: hours, additional, then in a fixed order the
-  // adjusted-hours mark, the operations note and the pencil (purchasing.manage,
-  // «بانتظار الفوترة», a recorded month not on an invoice); the price and its
-  // additional. A month with no record shows a dash.
+  // adjusted-hours mark and the operations note (the pencil moved into the
+  // row's «خيارات» on 2026-12-15); the price and its additional. A month with
+  // no record shows a dash.
   const hours = part('const hoursCell', 'const unitColumn')
   for (const piece of [
     /<SupplierQuantity value=\{figures\.supplier\} days=\{figures\.days\} \/>/,
     /template=\{t\('supplierWaitAdditional'\)\}\s+value=\{supplierAdditional\}/,
-    /\{canManage && !invoicedTab && recorded && !row\.supplier_invoice_id && \(\s+<IconButton/,
-    /onClick=\{\(\) => setEditing\(recorded\)\}/,
     // Stage 2 (0244): the price through SupplierPrice, with the struck PO
     // price while a month price applies.
     /<SupplierPrice\s+price=\{row\.supplier_price\}\s+unit=\{row\.supplier_rate_unit\}\s+poPrice=\{shownMonthPrice\(row\)\?\.poPrice \?\? null\}/,
@@ -188,8 +218,8 @@ test('the grouped cells hold every piece of the list, and the sorts stay on the 
     assert.match(hours, piece)
   const mark = hours.indexOf('<AdjustedHoursMark row={recorded} />')
   const note = hours.indexOf('<MessageSquareText')
-  const pencil = hours.indexOf('<IconButton')
-  assert.ok(mark > 0 && mark < note && note < pencil)
+  assert.ok(mark > 0 && mark < note)
+  assert.doesNotMatch(hours, /<IconButton|Pencil|setEditing/)
   // «المستحق والحالة»: the amount first, its note, the badge and the hold;
   // sorts by the due.
   const due = col('due_amount')
@@ -208,17 +238,20 @@ test('the grouped cells hold every piece of the list, and the sorts stay on the 
 // --- No sideways scroll from the 976 content width up (owner 2026-12-13,
 // «في فواتير الموردين ابغى الجدول يكون كامل العرض بدون سكرول», and the second
 // model's 976 frame). Measured in headless Chrome with the site's fonts and
-// worst-case rows: the seven columns need about 737 px; at 976 they take
+// worst-case rows: the seven columns need about 737 px; at 976 they took
 // 165 / 181 / 151 / 155 / 141 / 152 beside the tick (the frame: 160 / 170 /
-// 150 / 150 / 150 / 154), at 1136 196 / 211 / 177 / 179 / 165 / 177.
+// 150 / 150 / 150 / 154), at 1136 196 / 211 / 177 / 179 / 165 / 177. Since
+// 2026-12-15 the last column is the fixed «خيارات» one (the frames
+// 515:69388 / 515:69876: 100 px) and its freed width went to the unit and
+// the project.
 test('«بانتظار الفوترة» fits the content width: the frame\'s shares, wrapping names, numbers on one line', () => {
   const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
   const columns = screen.slice(screen.indexOf('const unitColumn'), screen.indexOf('const invoicedColumns'))
   // unit, project, hours (shared), then the tick, the due, the sales invoice,
-  // the delivery of «بانتظار الفوترة».
+  // the actions of «بانتظار الفوترة».
   assert.deepEqual(
     [...columns.matchAll(/width: '([^']+)'/g)].map((m) => m[1]),
-    ['18%', '19%', '16%', '2.5rem', '16%', '15%', '16%'],
+    ['21%', '22%', '16%', '2.5rem', '16%', '15%', '6.5rem'],
   )
   assert.doesNotMatch(columns, /min-w-|minWidth|truncate-safe|max-w-\[/)
   const table = screen.slice(screen.indexOf('<DataTable\n          size="md"'))
@@ -254,7 +287,8 @@ test('Arabic and English keys together, his wording kept, no hamza alif in the n
   const tr = read('src', 'i18n', 'translations.ts')
   const keys = [
     'supplierWaitDeliver', 'supplierWaitDeliveredOn', 'supplierDelivOptionsFor', 'supplierDelivBy',
-    'supplierWaitProjectPo', 'supplierWaitHoursPrice', 'supplierWaitDueStatus', 'supplierWaitDeliveryColumn',
+    'supplierWaitProjectPo', 'supplierWaitHoursPrice', 'supplierWaitDueStatus', 'supplierWaitActions',
+    'supplierWaitOptions', 'supplierWaitOptionsDelivered', 'supplierFigTitle', 'supplierFigTitleDays',
     'supplierDelivUndo', 'supplierDelivUndoTitle', 'supplierDelivUndoBody', 'supplierDelivUndoConfirm',
     'supplierDelivDone', 'supplierDelivUndone', 'supplierDelivNothing', 'supplierDelivFailed',
     'supplierDelivErrManage', 'supplierDelivErrItems', 'supplierDelivErrMonthGone', 'supplierDelivErrInvoiced',
@@ -276,9 +310,15 @@ test('Arabic and English keys together, his wording kept, no hamza alif in the n
     ['supplierWaitProjectPo', 'المشروع وامر الشراء'],
     ['supplierWaitHoursPrice', 'الساعات والسعر'],
     ['supplierWaitDueStatus', 'المستحق والحالة'],
-    ['supplierWaitDeliveryColumn', 'التسليم'],
+    ['supplierWaitActions', 'الاجراءات'],
+    ['supplierWaitOptions', 'خيارات'],
+    ['supplierWaitOptionsDelivered', 'خيارات {code}، سُلم في {date}'],
+    ['supplierFigTitle', 'تعديل ساعات المورد'],
+    ['supplierDelivUndo', 'تراجع عن التسليم'],
   ])
     assert.ok(tr.includes(`${key}: '${ar}',`), key)
+  // The column «التسليم» and the pencil's label are gone with them.
+  assert.doesNotMatch(tr, /supplierWaitDeliveryColumn|supplierFigEditFor/)
   for (const key of keys.filter((k) => k.startsWith('supplierDelivErr')))
     assert.ok(Object.values(lib.SUPPLIER_DELIVERED_ERROR_MESSAGES).includes(key), key)
 })
@@ -292,8 +332,8 @@ test('«المفوتر» fits too: the shared unit, project and hours columns, t
   )
   assert.match(columns, /^    unitColumn,\n    projectColumn,\n    hoursColumn,$/m)
   assert.doesNotMatch(columns, /min-w-|truncate-safe|max-w-\[|<Checkbox/)
-  // No tick, no pencil, no «التسليم» on «المفوتر».
-  assert.doesNotMatch(columns, /key: 'select'|key: 'delivered'/)
+  // No tick and no actions on «المفوتر» (stage 4).
+  assert.doesNotMatch(columns, /key: 'select'|key: 'delivered'|key: 'actions'|SupplierRowActions/)
 })
 
 // The adjusted-hours mark (owner 2026-12-14: «مو شرط كلمة معدلة تظهر … بحيث
