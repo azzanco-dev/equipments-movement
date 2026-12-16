@@ -481,7 +481,7 @@ function FigureInput({
       disabled={disabled}
       invalid={invalid}
       onChange={(event) => onChange(event.target.value)}
-      className="text-end tabular-nums"
+      className="text-start tabular-nums"
     />
   )
 }

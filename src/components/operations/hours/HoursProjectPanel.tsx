@@ -380,7 +380,7 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
               disabled={!canManage || saving}
               invalid={standardInvalid}
               onChange={(event) => onStandardHours(event.target.value)}
-              className="h-10 w-[60px] text-end text-base tabular-nums md:h-7 md:text-sm"
+              className="h-10 w-[60px] text-start text-base tabular-nums md:h-7 md:text-sm"
             />
             <span className="text-xs text-muted">{t('opsHubUnitHour')}</span>
             <span

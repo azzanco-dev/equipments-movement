@@ -386,7 +386,7 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
         onChange={(event) =>
           onDraft(row, { [kind]: event.target.value } as Partial<HoursHubDraft>)
         }
-        className="h-10 w-full text-end text-base tabular-nums xl:h-7 xl:text-sm"
+        className="h-10 w-full text-start text-base tabular-nums xl:h-7 xl:text-sm"
       />
     )
   }
