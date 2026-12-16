@@ -3003,8 +3003,6 @@ export const translations = {
     equipmentCardBackToList: 'الرجوع الى كروت المعدات',
     equipmentCardLoadError: 'تعذر تحميل كرت المعدة.',
     equipmentCardNotFound: 'كرت المعدة غير موجود.',
-    equipmentCardVisibilityNote:
-      'المبيعات ترى سعر الشراء والمشتريات ترى سعر البيع (قرار 2026-10-15): لا اخفاء بين الجانبين.',
     equipmentCardClientDue: 'مستحق العميل هذا الشهر',
     equipmentCardSupplierDue: 'مستحق المورد هذا الشهر',
     equipmentCardMargin: 'الهامش',
@@ -8036,8 +8034,6 @@ export const translations = {
     equipmentCardBackToList: 'Back to equipment cards',
     equipmentCardLoadError: 'Could not load the equipment card.',
     equipmentCardNotFound: 'This equipment card does not exist.',
-    equipmentCardVisibilityNote:
-      'Sales see the purchase price and purchasing sees the sale price (decision 2026-10-15): nothing is hidden between the two sides.',
     equipmentCardClientDue: "Client's due this month",
     equipmentCardSupplierDue: "Supplier's due this month",
     equipmentCardMargin: 'Margin',

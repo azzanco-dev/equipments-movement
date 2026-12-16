@@ -9,7 +9,6 @@ import {
   Coins,
   CreditCard,
   Edit2,
-  Eye,
   FileText,
   Hourglass,
   Lock,
@@ -1199,11 +1198,6 @@ function CardDetail({
           </div>
         )}
       </div>
-
-      {/* The visibility rule (owner 2026-10-15): nothing is hidden. */}
-      <Notice tone="info" size="compact" icon={<Eye size={16} />}>
-        {t('equipmentCardVisibilityNote')}
-      </Notice>
 
       {/* 3. The three sides of the card, side by side; stacked on a phone. */}
       <div className="grid gap-4 md:grid-cols-3">
