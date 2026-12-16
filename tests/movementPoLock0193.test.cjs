@@ -62,6 +62,17 @@ test('LF line endings and no later migration re-creates the functions', () => {
     // 0238 lets the admin edit's own update through the day rule (a marker);
     // tests/movementEditMovesPo0238.test.cjs checks the rest of the body.
     '20261210100000_0238_movement_edit_moves_its_po.sql': ['guard_movement_with_po'],
+    // 0252 (Al-Azani cards hold their visits): the guard reads the cards
+    // through equipment_card_visits too, the two supplier writers refuse an
+    // Al-Azani unit, delete_supplier_po keeps an Al-Azani card and the
+    // approval of an Al-Azani card needs no supplier line;
+    // tests/alazaniCardRule0252.test.cjs checks every 0193 rule is kept.
+    '20261216150000_0252_alazani_card_rule.sql': [
+      'guard_movement_with_po',
+      'delete_supplier_po',
+      'create_supplier_po',
+      'approve_equipment_card_pricing',
+    ],
   }
   for (const f of later) {
     const text = fs.readFileSync(path.join(dir, f), 'utf8')

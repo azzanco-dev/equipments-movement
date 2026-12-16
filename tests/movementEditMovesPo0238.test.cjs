@@ -76,8 +76,12 @@ test('the file sorts last after 0237, LF only, forward only, ends with its guard
     '20261216100000_0250_supplier_payment_voucher_number.sql',
     // 0251: the foremen's hours, new functions only.
     '20261216140000_0251_foreman_hours_entry.sql',
+    // 0252: Al-Azani cards hold their visits; it re-creates
+    // guard_movement_with_po (tests/alazaniCardRule0252.test.cjs), not
+    // admin_update_movement.
+    '20261216150000_0252_alazani_card_rule.sql',
   ]
-  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0251 sort after 0238')
+  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0252 sort after 0238')
   assert.ok(!SQL.includes('\r'))
   assert.match(SQL.trimEnd(), /END;\n\$\$;\n\nNOTIFY pgrst, 'reload schema';$/)
   assert.match(CODE, /DO \$\$[\s\S]*RAISE EXCEPTION '0238:/)
@@ -185,8 +189,9 @@ test('the marker: set by admin_update_movement only, for this row and time, clea
   const pair = EDIT.indexOf('IF v_pair.id IS NOT NULL THEN')
   assert.ok(set > 0 && update > set && clear > update && pair > clear)
   assert.match(EDIT, /IF v_cascade AND v_day_changed THEN\s+PERFORM set_config\(\s+'app\.movement_po_cascade'/)
-  // No other migration names it.
-  for (const f of fs.readdirSync(DIR).filter((x) => x !== FILE)) {
+  // No other migration names it, but 0252, whose guard_movement_with_po
+  // keeps the marker clause verbatim (tests/alazaniCardRule0252.test.cjs).
+  for (const f of fs.readdirSync(DIR).filter((x) => x !== FILE && x !== '20261216150000_0252_alazani_card_rule.sql')) {
     assert.ok(!read(f).includes('app.movement_po_cascade'), f)
   }
   // DELETE stays locked: admin_delete_movement is not re-created here.

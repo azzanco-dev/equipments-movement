@@ -213,9 +213,17 @@ test('the display numbers fall back to the internal number', () => {
       squash(strip(x).replace(/COALESCE\(p\.po_number, p\.contract_number\) AS po_number/g, 'p.po_number'))
     assert.equal(norm(viewText(SQL, name)), norm(oldText), `${name} is 0195 verbatim`)
   }
-  // 0195 is their latest definition before 0227.
+  // 0195 is their latest definition before 0227. 0252 re-creates
+  // purchasing_site_visits (the Al-Azani visits left out, no earlier-card
+  // fallback); tests/alazaniCardRule0252.test.cjs checks it is this body
+  // plus that.
+  const M0252 = '20261216150000_0252_alazani_card_rule.sql'
   for (const f of fs.readdirSync(DIR).filter((x) => x > '20261114120000_0195_nested_workshop_visits.sql' && x !== FILE)) {
-    assert.doesNotMatch(read(f), /VIEW public\.purchasing_site_(visits|units)\b/, f)
+    assert.doesNotMatch(
+      read(f),
+      f === M0252 ? /VIEW public\.purchasing_site_units\b/ : /VIEW public\.purchasing_site_(visits|units)\b/,
+      f,
+    )
   }
 })
 

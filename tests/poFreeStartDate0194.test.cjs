@@ -220,6 +220,18 @@ test('no later migration re-creates the 0194 objects', () => {
     '20261210100000_0238_movement_edit_moves_its_po.sql': [
       String.raw`FUNCTION public\.guard_movement_with_po\(`,
     ],
+    // 0252 (Al-Azani cards hold their visits): the two supplier writers
+    // refuse an Al-Azani unit, the guard reads the cards through
+    // equipment_card_visits too, and purchasing_site_visits leaves the
+    // Al-Azani visits out and drops the earlier-card fallback of 0194;
+    // tests/alazaniCardRule0252.test.cjs checks they are the live bodies
+    // plus that.
+    '20261216150000_0252_alazani_card_rule.sql': [
+      String.raw`FUNCTION public\.add_supplier_po_equipment\(`,
+      String.raw`FUNCTION public\.create_supplier_po\(`,
+      String.raw`FUNCTION public\.guard_movement_with_po\(`,
+      String.raw`VIEW public\.purchasing_site_visits\b`,
+    ],
   }
   for (const f of later) {
     const text = read(f)

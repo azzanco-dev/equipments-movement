@@ -528,6 +528,10 @@ test('no later migration re-creates the 0195 objects', () => {
   // 0238: admin_update_movement is the 0195 body plus the cascade of an entry
   // on a PO; tests/movementEditMovesPo0238.test.cjs proves the verbatim part.
   const M0238 = '20261210100000_0238_movement_edit_moves_its_po.sql'
+  // 0252: purchasing_site_visits leaves the Al-Azani visits out and reads a
+  // visit's PO through its own card only; tests/alazaniCardRule0252.test.cjs
+  // proves the rest is the 0227 body.
+  const M0252 = '20261216150000_0252_alazani_card_rule.sql'
   const later = FILES.filter((f) => f > FILE)
   for (const f of later) {
     const text = strip(read(f))
@@ -549,7 +553,8 @@ test('no later migration re-creates the 0195 objects', () => {
       /FUNCTION public\.get_admin_fleet_equipment\(/i,
       /VIEW public\.admin_equipment_state\b/,
       /VIEW public\.driver_equipment_summary\b/,
-      ...(f === M0227 ? [] : [/VIEW public\.purchasing_site_visits\b/, /VIEW public\.purchasing_site_units\b/]),
+      ...(f === M0227 ? [] : [/VIEW public\.purchasing_site_units\b/]),
+      ...(f === M0227 || f === M0252 ? [] : [/VIEW public\.purchasing_site_visits\b/]),
     ]) {
       assert.ok(!re.test(text), `${f}: ${re}`)
     }
