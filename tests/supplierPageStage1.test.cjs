@@ -170,7 +170,11 @@ test('the export dialog takes «المحدد فقط» as an optional prop, passe
     }
   }
   walk('src')
-  assert.deepEqual(passing, ['src/screens/purchasing/SupplierInvoicesScreen.tsx'])
+  // 2026-12-16: the operating hours export passes it too.
+  assert.deepEqual(passing.sort(), [
+    'src/screens/operations/OperationsHoursHubScreen.tsx',
+    'src/screens/purchasing/SupplierInvoicesScreen.tsx',
+  ])
   const tr = read('src', 'i18n', 'translations.ts')
   for (const [ar, en] of [
     ["exportSelectedOnly: 'المحدد فقط ({count})',", "exportSelectedOnly: 'Selected only ({count})',"],

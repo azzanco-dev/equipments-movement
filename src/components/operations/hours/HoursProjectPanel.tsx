@@ -9,16 +9,30 @@ import {
   X,
 } from 'lucide-react'
 import { SalePrice } from '@/components/sales/SalePrice'
-import { AppLink, Button, Checkbox, Input, cn } from '@/components/ui'
+import {
+  AppLink,
+  Button,
+  Checkbox,
+  EmptyState,
+  Input,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+  cn,
+} from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import {
   HOURS_ACTION_LABEL,
+  HOURS_STATE_FILTERS,
+  hoursStateCounts,
+  parseHoursStateFilter,
   slotCounts,
+  slotMatchesState,
   slotSelectable,
-  unitsNoun,
   type HoursAction,
   type HoursHubDraft,
   type HoursSlotRow,
+  type HoursStateFilter,
 } from '@/lib/operationsHours'
 import type { HoursMonthInvoice } from '@/lib/operationsHoursData'
 import { rentalUnitsWords } from '@/lib/rentalContracts'
@@ -102,6 +116,17 @@ export interface HoursProjectPanelProps {
   invoiceOf?: (row: HoursSlotRow) => HoursMonthInvoice | null
   /** «اصدار فاتورة» of one row, or null. */
   invoiceHrefOf?: (row: HoursSlotRow) => string | null
+  /** «فلتر الحالة» (owner 2026-12-16): the chosen chip, kept by the
+   *  screen in the URL. Absent = no chips, every row shown. */
+  stateFilter?: HoursStateChips | null
+  /** «تصدير» at the end of the chips row (the screen owns the dialog). */
+  exportAction?: ReactNode
+}
+
+/** The chosen state chip (`null` = «الكل») and its setter. */
+export interface HoursStateChips {
+  value: HoursStateFilter | null
+  onChange: (value: HoursStateFilter | null) => void
 }
 
 /**
@@ -144,16 +169,22 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
     selection = null,
     invoiceOf,
     invoiceHrefOf,
+    stateFilter = null,
+    exportAction = null,
   } = props
   const { t, lang } = useI18n()
   const [allOnPhone, setAllOnPhone] = useState(false)
   const counts = slotCounts(rows)
   const monthName = monthNameOf(month, lang)
-  const hiddenOnPhone = Math.max(0, rows.length - PHONE_UNITS_PREVIEW)
+  // The rows the chosen state chip lets through (every row without it).
+  const visibleRows = stateFilter
+    ? rows.filter((row) => slotMatchesState(row, stateFilter.value))
+    : rows
+  const hiddenOnPhone = Math.max(0, visibleRows.length - PHONE_UNITS_PREVIEW)
   // A unit found by the search: brought into view once (past the phone's
   // first ten, the rest open first).
   const highlightIndex = highlightCardId
-    ? rows.findIndex((row) => row.card_id === highlightCardId)
+    ? visibleRows.findIndex((row) => row.card_id === highlightCardId)
     : -1
   const scrolledTo = useRef<string | null>(null)
   useEffect(() => {
@@ -175,20 +206,22 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
     element.scrollIntoView({ block: 'center' })
   }, [highlightCardId, highlightIndex, loading, allOnPhone])
 
-  const legend = [
-    { key: 'opsHubLegendWritten', value: counts.written, dot: 'bg-info' },
-    { key: 'opsHubLegendApproved', value: counts.approved, dot: 'bg-warning' },
-    { key: 'opsHubLegendInvoiced', value: counts.invoiced, dot: 'bg-success' },
-  ] as const
-
   // The select-all box: checked when every selectable unit is selected,
-  // mixed when some are (read as such by screen readers).
+  // mixed when some are (read as such by screen readers). It reads the
+  // VISIBLE units (the state chip); the selection line counts every
+  // selected unit, a hidden one included.
   const selectableRows = rows.filter(slotSelectable)
   const selectedCount = selection
     ? selectableRows.filter((row) => selection.selected.has(row.card_id)).length
     : 0
+  const visibleSelectable = visibleRows.filter(slotSelectable)
+  const visibleSelected = selection
+    ? visibleSelectable.filter((row) => selection.selected.has(row.card_id))
+        .length
+    : 0
   const allSelected =
-    selectableRows.length > 0 && selectedCount === selectableRows.length
+    visibleSelectable.length > 0 &&
+    visibleSelected === visibleSelectable.length
   const bulkBusy = selection?.busy ?? false
   const selectAllBox = (label?: string) =>
     selection ? (
@@ -196,9 +229,9 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
         aria-label={label ? undefined : t('opsHubSelectAll')}
         label={label}
         checked={
-          allSelected ? true : selectedCount > 0 ? 'indeterminate' : false
+          allSelected ? true : visibleSelected > 0 ? 'indeterminate' : false
         }
-        disabled={saving || bulkBusy || selectableRows.length === 0}
+        disabled={saving || bulkBusy || visibleSelectable.length === 0}
         onCheckedChange={(checked) => selection.onToggleAll(checked === true)}
       />
     ) : null
@@ -221,6 +254,64 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
       </Button>
     )
 
+  // «فلتر الحالة» (owner 2026-12-16, «بس خليها في صف واحد, بدال الي
+  // موجود»): one row of chips in place of the bar's legend, one chosen at a
+  // time — the shared tabs in their chips look, built like the supplier
+  // page's state chips (the chosen one ticked). As the legend, «مفوترة» is
+  // exactly the bar's green part and takes its tone; the others are not one
+  // part of the bar and stay neutral. Each count is the project's units of
+  // the month whichever chip is chosen («الكل» = the legend's units).
+  const stateCounts = hoursStateCounts(rows)
+  const stateLabels: Record<HoursStateFilter, string> = {
+    recorded: t('opsHubFilterRecorded'),
+    unrecorded: t('opsHubFilterUnrecorded'),
+    invoiced: t('opsHubFilterInvoiced'),
+    uninvoiced: t('opsHubFilterUninvoiced'),
+  }
+  const chosenState = stateFilter?.value ?? 'all'
+  const stateChips = stateFilter ? (
+    <Tabs
+      value={chosenState}
+      onValueChange={(next) => stateFilter.onChange(parseHoursStateFilter(next))}
+      className="max-w-full"
+    >
+      <TabsList
+        variant="chips"
+        aria-label={t('opsHubFilterState')}
+        className="flex-nowrap"
+      >
+        {(['all', ...HOURS_STATE_FILTERS] as const).map((key) => (
+          <TabsTrigger
+            key={key}
+            value={key}
+            className={cn(
+              'bg-bg text-fg hover:bg-surface-hover data-[state=active]:font-semibold max-md:group-data-[variant=chips]/tabs:h-10',
+              key === 'invoiced'
+                ? 'data-[state=active]:border-success data-[state=active]:bg-success-soft data-[state=active]:text-success'
+                : 'data-[state=active]:border-fg data-[state=active]:bg-surface-hover data-[state=active]:text-fg',
+            )}
+          >
+            {key === chosenState ? (
+              <Check size={14} aria-hidden="true" />
+            ) : (
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'size-2 rounded-full',
+                  key === 'invoiced' ? 'bg-success' : 'bg-muted',
+                )}
+              />
+            )}
+            {key === 'all' ? t('all') : stateLabels[key]}
+            <span className="text-xs tabular-nums opacity-70">
+              {stateCounts[key]}
+            </span>
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
+  ) : null
+
   // The whole panel as a skeleton while its units load, also on a change of
   // project or month (owner 2026-12-07, «skeleton loading»).
   if (loading) return <HoursProjectPanelSkeleton />
@@ -235,85 +326,97 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
 
   return (
     <div className="flex flex-col gap-4 rounded-xl border bg-bg p-4 lg:max-h-full lg:min-h-0">
-      {/* The head. */}
-      <div className="flex flex-col items-start gap-0.5">
-        <span className="text-xs text-muted">{companyName}</span>
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <h2 className="text-lg font-bold text-fg">{projectName}</h2>
-          {secondName && (
-            <bdi
-              dir="ltr"
-              lang="en"
-              className="break-words text-sm font-medium text-muted"
+      {/* The head and the month's standard hours on one row from `md`
+          (owner 2026-12-16, «خلي صف الساعات القياسية يكون جنب عمود الشركة
+          والمشروع»): the names at the start and wrapping inside their own
+          block, the field at the end and never shrinking; stacked on a
+          phone. */}
+      <div
+        data-hours-head-row
+        className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between"
+      >
+        {/* The head. */}
+        <div className="flex min-w-0 flex-col items-start gap-0.5">
+          <span className="text-xs text-muted">{companyName}</span>
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <h2 className="text-lg font-bold text-fg">{projectName}</h2>
+            {secondName && (
+              <bdi
+                dir="ltr"
+                lang="en"
+                className="break-words text-sm font-medium text-muted"
+              >
+                {secondName}
+              </bdi>
+            )}
+          </div>
+          <span className="text-xs text-muted">
+            {t('opsHubPanelMeta')
+              .replace('{units}', rentalUnitsWords(rows.length, lang))
+              .replace('{month}', monthLabel(month, lang))}
+          </span>
+        </div>
+
+        {/* The month's standard hours. */}
+        <div className="flex flex-col items-start gap-1 md:shrink-0">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <label
+              htmlFor="hours-standard"
+              className="text-xs font-medium text-fg"
             >
-              {secondName}
-            </bdi>
+              {t('opsHubStandardLabel').replace('{month}', monthName)}
+            </label>
+            <Input
+              id="hours-standard"
+              size="sm"
+              type="text"
+              inputMode="numeric"
+              dir="ltr"
+              value={standardHours}
+              disabled={!canManage || saving}
+              invalid={standardInvalid}
+              onChange={(event) => onStandardHours(event.target.value)}
+              className="h-10 w-[60px] text-end text-base tabular-nums md:h-7 md:text-sm"
+            />
+            <span className="text-xs text-muted">{t('opsHubUnitHour')}</span>
+            <span
+              aria-hidden="true"
+              className="hidden h-1 w-1 rounded-full bg-placeholder md:inline-block"
+            />
+            <span className="w-full text-xs text-muted md:w-auto">
+              {t('opsHubStandardHint')}
+            </span>
+          </div>
+          {standardInvalid && (
+            <span className="text-xs text-danger">
+              {t('opsHubStandardInvalid')}
+            </span>
           )}
         </div>
-        <span className="text-xs text-muted">
-          {t('opsHubPanelMeta')
-            .replace('{units}', rentalUnitsWords(rows.length, lang))
-            .replace('{month}', monthLabel(month, lang))}
-        </span>
       </div>
 
-      {/* The month's standard hours. */}
-      <div className="flex flex-col gap-1">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <label
-            htmlFor="hours-standard"
-            className="text-xs font-medium text-fg"
+      {/* The progress (from `md`), then ONE row: the state chips at the
+          start in place of the legend, scrolling sideways inside their
+          part when they do not fit, and «تصدير» at the end, never
+          shrinking (owner 2026-12-16, «الفلاتر ----- زر التصدير»). */}
+      <div className="flex flex-col gap-2">
+        <div className="hidden md:block">
+          <HoursProgressBar {...counts} />
+        </div>
+        {(stateChips || exportAction) && (
+          <div
+            data-hours-state-row
+            className="flex items-center justify-between gap-3"
           >
-            {t('opsHubStandardLabel').replace('{month}', monthName)}
-          </label>
-          <Input
-            id="hours-standard"
-            size="sm"
-            type="text"
-            inputMode="numeric"
-            dir="ltr"
-            value={standardHours}
-            disabled={!canManage || saving}
-            invalid={standardInvalid}
-            onChange={(event) => onStandardHours(event.target.value)}
-            className="h-10 w-[60px] text-end text-base tabular-nums md:h-7 md:text-sm"
-          />
-          <span className="text-xs text-muted">{t('opsHubUnitHour')}</span>
-          <span
-            aria-hidden="true"
-            className="hidden h-1 w-1 rounded-full bg-placeholder md:inline-block"
-          />
-          <span className="w-full text-xs text-muted md:w-auto">
-            {t('opsHubStandardHint')}
-          </span>
-        </div>
-        {standardInvalid && (
-          <span className="text-xs text-danger">
-            {t('opsHubStandardInvalid')}
-          </span>
-        )}
-      </div>
-
-      {/* The progress and its legend. */}
-      <div className="hidden flex-col gap-2 md:flex">
-        <HoursProgressBar {...counts} />
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-          <span className="font-medium text-fg">
-            <bdi dir="ltr">{counts.units}</bdi> {unitsNoun(counts.units, lang)}
-          </span>
-          {legend.map((item) => (
-            <span
-              key={item.key}
-              className="inline-flex items-center gap-1 text-muted"
+            <div
+              data-hours-state-filter
+              className="min-w-0 flex-1 overflow-x-auto overflow-y-hidden py-0.5"
             >
-              <span
-                aria-hidden="true"
-                className={cn('h-2 w-2 rounded-full', item.dot)}
-              />
-              <bdi dir="ltr">{item.value}</bdi> {t(item.key)}
-            </span>
-          ))}
-        </div>
+              {stateChips}
+            </div>
+            {exportAction && <div className="shrink-0">{exportAction}</div>}
+          </div>
+        )}
       </div>
 
       {notices}
@@ -329,12 +432,18 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
           className="sticky top-0 z-[1] -mb-2 bg-bg pb-2"
           selectAll={selectAllBox()}
         />
-        {selection && rows.length > 0 && (
+        {selection && visibleRows.length > 0 && (
           <div className="flex items-center xl:hidden">
             {selectAllBox(t('opsHubSelectAll'))}
           </div>
         )}
-        {rows.map((row, index) => (
+        {rows.length > 0 && visibleRows.length === 0 && (
+          <EmptyState
+            title={t('opsHubFilterEmpty')}
+            className="mt-2 p-6"
+          />
+        )}
+        {visibleRows.map((row, index) => (
           <div
             key={row.slot_id}
             className={cn(

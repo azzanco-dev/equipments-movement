@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { CalendarDays, Truck } from 'lucide-react'
+import { CalendarDays, Download, Truck } from 'lucide-react'
 import { usePermissions } from '@/auth/PermissionsContext'
 import { HoursFigures } from '@/components/operations/hours/HoursFigures'
 import { HoursHoldDialog } from '@/components/operations/hours/HoursHoldDialog'
@@ -15,6 +15,11 @@ import { useHoursUnitSearch } from '@/components/operations/hours/useHoursUnitSe
 import { presetMonthKeys } from '@/components/sales/CardMonthPicker'
 import { useListRequest } from '@/components/data-list/useListRequest'
 import {
+  ExportDialog,
+  type ExportCollected,
+} from '@/components/data-list/ExportDialog'
+import {
+  Button,
   ConfirmDialog,
   EmptyState,
   ErrorState,
@@ -39,9 +44,11 @@ import {
   isValidStandardHours,
   nextHubRow,
   orderHubRows,
+  parseHoursStateFilter,
   slotDraftInvalid,
   slotSaveItem,
   slotInvoiceable,
+  slotMatchesState,
   slotSelectable,
   toNumber,
   unitMatchesByProject,
@@ -51,6 +58,7 @@ import {
   type HoursHubRow,
   type HoursSaveItem,
   type HoursSlotRow,
+  type HoursStateFilter,
 } from '@/lib/operationsHours'
 import {
   approveCardMonths,
@@ -65,9 +73,17 @@ import {
   saveHoursMonth,
   submitCardMonths,
 } from '@/lib/operationsHoursData'
+import { ownershipBadge } from '@/lib/equipmentForm'
+import type { ExportFileType, ExportScope } from '@/lib/exportOptions'
 import type { PostgresLikeError } from '@/lib/formValidation'
+import {
+  OPERATIONS_HOURS_EXPORT_FILE_NAME,
+  operationsHoursExportColumns,
+  type HoursExportRow,
+} from '@/lib/operationsHoursExport'
 import { rentalUnitsWords } from '@/lib/rentalContracts'
 import {
+  SALE_RATE_UNIT_LABEL_KEYS,
   currentSaudiMonthKey,
   monthKeyOf,
   monthLabel,
@@ -80,9 +96,19 @@ import { newSalesInvoiceHref } from '@/lib/salesInvoices'
 const PARAM_MONTH = 'month'
 const PARAM_COMPANY = 'company'
 const PARAM_PROJECT = 'project'
+/** «فلتر الحالة» of the units (owner 2026-12-16): `recorded`,
+ *  `unrecorded`, `invoiced` or `uninvoiced`, absent = «الكل»; kept on a
+ *  change of project or month. */
+const PARAM_STATE = 'state'
 const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/
 /** How long a unit found by the search stays marked. */
 const HIGHLIGHT_MS = 2500
+/** The hours export writes the Excel file only (the approved dialog). */
+const EXCEL_ONLY: readonly ExportFileType[] = ['xlsx']
+/** «كل مشاريع الشهر» reads this many projects at a time. */
+const EXPORT_PROJECTS_AT_ONCE = 4
+/** The invoice numbers are read this many months at a time. */
+const EXPORT_INVOICES_CHUNK = 200
 
 /**
  * «ساعات التشغيل», stage 3 (owner 2026-12-06, the approved Figma frames
@@ -124,6 +150,7 @@ function HoursHub() {
   const companyId = params.get(PARAM_COMPANY) ?? ''
   const projectId = params.get(PARAM_PROJECT) ?? ''
   const selected = companyId !== '' && projectId !== ''
+  const stateChoice = parseHoursStateFilter(params.get(PARAM_STATE))
 
   const setParams = useCallback(
     (values: Record<string, string | null>) => {
@@ -464,12 +491,21 @@ function HoursHub() {
       else next.delete(row.card_id)
       return next
     })
+  // Select-all acts on the units the state chip shows; a selected unit it
+  // hides stays selected.
   const toggleAll = (checked: boolean) =>
-    setSelection(
-      checked
-        ? new Set(rows.filter(slotSelectable).map((row) => row.card_id))
-        : new Set(),
-    )
+    setSelection((current) => {
+      const next = new Set(current)
+      for (const row of rows)
+        if (
+          slotSelectable(row) &&
+          slotMatchesState(row, stateChoice)
+        ) {
+          if (checked) next.add(row.card_id)
+          else next.delete(row.card_id)
+        }
+      return next
+    })
   /** «ارسال للمراجعة» on the selection: ONE send of the selected stored
    *  drafts (the review path; what sales types is ready at once). */
   const bulkSubmit = async () => {
@@ -636,6 +672,105 @@ function HoursHub() {
     refresh()
   }
 
+  // --- «تصدير» (owner 2026-12-16, «تصدير اكسل للساعات»): the approved
+  // export dialog, Excel only, one row per unit. On = the chosen project's
+  // units under the state chip; off («كل السجلات») = every project of the
+  // month, read project by project with the page's own reader; «المحدد
+  // فقط» with ticked units. Every read throws on failure: no short file.
+  const [exportOpen, setExportOpen] = useState(false)
+  const exportColumnsWith = useCallback(
+    (found: ReadonlyMap<string, HoursMonthInvoice>) =>
+      operationsHoursExportColumns(t, lang, {
+        monthText: (key) => monthLabel(key as MonthKey, lang),
+        ownerOf: (row) =>
+          row.equipment_lessor_name?.trim() ||
+          (row.equipment_ownership_status
+            ? t(ownershipBadge(row.equipment_ownership_status).key)
+            : ''),
+        rateUnitText: (unit) => t(SALE_RATE_UNIT_LABEL_KEYS[unit]),
+        invoiceNumberOf: (row) =>
+          row.month_id ? (found.get(row.month_id)?.number ?? null) : null,
+      }),
+    [t, lang],
+  )
+  const exportColumns = useMemo(
+    () => exportColumnsWith(invoices),
+    [exportColumnsWith, invoices],
+  )
+  const visibleRows = useMemo(
+    () => rows.filter((row) => slotMatchesState(row, stateChoice)),
+    [rows, stateChoice],
+  )
+  const countExportRows = useCallback(
+    async (scope: ExportScope) =>
+      scope === 'current'
+        ? visibleRows.length
+        : hub.reduce((sum, row) => sum + toNumber(row.units), 0),
+    [visibleRows, hub],
+  )
+  const collectExportRows = useCallback(
+    async (
+      scope: ExportScope,
+      maxRows: number,
+    ): Promise<ExportCollected<HoursExportRow>> => {
+      if (scope === 'current') {
+        const written = visibleRows.slice(0, maxRows)
+        return {
+          rows: written,
+          columns: exportColumns,
+          total: visibleRows.length,
+          capped: visibleRows.length > maxRows,
+        }
+      }
+      const all: HoursSlotRow[] = []
+      const projects = orderHubRows(hub)
+      for (let i = 0; i < projects.length; i += EXPORT_PROJECTS_AT_ONCE) {
+        const batch = await Promise.all(
+          projects
+            .slice(i, i + EXPORT_PROJECTS_AT_ONCE)
+            .map((project) =>
+              fetchHoursSlots({
+                companyId: project.company_id,
+                projectId: project.project_id,
+                month,
+              }),
+            ),
+        )
+        for (const slots of batch) all.push(...slots)
+      }
+      const written = all.slice(0, maxRows)
+      const ids = written
+        .filter((row) => row.display_status === 'invoiced' && row.month_id)
+        .map((row) => row.month_id!)
+      const found = new Map<string, HoursMonthInvoice>()
+      for (let i = 0; i < ids.length; i += EXPORT_INVOICES_CHUNK)
+        for (const [id, invoice] of await fetchHoursMonthInvoices(
+          ids.slice(i, i + EXPORT_INVOICES_CHUNK),
+        ))
+          found.set(id, invoice)
+      return {
+        rows: written,
+        columns: exportColumnsWith(found),
+        total: all.length,
+        capped: all.length > maxRows,
+      }
+    },
+    [visibleRows, exportColumns, exportColumnsWith, hub, month],
+  )
+  const exportProjectName = selectedRow
+    ? localizedName(lang, selectedRow.project_name_ar, selectedRow.project_name_en)
+    : ''
+  const exportButton = (
+    <Button
+      size="sm"
+      variant="outline"
+      icon={<Download size={14} aria-hidden="true" />}
+      onClick={() => setExportOpen(true)}
+    >
+      {t('exportButton')}
+    </Button>
+  )
+
   const figures = hubState === 'ready' ? hubFigures(hub) : null
   const companyName = selectedRow
     ? localizedName(
@@ -704,6 +839,12 @@ function HoursHub() {
       onSaveNext={ordered.length > 1 ? saveNext : null}
       writtenDue={writtenDue}
       highlightCardId={highlight}
+      exportAction={exportButton}
+      stateFilter={{
+        value: stateChoice,
+        onChange: (value: HoursStateFilter | null) =>
+          setParams({ [PARAM_STATE]: value }),
+      }}
       invoiceOf={(row) =>
         row.month_id ? (invoices.get(row.month_id) ?? null) : null
       }
@@ -830,6 +971,48 @@ function HoursHub() {
         </>
       )}
 
+      {canView && selected && (
+        <ExportDialog<HoursExportRow>
+          open={exportOpen}
+          onOpenChange={setExportOpen}
+          listId="operations-hours"
+          title={t('operationsTabHours')}
+          fileName={`${OPERATIONS_HOURS_EXPORT_FILE_NAME} ${month}${
+            exportProjectName ? ` ${exportProjectName}` : ''
+          }`}
+          columns={exportColumns}
+          // The dialog's scope switch: on = the chosen project (named as
+          // the narrowing term) under the chip, off = «كل السجلات», every
+          // project of the month.
+          contextLabel={t('opsHoursExportContext').replace(
+            '{month}',
+            monthLabel(month, lang),
+          )}
+          search={exportProjectName}
+          activeFilters={stateChoice ? 1 : 0}
+          countRows={countExportRows}
+          collectRows={collectExportRows}
+          fileTypes={EXCEL_ONLY}
+          selectedOnly={
+            selection.size > 0
+              ? {
+                  count: selection.size,
+                  collectRows: async (maxRows) => {
+                    const chosen = rows.filter((row) =>
+                      selection.has(row.card_id),
+                    )
+                    return {
+                      rows: chosen.slice(0, maxRows),
+                      columns: exportColumns,
+                      total: chosen.length,
+                      capped: chosen.length > maxRows,
+                    }
+                  },
+                }
+              : undefined
+          }
+        />
+      )}
       <HoursHoldDialog
         open={holdRow !== null}
         onOpenChange={(open) => {

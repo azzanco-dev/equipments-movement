@@ -931,3 +931,68 @@ export function bulkInvoiceIds(
     )
     .map((row) => row.month_id!)
 }
+
+// --- The state filter of the units (owner 2026-12-16) ----------------------------------
+
+/** «فلتر الحالة» (owner 2026-12-16, «يقدر يفلتر بالحالات بالمقيد والغير
+ *  مقيد والمفوتر والغير مفوتر», then «مش كويسة الفلترة بهذا الشكل»: one
+ *  row of chips, one chosen at a time): `null` = «الكل». */
+export type HoursStateFilter =
+  | 'recorded'
+  | 'unrecorded'
+  | 'invoiced'
+  | 'uninvoiced'
+
+/** The chips after «الكل», in their order. */
+export const HOURS_STATE_FILTERS: readonly HoursStateFilter[] = [
+  'recorded',
+  'unrecorded',
+  'invoiced',
+  'uninvoiced',
+]
+
+/** The URL value of `state`: one of the four, anything else (absent
+ *  included) is «الكل». */
+export function parseHoursStateFilter(
+  value: string | null | undefined,
+): HoursStateFilter | null {
+  return (HOURS_STATE_FILTERS as readonly string[]).includes(value ?? '')
+    ? (value as HoursStateFilter)
+    : null
+}
+
+type StateRow = Pick<HoursSlotRow, 'recorded' | 'display_status'>
+
+/** Whether a row shows under the chosen chip. «مقيّدة» follows the panel's
+ *  own rule — the month has an hours record (`recorded`, as the legend's
+ *  «مقيّد» and «مستحق العميل للساعات المقيّدة» read it) — so a hold on a
+ *  month with no hours (`display_status` held, not pending) stays «غير
+ *  مقيّدة»; «مفوترة» is `display_status` invoiced. */
+export function slotMatchesState(
+  row: StateRow,
+  state: HoursStateFilter | null,
+): boolean {
+  if (state === 'recorded') return row.recorded
+  if (state === 'unrecorded') return !row.recorded
+  if (state === 'invoiced') return row.display_status === 'invoiced'
+  if (state === 'uninvoiced') return row.display_status !== 'invoiced'
+  return true
+}
+
+/** The count on each chip: the project's units of the month, whichever
+ *  chip is chosen. */
+export function hoursStateCounts(
+  rows: readonly StateRow[],
+): Record<HoursStateFilter | 'all', number> {
+  const counts = {
+    all: rows.length,
+    recorded: 0,
+    unrecorded: 0,
+    invoiced: 0,
+    uninvoiced: 0,
+  }
+  for (const row of rows)
+    for (const state of HOURS_STATE_FILTERS)
+      if (slotMatchesState(row, state)) counts[state] += 1
+  return counts
+}
