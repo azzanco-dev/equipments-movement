@@ -36,7 +36,7 @@ import {
 import {
   SUPPLIER_PO_CREATE_FIELD_RULES,
   SUPPLIER_PO_FIELD_ORDER,
-  SUPPLIER_PO_OWNER_CLASSES,
+  SUPPLIER_PO_NEW_OWNER_CLASSES,
   SUPPLIER_PO_OWNER_CLASS_LABEL_KEYS,
   existingPosByUnit,
   isValidSupplierPoPrice,
@@ -162,7 +162,9 @@ export function CreateSupplierPoDialog({
   const external = owner === EXTERNAL
   const ownerOptions = useMemo(
     () => [
-      ...SUPPLIER_PO_OWNER_CLASSES.map((owner) => ({
+      // 0252: no «العزاني» — an Al-Azani unit has its card without a
+      // supplier PO (alazani_card_only).
+      ...SUPPLIER_PO_NEW_OWNER_CLASSES.map((owner) => ({
         value: owner,
         label: t(SUPPLIER_PO_OWNER_CLASS_LABEL_KEYS[owner]),
       })),

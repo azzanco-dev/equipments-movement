@@ -823,6 +823,7 @@ function AppContent() {
                 ? (id) => router.push(`/purchasing/${id}`)
                 : undefined
             }
+            onOpenCard={(id) => router.push(`/sales/cards/${id}`)}
           />
         ) : page === 'sales/quotations/:id' ? (
           <QuotationDetail

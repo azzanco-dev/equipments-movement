@@ -366,6 +366,12 @@ test('every stable token of migrations 0136 to 0189 is known and mapped', () => 
     /RAISE EXCEPTION 'supplier_month_price_conflict'/,
   )
   raised.add('supplier_month_price_conflict')
+  // 0252: an Al-Azani unit or class on create / add_supplier_po_equipment.
+  assert.match(
+    read('supabase', 'migrations', '20261216150000_0252_alazani_card_rule.sql'),
+    /RAISE EXCEPTION 'alazani_card_only'/,
+  )
+  raised.add('alazani_card_only')
   assert.deepEqual(
     [...raised].sort(),
     [...purchasing.SUPPLIER_PO_ERROR_TOKENS].sort(),
@@ -866,7 +872,8 @@ test('the real screens read through RLS and write only through the 0136 function
   // Owner 2026-10-21: the owner select (four fixed owners + «مورد خارجي»),
   // then the supplier field sliding in only for an external supplier.
   assert.match(createDialog, /const EXTERNAL = 'external_supplier'/)
-  assert.match(createDialog, /SUPPLIER_PO_OWNER_CLASSES\.map\(/)
+  // 0252: a new PO offers every owner class but Al-Azani.
+  assert.match(createDialog, /SUPPLIER_PO_NEW_OWNER_CLASSES\.map\(/)
   assert.match(
     createDialog,
     /\{ value: EXTERNAL, label: t\('supplierPoOwnerExternal'\) \}/,

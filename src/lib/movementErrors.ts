@@ -127,6 +127,9 @@ export const MOVEMENT_ADMIN_ERROR_CODES = [
   'card_month_supplier_invoiced',
   'card_month_transfer_target',
   'card_month_transfer_source',
+  // 0252: the entry's card holds other visits (an Al-Azani card): its unit,
+  // company or project change only after a split.
+  'card_has_other_visits',
   'movement_update_failed',
   'movement_delete_failed',
 ] as const
@@ -173,6 +176,7 @@ export function movementAdminErrorCode(
     return 'card_month_transfer_target'
   if (message.includes('card_month_transfer_source'))
     return 'card_month_transfer_source'
+  if (message.includes('card_has_other_visits')) return 'card_has_other_visits'
   return fallback
 }
 

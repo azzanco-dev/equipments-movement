@@ -41,6 +41,9 @@ export interface UnitWideCardProps {
     /** «ترقيم الشركة» of the card's entry (0227); a chip after the code. */
     companyNumber?: string | null
   }
+  /** 0252: a small badge right after the code (the visits of a card that
+   *  holds more than one, «زيارتين»). */
+  codeBadge?: ReactNode
   /** «الشركة · المشروع», already in the interface language. */
   place: string | null
   /** Where the visit stands; `null` = not known to the reader (no badge). */
@@ -119,6 +122,7 @@ export function UnitWideCard({
   href,
   onOpen,
   unit,
+  codeBadge,
   place,
   visit,
   entryAt,
@@ -197,6 +201,7 @@ export function UnitWideCard({
               {unit.code ?? '—'}
             </bdi>
             <CompanyNumberChip value={unit.companyNumber} />
+            {codeBadge}
           </span>
           <span
             className="order-3 min-w-0 max-w-full basis-full truncate-safe text-start text-xs text-muted lg:order-none lg:basis-auto lg:text-fg"

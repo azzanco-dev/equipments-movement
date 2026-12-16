@@ -39,6 +39,14 @@ import {
   rentalContractDisplayNumber,
   rentalShiftModeOf,
 } from '@/lib/rentalContracts'
+import {
+  CARD_VISIT_LINES_SELECT,
+  CARD_VISIT_MONTHS_SELECT,
+  CARD_VISITS_LIMIT,
+  sortCardVisits,
+  type CardVisitLine,
+  type CardVisitMonthMark,
+} from '@/lib/cardVisits'
 import { saudiDateKey, saudiDayStart } from '@/lib/saudiTime'
 import { buildSearchFilter } from '@/lib/search'
 import { recentVisitOrClause } from '@/lib/siteVisits'
@@ -194,6 +202,9 @@ export interface SalesEquipmentCardRow {
   effective_margin_pct: number | null
   /** 0227: «ترقيم الشركة» of the card's entry movement; NULL when none. */
   contractor_equipment_code: string | null
+  /** 0252: the site visits the card holds (1 for a supplier card; an
+   *  Al-Azani card may hold several returns to the same company + project). */
+  visits_count: number | null
 }
 
 /** The pricing columns of `sales_equipment_cards`: the approval (0174) and
@@ -202,7 +213,7 @@ export const CARD_PRICING_COLUMNS =
   'pricing_status,pricing_approved_at,pricing_approved_by,pricing_approved_by_name,supplier_po_approval_status,card_rate_unit,effective_client_price,effective_client_price_unit,client_price_source,effective_margin,effective_margin_pct'
 
 /** Every column of the view the cards list and the card page show. */
-export const EQUIPMENT_CARDS_SELECT = `card_id,equipment_id,company_id,project_id,rate_unit,standard_hours,note,entry_log_id,entry_at,created_at,updated_at,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,equipment_lessor_id,equipment_lessor_name,company_name_ar,company_name_en,project_name_ar,project_name_en,client_line_id,client_po_id,client_po_number,client_po_status,client_price,client_rate_unit,client_standard_hours,client_quantity,has_client_po,supplier_line_id,supplier_po_id,supplier_po_number,supplier_price,supplier_rate_unit,has_supplier_po,${CARD_PRICING_COLUMNS},client_po_internal_number,contractor_equipment_code`
+export const EQUIPMENT_CARDS_SELECT = `card_id,equipment_id,company_id,project_id,rate_unit,standard_hours,note,entry_log_id,entry_at,created_at,updated_at,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,equipment_lessor_id,equipment_lessor_name,company_name_ar,company_name_en,project_name_ar,project_name_en,client_line_id,client_po_id,client_po_number,client_po_status,client_price,client_rate_unit,client_standard_hours,client_quantity,has_client_po,supplier_line_id,supplier_po_id,supplier_po_number,supplier_price,supplier_rate_unit,has_supplier_po,${CARD_PRICING_COLUMNS},client_po_internal_number,contractor_equipment_code,visits_count`
 
 /**
  * One wide card of «كروت المعدات», a page of «العمليات والتشغيل» (owner
@@ -246,6 +257,7 @@ export type OperationsCardRow = Pick<
   | 'effective_margin_pct'
   | 'pricing_status'
   | 'contractor_equipment_code'
+  | 'visits_count'
 > & {
   /** 0189: the exit that closes the card's entry; NULL while inside. */
   exit_at: string | null
@@ -256,7 +268,7 @@ export type OperationsCardRow = Pick<
 /** Only what the wide card shows: the read-only money columns, with the
  *  0223 EFFECTIVE client price (contract line first). */
 export const OPERATIONS_CARDS_SELECT =
-  'card_id,equipment_id,company_id,project_id,entry_at,exit_at,entry_log_id,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,equipment_lessor_name,company_name_ar,company_name_en,project_name_ar,project_name_en,client_po_id,client_po_number,has_client_po,supplier_line_id,supplier_po_id,supplier_po_number,supplier_rate_unit,supplier_price,card_rate_unit,effective_client_price,effective_client_price_unit,effective_margin,effective_margin_pct,pricing_status,client_po_internal_number,contractor_equipment_code'
+  'card_id,equipment_id,company_id,project_id,entry_at,exit_at,entry_log_id,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,equipment_lessor_name,company_name_ar,company_name_en,project_name_ar,project_name_en,client_po_id,client_po_number,has_client_po,supplier_line_id,supplier_po_id,supplier_po_number,supplier_rate_unit,supplier_price,card_rate_unit,effective_client_price,effective_client_price_unit,effective_margin,effective_margin_pct,pricing_status,client_po_internal_number,contractor_equipment_code,visits_count'
 
 /** The movement facts of a card's entry (`movement_visits`). */
 export interface CardVisitRow {
@@ -1070,6 +1082,8 @@ export async function updateContractLine(input: {
   price: number | null
   quantity: number | null
   note: string
+  /** 0252: an Al-Azani card's unit (never for a supplier card). */
+  rateUnit?: SaleRateUnit | null
 }): Promise<RpcResult<null>> {
   return asResult<null>(
     await supabase.rpc(
@@ -1085,5 +1099,92 @@ export async function removeContractLine(
 ): Promise<RpcResult<null>> {
   return asResult<null>(
     await supabase.rpc('remove_client_po_equipment', { p_line_id: lineId }),
+  )
+}
+
+// ===================================================================================
+// 0252 — «الزيارات» of a card and «فصل في كرت جديد»
+// ===================================================================================
+
+/** The visits of a card, the card's recorded months, and whether each read
+ *  failed (the section shows its own error state, never an empty list). */
+export interface CardVisitsRead {
+  visits: CardVisitLine[]
+  months: CardVisitMonthMark[]
+  failed: boolean
+}
+
+/**
+ * The visits the card holds (`equipment_card_visits`, read like the card)
+ * with each visit's facts from `movement_visits` (NULL for a reader who may
+ * not read the movement), in the chain's order, and the card's recorded
+ * months with their invoice state (`sales_card_months`).
+ */
+export async function fetchCardVisits(
+  cardId: string,
+  signal?: AbortSignal,
+): Promise<CardVisitsRead> {
+  let linksRequest = supabase
+    .from('equipment_card_visits')
+    .select('entry_log_id')
+    .eq('equipment_card_id', cardId)
+    .limit(CARD_VISITS_LIMIT)
+  let monthsRequest = supabase
+    .from('sales_card_months')
+    .select(CARD_VISIT_MONTHS_SELECT)
+    .eq('card_id', cardId)
+    .order('month', { ascending: true })
+    .limit(CARD_MONTHS_LIMIT)
+  if (signal) {
+    linksRequest = linksRequest.abortSignal(signal)
+    monthsRequest = monthsRequest.abortSignal(signal)
+  }
+  const [links, months] = await Promise.all([linksRequest, monthsRequest])
+  const ids = ((links.data as { entry_log_id: string }[] | null) ?? []).map(
+    (row) => row.entry_log_id,
+  )
+  let facts: CardVisitLine[] = []
+  let factsFailed = false
+  if (ids.length > 0) {
+    let factsRequest = supabase
+      .from('movement_visits')
+      .select(CARD_VISIT_LINES_SELECT)
+      .in('entry_id', ids)
+      .limit(CARD_VISITS_LIMIT)
+    if (signal) factsRequest = factsRequest.abortSignal(signal)
+    const result = await factsRequest
+    factsFailed = Boolean(result.error)
+    facts = (result.data as unknown as CardVisitLine[] | null) ?? []
+  }
+  const byId = new Map(facts.map((visit) => [visit.entry_id, visit]))
+  return {
+    visits: sortCardVisits(
+      ids.map(
+        (id) =>
+          byId.get(id) ?? {
+            entry_id: id,
+            entry_at: null,
+            exit_at: null,
+            is_open: false,
+            contractor_equipment_code: null,
+          },
+      ),
+    ),
+    months: (months.data as unknown as CardVisitMonthMark[] | null) ?? [],
+    failed: Boolean(links.error || months.error) || factsFailed,
+  }
+}
+
+/** `split_equipment_card` (sales.manage): the visit and every later one go
+ *  to a new card; returns the new card's id. */
+export async function splitEquipmentCard(input: {
+  cardId: string
+  entryLogId: string
+}): Promise<RpcResult<string>> {
+  return asResult<string>(
+    await supabase.rpc('split_equipment_card', {
+      p_card_id: input.cardId,
+      p_entry_log_id: input.entryLogId,
+    }),
   )
 }

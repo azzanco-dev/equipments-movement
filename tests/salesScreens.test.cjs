@@ -339,7 +339,9 @@ test('the selects of the screens name only columns of the 0169 views', () => {
     for (const column of selectOf(constant).filter(
       (c) =>
         !/^(effective_|card_rate_unit$|client_price_source$)/.test(c) &&
-        !isColumn0227(c),
+        !isColumn0227(c) &&
+        // 0252 appends visits_count (tests/alazaniCardScreens0252.test.cjs).
+        c !== 'visits_count',
     ))
       assert.match(
         sql,

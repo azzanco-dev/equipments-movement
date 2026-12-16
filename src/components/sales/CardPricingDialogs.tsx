@@ -7,6 +7,7 @@ import {
   Field,
   Notice,
   Textarea,
+  type DescriptionListItem,
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
@@ -44,6 +45,9 @@ export interface CardPricingTarget {
   supplier_price?: number | string | null
   supplier_rate_unit?: SaleRateUnit | null
   supplier_po_number?: string | null
+  /** 0252: an Al-Azani card — no supplier side: the decision is on the
+   *  client price alone and no supplier PO follows it. */
+  owned?: boolean
 }
 
 const unitOf = (card: CardPricingTarget | null) => card?.equipment_code ?? '—'
@@ -61,67 +65,69 @@ function PricingFacts({ card }: { card: CardPricingTarget }) {
   )
   const pct = cardMarginPct(margin, card.client_price)
   const dash = <span className="text-muted">—</span>
+  const items: DescriptionListItem[] = [
+    {
+      key: 'client',
+      label: t('cardPriceClient'),
+      value:
+        card.client_price === null || card.client_price === undefined ? (
+          dash
+        ) : (
+          <CardSupplierPriceCell
+            price={card.client_price}
+            rateUnit={clientUnit}
+            className="font-semibold"
+          />
+        ),
+    },
+    {
+      key: 'supplier',
+      label: t('cardPriceSupplier'),
+      value:
+        card.supplier_price === null ||
+        card.supplier_price === undefined ? (
+          dash
+        ) : (
+          <CardSupplierPriceCell
+            price={card.supplier_price}
+            rateUnit={card.supplier_rate_unit}
+            className="font-semibold"
+          />
+        ),
+    },
+    {
+      key: 'margin',
+      label: t('equipmentCardMargin'),
+      value:
+        margin === null ? (
+          dash
+        ) : (
+          <span className="inline-flex flex-wrap items-baseline gap-x-2">
+            <SalePrice value={margin} className="font-semibold" />
+            <span className="text-xs text-muted">
+              {formatMarginPct(pct)}
+            </span>
+          </span>
+        ),
+    },
+    {
+      key: 'po',
+      label: t('supplierPo'),
+      value: card.supplier_po_number ? (
+        <bdi dir="ltr" className="font-semibold">
+          {card.supplier_po_number}
+        </bdi>
+      ) : (
+        dash
+      ),
+    },
+  ]
   return (
     <DescriptionList
       columns={2}
       className="rounded-lg border bg-surface px-3 py-1"
-      items={[
-        {
-          key: 'client',
-          label: t('cardPriceClient'),
-          value:
-            card.client_price === null || card.client_price === undefined ? (
-              dash
-            ) : (
-              <CardSupplierPriceCell
-                price={card.client_price}
-                rateUnit={clientUnit}
-                className="font-semibold"
-              />
-            ),
-        },
-        {
-          key: 'supplier',
-          label: t('cardPriceSupplier'),
-          value:
-            card.supplier_price === null ||
-            card.supplier_price === undefined ? (
-              dash
-            ) : (
-              <CardSupplierPriceCell
-                price={card.supplier_price}
-                rateUnit={card.supplier_rate_unit}
-                className="font-semibold"
-              />
-            ),
-        },
-        {
-          key: 'margin',
-          label: t('equipmentCardMargin'),
-          value:
-            margin === null ? (
-              dash
-            ) : (
-              <span className="inline-flex flex-wrap items-baseline gap-x-2">
-                <SalePrice value={margin} className="font-semibold" />
-                <span className="text-xs text-muted">
-                  {formatMarginPct(pct)}
-                </span>
-              </span>
-            ),
-        },
-        {
-          key: 'po',
-          label: t('supplierPo'),
-          value: card.supplier_po_number ? (
-            <bdi dir="ltr" className="font-semibold">
-              {card.supplier_po_number}
-            </bdi>
-          ) : (
-            dash
-          ),
-        },
-      ]}
+      // 0252: an Al-Azani card has no supplier price, margin or PO.
+      items={card.owned ? items.slice(0, 1) : items}
     />
   )
 }
@@ -184,7 +190,11 @@ export function ApproveCardPricingDialog({
           {t('cardPricingApproveConfirmTitle').replace('{unit}', unitOf(card))}
         </span>
       }
-      description={t('cardPricingApproveConfirmDesc')}
+      description={t(
+        card?.owned
+          ? 'cardPricingApproveConfirmDescOwned'
+          : 'cardPricingApproveConfirmDesc',
+      )}
       size="md"
       footer={
         <>
@@ -204,7 +214,11 @@ export function ApproveCardPricingDialog({
       <div className="space-y-3">
         {card && <PricingFacts card={card} />}
         <Notice tone="info" size="compact">
-          {t('cardPricingApproveConsequence')}
+          {t(
+            card?.owned
+              ? 'cardPricingApproveConsequenceOwned'
+              : 'cardPricingApproveConsequence',
+          )}
         </Notice>
         {message && (
           <Notice tone="danger" size="compact">
@@ -281,10 +295,11 @@ export function ReturnCardPricingDialog({
           {t('cardPricingReturnConfirmTitle').replace('{unit}', unitOf(card))}
         </span>
       }
-      description={t('cardPricingReturnConfirmDesc').replace(
-        '{po}',
-        poOf(card),
-      )}
+      description={
+        card?.owned
+          ? t('cardPricingReturnConfirmDescOwned')
+          : t('cardPricingReturnConfirmDesc').replace('{po}', poOf(card))
+      }
       size="md"
       footer={
         <>
@@ -304,7 +319,11 @@ export function ReturnCardPricingDialog({
       <div className="space-y-3">
         {card && <PricingFacts card={card} />}
         <Notice tone="warning" size="compact">
-          {t('cardPricingReturnConsequence')}
+          {t(
+            card?.owned
+              ? 'cardPricingReturnConsequenceOwned'
+              : 'cardPricingReturnConsequence',
+          )}
         </Notice>
         <Field
           label={t('cardPricingReturnNote')}

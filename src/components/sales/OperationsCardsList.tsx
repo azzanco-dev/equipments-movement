@@ -20,6 +20,7 @@ import {
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
+import { cardVisitsCountKey } from '@/lib/cardVisits'
 import { companyProjectNames } from '@/lib/companyProject'
 import { cardRowNoteVisits } from '@/lib/movementNotes'
 import {
@@ -371,6 +372,17 @@ export function OperationsCardsList({
     const key = status ? OWNER_SHORT_LABEL[status] : undefined
     return key ? t(key) : '—'
   }
+  // 0252: a card that holds more than one visit (an Al-Azani card) says so
+  // beside its code.
+  const visitsBadge = (row: OperationsCardRow): ReactNode => {
+    const key = cardVisitsCountKey(row.visits_count)
+    if (!key || row.visits_count === null) return null
+    return (
+      <Badge tone="neutral" size="sm">
+        {t(key).replace('{count}', String(row.visits_count))}
+      </Badge>
+    )
+  }
   const placeOf = (row: OperationsCardRow): string | null => {
     const { company, project } = companyProjectNames(lang, row)
     return [company, project].filter(Boolean).join(' · ') || null
@@ -407,6 +419,7 @@ export function OperationsCardsList({
                     chassis: row.equipment_chassis_number,
                     companyNumber: row.contractor_equipment_code,
                   }}
+                  codeBadge={visitsBadge(row)}
                   place={placeOf(row)}
                   visit={cardVisitState(row)}
                   entryAt={row.entry_at}

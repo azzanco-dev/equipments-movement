@@ -334,6 +334,9 @@ export interface RentalUnitPricing {
   supplier_line_id: string | null
   supplier_price: number | string | null
   supplier_rate_unit: string | null
+  /** 0252: an Al-Azani card (`alazani`) has no supplier line; its unit
+   *  comes from the rental contract. Missing = a supplier card. */
+  equipment_ownership_status?: string | null
 }
 
 const toNumber = (value: number | string | null | undefined): number | null => {
@@ -428,6 +431,10 @@ export function rentalUnitApprovalBlocker(
   if (isClosedContractOnly(row)) return 'rentalUnitClosedContractHint'
   if (toNumber(row.effective_client_price) === null)
     return 'cardPricingBlockedNoClientPrice'
+  // 0252 (owner 2026-12-16): an Al-Azani card is approved on its client
+  // price alone — no supplier line, price or unit to check, and its unit is
+  // the rental contract's (approve_equipment_card_pricing skips them too).
+  if (row.equipment_ownership_status === 'alazani') return null
   if (!row.supplier_line_id) return 'cardPricingBlockedNoSupplierLine'
   if (toNumber(row.supplier_price) === null)
     return 'cardPricingBlockedNoSupplierPrice'
@@ -726,6 +733,10 @@ export interface RentalLinkItem {
   /** «الكمية التعاقدية» in the card's unit; null = no ceiling. */
   quantity: number | null
   note: string
+  /** 0252: the unit chosen for an Al-Azani card (its unit comes from the
+   *  rental contract); never set for a supplier card, whose unit is
+   *  purchasing's. */
+  rateUnit?: SaleRateUnit | null
 }
 
 export function rentalLinkItemsPayload(items: readonly RentalLinkItem[]): {
@@ -733,12 +744,16 @@ export function rentalLinkItemsPayload(items: readonly RentalLinkItem[]): {
   price: number | null
   quantity: number | null
   note: string | null
+  rate_unit?: SaleRateUnit
 }[] {
   return items.map((item) => ({
     card_id: item.cardId,
     price: item.price,
     quantity: item.quantity,
     note: item.note.trim() || null,
+    // 0252: "rate_unit" only for an Al-Azani card; any other card keeps
+    // the payload of 0223 (the card's own unit).
+    ...(item.rateUnit ? { rate_unit: item.rateUnit } : {}),
   }))
 }
 
@@ -851,12 +866,16 @@ export function contractLineUpdateParams(input: {
   price: number | null
   quantity: number | null
   note: string
+  /** 0252: the unit of an Al-Azani card's line (any valid unit); never
+   *  sent for a supplier card. */
+  rateUnit?: SaleRateUnit | null
 }): Record<string, unknown> {
   return {
     p_line_id: input.lineId,
     p_price: input.price,
     p_quantity: input.quantity,
     p_note: input.note.trim() || null,
+    ...(input.rateUnit ? { p_rate_unit: input.rateUnit } : {}),
   }
 }
 
@@ -894,6 +913,9 @@ export interface LinkableCard {
   /** A stored price in ANOTHER unit (decision 2): shown with its own unit,
    *  never carried; `price` is then null. */
   otherUnitPrice: { price: number; unit: SaleRateUnit } | null
+  /** 0252: an Al-Azani card — its unit is chosen on the rental contract
+   *  line («شهري» / «يومي» …), not taken from a supplier line. */
+  alazani?: boolean
 }
 
 /** What `onLinked` receives once the cards are on a contract. */
@@ -943,6 +965,8 @@ export interface LinkableCardSource {
   effective_client_price: number | string | null
   effective_client_price_unit: string | null
   client_price_source: string | null
+  /** 0252: `alazani` marks a card whose unit the contract line sets. */
+  equipment_ownership_status?: string | null
 }
 
 /**
@@ -995,6 +1019,7 @@ export function linkableCardOf(
       stored !== null && storedUnit && !sameUnit
         ? { price: stored, unit: storedUnit }
         : null,
+    alazani: row.equipment_ownership_status === 'alazani',
   }
 }
 

@@ -316,6 +316,8 @@ const MOVEMENT_ADMIN_ERROR_KEYS: Record<string, TranslationKey> = {
   card_month_supplier_invoiced: 'movementEditSupplierInvoiced',
   card_month_transfer_target: 'movementEditTransferTarget',
   card_month_transfer_source: 'movementEditTransferSource',
+  // 0252: the entry's card holds other visits: split it first.
+  card_has_other_visits: 'movementEditCardHasOtherVisits',
   movement_update_failed: 'movementEditFailed',
   movement_delete_failed: 'movementDeleteFailed',
 }

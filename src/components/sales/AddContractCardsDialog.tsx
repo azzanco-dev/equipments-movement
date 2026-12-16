@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { ContractRateUnitSelect } from '@/components/sales/ContractRateUnitSelect'
 import { SalePrice } from '@/components/sales/SalePrice'
 import {
   Badge,
@@ -37,6 +38,7 @@ import {
   SALE_PER_UNIT_KEYS,
   cardNotAtProjectCode,
   clientPoErrorOutcome,
+  type SaleRateUnit,
 } from '@/lib/sales'
 import {
   fetchLinkableCards,
@@ -49,6 +51,8 @@ interface Picked {
   card: LinkableCard
   price: string
   quantity: string
+  /** 0252: the line's unit — chosen for an Al-Azani card, else the card's. */
+  rateUnit: SaleRateUnit
 }
 
 const SEARCH_DEBOUNCE_MS = 300
@@ -60,7 +64,9 @@ const SEARCH_DEBOUNCE_MS = 300
  * its current effective price when that is in the card's unit; the suffix is
  * the card's unit, never chosen here) and an optional contract quantity in
  * that unit. Saved through `linkCardsToContract`. The ticks survive a new
- * search.
+ * search. 0252: an Al-Azani card has no supplier line, so its unit is chosen
+ * here (`ContractRateUnitSelect`) and sent as the item's `rate_unit`; a
+ * supplier card keeps its unit, read only.
  */
 export function AddContractCardsDialog({
   open,
@@ -144,6 +150,7 @@ export function AddContractCardsDialog({
           card,
           price: card.price === null ? '' : String(card.price),
           quantity: '',
+          rateUnit: row.card_rate_unit,
         }
       } else delete next[row.card_id]
       return next
@@ -208,6 +215,7 @@ export function AddContractCardsDialog({
       price: item.price.trim() ? Number(item.price.trim()) : null,
       quantity: item.quantity.trim() ? Number(item.quantity.trim()) : null,
       note: '',
+      ...(item.card.alazani ? { rateUnit: item.rateUnit } : {}),
     }))
     const result = await linkCardsToContract({ contractId, items })
     setSaving(false)
@@ -301,7 +309,10 @@ export function AddContractCardsDialog({
             {rows.map((row) => {
               const item = picked[row.card_id]
               const errors = itemErrors[row.card_id] ?? {}
-              const unitKey = SALE_PER_UNIT_KEYS[row.card_rate_unit]
+              const alazani = row.equipment_ownership_status === 'alazani'
+              const rateUnit =
+                alazani && item ? item.rateUnit : row.card_rate_unit
+              const unitKey = SALE_PER_UNIT_KEYS[rateUnit]
               const otherUnit = item?.card.otherUnitPrice ?? null
               return (
                 <li key={row.card_id} className="rounded-xl border bg-bg p-3">
@@ -334,6 +345,26 @@ export function AddContractCardsDialog({
                       {t(unitKey)}
                     </Badge>
                   </div>
+                  {item && alazani && (
+                    <div className="mt-3">
+                      <Field
+                        label={t('supplierPoRateUnit')}
+                        name={`rate_unit_${row.card_id}`}
+                        hint={t('cardRateUnitFromContractHint')}
+                      >
+                        {(control) => (
+                          <ContractRateUnitSelect
+                            {...control}
+                            value={item.rateUnit}
+                            disabled={saving}
+                            onValueChange={(unit) =>
+                              setItem(row.card_id, { rateUnit: unit })
+                            }
+                          />
+                        )}
+                      </Field>
+                    </div>
+                  )}
                   {item && (
                     <div className="mt-3 grid gap-3 sm:grid-cols-2">
                       <Field
@@ -394,10 +425,7 @@ export function AddContractCardsDialog({
                               }
                             />
                             <span className="shrink-0 text-xs text-muted">
-                              {contractQuantityUnitWord(
-                                row.card_rate_unit,
-                                lang,
-                              )}
+                              {contractQuantityUnitWord(rateUnit, lang)}
                             </span>
                           </div>
                         )}

@@ -33,6 +33,7 @@ import {
   CardMonthStateBadge,
   HoursFigure,
 } from '@/components/sales/CardMonthCells'
+import { CardVisitsSection } from '@/components/sales/CardVisitsSection'
 import {
   CardMarginCell,
   CardPricingStatusBadge,
@@ -82,6 +83,7 @@ import { InfoGridSkeleton } from '@/components/ui/InfoGrid'
 import { useI18n } from '@/i18n/I18nContext'
 import { CompanyNumberChip } from '@/components/sales/UnitIdentityCell'
 import { useTabTitle } from '@/components/TabTitle'
+import { CARD_SPLIT_TOAST_KEY } from '@/lib/cardVisits'
 import { formatDate, formatDateTime } from '@/lib/dateFormat'
 import { displayDriverName } from '@/lib/driverDisplayName'
 import { localizedName } from '@/lib/localizedName'
@@ -128,7 +130,9 @@ import {
   CLIENT_PO_EVENT_SELECT,
   EQUIPMENT_CARD_EVENT_SELECT,
   EQUIPMENT_CARDS_SELECT,
+  fetchCardVisits,
   type CardMonthRecordRow,
+  type CardVisitsRead,
   type CardPendingSlotRow,
   type CardVisitRow,
   type ClientPoEventRow,
@@ -145,6 +149,8 @@ export interface EquipmentCardDetailProps {
   onOpenMovement?: (movementId: string) => void
   onOpenClientPo?: (poId: string) => void
   onOpenSupplierPo?: (poId: string) => void
+  /** 0252: opens another card's page (the new card of «فصل في كرت جديد»). */
+  onOpenCard?: (cardId: string) => void
 }
 
 /**
@@ -250,6 +256,7 @@ function CardDetail({
   onOpenMovement,
   onOpenClientPo,
   onOpenSupplierPo,
+  onOpenCard,
 }: EquipmentCardDetailProps) {
   const { t, lang } = useI18n()
   const { can } = usePermissions()
@@ -267,6 +274,8 @@ function CardDetail({
   const [cardEvents, setCardEvents] = useState<EquipmentCardEventRow[]>([])
   const [months, setMonths] = useState<CardMonthRecordRow[]>([])
   const [pendingSlots, setPendingSlots] = useState<CardPendingSlotRow[]>([])
+  // 0252: «الزيارات» — the visits the card holds and its recorded months.
+  const [visitsRead, setVisitsRead] = useState<CardVisitsRead | null>(null)
   const [actorNames, setActorNames] = useState<ReadonlyMap<string, string>>(
     new Map(),
   )
@@ -298,6 +307,7 @@ function CardDetail({
     let monthRows: CardMonthRecordRow[] = []
     let pendingRows: CardPendingSlotRow[] = []
     let cardEventRows: EquipmentCardEventRow[] = []
+    let visitsRow: CardVisitsRead | null = null
     if (row) {
       const [
         visitResult,
@@ -306,6 +316,7 @@ function CardDetail({
         monthsResult,
         pendingResult,
         cardEventsResult,
+        cardVisitsResult,
       ] = await Promise.all([
         row.entry_log_id
           ? supabase
@@ -365,6 +376,8 @@ function CardDetail({
           .order('seq', { ascending: false })
           .limit(CLIENT_PO_EVENTS_LIMIT * 3)
           .abortSignal(signal),
+        // 0252: the visits of «الزيارات» (its own error state).
+        fetchCardVisits(cardId, signal),
       ])
       if (signal.aborted) return
       failed =
@@ -389,6 +402,22 @@ function CardDetail({
       cardEventRows =
         (cardEventsResult.data as unknown as EquipmentCardEventRow[] | null) ??
         []
+      visitsRow = cardVisitsResult
+      // 0252: «الحركة» shows the card's LATEST visit (the approved Figma
+      // notes); a card of one visit keeps its own entry.
+      const latestVisit = cardVisitsResult.visits.at(-1)
+      if (latestVisit && latestVisit.entry_id !== row.entry_log_id) {
+        const latestResult = await supabase
+          .from('movement_visits')
+          .select(CARD_VISIT_SELECT)
+          .eq('entry_id', latestVisit.entry_id)
+          .abortSignal(signal)
+          .maybeSingle()
+        if (signal.aborted) return
+        if (latestResult.error) failed = true
+        else if (latestResult.data)
+          visitRow = latestResult.data as unknown as CardVisitRow
+      }
     }
     // The supplier events carry no actor name: looked up like the PO page.
     const names = await fetchProfileNames(
@@ -405,6 +434,7 @@ function CardDetail({
     setMonths(monthRows)
     setPendingSlots(pendingRows)
     setCardEvents(cardEventRows)
+    setVisitsRead(visitsRow)
     setActorNames(names.names)
     setLoadedId(cardId)
     setLoading(false)
@@ -413,6 +443,18 @@ function CardDetail({
   useEffect(() => {
     fetchData()
   }, [fetchData])
+
+  // 0252: the toast of «فصل في كرت جديد» follows the user to the new card
+  // (the router remounts the app on a path change).
+  useEffect(() => {
+    try {
+      if (window.sessionStorage.getItem(CARD_SPLIT_TOAST_KEY) !== cardId) return
+      window.sessionStorage.removeItem(CARD_SPLIT_TOAST_KEY)
+    } catch {
+      return
+    }
+    void toast({ title: t('cardSplitDoneToast'), tone: 'success' })
+  }, [cardId, toast, t])
 
   const ownClientEvents = card
     ? clientEvents.filter((event) =>
@@ -705,6 +747,7 @@ function CardDetail({
   const pricingMargin = card.effective_margin
   const approvalBlocker = rentalUnitApprovalBlocker(card)
   const pricingTarget: CardPricingTarget = {
+    owned,
     card_id: card.card_id,
     equipment_code: card.equipment_code,
     client_price: card.effective_client_price,
@@ -1299,6 +1342,33 @@ function CardDetail({
           )}
         </Card>
       </div>
+
+      {/* 0252: «الزيارات» — every entry of the unit into the same company
+          and project the card holds (the approved Figma design), under the
+          three cards and above «الشهور». */}
+      <CardVisitsSection
+        card={card}
+        companyName={companyName}
+        projectName={projectName}
+        visits={visitsRead?.visits ?? []}
+        months={visitsRead?.months ?? []}
+        loading={loading}
+        failed={visitsRead?.failed ?? false}
+        onRetry={fetchData}
+        canManage={canManage}
+        onSplit={(newCardId) => {
+          if (onOpenCard) onOpenCard(newCardId)
+          else {
+            try {
+              window.sessionStorage.removeItem(CARD_SPLIT_TOAST_KEY)
+            } catch {
+              // Nothing stored: the toast below is shown here.
+            }
+            void toast({ title: t('cardSplitDoneToast'), tone: 'success' })
+            fetchData()
+          }
+        }}
+      />
 
       {/* 4. The months («كروت التشغيل», phase 2): one row per month of the
           card's period, newest first — the recorded hours with their

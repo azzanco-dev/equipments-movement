@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { PurchasingUnitCell } from '@/components/purchasing/PurchasingUnitCell'
+import { ContractRateUnitSelect } from '@/components/sales/ContractRateUnitSelect'
 import { SalePrice, SalePricePreview } from '@/components/sales/SalePrice'
 import { Button, Dialog, Field, Input, Notice, Textarea } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
@@ -22,6 +23,7 @@ import {
   SALE_PER_UNIT_KEYS,
   clientPoErrorOutcome,
   saleRateUnitOf,
+  type SaleRateUnit,
 } from '@/lib/sales'
 import { updateContractLine, type ClientPoLineRow } from '@/lib/salesData'
 
@@ -36,6 +38,9 @@ const FIELD_ORDER: readonly (keyof RentalContractLineFormValues)[] = [
  * (empty = «تحتاج سعر»), the contract quantity (in the price unit, never
  * converted to hours) and the note, saved through `updateContractLine`. The
  * price unit is purchasing's: shown as read-only text beside the price.
+ * 0252: an Al-Azani unit has no supplier line, so its unit is chosen here
+ * (`ContractRateUnitSelect`, sent as `p_rate_unit`; the database writes it
+ * to the card too).
  */
 export function EditClientPoLineDialog({
   line,
@@ -64,7 +69,10 @@ export function EditClientPoLineDialog({
   const linePrice = line?.price
   const lineQuantity = line?.quantity
   const lineNote = line?.note
-  const rateUnit = saleRateUnitOf(line?.rate_unit)
+  const storedRateUnit = saleRateUnitOf(line?.rate_unit)
+  const alazani = unit?.ownership_status === 'alazani'
+  const [chosenUnit, setChosenUnit] = useState<SaleRateUnit>(storedRateUnit)
+  const rateUnit = alazani ? chosenUnit : storedRateUnit
 
   useEffect(() => {
     if (!lineId) return
@@ -77,10 +85,11 @@ export function EditClientPoLineDialog({
           : String(lineQuantity),
       note: lineNote ?? '',
     })
+    setChosenUnit(storedRateUnit)
     setErrors({})
     setMessage(null)
     setSaving(false)
-  }, [lineId, linePrice, lineQuantity, lineNote])
+  }, [lineId, linePrice, lineQuantity, lineNote, storedRateUnit])
 
   const update = (patch: Partial<RentalContractLineFormValues>) => {
     setForm((current) => ({ ...current, ...patch }))
@@ -108,6 +117,7 @@ export function EditClientPoLineDialog({
       price: form.price.trim() ? Number(form.price.trim()) : null,
       quantity: form.quantity.trim() ? Number(form.quantity.trim()) : null,
       note: form.note,
+      ...(alazani ? { rateUnit: chosenUnit } : {}),
     })
     setSaving(false)
     if (!result.error) {
@@ -159,7 +169,7 @@ export function EditClientPoLineDialog({
               {line.price === null ? (
                 t('poUnitsNeedsPrice')
               ) : (
-                <SalePrice value={line.price} unit={rateUnit} />
+                <SalePrice value={line.price} unit={storedRateUnit} />
               )}
             </span>
           </div>
@@ -193,6 +203,22 @@ export function EditClientPoLineDialog({
             </div>
           )}
         </Field>
+        {alazani && (
+          <Field
+            label={t('supplierPoRateUnit')}
+            name="rate_unit"
+            hint={t('cardRateUnitFromContractHint')}
+          >
+            {(control) => (
+              <ContractRateUnitSelect
+                {...control}
+                value={chosenUnit}
+                disabled={saving}
+                onValueChange={setChosenUnit}
+              />
+            )}
+          </Field>
+        )}
         <Field
           label={t('clientPoQuantity')}
           name="quantity"

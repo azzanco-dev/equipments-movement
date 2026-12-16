@@ -13,7 +13,7 @@ import type {
 } from '@/lib/purchasing'
 import {
   SUPPLIER_PO_CLASS_OPTION_PREFIX,
-  SUPPLIER_PO_OWNER_CLASSES,
+  SUPPLIER_PO_NEW_OWNER_CLASSES,
   SUPPLIER_PO_OWNER_CLASS_LABEL_KEYS,
   isSupplierPoOwnerClass,
   isSupplierPoRateUnit,
@@ -493,7 +493,8 @@ export function partyOptionLoader(
   loadLessors: (query: string) => Promise<AsyncSearchSelectOption[]>,
   t: (key: TranslationKey) => string,
 ): (query: string) => Promise<AsyncSearchSelectOption[]> {
-  const classes: AsyncSearchSelectOption[] = SUPPLIER_PO_OWNER_CLASSES.map(
+  // 0252: no Al-Azani class on a new PO (alazani_card_only).
+  const classes: AsyncSearchSelectOption[] = SUPPLIER_PO_NEW_OWNER_CLASSES.map(
     (owner) => ({
       value: `${SUPPLIER_PO_CLASS_OPTION_PREFIX}${owner}`,
       label: t(SUPPLIER_PO_OWNER_CLASS_LABEL_KEYS[owner]),

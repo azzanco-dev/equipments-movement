@@ -322,6 +322,17 @@ export const SUPPLIER_PO_OWNER_CLASSES: readonly SupplierPoOwnerClass[] = [
   'third_party_partnership_b',
 ]
 
+/**
+ * The owner classes a NEW PO can be addressed to: every one but Al-Azani
+ * (migration 0252, owner 2026-12-16, «احنا نتكلم على معدات العزاني فقط,
+ * معدات الموردين بتمشي من مسؤول المشتريات»: an Al-Azani unit gets its card
+ * from its site entry, no supplier PO; `create_supplier_po` and
+ * `add_supplier_po_equipment` refuse it with `alazani_card_only`). The
+ * existing Al-Azani POs keep showing their class through the full list.
+ */
+export const SUPPLIER_PO_NEW_OWNER_CLASSES: readonly SupplierPoOwnerClass[] =
+  SUPPLIER_PO_OWNER_CLASSES.filter((owner) => owner !== 'alazani')
+
 /** Short labels of the owner classes, as the party picker and the PO show them. */
 export const SUPPLIER_PO_OWNER_CLASS_LABEL_KEYS: Readonly<
   Record<SupplierPoOwnerClass, TranslationKey>
@@ -801,6 +812,8 @@ export const SUPPLIER_PO_FORM_MESSAGES: Readonly<
   // 0244: the PO line guard — a new price or unit would leave a month price
   // («سعر الشهر») of an uninvoiced month no longer lower or in another unit.
   supplier_month_price_conflict: 'supplierPoErrorMonthPriceConflict',
+  // 0252: an Al-Azani unit or the Al-Azani class on a create / add.
+  alazani_card_only: 'alazaniCardOnlyError',
 }
 
 /** Every stable token of migrations 0136–0189 the client maps, for the tests. */
@@ -836,6 +849,7 @@ export const SUPPLIER_PO_ERROR_TOKENS: readonly string[] = [
   'po_number_issued', // 0193 delete_supplier_po
   'invalid_additional_shift_amount', // 0235; per unit since 2026-12-09 (create, add, update a line, set_supplier_po_line_additional_amount)
   'supplier_month_price_conflict', // 0244 the PO line guard (price / unit of a line)
+  'alazani_card_only', // 0252 create_supplier_po / add_supplier_po_equipment
 ]
 
 function errorText(error: PostgresLikeError): string {
