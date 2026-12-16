@@ -98,7 +98,8 @@
 --        Al-Azani unit + company + project with more than one card, a card
 --        that is not the earliest and has no supplier line, no client line,
 --        no month, no hold, no pending note, no sales or supplier invoice
---        line, draft pricing and no legacy client price (choice 7) moves its
+--        line, draft pricing and a legacy client price that is none or the
+--        kept card's own price and unit (choice 7) moves its
 --        visit links to the card of the visit just before its first visit,
 --        its card events too (equipment_card_events is ON DELETE CASCADE:
 --        the history is KEPT on the kept card, with one visit_joined {via:
@@ -224,8 +225,12 @@
 --      cannot make a second card for an Al-Azani visit.
 --   6. D2 merges only cards that existed before this migration: a card D1
 --      creates is new BECAUSE of the 60-day / company-number rule.
---   7. D2 also requires no legacy client price (equipment_cards.client_price):
---      deleting the card would lose it.
+--   7. D2 merges a card with a legacy client price (equipment_cards.client_price)
+--      only when the kept card carries the SAME price and unit, so nothing is
+--      lost (the rehearsal of 2026-12-16 found the five expected cards each
+--      carrying their earlier card's price: A067 18,000, A265 20,000, A294
+--      23,000, A340 11,000, A366 18,000 per month). A card whose price or
+--      unit differs stays as it is, with a NOTICE.
 --   8. A delete of a visit of a card of several visits keeps the 0193 lock
 --      for a card on a PO (split it off first), and is refused only when a
 --      month record would fall outside the remaining visits.
@@ -1590,6 +1595,7 @@ DECLARE
   v_target uuid;
   v_entry uuid;
   v_codes text[] := ARRAY[]::text[];
+  v_kept text[] := ARRAY[]::text[];
 BEGIN
   FOR r IN
     SELECT c.id AS card_id, c.equipment_id, c.company_id, c.project_id,
@@ -1607,7 +1613,6 @@ BEGIN
       FROM public.equipment_cards c
       WHERE c.id = r.card_id
         AND c.pricing_status = 'draft'
-        AND c.client_price IS NULL
         AND NOT EXISTS (SELECT 1 FROM public.supplier_po_equipment x WHERE x.equipment_card_id = c.id)
         AND NOT EXISTS (SELECT 1 FROM public.client_po_equipment x WHERE x.equipment_card_id = c.id)
         AND NOT EXISTS (SELECT 1 FROM public.equipment_card_months x WHERE x.equipment_card_id = c.id)
@@ -1642,6 +1647,21 @@ BEGIN
       CONTINUE;
     END IF;
 
+    -- Choice 7: a legacy client price merges only when it is the kept card's
+    -- own price and unit; nothing is lost.
+    IF EXISTS (
+      SELECT 1
+      FROM public.equipment_cards c
+      JOIN public.equipment_cards tc ON tc.id = v_target
+      WHERE c.id = r.card_id
+        AND c.client_price IS NOT NULL
+        AND (c.client_price IS DISTINCT FROM tc.client_price
+             OR c.client_price_unit IS DISTINCT FROM tc.client_price_unit)
+    ) THEN
+      v_kept := v_kept || r.code;
+      CONTINUE;
+    END IF;
+
     -- The history stays on the kept card (the events cascade with a card).
     UPDATE public.equipment_card_events ev
     SET equipment_card_id = v_target
@@ -1670,6 +1690,8 @@ BEGIN
 
   RAISE NOTICE '0252: empty duplicate cards merged (%): %',
     cardinality(v_codes), COALESCE(NULLIF(array_to_string(v_codes, ', '), ''), 'none');
+  RAISE NOTICE '0252: duplicate cards kept, their legacy client price differs (%): %',
+    cardinality(v_kept), COALESCE(NULLIF(array_to_string(v_kept, ', '), ''), 'none');
 END;
 $$;
 

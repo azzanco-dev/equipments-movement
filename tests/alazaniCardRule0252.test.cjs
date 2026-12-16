@@ -230,7 +230,11 @@ test('D. the backfill: every Al-Azani entry gets its card, empty duplicates merg
   ]) {
     assert.ok(backfill.includes(`NOT EXISTS (SELECT 1 FROM public.${table} x WHERE x.equipment_card_id = c.id)`), table)
   }
-  assert.match(backfill, /c\.pricing_status = 'draft'\s+AND c\.client_price IS NULL/)
+  assert.match(backfill, /c\.pricing_status = 'draft'\s+AND NOT EXISTS/)
+  // Choice 7 (rehearsal 2026-12-16): a legacy client price merges only when
+  // it is the kept card's own price and unit.
+  assert.match(backfill, /c\.client_price IS DISTINCT FROM tc\.client_price\s+OR c\.client_price_unit IS DISTINCT FROM tc\.client_price_unit/)
+  assert.match(backfill, /RAISE NOTICE '0252: duplicate cards kept, their legacy client price differs \(%\): %'/)
   // The history stays on the kept card; one visit_joined per moved visit.
   assert.match(backfill, /UPDATE public\.equipment_card_events ev\s+SET equipment_card_id = v_target\s+WHERE ev\.equipment_card_id = r\.card_id;/)
   assert.match(backfill, /'visit_joined',\s+jsonb_build_object\('entry_log_id', v_entry, 'via', 'merge_0252', 'from_card_id', r\.card_id\)/)
