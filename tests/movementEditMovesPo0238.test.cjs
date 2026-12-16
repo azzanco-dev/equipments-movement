@@ -80,8 +80,11 @@ test('the file sorts last after 0237, LF only, forward only, ends with its guard
     // guard_movement_with_po (tests/alazaniCardRule0252.test.cjs), not
     // admin_update_movement.
     '20261216150000_0252_alazani_card_rule.sql',
+    // 0253: a foreman without any company link sees every unit (two
+    // foreman functions only).
+    '20261216170000_0253_foreman_hours_no_links_all.sql',
   ]
-  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0252 sort after 0238')
+  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0253 sort after 0238')
   assert.ok(!SQL.includes('\r'))
   assert.match(SQL.trimEnd(), /END;\n\$\$;\n\nNOTIFY pgrst, 'reload schema';$/)
   assert.match(CODE, /DO \$\$[\s\S]*RAISE EXCEPTION '0238:/)

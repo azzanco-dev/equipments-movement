@@ -72,8 +72,10 @@ test('the file: its own version after 0251, LF only, the closing guard and NOTIF
   assert.match(CODE, /DO \$\$[\s\S]*RAISE EXCEPTION '0252: % view column\(s\) changed'/)
   // Plain $$ quoting only.
   assert.ok(!/\$[a-z_]+\$/i.test(CODE.replace(/\$\$/g, '')))
-  // No applied migration edited: nothing but this file mentions 0252 objects.
-  for (const f of files.filter((x) => x !== FILE)) {
+  // No applied migration edited: nothing but this file mentions 0252 objects
+  // (0253 recreates foreman_hours_slots from the 0252 body, visits included).
+  const RECREATES_0252 = ['20261216170000_0253_foreman_hours_no_links_all.sql']
+  for (const f of files.filter((x) => x !== FILE && !RECREATES_0252.includes(x))) {
     assert.ok(!read(f).includes('equipment_card_visits'), f)
   }
 })
