@@ -360,9 +360,13 @@ test('every key of the payment has Arabic and English, the Arabic without hamza 
   assert.ok(ar)
   // His words and the drawn ones.
   const ar1 = (key) => TRANSLATIONS.slice(0, enStart).match(new RegExp(`\\n    ${key}: '([^']*)'`))[1]
-  assert.equal(ar1('supplierPayUnpaid'), 'المتبقي للسداد')
-  // Owner 2026-12-15: «بانتظار السداد خليها المتبقي للسداد».
-  assert.ok(!TRANSLATIONS.includes('بانتظار السداد'))
+  // Owner 2026-12-16: «كلمة المتبقي للسداد في تاب المفوتر خليها بانتظار
+  // السداد» (it read «المتبقي للسداد» since 2026-12-15): the STATE's word,
+  // so the chip, the row's badge, the invoice page and the export; the strip's
+  // card, which names the money, keeps «المتبقي للسداد» through its own key.
+  assert.equal(ar1('supplierPayUnpaid'), 'بانتظار السداد')
+  assert.equal(ar1('supplierPayRemainingCard'), 'المتبقي للسداد')
+  assert.match(SCREEN, /status === 'unpaid'\s+\? 'supplierPayRemainingCard'\s+: SUPPLIER_PAYMENT_LABEL_KEYS\[status\]/)
   assert.equal(ar1('supplierPayPaid'), 'مسدد')
   // «وموقوف عن السداد خليه معلّق عن السداد» (owner 2026-12-15).
   assert.equal(ar1('supplierPayHeld'), 'معلّق عن السداد')
@@ -372,7 +376,7 @@ test('every key of the payment has Arabic and English, the Arabic without hamza 
   assert.equal(ar1('supplierPayRelease'), 'الغاء الايقاف')
   assert.equal(ar1('supplierPayEditNote'), 'تعديل الملاحظة')
   assert.equal(ar1('supplierPayLog'), 'سجل الفاتورة')
-  assert.equal(ar1('supplierPayReleaseDesc'), 'ترجع الفاتورة {number} الى المتبقي للسداد، وتبقى ملاحظة الايقاف في سجلها.')
+  assert.equal(ar1('supplierPayReleaseDesc'), 'ترجع الفاتورة {number} الى بانتظار السداد، وتبقى ملاحظة الايقاف في سجلها.')
   assert.equal(ar1('supplierPayHoldNotice'), 'يوقف سداد الفاتورة كلها: {units}.')
   assert.equal(ar1('supplierPayNoteHint'), 'اكتب سبب الايقاف، حتى 500 حرف. تظهر الملاحظة في صفحة الفاتورة وفي المفوتر.')
   assert.equal(ar1('supplierInvErrPaid'), 'الفاتورة {number} مسددة، تراجع عن السداد اول.')
@@ -385,7 +389,7 @@ const dues = loadLib('supplierDues', { '@/lib/supplierInvoices': lib })
 const SCREEN = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
 const EXPORT = read('src', 'lib', 'supplierInvoicesExport.ts')
 
-test('the chips of «المفوتر»: الكل، المتبقي للسداد، مسدد، معلّق عن السداد with their counts', () => {
+test('the chips of «المفوتر»: الكل، بانتظار السداد، مسدد، معلّق عن السداد with their counts', () => {
   assert.deepEqual(plain(dues.SUPPLIER_DUES_INVOICED_CHIPS), ['all', 'unpaid', 'paid', 'held'])
   assert.deepEqual(plain(dues.SUPPLIER_DUES_INVOICED_CHIP_LABEL_KEYS), {
     all: 'all',
@@ -457,7 +461,8 @@ test('«السداد» on each unit row: the badge, the date under «مسدد»,
 test('the strip: the three payment cards from supplier_dues_stats, before VAT, in the drawn colours', () => {
   const strip = between(SCREEN, 'const strip = statsError', 'const chipSet')
   assert.match(strip, /\(\['unpaid', 'paid', 'held'\] as const\)\.map\(\(status\) => \(/)
-  assert.match(strip, /title=\{t\(SUPPLIER_PAYMENT_LABEL_KEYS\[status\]\)\}/)
+  // 2026-12-16: the unpaid card is titled «المتبقي للسداد» by its own key.
+  assert.match(strip, /title=\{t\(\s+status === 'unpaid'\s+\? 'supplierPayRemainingCard'\s+: SUPPLIER_PAYMENT_LABEL_KEYS\[status\],\s+\)\}/)
   assert.match(strip, /tone=\{SUPPLIER_PAYMENT_TONE\[status\]\}/)
   assert.match(strip, /<Price value=\{stripAmount\(stats\?\.\[`\$\{status\}_amount`\]\)\.total\} \/>/)
   assert.match(strip, /unitsInInvoicesWords\(\s+stats\[`\$\{status\}_units`\],\s+stats\[`\$\{status\}_invoices`\],\s+lang,\s+\)/)

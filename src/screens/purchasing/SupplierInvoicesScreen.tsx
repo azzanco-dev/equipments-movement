@@ -1334,7 +1334,13 @@ function SupplierDuesScreen({
           key={status}
           tone={SUPPLIER_PAYMENT_TONE[status]}
           icon={STRIP_PAYMENT_ICON[status]}
-          title={t(SUPPLIER_PAYMENT_LABEL_KEYS[status])}
+          // The card names the MONEY left to pay; the state's word in the
+          // tab is «بانتظار السداد» (owner 2026-12-16).
+          title={t(
+            status === 'unpaid'
+              ? 'supplierPayRemainingCard'
+              : SUPPLIER_PAYMENT_LABEL_KEYS[status],
+          )}
           loading={!stats}
           footLines={2}
           valueClassName={STRIP_AMOUNT}
