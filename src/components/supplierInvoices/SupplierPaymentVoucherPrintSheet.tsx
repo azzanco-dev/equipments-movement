@@ -259,8 +259,22 @@ function VoucherTable({
   )
 }
 
-/** The picture of the supplier's invoice alone, in its thin frame, its own
- *  proportion kept (never cropped or stretched). */
+/** «فاتورة المورد» over the picture (owner 2026-12-16, «اضفت عنوان لفاتورة
+ *  المورد», on `528:75901`): Arabic only, regular 8.3 px on a 10 px line,
+ *  centred on the picture's width, 8 px above it. Its height with the gap
+ *  is measured and taken from the picture's room. */
+function VoucherPictureHeading({ measuring = false }: { measuring?: boolean }) {
+  return (
+    <div data-voucher={measuring ? 'caption' : undefined} className="pb-2">
+      <p className="text-center text-[8.3px] font-normal leading-[10px] text-fg">
+        {ar('supplierVoucherInvoiceHeading')}
+      </p>
+    </div>
+  )
+}
+
+/** The picture of the supplier's invoice under its heading, in its thin
+ *  frame, its own proportion kept (never cropped or stretched). */
 function VoucherPictureImage({
   picture,
   size,
@@ -273,17 +287,20 @@ function VoucherPictureImage({
   onSettled?: () => void
 }) {
   return (
-    <img
-      ref={pictureRef}
-      src={picture.src}
-      alt=""
-      width={size.width}
-      height={size.height}
-      onLoad={onSettled}
-      onError={onSettled}
-      className="block shrink-0 border object-contain"
-      style={{ width: size.width, height: size.height }}
-    />
+    <div className="shrink-0" style={{ width: size.width }}>
+      <VoucherPictureHeading />
+      <img
+        ref={pictureRef}
+        src={picture.src}
+        alt=""
+        width={size.width}
+        height={size.height}
+        onLoad={onSettled}
+        onError={onSettled}
+        className="block border object-contain"
+        style={{ width: size.width, height: size.height }}
+      />
+    </div>
   )
 }
 
@@ -325,6 +342,7 @@ function measure(root: HTMLElement, aspect: number | null): VoucherLayout {
     gap: GAP_PX,
     totals: height(totals),
     beside: width - totalsWidth - PICTURE_GAP_PX,
+    caption: height(root.querySelector('[data-voucher="caption"]')),
     width,
     pageWidth: PAGE_WIDTH_PX,
     aspect,
@@ -581,6 +599,7 @@ export function SupplierPaymentVoucherPrintSheet({
           {top(true)}
           <VoucherTable groups={groups} look="full" measuring="full" />
           <VoucherTable groups={groups} look="compact" measuring="compact" />
+          <VoucherPictureHeading measuring />
           <div data-voucher="totals" className="w-fit">
             <VoucherTotalsBox totals={totals} />
           </div>

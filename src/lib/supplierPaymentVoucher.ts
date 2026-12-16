@@ -164,8 +164,9 @@ export type VoucherRowLook = 'full' | 'compact'
 /** The picture keeps the full rows while its width is at least 35% of the
  *  page; under 25% with the compact rows too, it takes a page of its own.
  *  Measured again with the edited frame (2026-12-16, the picture beside the
- *  totals box, no footer): at most 370 px (46.6%) beside the box; the full
- *  rows hold up to 8 units of 41 px, the compact up to 18 (26 px). */
+ *  totals box, no footer, then «فاتورة المورد» over it): at most 370 px
+ *  (46.6%) beside the box; the full rows hold up to 8 units of 41 px, the
+ *  compact up to 17 (26 px). */
 export const VOUCHER_FULL_MIN = 0.35
 export const VOUCHER_COMPACT_MIN = 0.25
 
@@ -189,6 +190,9 @@ export interface VoucherLayoutInput {
   beside: number
   /** The content's width: the picture on a page of its own. */
   width: number
+  /** The heading «فاتورة المورد» over the picture with its gap: taken from
+   *  the picture's height wherever it goes. */
+  caption: number
   /** The page's width, for the share of the picture. */
   pageWidth: number
   /** The picture's width ÷ height; null when the invoice has no file. */
@@ -241,8 +245,9 @@ function paginate(page: number, top: number, head: number, groups: readonly numb
  * The layout decided by the measured parts (owner 2026-12-16, with the
  * approval: «Many units: the table switches to one line per unit so the
  * picture stays readable»). Under the table one row: the picture at the
- * start, as large as the room beside the totals box and above the page line
- * allows, the totals box at the end, both from the top. One page with the
+ * start under its heading «فاتورة المورد», as large as the room beside the
+ * totals box and above the page line allows, the totals box at the end, its
+ * top level with the heading's. One page with the
  * full rows while the picture there is at least 35% of the page wide; else
  * one page with the compact rows while it is at least 25%; else the table
  * (full rows) over as many pages as it needs with the totals box under it,
@@ -251,7 +256,7 @@ function paginate(page: number, top: number, head: number, groups: readonly numb
  * box alone at the end under them.
  */
 export function voucherLayout(input: VoucherLayoutInput): VoucherLayout {
-  const { page, top, head, full, compact, gap, totals, beside, width, pageWidth, aspect } = input
+  const { page, top, head, full, compact, gap, totals, beside, width, caption, pageWidth, aspect } = input
   if (aspect === null || !(aspect > 0))
     return {
       look: 'full',
@@ -261,7 +266,7 @@ export function voucherLayout(input: VoucherLayoutInput): VoucherLayout {
     }
   const onePage = (rows: readonly number[]) => {
     const room = page - top - head - sum(rows) - gap
-    return room < totals ? { width: 0, height: 0 } : fit(aspect, beside, room)
+    return room < totals ? { width: 0, height: 0 } : fit(aspect, beside, room - caption)
   }
   const all = full.map((_, index) => index)
   for (const [look, rows, min] of [
@@ -276,7 +281,7 @@ export function voucherLayout(input: VoucherLayoutInput): VoucherLayout {
     look: 'full',
     pages: paginate(page, top, head, full, gap + totals),
     pictureOwnPage: true,
-    picture: fit(aspect, width, page),
+    picture: fit(aspect, width, page - caption),
   }
 }
 

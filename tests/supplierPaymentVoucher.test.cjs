@@ -164,7 +164,8 @@ test('the work months: the first and the last', () => {
 // The drawing's measures (`528:75470` as the owner edited it, 2026-12-16):
 // 1023 px of room on the page, header + parties 201, head 42, a full row
 // 42–55, a compact row 26, the gap 16, the totals box 302 × 135, 44 between
-// it and the picture (so 370 beside it of the 716); an A4 picture.
+// it and the picture (so 370 beside it of the 716), the heading «فاتورة
+// المورد» over the picture with its gap 18; an A4 picture.
 const base = {
   page: 1023,
   top: 201,
@@ -173,6 +174,7 @@ const base = {
   totals: 135,
   beside: 370,
   width: 716,
+  caption: 18,
   pageWidth: 793.7,
   aspect: 1 / 1.414,
 }
@@ -189,24 +191,25 @@ test('3 units: full rows, one page, the picture beside the totals at its widest 
 })
 
 test('8 units with long names: compact rows keep the picture over 25%', () => {
-  // `528:75901`: the full rows leave 29%; `529:76402`: the compact 46.5%.
+  // `528:75901`: the full rows leave 28%; `529:76402`: the compact 45%.
   const layout = plain(lib.voucherLayout({ ...base, top: 235, full: Array(8).fill(50), compact: Array(8).fill(26) }))
   assert.equal(layout.look, 'compact')
   assert.deepEqual(layout.pages, [[0, 1, 2, 3, 4, 5, 6, 7]])
   const share = layout.picture.width / base.pageWidth
-  assert.ok(share > 0.45 && share < 0.47, String(share))
+  assert.ok(share > 0.44 && share < 0.46, String(share))
 })
 
-test('the switch points measured on the real sheet: full to 8 units, compact to 18, then a page of its own', () => {
+test('the switch points measured on the real sheet: full to 8 units, compact to 17, then a page of its own', () => {
   // The real sheet (2026-12-16): 1018 px of room, the table 204 down, its
-  // head 41, a unit 41 (full) or 26 (compact), 372 beside the totals box.
+  // head 41, a unit 41 (full) or 26 (compact), 372 beside the totals box,
+  // the heading over the picture 18 with its gap.
   const real = { ...base, page: 1018.2, top: 203.6, head: 41, beside: 372, width: 718 }
   const at = (n) => plain(lib.voucherLayout({ ...real, full: Array(n).fill(41), compact: Array(n).fill(26) }))
   assert.equal(at(8).look, 'full')
   assert.equal(at(9).look, 'compact')
-  assert.equal(at(18).look, 'compact')
-  assert.equal(at(18).pictureOwnPage, false)
-  assert.equal(at(19).pictureOwnPage, true)
+  assert.equal(at(17).look, 'compact')
+  assert.equal(at(17).pictureOwnPage, false)
+  assert.equal(at(18).pictureOwnPage, true)
 })
 
 test('too many units: the table over its pages with the totals under it, the picture alone on the next one at full size', () => {
@@ -215,8 +218,9 @@ test('too many units: the table over its pages with the totals under it, the pic
   assert.equal(layout.pictureOwnPage, true)
   assert.ok(layout.pages.length >= 2)
   assert.deepEqual(layout.pages.flat(), Array.from({ length: 30 }, (_, i) => i))
-  // The content's width, the page's height allowing.
-  assert.deepEqual(layout.picture, { width: 716, height: Math.floor(716 / base.aspect) })
+  // The content's width, the page's height less the heading allowing.
+  const width = Math.min(716, Math.floor((1023 - 18) * base.aspect))
+  assert.deepEqual(layout.picture, { width, height: Math.floor(width / base.aspect) })
 })
 
 test('a landscape picture is never wider than the room beside the totals box', () => {
@@ -279,7 +283,7 @@ test('PDF.js: a dependency loaded only by pdfFirstPage, through a dynamic import
 
 test('the sheet: the header, the parties, the table, then the picture beside the totals box; no footer, no payment, no signatures', () => {
   const sheet = read('src', 'components', 'supplierInvoices', 'SupplierPaymentVoucherPrintSheet.tsx')
-  for (const key of ['supplierVoucherTitle', 'supplierVoucherIssueDate', 'supplierStmtMonth', 'supplierPoSupplier', 'supplierVoucherCr', 'supplierVoucherVatNumber', 'supplierStmtIban', 'supplierVoucherEquipment', 'supplierVoucherProject', 'supplierStmtUnit', 'supplierStmtQuantity', 'supplierStmtUnitPrice', 'supplierVoucherDue', 'supplierVoucherAmountPaid'])
+  for (const key of ['supplierVoucherTitle', 'supplierVoucherIssueDate', 'supplierStmtMonth', 'supplierPoSupplier', 'supplierVoucherCr', 'supplierVoucherVatNumber', 'supplierStmtIban', 'supplierVoucherEquipment', 'supplierVoucherProject', 'supplierStmtUnit', 'supplierStmtQuantity', 'supplierStmtUnitPrice', 'supplierVoucherDue', 'supplierVoucherAmountPaid', 'supplierVoucherInvoiceHeading'])
     assert.ok(sheet.includes(`'${key}'`) || sheet.includes(`"${key}"`), key)
   // The owner's edited frame (2026-12-16): no box «صورة فاتورة المورد», no
   // company footer; no payment block and no signatures.
@@ -308,7 +312,13 @@ test('the sheet: the header, the parties, the table, then the picture beside the
   assert.match(sheet, /full: \[24, 180, 180, 52, 60, 100, 120\]/)
   assert.match(sheet, /compact: \[24, 120, 240, 52, 60, 100, 120\]/)
   // object-contain: the picture is never cropped or stretched.
-  assert.match(sheet, /className="block shrink-0 border object-contain"/)
+  assert.match(sheet, /className="block border object-contain"/)
+  // «فاتورة المورد» over the picture (owner 2026-12-16, on `528:75901`):
+  // regular 8.3 px on a 10 px line, centred, 8 px above it; measured and
+  // taken from the picture's room; only with a picture.
+  assert.match(sheet, /<div data-voucher=\{measuring \? 'caption' : undefined\} className="pb-2">\s*<p className="text-center text-\[8\.3px\] font-normal leading-\[10px\] text-fg">\s*\{ar\('supplierVoucherInvoiceHeading'\)\}/)
+  assert.match(sheet, /<div className="shrink-0" style=\{\{ width: size\.width \}\}>\s*<VoucherPictureHeading \/>\s*<img/)
+  assert.match(sheet, /caption: height\(root\.querySelector\('\[data-voucher="caption"\]'\)\)/)
   // The statement keeps its footer.
   const statement = read('src', 'components', 'supplierInvoices', 'SupplierStatementPrintSheet.tsx')
   assert.match(statement, /<CompanyFooter company=\{company\} \/>/)
@@ -338,7 +348,7 @@ test('the button: in the payment card of a paid invoice, for purchasing.view; re
 
 test('the copy: Arabic and English together, no hamza on alif, no banned phrases', () => {
   const tr = read('src', 'i18n', 'translations.ts')
-  const keys = ['supplierVoucherPrint', 'supplierVoucherTitle', 'supplierVoucherIssueDate', 'supplierVoucherEquipment', 'supplierVoucherProject', 'supplierVoucherDue', 'supplierVoucherCr', 'supplierVoucherVatNumber', 'supplierVoucherAmountPaid', 'supplierVoucherNoNumber', 'supplierVoucherNotPaid', 'supplierVoucherFileFailed', 'supplierVoucherFailed']
+  const keys = ['supplierVoucherPrint', 'supplierVoucherTitle', 'supplierVoucherIssueDate', 'supplierVoucherEquipment', 'supplierVoucherProject', 'supplierVoucherDue', 'supplierVoucherCr', 'supplierVoucherVatNumber', 'supplierVoucherAmountPaid', 'supplierVoucherInvoiceHeading', 'supplierVoucherNoNumber', 'supplierVoucherNotPaid', 'supplierVoucherFileFailed', 'supplierVoucherFailed']
   for (const key of keys) {
     const lines = tr.split('\n').filter((l) => l.trim().startsWith(`${key}:`))
     assert.equal(lines.length, 2, key)
