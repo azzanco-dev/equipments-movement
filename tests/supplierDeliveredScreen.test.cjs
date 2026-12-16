@@ -183,7 +183,7 @@ test('the screen: six grouped columns, «الاجراءات» last, the bar butt
   assert.match(screen, /await setSupplierDelivered\(ids, true\)/)
   assert.match(screen, /await setSupplierDelivered\(\[undoRow\.card_month_id\], false\)/)
   // Each write reads the rows, the counts and the strip again.
-  const writes = screen.slice(screen.indexOf('const deliver = async'), screen.indexOf('const hoursCell'))
+  const writes = screen.slice(screen.indexOf('const deliver = async'), screen.indexOf('// --- «الاجراءات» of «المفوتر»'))
   assert.equal((writes.match(/\breload\(\)/g) ?? []).length, 2)
   assert.match(screen, /<ConfirmDialog\s+open=\{undoRow !== null\}/)
   assert.match(screen, /title=\{t\('supplierDelivUndoTitle'\)\}/)
@@ -335,15 +335,14 @@ test('«المفوتر» fits too: the shared unit, project and hours columns, t
   const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
   const columns = screen.slice(screen.indexOf('const invoicedColumns: DataTableColumn'), screen.indexOf('const banded'))
   // The drawing's six columns (204 / 227 / 181 / 147 / 193 / 182 of 1134);
-  // the hours column keeps its shared 16%.
-  assert.deepEqual(
-    [...columns.matchAll(/width: '([^']+)'/g)].map((m) => m[1]),
-    ['18%', '20%', '13%', '17%', '16%'],
-  )
-  assert.match(columns, /^    \{ \.\.\.unitColumn, width: '18%' \},\n    \{ \.\.\.projectColumn, width: '20%' \},\n    hoursColumn,$/m)
+  // with «الاجراءات» (owner 2026-12-16, `purchasing.manage`) their shares
+  // give it its 6.5rem (tests/supplierInvoiceRowActions.test.cjs).
+  assert.match(screen, /plain: \{ unit: 18, project: 20, hours: 16, due: 13, invoices: 17, payment: 16 \}/)
+  assert.match(columns, /^    \{ \.\.\.unitColumn, width: `\$\{shares\.unit\}%` \},\n    \{ \.\.\.projectColumn, width: `\$\{shares\.project\}%` \},\n    \{ \.\.\.hoursColumn, width: `\$\{shares\.hours\}%` \},$/m)
   assert.doesNotMatch(columns, /min-w-|truncate-safe|max-w-\[|<Checkbox/)
-  // No tick and no actions on «المفوتر» (stage 4).
+  // No tick and no delivery on «المفوتر»; its actions are the invoice's.
   assert.doesNotMatch(columns, /key: 'select'|key: 'delivered'|key: 'actions'|SupplierRowActions/)
+  assert.match(columns, /key: 'invoice_actions'/)
 })
 
 // The adjusted-hours mark (owner 2026-12-14: «مو شرط كلمة معدلة تظهر … بحيث

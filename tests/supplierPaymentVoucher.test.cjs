@@ -285,10 +285,18 @@ test('the button: in the payment card of a paid invoice, for purchasing.view; re
   assert.match(card, /\{status === 'paid' && voucherAction\}/)
   assert.match(card, /\{canManage && actions\.undo && \(/)
   const button = read('src', 'components', 'supplierInvoices', 'SupplierPaymentVoucherButton.tsx')
-  assert.match(button, /if \(SHOW_VOUCHER_NUMBER && head\.kind === 'no_number'\) return fail\('supplierVoucherNoNumber'\)/)
-  assert.match(button, /invoiceNumber=\{invoice\.invoice_number\}/)
-  assert.match(button, /error instanceof VoucherFileError \? 'supplierVoucherFileFailed' : 'supplierVoucherFailed'/)
-  assert.match(button, /if \(head\.filePath\) picture = await loadVoucherPicture/)
+  assert.match(button, /const outcome = await voucher\.print\(invoice\)/)
+  assert.match(button, /toast\(\{ title: t\(VOUCHER_FAILURE_KEYS\[outcome\.reason\]\), tone: 'danger' \}\)/)
+  assert.match(button, /if \(outcome\.reason === 'stale'\) onStale\(\)/)
+  // The preparation is shared with «مستخلص السداد» of an unpaid invoice.
+  const hook = read('src', 'components', 'supplierInvoices', 'useSupplierVoucher.tsx')
+  assert.match(hook, /if \(SHOW_VOUCHER_NUMBER && head\.kind === 'no_number'\) return \{ ok: false, reason: 'no_number' \}/)
+  assert.match(hook, /invoiceNumber=\{prepared\.invoiceNumber\}/)
+  assert.match(hook, /reason: error instanceof VoucherFileError \? 'file' : 'other'/)
+  assert.match(hook, /if \(head\.filePath\) picture = await loadVoucherPicture/)
+  assert.match(hook, /no_number: 'supplierVoucherNoNumber'/)
+  assert.match(hook, /file: 'supplierVoucherFileFailed'/)
+  assert.match(hook, /other: 'supplierVoucherFailed'/)
 })
 
 test('the copy: Arabic and English together, no hamza on alif, no banned phrases', () => {

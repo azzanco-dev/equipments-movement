@@ -724,6 +724,21 @@ export async function fetchSupplierInvoice(
   }
 }
 
+/** The header of one invoice alone (the payment actions of «المفوتر»'s
+ *  rows): null when it does not exist or is not readable. Throws on a
+ *  failed read. */
+export async function fetchSupplierInvoiceHead(
+  id: string,
+): Promise<SupplierInvoiceRow | null> {
+  const { data, error } = await supabase
+    .from('supplier_invoice_list')
+    .select(INVOICE_SELECT)
+    .eq('id', id)
+    .maybeSingle()
+  if (error) throw error
+  return (data as unknown as SupplierInvoiceRow | null) ?? null
+}
+
 /**
  * The unit-months of one supplier and one month that are on no supplier
  * invoice («فاتورة مورد جديدة», «اضافة معدات»): every one, ready or not, so

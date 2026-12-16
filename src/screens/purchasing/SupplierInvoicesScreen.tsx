@@ -45,6 +45,11 @@ import {
   SupplierQuantity,
 } from '@/components/supplierInvoices/SupplierQuantity'
 import { SupplierPrice } from '@/components/supplierInvoices/SupplierPrice'
+import { useSupplierPaymentFlow } from '@/components/supplierInvoices/SupplierInvoicePayment'
+import {
+  SupplierInvoiceRowActions,
+  type InvoiceRowAction,
+} from '@/components/supplierInvoices/SupplierInvoiceRowActions'
 import { SupplierRowActions } from '@/components/supplierInvoices/SupplierRowActions'
 import { SupplierStatementPrintSheet } from '@/components/supplierInvoices/SupplierStatementPrintSheet'
 import { WaitingSalesInvoiceCell } from '@/components/supplierInvoices/WaitingSalesInvoiceCell'
@@ -152,6 +157,7 @@ import {
   fetchSupplierDuesExportPage,
   fetchSupplierDuesPage,
   fetchSupplierDuesSummary,
+  fetchSupplierInvoiceHead,
   setSupplierDelivered,
   supplierPartyFilter,
   type StatementSupplier,
@@ -207,6 +213,14 @@ const EXCEL_ONLY: readonly ExportFileType[] = ['xlsx']
 /** «تحديد الكل» ticks at most this many units in one go (the rental
  *  contracts' rule, `RentalUnitsView`). */
 const SELECT_ALL_LIMIT = 500
+
+/** The shares of «المفوتر»'s six columns (%), and with «الاجراءات» (its
+ *  6.5rem taken from the names, the invoices and the payment, the amount
+ *  kept at its width; measured at the 976 and 1136 content widths). */
+const INVOICED_SHARES = {
+  plain: { unit: 18, project: 20, hours: 16, due: 13, invoices: 17, payment: 16 },
+  actions: { unit: 15.5, project: 17.5, hours: 14.5, due: 13, invoices: 14.5, payment: 13.5 },
+} as const
 
 // The strip's payment icons, and its amounts a step smaller while five cards
 // share a row below `xl` (a long amount stays on the card).
@@ -649,6 +663,43 @@ function SupplierDuesScreen({
     reload()
   }
 
+  // --- «الاجراءات» of «المفوتر» (owner 2026-12-16, «مستخلص السداد بيصير
+  // قبل السداد ومن صف الفاتورة», «ممكن زر خيارات, سداد, ايقاف عن السداد»):
+  // the invoice's header is read on the press (its total, units and
+  // supplier), then the invoice page's own dialogs and confirms run
+  // (`useSupplierPaymentFlow`); every write reads the list and the summary
+  // again, so all the invoice's rows change together.
+  const payFlow = useSupplierPaymentFlow({
+    canManage,
+    onChanged: reload,
+    reprintHint: 'supplierPayPrintAgainList',
+  })
+  const [openingInvoice, setOpeningInvoice] = useState<string | null>(null)
+  const invoiceAction = async (row: SupplierDuesRow, action: InvoiceRowAction) => {
+    const id = row.supplier_invoice_id
+    if (!id || openingInvoice) return
+    setOpeningInvoice(id)
+    try {
+      const invoice = await fetchSupplierInvoiceHead(id)
+      if (
+        !invoice ||
+        paymentStatusOf(invoice.payment_status) !==
+          paymentStatusOf(row.supplier_invoice_payment_status)
+      ) {
+        // Deleted, or its payment changed since the list was read.
+        toast({ title: t('supplierPayStateChanged'), tone: 'danger' })
+        reload()
+        return
+      }
+      if (action === 'print') void payFlow.printAgain(invoice)
+      else payFlow.open(action, invoice)
+    } catch {
+      toast({ title: t('supplierInvLoadError'), tone: 'danger' })
+    } finally {
+      setOpeningInvoice(null)
+    }
+  }
+
   // --- «طباعة مستخلص» (owner 2026-12-13): the ticked units of one supplier,
   // read again by their record ids (their figures may have changed since the
   // page loaded) with the supplier's name and bank account, then printed
@@ -1053,9 +1104,9 @@ function SupplierDuesScreen({
 
   // «السداد» (stage 4, 0246; `498:54956`): the payment state of the unit's
   // invoice in its badge, the payment date under «مسدد», the hold note under
-  // «معلّق عن السداد» in two lines at most (the whole note on hover). No
-  // action here: paying and holding are on the invoice page («مقترح: السداد
-  // والايقاف من صفحة الفاتورة بس، مو من الصف»).
+  // «معلّق عن السداد» in two lines at most (the whole note on hover). The
+  // actions are the invoice's «خيارات» in «الاجراءات» (owner 2026-12-16,
+  // which replaced the drawing's «السداد والايقاف من صفحة الفاتورة بس»).
   const paymentCell = (row: SupplierDuesRow) => {
     if (!row.supplier_invoice_payment_status) return null
     const status = paymentStatusOf(row.supplier_invoice_payment_status)
@@ -1090,16 +1141,19 @@ function SupplierDuesScreen({
   // ونبغى نضيف عمود فاتورة المبيعات برضه»): one row per invoiced unit, no
   // tick and no pencil (nothing acts on several units here, and the hours
   // do not change after the invoice), then «السداد» (stage 4). The widths
-  // of the drawing's six columns (204 / 227 / 181 / 147 / 193 / 182 of 1134).
+  // of the drawing's six columns (204 / 227 / 181 / 147 / 193 / 182 of 1134);
+  // with «الاجراءات» (owner 2026-12-16, for `purchasing.manage` only) its
+  // fixed width is taken from them (`INVOICED_SHARES`).
+  const shares = INVOICED_SHARES[canManage ? 'actions' : 'plain']
   const invoicedColumns: DataTableColumn<SupplierDuesRow>[] = [
-    { ...unitColumn, width: '18%' },
-    { ...projectColumn, width: '20%' },
-    hoursColumn,
+    { ...unitColumn, width: `${shares.unit}%` },
+    { ...projectColumn, width: `${shares.project}%` },
+    { ...hoursColumn, width: `${shares.hours}%` },
     {
       key: 'due_amount',
       header: t('supplierWaitDue'),
       sortable: true,
-      width: '13%',
+      width: `${shares.due}%`,
       cell: (row) =>
         row.due_amount === null ? (
           <span className="text-muted">—</span>
@@ -1116,7 +1170,7 @@ function SupplierDuesScreen({
       header: t('supplierDuesInvoicesColumn'),
       sortLabel: t('supplierExportInvNumber'),
       sortable: true,
-      width: '17%',
+      width: `${shares.invoices}%`,
       cell: (row) => (
         <span className="flex flex-col items-start gap-1.5 whitespace-normal text-start">
           {row.supplier_invoice_id && row.supplier_invoice_number ? (
@@ -1151,9 +1205,30 @@ function SupplierDuesScreen({
       header: t('supplierDuesPayColumn'),
       sortLabel: t('supplierExportPayStatus'),
       sortable: true,
-      width: '16%',
+      width: `${shares.payment}%`,
       cell: paymentCell,
     },
+    ...(canManage
+      ? [
+          {
+            key: 'invoice_actions',
+            header: t('supplierWaitActions'),
+            width: '6.5rem',
+            cell: (row: SupplierDuesRow) =>
+              row.supplier_invoice_id && row.supplier_invoice_payment_status ? (
+                <SupplierInvoiceRowActions
+                  code={row.equipment_code ?? ''}
+                  status={row.supplier_invoice_payment_status}
+                  busy={
+                    openingInvoice === row.supplier_invoice_id ||
+                    payFlow.busyId === row.supplier_invoice_id
+                  }
+                  onAction={(action) => void invoiceAction(row, action)}
+                />
+              ) : null,
+          } satisfies DataTableColumn<SupplierDuesRow>,
+        ]
+      : []),
   ]
 
   // Every second supplier invoice on a light grey band while the list is
@@ -1652,6 +1727,8 @@ function SupplierDuesScreen({
           onDone={() => setStatement(null)}
         />
       )}
+      {/* The invoice payment dialogs and «مستخلص السداد» of «المفوتر». */}
+      {payFlow.node}
 
       <SupplierFiguresDialog
         row={editing}

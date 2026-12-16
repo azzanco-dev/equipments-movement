@@ -281,10 +281,14 @@ test('the card: each state shows what the drawing shows, the actions only with p
     ['editNote', 'supplierPayEditNote'],
   ])
     assert.match(buttons, new RegExp(`\\{canManage && actions\\.${flag} && \\([\\s\\S]*?t\\('${key}'\\)`), flag)
-  assert.match(card, /\{canManage && \(\s*<>\s*<PayDialog/)
+  // The dialogs are the shared flow's (also the «خيارات» of «المفوتر»).
+  assert.match(card, /const flow = useSupplierPaymentFlow\(\{\s+canManage,\s+onChanged,\s+reprintHint: 'supplierPayPrintAgainPage',\s+\}\)/)
+  assert.match(card, /\{flow\.node\}/)
+  const flow = between(PAYMENT, 'export function useSupplierPaymentFlow(', '\nexport function SupplierInvoicePaymentCard(')
+  assert.match(flow, /\{canManage && invoice && \(\s*<>\s*<PayDialog/)
   // The undo and the release ask a confirmation.
-  assert.match(card, /<ConfirmDialog\s+open=\{dialog === 'undo'\}[\s\S]*?undoSupplierInvoicePaid\(invoice\.id\)/)
-  assert.match(card, /<ConfirmDialog\s+open=\{dialog === 'release'\}[\s\S]*?releaseSupplierInvoiceHold\(invoice\.id\)/)
+  assert.match(flow, /<ConfirmDialog\s+open=\{dialog === 'undo'\}[\s\S]*?undoSupplierInvoicePaid\(invoice\.id\)/)
+  assert.match(flow, /<ConfirmDialog\s+open=\{dialog === 'release'\}[\s\S]*?releaseSupplierInvoiceHold\(invoice\.id\)/)
 })
 
 test('the dialogs: a date not after today, a required note of 500 at most, no list of reasons', () => {
@@ -304,17 +308,17 @@ test('the dialogs: a date not after today, a required note of 500 at most, no li
   assert.match(hold, /setNote\(editing \? \(invoice\.hold_note \?\? ''\) : ''\)/)
   assert.doesNotMatch(PAYMENT, /<Select|RadioGroup|reason_code|holdReason/)
   // Both say they are for the whole invoice and how many units it has.
-  assert.match(PAYMENT, /const units = unitsWords\(invoice\.units, lang\)/)
+  assert.match(PAYMENT, /const units = invoice \? unitsWords\(invoice\.units, lang\) : ''/)
   assert.match(hold, /t\('supplierPayHoldNotice'\)\.replace\('\{units\}', units\)/)
 })
 
 test('a refusal: under its field, else a toast and a reload when the state moved', () => {
   const refused = between(PAYMENT, 'const refused = (', '\n  const done')
-  assert.match(refused, /STALE_TOKENS\.includes\(token\)[\s\S]*?setDialog\(null\)[\s\S]*?tone: 'danger'[\s\S]*?onChanged\(\)/)
+  assert.match(refused, /STALE_TOKENS\.includes\(token\)[\s\S]*?close\(\)[\s\S]*?tone: 'danger'[\s\S]*?onChanged\(\)/)
   assert.match(refused, /SUPPLIER_PAYMENT_FIELD_TOKENS\[token\]/)
   for (const token of ['supplier_invoice_not_found', 'supplier_invoice_already_paid', 'supplier_invoice_on_hold', 'supplier_invoice_not_paid', 'supplier_invoice_not_held'])
     assert.match(between(PAYMENT, 'const STALE_TOKENS = [', ']'), new RegExp(`'${token}'`))
-  const confirm = between(PAYMENT, 'const confirm = async (', '\n  const facts')
+  const confirm = between(PAYMENT, 'const confirm = async (', '\n  const units')
   assert.match(confirm, /if \(saving\) return/)
   assert.match(confirm, /toast\(\{\s+title: t\(supplierPaymentErrorMessage\(result\.error\)\),\s+tone: 'danger',\s+\}\)/)
 })
@@ -443,10 +447,11 @@ test('«السداد» on each unit row: the badge, the date under «مسدد»,
   // Two lines at most, the whole note on hover or focus.
   assert.match(cell, /status === 'held' && note && \(\s+<Tooltip[\s\S]*?className="line-clamp-2 break-words text-xs text-muted"/)
   assert.match(cell, /tabIndex=\{0\}/)
-  // No payment action on the row (the drawing's proposal: from the invoice page only).
+  // The badge cell acts on nothing: the actions are the invoice's «خيارات»
+  // in «الاجراءات» (owner 2026-12-16).
   assert.doesNotMatch(cell, /onClick|setSupplierInvoice|Button/)
   const columns = between(SCREEN, 'const invoicedColumns: DataTableColumn', 'const banded')
-  assert.match(columns, /key: 'payment',\s+header: t\('supplierDuesPayColumn'\),\s+sortLabel: t\('supplierExportPayStatus'\),\s+sortable: true,\s+width: '16%',\s+cell: paymentCell,\s+\},\s+\]$/m)
+  assert.match(columns, /key: 'payment',\s+header: t\('supplierDuesPayColumn'\),\s+sortLabel: t\('supplierExportPayStatus'\),\s+sortable: true,\s+width: `\$\{shares\.payment\}%`,\s+cell: paymentCell,\s+\},\s+\.\.\.\(canManage/)
 })
 
 test('the strip: the three payment cards from supplier_dues_stats, before VAT, in the drawn colours', () => {

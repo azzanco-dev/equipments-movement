@@ -6,6 +6,7 @@ import {
   Check,
   Clock,
   Pencil,
+  Printer,
   Undo2,
   UserRound,
   Wallet,
@@ -58,6 +59,7 @@ import {
   undoSupplierInvoicePaid,
   type RpcResult,
 } from '@/lib/supplierInvoicesData'
+import { useSupplierVoucher, VOUCHER_FAILURE_KEYS } from './useSupplierVoucher'
 
 /**
  * «السداد» of a supplier invoice (stage 4 over 0246; the frames `499:55979`
@@ -111,7 +113,221 @@ const STALE_TOKENS = [
   'supplier_invoice_not_held',
 ]
 
-type PaymentDialog = 'pay' | 'hold' | 'note' | 'undo' | 'release'
+/** The payment dialogs: «مستخلص السداد» is «تسجيل السداد» that prints
+ *  the sheet once the payment is recorded (`payPrint`). */
+export type PaymentDialog =
+  | 'pay'
+  | 'payPrint'
+  | 'hold'
+  | 'note'
+  | 'undo'
+  | 'release'
+
+/**
+ * The payment actions of one supplier invoice and their dialogs, shared by
+ * the payment card of the invoice page and the «خيارات» of the invoice's
+ * rows in «المفوتر» (owner 2026-12-16, «ممكن زر خيارات, سداد, ايقاف عن
+ * السداد»). `open` shows a dialog for an invoice, `printAgain` prints the
+ * sheet of a paid one (no write), `node` holds the dialogs and the sheet.
+ *
+ * «مستخلص السداد» (owner 2026-12-16, «مستخلص السداد بيصير قبل السداد ومن
+ * صف الفاتورة, واذا ضغطت عليه يخليه ضمن المسدد», «يسال عن التاريخ ويكون
+ * بتاريخ اليوم»): the «تسجيل السداد» dialog (today, editable, not after
+ * today) whose confirm reads «سداد وطباعة المستخلص». The payment is recorded
+ * first; when the sheet then cannot be prepared the payment stays and a
+ * toast says so with the way to print it again (`reprintHint`). A refused
+ * payment prints nothing.
+ */
+export function useSupplierPaymentFlow({
+  canManage,
+  onChanged,
+  reprintHint,
+}: {
+  canManage: boolean
+  /** After a write or a refusal: the page reads the invoice again. */
+  onChanged: () => void
+  /** Where a sheet that failed after the payment is printed again. */
+  reprintHint: TranslationKey
+}): {
+  open: (dialog: PaymentDialog, invoice: SupplierInvoiceRow) => void
+  printAgain: (invoice: SupplierInvoiceRow) => Promise<void>
+  /** The invoice whose confirm or sheet is running, if any. */
+  busyId: string | null
+  node: ReactNode
+} {
+  const { t, lang } = useI18n()
+  const toast = useToast()
+  const voucher = useSupplierVoucher()
+  const [state, setState] = useState<{
+    dialog: PaymentDialog
+    invoice: SupplierInvoiceRow
+  } | null>(null)
+  const [saving, setSaving] = useState(false)
+  const dialog = state?.dialog ?? null
+  const invoice = state?.invoice ?? null
+
+  useEffect(() => {
+    if (state && !canManage) setState(null)
+  }, [state, canManage])
+
+  const close = () => setState(null)
+  const setDialog = (next: PaymentDialog | null) =>
+    setState((current) => (next && current ? { ...current, dialog: next } : null))
+
+  /** A refusal: a field token stays in the dialog (returned), a stale one
+   *  closes it and reloads, anything else stays in the dialog too. */
+  const refused = (
+    error: PostgresLikeError,
+  ): { key: TranslationKey; field: 'paid_on' | 'note' | null } | null => {
+    const token = supplierPaymentErrorToken(error)
+    const key = supplierPaymentErrorMessage(error)
+    if (token && STALE_TOKENS.includes(token)) {
+      close()
+      toast({ title: t(key), tone: 'danger' })
+      onChanged()
+      return null
+    }
+    return {
+      key,
+      field: token ? (SUPPLIER_PAYMENT_FIELD_TOKENS[token] ?? null) : null,
+    }
+  }
+
+  const done = (key: TranslationKey) => {
+    close()
+    toast({ title: t(key), tone: 'success' })
+    onChanged()
+  }
+
+  /** «سداد وطباعة المستخلص»: recorded, then the sheet. */
+  const paidThenPrint = async (target: SupplierInvoiceRow) => {
+    close()
+    const outcome = await voucher.print(target)
+    if (outcome.ok) toast({ title: t('supplierPayDoneRecorded'), tone: 'success' })
+    else
+      toast({
+        title: t('supplierPayPrintFailed').replace(
+          '{reason}',
+          t(outcome.reason === 'file' ? 'supplierPayPrintFailedFile' : 'supplierPayPrintFailedOther'),
+        ),
+        description: t(reprintHint),
+        tone: 'warning',
+      })
+    onChanged()
+  }
+
+  const printAgain = async (target: SupplierInvoiceRow) => {
+    if (voucher.busy) return
+    const outcome = await voucher.print(target)
+    if (outcome.ok) return
+    toast({ title: t(VOUCHER_FAILURE_KEYS[outcome.reason]), tone: 'danger' })
+    if (outcome.reason === 'stale') onChanged()
+  }
+
+  const confirm = async (
+    run: () => Promise<RpcResult<null>>,
+    doneKey: TranslationKey,
+  ) => {
+    if (saving) return
+    setSaving(true)
+    const result = await run()
+    setSaving(false)
+    if (result.error) {
+      // A confirm has no field: every refusal is a toast and a reload.
+      close()
+      toast({
+        title: t(supplierPaymentErrorMessage(result.error)),
+        tone: 'danger',
+      })
+      onChanged()
+      return
+    }
+    done(doneKey)
+  }
+
+  const units = invoice ? unitsWords(invoice.units, lang) : ''
+  const description = invoice
+    ? t('supplierPayDialogDesc')
+        .replace('{number}', `\u2066${invoice.invoice_number}\u2069`)
+        .replace('{party}', partyNameOf(invoice, t))
+    : ''
+  const number = invoice ? `\u2066${invoice.invoice_number}\u2069` : ''
+
+  const node = (
+    <>
+      {canManage && invoice && (
+        <>
+          <PayDialog
+            open={dialog === 'pay' || dialog === 'payPrint'}
+            withVoucher={dialog === 'payPrint'}
+            onOpenChange={(next) => setDialog(next ? dialog : null)}
+            invoice={invoice}
+            description={description}
+            units={units}
+            refused={refused}
+            onDone={(withVoucher) =>
+              withVoucher
+                ? void paidThenPrint(invoice)
+                : done('supplierPayDoneRecorded')
+            }
+          />
+          <HoldDialog
+            open={dialog === 'hold' || dialog === 'note'}
+            editing={dialog === 'note'}
+            onOpenChange={(next) => setDialog(next ? dialog : null)}
+            invoice={invoice}
+            description={description}
+            units={units}
+            refused={refused}
+            onDone={(editing) =>
+              done(editing ? 'supplierPayDoneNote' : 'supplierPayDoneHeld')
+            }
+          />
+          <ConfirmDialog
+            open={dialog === 'undo'}
+            onOpenChange={(next) => setDialog(next ? 'undo' : null)}
+            title={t('supplierPayUndoTitle')}
+            description={t('supplierPayUndoDesc')
+              .replace('{number}', number)
+              .replace('{units}', units)}
+            confirmLabel={t('supplierPayUndoConfirm')}
+            loading={saving}
+            onConfirm={() =>
+              void confirm(
+                () => undoSupplierInvoicePaid(invoice.id),
+                'supplierPayDoneUndone',
+              )
+            }
+          />
+          <ConfirmDialog
+            open={dialog === 'release'}
+            onOpenChange={(next) => setDialog(next ? 'release' : null)}
+            title={t('supplierPayReleaseTitle')}
+            description={t('supplierPayReleaseDesc').replace('{number}', number)}
+            confirmLabel={t('supplierPayRelease')}
+            loading={saving}
+            onConfirm={() =>
+              void confirm(
+                () => releaseSupplierInvoiceHold(invoice.id),
+                'supplierPayDoneReleased',
+              )
+            }
+          />
+        </>
+      )}
+      {voucher.sheet}
+    </>
+  )
+
+  return {
+    open: (next, target) => {
+      if (canManage) setState({ dialog: next, invoice: target })
+    },
+    printAgain,
+    busyId: voucher.busyId ?? (saving && invoice ? invoice.id : null),
+    node,
+  }
+}
 
 export function SupplierInvoicePaymentCard({
   invoice,
@@ -126,64 +342,15 @@ export function SupplierInvoicePaymentCard({
   /** «طباعة مستخلص السداد» on a paid invoice (0250), for every reader. */
   voucherAction?: ReactNode
 }) {
-  const { t, lang } = useI18n()
-  const toast = useToast()
+  const { t } = useI18n()
   const status = paymentStatusOf(invoice.payment_status)
   const actions = supplierPaymentActions(status)
-  const [dialog, setDialog] = useState<PaymentDialog | null>(null)
-  const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    if (dialog && !canManage) setDialog(null)
-  }, [dialog, canManage])
-
-  const units = unitsWords(invoice.units, lang)
-
-  /** A refusal: a field token stays in the dialog (returned), a stale one
-   *  closes it and reloads, anything else stays in the dialog too. */
-  const refused = (
-    error: PostgresLikeError,
-  ): { key: TranslationKey; field: 'paid_on' | 'note' | null } | null => {
-    const token = supplierPaymentErrorToken(error)
-    const key = supplierPaymentErrorMessage(error)
-    if (token && STALE_TOKENS.includes(token)) {
-      setDialog(null)
-      toast({ title: t(key), tone: 'danger' })
-      onChanged()
-      return null
-    }
-    return {
-      key,
-      field: token ? (SUPPLIER_PAYMENT_FIELD_TOKENS[token] ?? null) : null,
-    }
-  }
-
-  const done = (key: TranslationKey) => {
-    setDialog(null)
-    toast({ title: t(key), tone: 'success' })
-    onChanged()
-  }
-
-  const confirm = async (
-    run: () => Promise<RpcResult<null>>,
-    doneKey: TranslationKey,
-  ) => {
-    if (saving) return
-    setSaving(true)
-    const result = await run()
-    setSaving(false)
-    if (result.error) {
-      // A confirm has no field: every refusal is a toast and a reload.
-      setDialog(null)
-      toast({
-        title: t(supplierPaymentErrorMessage(result.error)),
-        tone: 'danger',
-      })
-      onChanged()
-      return
-    }
-    done(doneKey)
-  }
+  const flow = useSupplierPaymentFlow({
+    canManage,
+    onChanged,
+    reprintHint: 'supplierPayPrintAgainPage',
+  })
+  const busy = flow.busyId === invoice.id
 
   const facts =
     status === 'paid'
@@ -245,10 +412,6 @@ export function SupplierInvoicePaymentCard({
             },
           ]
 
-  const description = t('supplierPayDialogDesc')
-    .replace('{number}', `⁦${invoice.invoice_number}⁩`)
-    .replace('{party}', partyNameOf(invoice, t))
-
   return (
     <Card className="space-y-3 p-4" as="section">
       <SectionHeader title={t('supplierPayCard')} />
@@ -273,9 +436,21 @@ export function SupplierInvoicePaymentCard({
               variant="primary"
               size="sm"
               icon={<Check size={14} aria-hidden="true" />}
-              onClick={() => setDialog('pay')}
+              disabled={busy}
+              onClick={() => flow.open('pay', invoice)}
             >
               {t('supplierPayRecord')}
+            </Button>
+          )}
+          {canManage && actions.pay && (
+            <Button
+              variant="outline"
+              size="sm"
+              loading={busy}
+              icon={<Printer size={14} aria-hidden="true" />}
+              onClick={() => flow.open('payPrint', invoice)}
+            >
+              {t('supplierVoucherTitle')}
             </Button>
           )}
           {canManage && actions.hold && (
@@ -283,7 +458,8 @@ export function SupplierInvoicePaymentCard({
               variant="outline"
               size="sm"
               icon={<Ban size={14} aria-hidden="true" />}
-              onClick={() => setDialog('hold')}
+              disabled={busy}
+              onClick={() => flow.open('hold', invoice)}
             >
               {t('supplierPayHold')}
             </Button>
@@ -293,7 +469,7 @@ export function SupplierInvoicePaymentCard({
               variant="outline"
               size="sm"
               icon={<Undo2 size={14} aria-hidden="true" />}
-              onClick={() => setDialog('undo')}
+              onClick={() => flow.open('undo', invoice)}
             >
               {t('supplierPayUndo')}
             </Button>
@@ -303,7 +479,7 @@ export function SupplierInvoicePaymentCard({
               variant="outline"
               size="sm"
               icon={<Undo2 size={14} aria-hidden="true" />}
-              onClick={() => setDialog('release')}
+              onClick={() => flow.open('release', invoice)}
             >
               {t('supplierPayRelease')}
             </Button>
@@ -313,7 +489,7 @@ export function SupplierInvoicePaymentCard({
               variant="ghost"
               size="sm"
               icon={<Pencil size={14} aria-hidden="true" />}
-              onClick={() => setDialog('note')}
+              onClick={() => flow.open('note', invoice)}
             >
               {t('supplierPayEditNote')}
             </Button>
@@ -321,64 +497,7 @@ export function SupplierInvoicePaymentCard({
         </div>
       )}
 
-      {canManage && (
-        <>
-          <PayDialog
-            open={dialog === 'pay'}
-            onOpenChange={(next) => setDialog(next ? 'pay' : null)}
-            invoice={invoice}
-            description={description}
-            units={units}
-            refused={refused}
-            onDone={() => done('supplierPayDoneRecorded')}
-          />
-          <HoldDialog
-            open={dialog === 'hold' || dialog === 'note'}
-            editing={dialog === 'note'}
-            onOpenChange={(next) => setDialog(next ? dialog : null)}
-            invoice={invoice}
-            description={description}
-            units={units}
-            refused={refused}
-            onDone={(editing) =>
-              done(editing ? 'supplierPayDoneNote' : 'supplierPayDoneHeld')
-            }
-          />
-          <ConfirmDialog
-            open={dialog === 'undo'}
-            onOpenChange={(next) => setDialog(next ? 'undo' : null)}
-            title={t('supplierPayUndoTitle')}
-            description={t('supplierPayUndoDesc')
-              .replace('{number}', `⁦${invoice.invoice_number}⁩`)
-              .replace('{units}', units)}
-            confirmLabel={t('supplierPayUndoConfirm')}
-            loading={saving}
-            onConfirm={() =>
-              void confirm(
-                () => undoSupplierInvoicePaid(invoice.id),
-                'supplierPayDoneUndone',
-              )
-            }
-          />
-          <ConfirmDialog
-            open={dialog === 'release'}
-            onOpenChange={(next) => setDialog(next ? 'release' : null)}
-            title={t('supplierPayReleaseTitle')}
-            description={t('supplierPayReleaseDesc').replace(
-              '{number}',
-              `⁦${invoice.invoice_number}⁩`,
-            )}
-            confirmLabel={t('supplierPayRelease')}
-            loading={saving}
-            onConfirm={() =>
-              void confirm(
-                () => releaseSupplierInvoiceHold(invoice.id),
-                'supplierPayDoneReleased',
-              )
-            }
-          />
-        </>
-      )}
+      {flow.node}
     </Card>
   )
 }
@@ -391,6 +510,7 @@ type Refused = (
  *  amount it pays, the invoice total with VAT. */
 function PayDialog({
   open,
+  withVoucher,
   onOpenChange,
   invoice,
   description,
@@ -399,12 +519,14 @@ function PayDialog({
   onDone,
 }: {
   open: boolean
+  /** «مستخلص السداد»: the sheet prints once the payment is recorded. */
+  withVoucher: boolean
   onOpenChange: (open: boolean) => void
   invoice: SupplierInvoiceRow
   description: string
   units: string
   refused: Refused
-  onDone: () => void
+  onDone: (withVoucher: boolean) => void
 }) {
   const { t } = useI18n()
   const today = saudiDateKey()
@@ -439,7 +561,7 @@ function PayDialog({
       else setMessage(shown.key)
       return
     }
-    onDone()
+    onDone(withVoucher)
   }
 
   return (
@@ -466,7 +588,7 @@ function PayDialog({
             loading={saving}
             onClick={() => void save()}
           >
-            {t('supplierPayRecord')}
+            {t(withVoucher ? 'supplierPayRecordPrint' : 'supplierPayRecord')}
           </Button>
         </>
       }
