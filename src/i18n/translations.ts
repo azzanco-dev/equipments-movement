@@ -8971,6 +8971,11 @@ export const translations = {
     supplierPriceErrInvoiced: 'The month is on a supplier invoice, so its price cannot change. Remove it from the invoice first.',
     supplierPriceErrBusy: 'The unit\'s purchase order changed meanwhile. Try again.',
     supplierPriceSaveFailed: 'Could not save this month\'s rent. Try again.',
+    supplierPriceFiguresSaved: 'The supplier\'s hours were saved; this month\'s rent was not.',
+    supplierMonthPriceBadge: 'Month price',
+    supplierMonthPricePoWas: 'Purchase order price {price}',
+    supplierStmtEarlyDiscount: 'Early payment discount',
+    supplierStmtRentDiscount: 'Rent discount',
     // «مستخلص السداد» (0250)
     supplierVoucherPrint: 'Print payment voucher',
     supplierVoucherTitle: 'Payment Voucher',
@@ -8985,11 +8990,6 @@ export const translations = {
     supplierVoucherNotPaid: 'The invoice is no longer paid, so it has no payment voucher.',
     supplierVoucherFileFailed: 'Could not read the supplier invoice file to picture it. Open it from «View file» and check it, or upload it again.',
     supplierVoucherFailed: 'Could not prepare the payment voucher. Try again.',
-    supplierPriceFiguresSaved: 'The supplier\'s hours were saved; this month\'s rent was not.',
-    supplierMonthPriceBadge: 'Month price',
-    supplierMonthPricePoWas: 'Purchase order price {price}',
-    supplierStmtEarlyDiscount: 'Early payment discount',
-    supplierStmtRentDiscount: 'Rent discount',
     supplierExportMonthPrice: 'Month price',
     supplierPoErrorMonthPriceConflict: 'The unit has a month price below this purchase order price in a month not yet invoiced. Clear the month price in supplier dues first, or keep the price above it in the same unit.',
     // end supplier invoices (0239)
