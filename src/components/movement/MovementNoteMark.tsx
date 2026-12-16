@@ -27,7 +27,9 @@ const stop = (event: MouseEvent | KeyboardEvent) => event.stopPropagation()
  * The grey «!» of a movement note (owner 2026-12-16, «ابغى تظهر علامة تعجب
  * رمادية في حال فيه ملاحظة في الدخولية او الخروجية, ويظهر بالhover»), on the
  * rental contracts, the equipment cards and the supplier POs. The size and
- * behaviour of «علامة ساعات معدلة» (`AdjustedHoursMark`): a 14 px circle, the
+ * behaviour of «علامة ساعات معدلة» (`AdjustedHoursMark`), drawn at 16 px with
+ * its ring in the grey of its «!» (owner the same day, «علامة التعجب حق
+ * الملاحظة مو واضحة»: the ring was the faint border colour): a circle, the
  * shared tooltip on hover and keyboard focus, a popover on press so a tap
  * opens it on a phone, and a spoken label — but NEUTRAL (tokens only). One
  * line per note, «ملاحظة الدخولية: …» / «ملاحظة الخروجية: …», the note as
@@ -76,8 +78,8 @@ export function MovementNoteMark({ notes, show = 'both' }: MovementNoteMarkProps
             className="-my-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full align-middle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
           >
             <svg
-              width="14"
-              height="14"
+              width="16"
+              height="16"
               viewBox="0 0 14 14"
               aria-hidden="true"
               className="text-muted"
@@ -86,8 +88,9 @@ export function MovementNoteMark({ notes, show = 'both' }: MovementNoteMarkProps
                 cx="7"
                 cy="7"
                 r="6.5"
-                className="fill-surface-hover stroke-border"
-                strokeWidth="1"
+                className="fill-surface-hover"
+                stroke="currentColor"
+                strokeWidth="1.25"
               />
               <line
                 x1="7"

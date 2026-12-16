@@ -116,7 +116,11 @@ test('the mark is neutral, a tooltip and a popover, with both lines', () => {
   assert.match(mark, /aria-label=\{spoken\}/)
   assert.match(mark, /t\('movementNoteEntry'\)/)
   assert.match(mark, /t\('movementNoteExit'\)/)
-  assert.match(mark, /fill-surface-hover stroke-border/)
+  // The ring is the grey of the «!» (`text-muted`), not the faint border colour
+  // (owner 2026-12-16, «مو واضحة»), on the soft neutral fill, at 16 px.
+  assert.match(mark, /className="fill-surface-hover"\s+stroke="currentColor"\s+strokeWidth="1\.25"/)
+  assert.match(mark, /width="16"\s+height="16"\s+viewBox="0 0 14 14"/)
+  assert.doesNotMatch(mark, /stroke-border/)
   assert.doesNotMatch(mark, /#[0-9a-f]{3,6}\b|warning|danger|(gray|slate|zinc)-\d/i)
   assert.match(mark, /if \(!entry && !exit\) return null/)
   const translations = read('src', 'i18n', 'translations.ts')
