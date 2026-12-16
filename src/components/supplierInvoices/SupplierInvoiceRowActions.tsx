@@ -1,4 +1,4 @@
-import { Ban, ChevronDown, Pencil, Printer, Undo2 } from 'lucide-react'
+import { Ban, Check, ChevronDown, Pencil, Printer, Undo2 } from 'lucide-react'
 import {
   Button,
   DropdownMenu,
@@ -28,7 +28,7 @@ export const INVOICE_ROW_MENU: Readonly<
   >
 > = {
   unpaid: [
-    { action: 'payPrint', label: 'supplierVoucherTitle' },
+    { action: 'payPrint', label: 'supplierPayRegister' },
     { action: 'hold', label: 'supplierPayHold' },
   ],
   held: [
@@ -42,8 +42,7 @@ export const INVOICE_ROW_MENU: Readonly<
 }
 
 const ICONS: Readonly<Record<InvoiceRowAction, typeof Printer>> = {
-  payPrint: Printer,
-  pay: Printer,
+  payPrint: Check,
   print: Printer,
   hold: Ban,
   release: Undo2,

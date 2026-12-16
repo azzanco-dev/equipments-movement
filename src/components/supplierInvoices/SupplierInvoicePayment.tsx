@@ -6,7 +6,6 @@ import {
   Check,
   Clock,
   Pencil,
-  Printer,
   Undo2,
   UserRound,
   Wallet,
@@ -113,10 +112,10 @@ const STALE_TOKENS = [
   'supplier_invoice_not_held',
 ]
 
-/** The payment dialogs: «مستخلص السداد» is «تسجيل السداد» that prints
- *  the sheet once the payment is recorded (`payPrint`). */
+/** The payment dialogs. «تسجيل سداد» (`payPrint`) records the payment and
+ *  then prints the sheet: since the owner's «برضه خيار مستخلص السداد خليه
+ *  تسجيل سداد» (2026-12-16) it is the only way to pay, no pay-only path. */
 export type PaymentDialog =
-  | 'pay'
   | 'payPrint'
   | 'hold'
   | 'note'
@@ -130,9 +129,9 @@ export type PaymentDialog =
  * السداد»). `open` shows a dialog for an invoice, `printAgain` prints the
  * sheet of a paid one (no write), `node` holds the dialogs and the sheet.
  *
- * «مستخلص السداد» (owner 2026-12-16, «مستخلص السداد بيصير قبل السداد ومن
- * صف الفاتورة, واذا ضغطت عليه يخليه ضمن المسدد», «يسال عن التاريخ ويكون
- * بتاريخ اليوم»): the «تسجيل السداد» dialog (today, editable, not after
+ * «تسجيل سداد» (owner 2026-12-16, «مستخلص السداد بيصير قبل السداد ومن صف
+ * الفاتورة, واذا ضغطت عليه يخليه ضمن المسدد», «يسال عن التاريخ ويكون بتاريخ
+ * اليوم», then «برضه خيار مستخلص السداد خليه تسجيل سداد»): the «تسجيل السداد» dialog (today, editable, not after
  * today) whose confirm reads «سداد وطباعة المستخلص». The payment is recorded
  * first; when the sheet then cannot be prepared the payment stays and a
  * toast says so with the way to print it again (`reprintHint`). A refused
@@ -258,18 +257,13 @@ export function useSupplierPaymentFlow({
       {canManage && invoice && (
         <>
           <PayDialog
-            open={dialog === 'pay' || dialog === 'payPrint'}
-            withVoucher={dialog === 'payPrint'}
+            open={dialog === 'payPrint'}
             onOpenChange={(next) => setDialog(next ? dialog : null)}
             invoice={invoice}
             description={description}
             units={units}
             refused={refused}
-            onDone={(withVoucher) =>
-              withVoucher
-                ? void paidThenPrint(invoice)
-                : done('supplierPayDoneRecorded')
-            }
+            onDone={() => void paidThenPrint(invoice)}
           />
           <HoldDialog
             open={dialog === 'hold' || dialog === 'note'}
@@ -435,22 +429,11 @@ export function SupplierInvoicePaymentCard({
             <Button
               variant="primary"
               size="sm"
-              icon={<Check size={14} aria-hidden="true" />}
-              disabled={busy}
-              onClick={() => flow.open('pay', invoice)}
-            >
-              {t('supplierPayRecord')}
-            </Button>
-          )}
-          {canManage && actions.pay && (
-            <Button
-              variant="outline"
-              size="sm"
               loading={busy}
-              icon={<Printer size={14} aria-hidden="true" />}
+              icon={<Check size={14} aria-hidden="true" />}
               onClick={() => flow.open('payPrint', invoice)}
             >
-              {t('supplierVoucherTitle')}
+              {t('supplierPayRegister')}
             </Button>
           )}
           {canManage && actions.hold && (
@@ -507,10 +490,10 @@ type Refused = (
 ) => { key: TranslationKey; field: 'paid_on' | 'note' | null } | null
 
 /** «تسجيل السداد»: the date (today by default, not after today) and the
- *  amount it pays, the invoice total with VAT. */
+ *  amount it pays, the invoice total with VAT; its confirm «سداد وطباعة
+ *  المستخلص» records the payment, then the caller prints the sheet. */
 function PayDialog({
   open,
-  withVoucher,
   onOpenChange,
   invoice,
   description,
@@ -519,14 +502,13 @@ function PayDialog({
   onDone,
 }: {
   open: boolean
-  /** «مستخلص السداد»: the sheet prints once the payment is recorded. */
-  withVoucher: boolean
   onOpenChange: (open: boolean) => void
   invoice: SupplierInvoiceRow
   description: string
   units: string
   refused: Refused
-  onDone: (withVoucher: boolean) => void
+  /** The payment is recorded: the caller prints the sheet. */
+  onDone: () => void
 }) {
   const { t } = useI18n()
   const today = saudiDateKey()
@@ -561,7 +543,7 @@ function PayDialog({
       else setMessage(shown.key)
       return
     }
-    onDone(withVoucher)
+    onDone()
   }
 
   return (
@@ -588,7 +570,7 @@ function PayDialog({
             loading={saving}
             onClick={() => void save()}
           >
-            {t(withVoucher ? 'supplierPayRecordPrint' : 'supplierPayRecord')}
+            {t('supplierPayRecordPrint')}
           </Button>
         </>
       }

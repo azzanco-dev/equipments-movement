@@ -29,10 +29,11 @@ const DATA = read('src', 'lib', 'supplierInvoicesData.ts')
 
 test('the menu of each payment state, in its order', () => {
   const menu = between(ACTIONS, 'export const INVOICE_ROW_MENU', '\n}\n')
-  assert.match(menu, /unpaid: \[\s+\{ action: 'payPrint', label: 'supplierVoucherTitle' \},\s+\{ action: 'hold', label: 'supplierPayHold' \},\s+\]/)
+  assert.match(menu, /unpaid: \[\s+\{ action: 'payPrint', label: 'supplierPayRegister' \},\s+\{ action: 'hold', label: 'supplierPayHold' \},\s+\]/)
   assert.match(menu, /held: \[\s+\{ action: 'release', label: 'supplierPayRelease' \},\s+\{ action: 'note', label: 'supplierPayEditNote' \},\s+\]/)
   assert.match(menu, /paid: \[\s+\{ action: 'print', label: 'supplierVoucherPrint' \},\s+\{ action: 'undo', label: 'supplierPayUndo' \},\s+\]/)
-  assert.match(ACTIONS, /payPrint: Printer,/)
+  assert.match(ACTIONS, /payPrint: Check,/)
+  assert.doesNotMatch(ACTIONS, /^\s+pay: /m)
   assert.match(ACTIONS, /print: Printer,/)
 })
 
@@ -81,12 +82,14 @@ test('the widths: the actions column taken from the names, the invoices and the 
 
 test('«مستخلص السداد» on an unpaid invoice: the payment first, then the sheet; a failed sheet keeps the payment', () => {
   const flow = between(PAYMENT, 'export function useSupplierPaymentFlow(', '\nexport function SupplierInvoicePaymentCard(')
-  // The «تسجيل السداد» dialog, its confirm renamed.
-  assert.match(flow, /open=\{dialog === 'pay' \|\| dialog === 'payPrint'\}\s+withVoucher=\{dialog === 'payPrint'\}/)
-  assert.match(PAYMENT, /t\(withVoucher \? 'supplierPayRecordPrint' : 'supplierPayRecord'\)/)
+  // The «تسجيل السداد» dialog, its confirm «سداد وطباعة المستخلص»; since
+  // «برضه خيار مستخلص السداد خليه تسجيل سداد» the only way to pay.
+  assert.match(flow, /open=\{dialog === 'payPrint'\}\s+onOpenChange/)
+  assert.match(PAYMENT, /\{t\('supplierPayRecordPrint'\)\}/)
+  assert.doesNotMatch(PAYMENT, /withVoucher|\| 'pay'$/m)
   // The dialog calls onDone only after set_supplier_invoice_paid succeeded.
   const pay = between(PAYMENT, 'function PayDialog(', '\n/** «ايقاف السداد»')
-  assert.match(pay, /const result = await setSupplierInvoicePaid\(invoice\.id, paidOn\)[\s\S]*?if \(result\.error\) \{[\s\S]*?return\s+\}\s+onDone\(withVoucher\)/)
+  assert.match(pay, /const result = await setSupplierInvoicePaid\(invoice\.id, paidOn\)[\s\S]*?if \(result\.error\) \{[\s\S]*?return\s+\}\s+onDone\(\)/)
   // Today by default, not after today.
   assert.match(pay, /setPaidOn\(saudiDateKey\(\)\)/)
   assert.match(pay, /max=\{today\}/)
@@ -97,7 +100,7 @@ test('«مستخلص السداد» on an unpaid invoice: the payment first, the
   assert.match(then, /description: t\(reprintHint\),\s+tone: 'warning',/)
   assert.match(then, /\}\)\s+onChanged\(\)\s+\}\s*$/)
   // A refused payment never reaches the sheet: refused() returns first.
-  assert.match(flow, /onDone=\{\(withVoucher\) =>\s+withVoucher\s+\? void paidThenPrint\(invoice\)\s+: done\('supplierPayDoneRecorded'\)\s+\}/)
+  assert.match(flow, /onDone=\{\(\) => void paidThenPrint\(invoice\)\}/)
   // The sheet printed again: no write.
   const again = between(flow, 'const printAgain = async', '\n  const confirm')
   assert.doesNotMatch(again, /setSupplierInvoice|undoSupplier|release/)
@@ -112,19 +115,22 @@ test('the shared preparation: one hook for the print button and for «مستخل
   assert.match(PAYMENT, /\{voucher\.sheet\}/)
 })
 
-test('the invoice page: «مستخلص السداد» beside «تسجيل السداد», doing the same', () => {
+test('the invoice page: ONE pay button «تسجيل سداد», paying then printing', () => {
   const card = PAYMENT.slice(PAYMENT.indexOf('export function SupplierInvoicePaymentCard('))
-  assert.match(card, /\{canManage && actions\.pay && \(\s+<Button\s+variant="primary"[\s\S]*?onClick=\{\(\) => flow\.open\('pay', invoice\)\}[\s\S]*?t\('supplierPayRecord'\)[\s\S]*?\{canManage && actions\.pay && \(\s+<Button\s+variant="outline"\s+size="sm"\s+loading=\{busy\}\s+icon=\{<Printer size=\{14\} aria-hidden="true" \/>\}\s+onClick=\{\(\) => flow\.open\('payPrint', invoice\)\}\s+>\s+\{t\('supplierVoucherTitle'\)\}/)
+  assert.match(card, /\{canManage && actions\.pay && \(\s+<Button\s+variant="primary"\s+size="sm"\s+loading=\{busy\}\s+icon=\{<Check size=\{14\} aria-hidden="true" \/>\}\s+onClick=\{\(\) => flow\.open\('payPrint', invoice\)\}\s+>\s+\{t\('supplierPayRegister'\)\}/)
+  assert.equal((card.match(/actions\.pay && /g) ?? []).length, 1)
+  assert.doesNotMatch(card, /flow\.open\('pay',|t\('supplierVoucherTitle'\)/)
 })
 
 test('the copy: Arabic and English together, no hamza on alif, no banned phrases', () => {
   const tr = read('src', 'i18n', 'translations.ts')
-  for (const key of ['supplierPayRecordPrint', 'supplierPayPrintFailed', 'supplierPayPrintFailedFile', 'supplierPayPrintFailedOther', 'supplierPayPrintAgainList', 'supplierPayPrintAgainPage', 'supplierPayStateChanged', 'supplierInvOptionsFor']) {
+  for (const key of ['supplierPayRegister', 'supplierPayRecordPrint', 'supplierPayPrintFailed', 'supplierPayPrintFailedFile', 'supplierPayPrintFailedOther', 'supplierPayPrintAgainList', 'supplierPayPrintAgainPage', 'supplierPayStateChanged', 'supplierInvOptionsFor']) {
     const lines = tr.split('\n').filter((l) => l.trim().startsWith(`${key}:`))
     assert.equal(lines.length, 2, key)
     assert.doesNotMatch(lines[0], /[أإآ]|يرجى|بنجاح|تم |حدث خطا|لم يتم/, key)
   }
   assert.match(tr, /supplierPayRecordPrint: 'سداد وطباعة المستخلص',/)
+  assert.match(tr, /supplierPayRegister: 'تسجيل سداد',/)
   assert.match(tr, /supplierPayPrintFailed: 'سُجل السداد، وتعذرت طباعة المستخلص: \{reason\}',/)
   assert.match(tr, /supplierPayPrintAgainList: 'اطبعه من خيارات الفاتورة\.',/)
 })

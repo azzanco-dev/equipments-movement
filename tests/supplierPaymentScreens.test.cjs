@@ -274,7 +274,7 @@ test('the card: each state shows what the drawing shows, the actions only with p
   const buttons = between(card, '{(canManage || voucherAction) && (\n        <div', '</div>\n      )}')
   assert.match(buttons, /^\s*\{status === 'paid' && voucherAction\}/m)
   for (const [flag, key] of [
-    ['pay', 'supplierPayRecord'],
+    ['pay', 'supplierPayRegister'],
     ['hold', 'supplierPayHold'],
     ['undo', 'supplierPayUndo'],
     ['release', 'supplierPayRelease'],
