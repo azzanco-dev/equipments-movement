@@ -1,8 +1,8 @@
 import { supabase } from '@/lib/supabase'
 import { unwrapRows } from '@/lib/supabaseResult'
-import type { SupplierPaymentStatus } from '@/lib/supplierInvoices'
+import { toNumber, type SupplierPaymentStatus } from '@/lib/supplierInvoices'
 import { SUPPLIER_INVOICE_BUCKET } from '@/lib/supplierInvoicesData'
-import { SHOW_VOUCHER_NUMBER, type VoucherLine } from '@/lib/supplierPaymentVoucher'
+import { SHOW_VOUCHER_NUMBER, type VoucherLine, type VoucherTotals } from '@/lib/supplierPaymentVoucher'
 
 /**
  * «مستخلص السداد» — the DATA side: everything is read again when the button
@@ -27,6 +27,8 @@ export type VoucherHeadResult =
       status: SupplierPaymentStatus
       filePath: string | null
       fileType: string | null
+      /** The invoice's own stored totals (frozen when it was saved). */
+      totals: VoucherTotals
     }
   /** No number: 0250 not applied yet (the column is missing), or a paid
    *  invoice whose number is still empty. */
@@ -34,11 +36,12 @@ export type VoucherHeadResult =
   | { kind: 'not_paid' }
   | { kind: 'missing' }
 
-const VOUCHER_HEAD_SELECT: string = 'payment_status,file_path,file_type'
-const VOUCHER_HEAD_WITH_NUMBER: string = 'payment_status,voucher_number,file_path,file_type'
+const VOUCHER_HEAD_SELECT: string = 'payment_status,file_path,file_type,subtotal,vat_rate,vat_amount,total'
+const VOUCHER_HEAD_WITH_NUMBER: string =
+  'payment_status,voucher_number,file_path,file_type,subtotal,vat_rate,vat_amount,total'
 
-/** The payment state and the file, read on their own; the number too only
- *  while it is shown (`SHOW_VOUCHER_NUMBER`). */
+/** The payment state, the file and the invoice's stored totals, read on
+ *  their own; the number too only while it is shown (`SHOW_VOUCHER_NUMBER`). */
 export async function fetchVoucherHead(
   invoiceId: string,
   withNumber: boolean = SHOW_VOUCHER_NUMBER,
@@ -59,6 +62,10 @@ export async function fetchVoucherHead(
     voucher_number?: string | null
     file_path: string | null
     file_type: string | null
+    subtotal: number | string | null
+    vat_rate: number | string | null
+    vat_amount: number | string | null
+    total: number | string | null
   }
   if (row.payment_status !== 'paid') return { kind: 'not_paid' }
   if (withNumber && !row.voucher_number) return { kind: 'no_number' }
@@ -68,6 +75,12 @@ export async function fetchVoucherHead(
     status: row.payment_status,
     filePath: row.file_path,
     fileType: row.file_type,
+    totals: {
+      subtotal: toNumber(row.subtotal) ?? 0,
+      vatRate: toNumber(row.vat_rate),
+      vat: toNumber(row.vat_amount) ?? 0,
+      total: toNumber(row.total) ?? 0,
+    },
   }
 }
 

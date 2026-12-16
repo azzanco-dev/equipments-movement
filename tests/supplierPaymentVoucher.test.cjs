@@ -1,11 +1,12 @@
-// «مستخلص السداد» (owner 2026-12-16, «اعتمد النموذج الثاني»; Figma
-// `528:75470`, `529:76402`, the button `527:74805`): the rows from the
-// frozen lines, the layout rule (full rows while the picture keeps 35% of the
-// page, compact while 25%, else its own page), the file name, the data layer
-// (the payment state and the file read on their own, the voucher number only
-// while it is shown, PDF.js loaded only on press), the sheet's
-// content (no totals, no payment block, no signatures), the button's wiring
-// and the copy.
+// «مستخلص السداد» (owner 2026-12-16, «اعتمد النموذج الثاني», then
+// `528:75470` as he edited it, «خذه نفس ماهو»; `529:76402`, the button
+// `527:74805`): the rows from the frozen lines, the layout rule (full rows
+// while the picture keeps 35% of the page, compact while 25%, else its own
+// page), the file name, the data layer (the payment state, the file and the
+// stored totals read on their own, the voucher number only while it is shown,
+// PDF.js loaded only on press), the sheet's content (the picture beside the
+// totals box, no company footer, no payment block, no signatures), the
+// button's wiring and the copy.
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
@@ -160,55 +161,75 @@ test('the work months: the first and the last', () => {
   })
 })
 
-// The drawing's measures (`528:75470`): 1023 px of room on the page, header
-// + parties 201, head 42, a full row 42–55, a compact row 26, the box's own
-// height 50, inner width 690, footer 38, the gap 16; an A4 picture.
+// The drawing's measures (`528:75470` as the owner edited it, 2026-12-16):
+// 1023 px of room on the page, header + parties 201, head 42, a full row
+// 42–55, a compact row 26, the gap 16, the totals box 302 × 135, 44 between
+// it and the picture (so 370 beside it of the 716); an A4 picture.
 const base = {
   page: 1023,
   top: 201,
   head: 42,
   gap: 16,
-  footer: 38,
-  boxChrome: 50,
-  boxWidth: 690,
+  totals: 135,
+  beside: 370,
+  width: 716,
   pageWidth: 793.7,
   aspect: 1 / 1.414,
 }
 
-test('3 units: full rows, one page, the picture about 46% of the page', () => {
+test('3 units: full rows, one page, the picture beside the totals at its widest (370 of 716)', () => {
   const layout = plain(lib.voucherLayout({ ...base, full: [42, 55, 42], compact: [26, 26, 26] }))
   assert.equal(layout.look, 'full')
   assert.deepEqual(layout.pages, [[0, 1, 2]])
   assert.equal(layout.pictureOwnPage, false)
+  assert.equal(layout.picture.width, 370)
   const share = layout.picture.width / base.pageWidth
-  assert.ok(share > 0.44 && share < 0.48, String(share))
+  assert.ok(share > 0.46 && share < 0.47, String(share))
   assert.ok(Math.abs(layout.picture.width / layout.picture.height - base.aspect) < 0.01)
 })
 
 test('8 units with long names: compact rows keep the picture over 25%', () => {
-  // `528:75901` / `529:76402`: the full rows leave 20%, the compact 37%.
+  // `528:75901`: the full rows leave 29%; `529:76402`: the compact 46.5%.
   const layout = plain(lib.voucherLayout({ ...base, top: 235, full: Array(8).fill(50), compact: Array(8).fill(26) }))
   assert.equal(layout.look, 'compact')
   assert.deepEqual(layout.pages, [[0, 1, 2, 3, 4, 5, 6, 7]])
   const share = layout.picture.width / base.pageWidth
-  assert.ok(share > 0.36 && share < 0.38, String(share))
+  assert.ok(share > 0.45 && share < 0.47, String(share))
 })
 
-test('too many units: the table over its pages, the picture alone on the next one at full size', () => {
+test('the switch points measured on the real sheet: full to 8 units, compact to 18, then a page of its own', () => {
+  // The real sheet (2026-12-16): 1018 px of room, the table 204 down, its
+  // head 41, a unit 41 (full) or 26 (compact), 372 beside the totals box.
+  const real = { ...base, page: 1018.2, top: 203.6, head: 41, beside: 372, width: 718 }
+  const at = (n) => plain(lib.voucherLayout({ ...real, full: Array(n).fill(41), compact: Array(n).fill(26) }))
+  assert.equal(at(8).look, 'full')
+  assert.equal(at(9).look, 'compact')
+  assert.equal(at(18).look, 'compact')
+  assert.equal(at(18).pictureOwnPage, false)
+  assert.equal(at(19).pictureOwnPage, true)
+})
+
+test('too many units: the table over its pages with the totals under it, the picture alone on the next one at full size', () => {
   const layout = plain(lib.voucherLayout({ ...base, full: Array(30).fill(42), compact: Array(30).fill(26) }))
   assert.equal(layout.look, 'full')
   assert.equal(layout.pictureOwnPage, true)
   assert.ok(layout.pages.length >= 2)
   assert.deepEqual(layout.pages.flat(), Array.from({ length: 30 }, (_, i) => i))
-  // The whole page but the box's own height, the two gaps and the footer.
-  const width = Math.floor((1023 - 16 - 50 - 16 - 38) * base.aspect)
-  assert.deepEqual(layout.picture, { width, height: Math.floor(width / base.aspect) })
+  // The content's width, the page's height allowing.
+  assert.deepEqual(layout.picture, { width: 716, height: Math.floor(716 / base.aspect) })
 })
 
-test('a landscape picture is never wider than the box', () => {
+test('a landscape picture is never wider than the room beside the totals box', () => {
   const layout = plain(lib.voucherLayout({ ...base, aspect: 1.5, full: [42], compact: [26] }))
-  assert.equal(layout.picture.width, 690)
-  assert.equal(layout.picture.height, 460)
+  assert.equal(layout.picture.width, 370)
+  assert.equal(layout.picture.height, 246)
+})
+
+test('the totals box keeps its room: rows that leave less than its height move the last unit on', () => {
+  // 18 rows of 42 leave 1023 - 201 - 42 - 756 = 24 for the gap and the box.
+  const layout = plain(lib.voucherLayout({ ...base, aspect: null, full: Array(18).fill(42), compact: Array(18).fill(26) }))
+  assert.equal(layout.pages.length, 2)
+  assert.deepEqual(layout.pages[1], [17])
 })
 
 test('no file: no picture, the full rows over as many pages as they need', () => {
@@ -221,8 +242,10 @@ test('no file: no picture, the full rows over as many pages as they need', () =>
 
 test('the data layer: the number only while shown, 42703 = no number, the file through a five-minute link', () => {
   const data = read('src', 'lib', 'supplierPaymentVoucherData.ts')
-  assert.match(data, /const VOUCHER_HEAD_SELECT: string = 'payment_status,file_path,file_type'/)
-  assert.match(data, /const VOUCHER_HEAD_WITH_NUMBER: string = 'payment_status,voucher_number,file_path,file_type'/)
+  assert.match(data, /const VOUCHER_HEAD_SELECT: string = 'payment_status,file_path,file_type,subtotal,vat_rate,vat_amount,total'/)
+  assert.match(data, /'payment_status,voucher_number,file_path,file_type,subtotal,vat_rate,vat_amount,total'/)
+  // The totals are the invoice's own stored figures, read with the state.
+  assert.match(data, /subtotal: toNumber\(row\.subtotal\) \?\? 0,\s+vatRate: toNumber\(row\.vat_rate\),\s+vat: toNumber\(row\.vat_amount\) \?\? 0,\s+total: toNumber\(row\.total\) \?\? 0,/)
   assert.match(data, /withNumber: boolean = SHOW_VOUCHER_NUMBER/)
   assert.match(data, /\.select\(withNumber \? VOUCHER_HEAD_WITH_NUMBER : VOUCHER_HEAD_SELECT\)/)
   assert.match(data, /if \(withNumber && \(error as \{ code\?: string \}\)\.code === '42703'\) return \{ kind: 'no_number' \}/)
@@ -254,15 +277,26 @@ test('PDF.js: a dependency loaded only by pdfFirstPage, through a dynamic import
   assert.deepEqual(users.map((f) => path.relative(ROOT, f).replace(/\\/g, '/')), ['src/lib/pdfFirstPage.ts'])
 })
 
-test('the sheet: the header with the number, the parties, the table, the picture box; no totals, no payment, no signatures', () => {
+test('the sheet: the header, the parties, the table, then the picture beside the totals box; no footer, no payment, no signatures', () => {
   const sheet = read('src', 'components', 'supplierInvoices', 'SupplierPaymentVoucherPrintSheet.tsx')
-  for (const key of ['supplierVoucherTitle', 'supplierVoucherIssueDate', 'supplierStmtMonth', 'supplierPoSupplier', 'supplierVoucherCr', 'supplierVoucherVatNumber', 'supplierStmtIban', 'supplierVoucherEquipment', 'supplierVoucherProject', 'supplierStmtUnit', 'supplierStmtQuantity', 'supplierStmtUnitPrice', 'supplierVoucherDue', 'supplierVoucherImage'])
+  for (const key of ['supplierVoucherTitle', 'supplierVoucherIssueDate', 'supplierStmtMonth', 'supplierPoSupplier', 'supplierVoucherCr', 'supplierVoucherVatNumber', 'supplierStmtIban', 'supplierVoucherEquipment', 'supplierVoucherProject', 'supplierStmtUnit', 'supplierStmtQuantity', 'supplierStmtUnitPrice', 'supplierVoucherDue', 'supplierVoucherAmountPaid'])
     assert.ok(sheet.includes(`'${key}'`) || sheet.includes(`"${key}"`), key)
-  for (const gone of ['supplierPoPrintTotal', 'supplierPoPrintVat', 'supplierPayDate', 'supplierPayRecordedBy', 'Prepared', 'اعده', 'اعتمده'])
-    assert.ok(!sheet.includes(gone), gone)
-  // The statement's footer, page CSS and constants are shared.
-  assert.match(sheet, /CompanyFooter,[\s\S]*from '\.\/SupplierStatementPrintSheet'/)
+  // The owner's edited frame (2026-12-16): no box «صورة فاتورة المورد», no
+  // company footer; no payment block and no signatures.
+  for (const gone of ['supplierVoucherImage', 'CompanyFooter', 'COMPANY_PROFILE', 'supplierPayDate', 'supplierPayRecordedBy', 'Prepared', 'اعده', 'اعتمده'])
+    assert.ok(!new RegExp(`\\b${gone}\\b`).test(sheet), gone)
+  // The statement's totals box, page CSS and constants are shared; its
+  // figures are the invoice's stored totals.
+  assert.match(sheet, /TotalsBox,[\s\S]*from '\.\/SupplierStatementPrintSheet'/)
+  assert.match(sheet, /<TotalsBox\s+subtotal=\{totals\.subtotal\}\s+vat=\{totals\.vat\}\s+total=\{totals\.total\}\s+rate=\{totals\.vatRate \?\? undefined\}\s+totalKey="supplierVoucherAmountPaid"/)
   assert.match(sheet, /quotationPageCss\(issuedAt, 'both'\)/)
+  // One row under the table: the picture first (the start, the right),
+  // the totals box last, both from the top; 44 between them.
+  assert.match(sheet, /const PICTURE_GAP_PX = 44/)
+  assert.match(sheet, /beside: width - totalsWidth - PICTURE_GAP_PX/)
+  const row = sheet.slice(sheet.indexOf('{page === tableLast && ('), sheet.indexOf('{pictureLast && page === last'))
+  assert.match(row, /className="flex break-inside-avoid items-start justify-between"/)
+  assert.ok(row.indexOf('<VoucherPictureImage') < row.indexOf('<VoucherTotalsBox'))
   // Print waits for the picture to load and decode.
   assert.match(sheet, /if \(picture && !pictureSettled && !pictureRef\.current\?\.complete\) return/)
   assert.match(sheet, /pictureRef\.current\.decode\(\)/)
@@ -274,7 +308,10 @@ test('the sheet: the header with the number, the parties, the table, the picture
   assert.match(sheet, /full: \[24, 180, 180, 52, 60, 100, 120\]/)
   assert.match(sheet, /compact: \[24, 120, 240, 52, 60, 100, 120\]/)
   // object-contain: the picture is never cropped or stretched.
-  assert.match(sheet, /className="block border object-contain"/)
+  assert.match(sheet, /className="block shrink-0 border object-contain"/)
+  // The statement keeps its footer.
+  const statement = read('src', 'components', 'supplierInvoices', 'SupplierStatementPrintSheet.tsx')
+  assert.match(statement, /<CompanyFooter company=\{company\} \/>/)
 })
 
 test('the button: in the payment card of a paid invoice, for purchasing.view; refusals are toasts', () => {
@@ -301,7 +338,7 @@ test('the button: in the payment card of a paid invoice, for purchasing.view; re
 
 test('the copy: Arabic and English together, no hamza on alif, no banned phrases', () => {
   const tr = read('src', 'i18n', 'translations.ts')
-  const keys = ['supplierVoucherPrint', 'supplierVoucherTitle', 'supplierVoucherIssueDate', 'supplierVoucherEquipment', 'supplierVoucherProject', 'supplierVoucherDue', 'supplierVoucherCr', 'supplierVoucherVatNumber', 'supplierVoucherImage', 'supplierVoucherNoNumber', 'supplierVoucherNotPaid', 'supplierVoucherFileFailed', 'supplierVoucherFailed']
+  const keys = ['supplierVoucherPrint', 'supplierVoucherTitle', 'supplierVoucherIssueDate', 'supplierVoucherEquipment', 'supplierVoucherProject', 'supplierVoucherDue', 'supplierVoucherCr', 'supplierVoucherVatNumber', 'supplierVoucherAmountPaid', 'supplierVoucherNoNumber', 'supplierVoucherNotPaid', 'supplierVoucherFileFailed', 'supplierVoucherFailed']
   for (const key of keys) {
     const lines = tr.split('\n').filter((l) => l.trim().startsWith(`${key}:`))
     assert.equal(lines.length, 2, key)
@@ -332,18 +369,31 @@ test('the voucher number is hidden: the switch is off and the press reads no num
     loadLib('supplierPaymentVoucherData', {
       '@/lib/supabase': { supabase: client },
       '@/lib/supabaseResult': { unwrapRows: (r) => r.data },
+      '@/lib/supplierInvoices': invoices,
       '@/lib/supplierInvoicesData': { SUPPLIER_INVOICE_BUCKET: 'supplier-invoices' },
       '@/lib/supplierPaymentVoucher': lib,
     })
   // A paid invoice without a number still prints (no refusal), and the
   // number is neither asked for nor passed on.
-  const paid = load(answer({ payment_status: 'paid', file_path: 'a/b.pdf', file_type: 'application/pdf' }))
+  const paid = load(
+    answer({
+      payment_status: 'paid',
+      file_path: 'a/b.pdf',
+      file_type: 'application/pdf',
+      subtotal: '64620.00',
+      vat_rate: '15.00',
+      vat_amount: '9693.00',
+      total: '74313.00',
+    }),
+  )
   assert.deepEqual(JSON.parse(JSON.stringify(await paid.fetchVoucherHead('inv'))), {
     kind: 'ok',
     number: null,
     status: 'paid',
     filePath: 'a/b.pdf',
     fileType: 'application/pdf',
+    // The invoice's own stored totals.
+    totals: { subtotal: 64620, vatRate: 15, vat: 9693, total: 74313 },
   })
   // A database answering 42703 is an error, not «no number», while hidden.
   const broken = load(answer(null, { code: '42703', message: 'x' }))

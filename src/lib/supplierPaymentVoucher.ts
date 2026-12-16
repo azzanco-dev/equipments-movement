@@ -8,15 +8,29 @@ import {
 } from '@/lib/supplierInvoices'
 
 /**
- * «مستخلص السداد» (owner 2026-12-16, «اعتمد النموذج الثاني»; Figma
- * `528:75470`, `529:76402`, the button on the paid invoice `527:74805`):
- * the sheet of a PAID supplier invoice — the header with its number
- * (MS-2026-0001, migration 0250), the supplier and its bank account, the
- * units table and the box «صورة فاتورة المورد» holding the picture of the
- * supplier's invoice alone. No totals, no payment block and no signatures
- * («احتاج الصورة فقط بدون التفاصيل حقها», «بدون اعده وراجعه واعتمده»).
- * The pure rules: the rows from the frozen lines and the layout.
+ * «مستخلص السداد» (owner 2026-12-16, «اعتمد النموذج الثاني», then the frame
+ * `528:75470` as he edited it himself the same day, «خذه نفس ماهو»; also
+ * `528:75901`, `529:76402`, the button on the paid invoice `527:74805`):
+ * the sheet of a supplier invoice — the header (its number while shown,
+ * MS-2026-0001, migration 0250), the supplier and its bank account, the
+ * units table, then one row: the picture of the supplier's invoice at the
+ * start and the totals box at the end; no company footer, no payment block
+ * and no signatures («احتاج الصورة فقط بدون التفاصيل حقها», «بدون اعده
+ * وراجعه واعتمده»). The pure rules: the rows from the frozen lines and the
+ * layout.
  */
+
+/** The invoice's own stored totals (0239: subtotal = the sum of its lines,
+ *  vat_amount = round(subtotal × vat_rate / 100, 2), total), never summed
+ *  again from the rows. */
+export interface VoucherTotals {
+  subtotal: number
+  /** The stored rate in percent; null falls back to the current 15. */
+  vatRate: number | null
+  vat: number
+  /** With VAT: «المبلغ المسدد». */
+  total: number
+}
 
 /** A frozen line with what the sheet adds to the page's read. */
 export interface VoucherLine extends SupplierInvoiceLine {
@@ -148,7 +162,10 @@ export function voucherFileName(party: string, number: string): string {
 export type VoucherRowLook = 'full' | 'compact'
 
 /** The picture keeps the full rows while its width is at least 35% of the
- *  page; under 25% with the compact rows too, it takes a page of its own. */
+ *  page; under 25% with the compact rows too, it takes a page of its own.
+ *  Measured again with the edited frame (2026-12-16, the picture beside the
+ *  totals box, no footer): at most 370 px (46.6%) beside the box; the full
+ *  rows hold up to 8 units of 41 px, the compact up to 18 (26 px). */
 export const VOUCHER_FULL_MIN = 0.35
 export const VOUCHER_COMPACT_MIN = 0.25
 
@@ -165,12 +182,13 @@ export interface VoucherLayoutInput {
   compact: readonly number[]
   /** The gap between the blocks of the sheet. */
   gap: number
-  /** The company footer. */
-  footer: number
-  /** The picture box's own height around the picture (border, padding,
-   *  heading and its gap) and its inner width. */
-  boxChrome: number
-  boxWidth: number
+  /** The totals box's height. */
+  totals: number
+  /** The width beside the totals box (the content less the box and the gap
+   *  between them): the most the picture takes under the table. */
+  beside: number
+  /** The content's width: the picture on a page of its own. */
+  width: number
   /** The page's width, for the share of the picture. */
   pageWidth: number
   /** The picture's width ÷ height; null when the invoice has no file. */
@@ -222,25 +240,28 @@ function paginate(page: number, top: number, head: number, groups: readonly numb
 /**
  * The layout decided by the measured parts (owner 2026-12-16, with the
  * approval: «Many units: the table switches to one line per unit so the
- * picture stays readable»): one page with the full rows while the picture
- * there is at least 35% of the page wide; else one page with the compact
- * rows while it is at least 25%; else the table (full rows) runs over as
- * many pages as it needs and the picture goes alone on the next page at its
- * full size, the footer under it. Without a file there is no picture box:
- * the full rows over as many pages as they need, the footer on the last.
+ * picture stays readable»). Under the table one row: the picture at the
+ * start, as large as the room beside the totals box and above the page line
+ * allows, the totals box at the end, both from the top. One page with the
+ * full rows while the picture there is at least 35% of the page wide; else
+ * one page with the compact rows while it is at least 25%; else the table
+ * (full rows) over as many pages as it needs with the totals box under it,
+ * and the picture alone on the next page at the content's full size.
+ * Without a file: the full rows over as many pages as they need, the totals
+ * box alone at the end under them.
  */
 export function voucherLayout(input: VoucherLayoutInput): VoucherLayout {
-  const { page, top, head, full, compact, gap, footer, boxChrome, boxWidth, pageWidth, aspect } = input
+  const { page, top, head, full, compact, gap, totals, beside, width, pageWidth, aspect } = input
   if (aspect === null || !(aspect > 0))
     return {
       look: 'full',
-      pages: paginate(page, top, head, full, gap + footer),
+      pages: paginate(page, top, head, full, gap + totals),
       pictureOwnPage: false,
       picture: null,
     }
   const onePage = (rows: readonly number[]) => {
-    const room = page - top - head - sum(rows) - gap - boxChrome - gap - footer
-    return fit(aspect, boxWidth, room)
+    const room = page - top - head - sum(rows) - gap
+    return room < totals ? { width: 0, height: 0 } : fit(aspect, beside, room)
   }
   const all = full.map((_, index) => index)
   for (const [look, rows, min] of [
@@ -253,9 +274,9 @@ export function voucherLayout(input: VoucherLayoutInput): VoucherLayout {
   }
   return {
     look: 'full',
-    pages: paginate(page, top, head, full, 0),
+    pages: paginate(page, top, head, full, gap + totals),
     pictureOwnPage: true,
-    picture: fit(aspect, boxWidth, page - gap - boxChrome - gap - footer),
+    picture: fit(aspect, width, page),
   }
 }
 

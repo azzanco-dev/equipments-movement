@@ -297,7 +297,33 @@ function StatementTable({
 }
 
 function Totals({ statement, measuring = false }: { statement: Statement; measuring?: boolean }) {
-  const rate = String(SUPPLIER_VAT_RATE)
+  return (
+    <div
+      data-statement={measuring ? 'totals' : undefined}
+      className="flex break-inside-avoid justify-end"
+      style={{ marginTop: TOTALS_GAP_PX }}
+    >
+      <TotalsBox subtotal={statement.subtotal} vat={statement.vat} total={statement.total} />
+    </div>
+  )
+}
+
+/** The totals box (302 wide, a leader to each figure, the riyal on every
+ *  line), shared with «مستخلص السداد», whose last line is «المبلغ المسدد». */
+export function TotalsBox({
+  subtotal,
+  vat,
+  total,
+  rate = SUPPLIER_VAT_RATE,
+  totalKey = 'supplierPoPrintTotal',
+}: {
+  subtotal: number
+  vat: number
+  total: number
+  rate?: number
+  totalKey?: TranslationKey
+}) {
+  const percent = String(rate)
   const row = (
     label: [string, string],
     value: number,
@@ -319,25 +345,17 @@ function Totals({ statement, measuring = false }: { statement: Statement; measur
     </div>
   )
   return (
-    <div
-      data-statement={measuring ? 'totals' : undefined}
-      className="flex break-inside-avoid justify-end"
-      style={{ marginTop: TOTALS_GAP_PX }}
-    >
-      <dl className="m-0 w-[302px] space-y-2 rounded border p-3">
-        {row([ar('supplierPoPrintBeforeVat'), en('supplierPoPrintBeforeVat')], statement.subtotal)}
-        {row(
-          [
-            ar('supplierPoPrintVat').replace('{rate}', rate),
-            en('supplierPoPrintVat').replace('{rate}', rate),
-          ],
-          statement.vat,
-        )}
-        {row([ar('supplierPoPrintTotal'), en('supplierPoPrintTotal')], statement.total, {
-          final: true,
-        })}
-      </dl>
-    </div>
+    <dl className="m-0 w-[302px] shrink-0 space-y-2 rounded border p-3">
+      {row([ar('supplierPoPrintBeforeVat'), en('supplierPoPrintBeforeVat')], subtotal)}
+      {row(
+        [
+          ar('supplierPoPrintVat').replace('{rate}', percent),
+          en('supplierPoPrintVat').replace('{rate}', percent),
+        ],
+        vat,
+      )}
+      {row([ar(totalKey), en(totalKey)], total, { final: true })}
+    </dl>
   )
 }
 

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { translations, type TranslationKey } from '@/i18n/translations'
 import { supplierPoSupplierNames } from '@/lib/purchasing'
 import type { SupplierInvoiceRow } from '@/lib/supplierInvoices'
-import { SHOW_VOUCHER_NUMBER, type VoucherLine } from '@/lib/supplierPaymentVoucher'
+import { SHOW_VOUCHER_NUMBER, type VoucherLine, type VoucherTotals } from '@/lib/supplierPaymentVoucher'
 import {
   fetchVoucherHead,
   fetchVoucherLines,
@@ -20,6 +20,7 @@ interface Prepared {
   names: { ar: string; en: string | null }
   supplier: VoucherSupplier | null
   lines: VoucherLine[]
+  totals: VoucherTotals
   picture: VoucherPicture | null
 }
 
@@ -52,7 +53,7 @@ const en = (key: TranslationKey) => translations.en[key]
  * what failed. The voucher number (0250) is read only while
  * SHOW_VOUCHER_NUMBER is on (hidden for now); a file that cannot be read or
  * rendered fails the print, never a sheet with a broken picture; an invoice
- * with no file prints without the picture box.
+ * with no file prints the totals box alone.
  */
 export function useSupplierVoucher(): {
   /** A sheet is being prepared or printed. */
@@ -105,7 +106,15 @@ export function useSupplierVoucher(): {
         picture?.release()
         return { ok: false, reason: 'other' }
       }
-      setPrepared({ invoiceNumber: invoice.invoice_number, number: head.number, names, supplier, lines, picture })
+      setPrepared({
+        invoiceNumber: invoice.invoice_number,
+        number: head.number,
+        names,
+        supplier,
+        lines,
+        totals: head.totals,
+        picture,
+      })
       picture = null
       sheetUp = true
       return { ok: true }
@@ -128,6 +137,7 @@ export function useSupplierVoucher(): {
       names={prepared.names}
       supplier={prepared.supplier}
       lines={prepared.lines}
+      totals={prepared.totals}
       picture={prepared.picture}
       onDone={() => {
         setPrepared(null)

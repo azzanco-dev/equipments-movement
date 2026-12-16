@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { translations, type TranslationKey } from '@/i18n/translations'
 import { bankLogoOf } from '@/lib/bankLogos'
-import { COMPANY_PROFILE, type CompanyProfile } from '@/lib/companyProfile'
 import { formatDate } from '@/lib/dateFormat'
 import { formatIban } from '@/lib/partyFields'
 import { printIssuedAtLabel, quotationPageCss } from '@/lib/quotationPrint'
@@ -18,23 +17,27 @@ import {
   type VoucherLine,
   type VoucherRow,
   type VoucherRowLook,
+  type VoucherTotals,
 } from '@/lib/supplierPaymentVoucher'
 import type { VoucherSupplier } from '@/lib/supplierPaymentVoucherData'
 import {
   AFTERPRINT_FALLBACK_MS,
-  CompanyFooter,
   Money,
   PAD_BOTTOM_MM,
   PAD_TOP_MM,
   PAGE_BOX_MM,
   plateOrChassis,
   SLACK_PX,
+  TotalsBox,
   WithRiyal,
 } from './SupplierStatementPrintSheet'
 
 /** The gap between the blocks of the drawing (header, parties, table, the
- *  picture box, the footer). */
+ *  row of the picture and the totals). */
 const GAP_PX = 16
+/** Between the totals box and the picture (the edited frame: the box 302,
+ *  the gap 44, the picture 370 of the 716). */
+const PICTURE_GAP_PX = 44
 /** A4's width in CSS pixels: the picture's share is of this. */
 const PAGE_WIDTH_PX = 210 * STATEMENT_MM
 
@@ -77,9 +80,11 @@ export interface SupplierPaymentVoucherPrintSheetProps {
   supplier: VoucherSupplier | null
   /** The invoice's frozen lines. */
   lines: readonly VoucherLine[]
-  /** The picture of the supplier's invoice; null without a file (no box). */
+  /** The invoice's own stored totals. */
+  totals: VoucherTotals
+  /** The picture of the supplier's invoice; null without a file (the totals
+   *  box alone). */
   picture: VoucherPictureSource | null
-  company?: CompanyProfile
   /** The issue date and time (now by default). */
   now?: Date
   /** False only for the visual check: the sheet shows and never prints. */
@@ -254,56 +259,45 @@ function VoucherTable({
   )
 }
 
-/** «صورة فاتورة المورد»: the heading, then the picture alone, centred. */
-function PictureBox({
+/** The picture of the supplier's invoice alone, in its thin frame, its own
+ *  proportion kept (never cropped or stretched). */
+function VoucherPictureImage({
   picture,
   size,
-  measuring = false,
   pictureRef,
   onSettled,
 }: {
-  picture: VoucherPictureSource | null
-  size: { width: number; height: number } | null
-  measuring?: boolean
+  picture: VoucherPictureSource
+  size: { width: number; height: number }
   pictureRef?: Ref<HTMLImageElement>
   onSettled?: () => void
 }) {
   return (
-    <section
-      data-voucher={measuring ? 'box' : undefined}
-      className={`flex break-inside-avoid flex-col gap-2.5 rounded border p-3 ${
-        measuring ? '' : 'flex-1'
-      }`}
-      style={{ marginTop: GAP_PX }}
-    >
-      <h2 className="flex items-baseline gap-1 text-[11px] font-normal leading-[14px] text-muted">
-        <span>{ar('supplierVoucherImage')}</span>
-        <span className="text-border">/</span>
-        <bdi dir="ltr" className="text-[10px]">
-          {en('supplierVoucherImage')}
-        </bdi>
-      </h2>
-      {measuring ? (
-        <div data-voucher="box-inner" className="h-0 w-full" />
-      ) : (
-        picture &&
-        size && (
-          <div className="flex min-h-0 flex-1 items-center justify-center">
-            <img
-              ref={pictureRef}
-              src={picture.src}
-              alt=""
-              width={size.width}
-              height={size.height}
-              onLoad={onSettled}
-              onError={onSettled}
-              className="block border object-contain"
-              style={{ width: size.width, height: size.height }}
-            />
-          </div>
-        )
-      )}
-    </section>
+    <img
+      ref={pictureRef}
+      src={picture.src}
+      alt=""
+      width={size.width}
+      height={size.height}
+      onLoad={onSettled}
+      onError={onSettled}
+      className="block shrink-0 border object-contain"
+      style={{ width: size.width, height: size.height }}
+    />
+  )
+}
+
+/** «الاجمالي قبل الضريبة», the VAT, «المبلغ المسدد»: the invoice's own
+ *  stored figures in the statement's totals box. */
+function VoucherTotalsBox({ totals }: { totals: VoucherTotals }) {
+  return (
+    <TotalsBox
+      subtotal={totals.subtotal}
+      vat={totals.vat}
+      total={totals.total}
+      rate={totals.vatRate ?? undefined}
+      totalKey="supplierVoucherAmountPaid"
+    />
   )
 }
 
@@ -319,8 +313,9 @@ function measure(root: HTMLElement, aspect: number | null): VoucherLayout {
         page.getBoundingClientRect().top -
         PAD_TOP_MM * STATEMENT_MM
       : 0
-  const box = root.querySelector('[data-voucher="box"]')
-  const inner = root.querySelector('[data-voucher="box-inner"]')
+  const width = table ? table.getBoundingClientRect().width : 0
+  const totals = root.querySelector('[data-voucher="totals"]')
+  const totalsWidth = totals ? totals.getBoundingClientRect().width : 0
   return voucherLayout({
     page: (PAGE_BOX_MM - PAD_TOP_MM - PAD_BOTTOM_MM) * STATEMENT_MM - SLACK_PX,
     top,
@@ -328,33 +323,36 @@ function measure(root: HTMLElement, aspect: number | null): VoucherLayout {
     full: [...root.querySelectorAll('[data-voucher="full-group"]')].map(height),
     compact: [...root.querySelectorAll('[data-voucher="compact-group"]')].map(height),
     gap: GAP_PX,
-    footer: height(root.querySelector('[data-statement="footer"]')),
-    boxChrome: height(box),
-    boxWidth: inner ? inner.getBoundingClientRect().width : 0,
+    totals: height(totals),
+    beside: width - totalsWidth - PICTURE_GAP_PX,
+    width,
     pageWidth: PAGE_WIDTH_PX,
     aspect,
   })
 }
 
 /**
- * «مستخلص السداد» (owner 2026-12-16, «اعتمد النموذج الثاني»; Figma
- * `528:75470` and `529:76402`): the sheet of a PAID supplier invoice,
- * printed through the browser as the «مستخلص» of the waiting units is
- * (portaled to body, hidden on screen, the shared `po-print-sheet` rule,
- * the page line of `quotationPageCss`, unmounted on `afterprint`) and
- * sharing its company footer and its two-step layout: a hidden copy is
- * measured once, then `voucherLayout` decides the rows (full while the
- * picture keeps 35% of the page's width, compact while it keeps 25%, else
- * the table over its pages and the picture alone on the next one).
+ * «مستخلص السداد» (owner 2026-12-16, «اعتمد النموذج الثاني», then the frame
+ * `528:75470` as he edited it himself, «خذه نفس ماهو»; many units
+ * `529:76402`): the sheet of a supplier invoice, printed through the browser
+ * as the «مستخلص» of the waiting units is (portaled to body, hidden on
+ * screen, the shared `po-print-sheet` rule, the page line of
+ * `quotationPageCss`, unmounted on `afterprint`) and sharing its totals box
+ * and its two-step layout: a hidden copy is measured once, then
+ * `voucherLayout` decides the rows (full while the picture keeps 35% of the
+ * page's width, compact while it keeps 25%, else the table over its pages
+ * and the picture alone on the next one).
  *
  * The sheet: the logo, «مستخلص السداد / Payment Voucher» (and its number
- * when shown), the work month and the issue date; the supplier (its numbers when stored) and
- * its bank account; the units table (# | المعدة | المشروع | الوحدة |
- * الكمية | سعر الوحدة | المستحق قبل الضريبة) from the frozen lines; the box
- * «صورة فاتورة المورد» holding the picture alone; the company footer and
- * the page line. No totals, no payment block, no signatures (the approved
- * drawing). Nothing is fetched here: the picture comes ready and decoded,
- * and print waits for its element to load.
+ * when shown), the work month and the issue date; the supplier (its numbers
+ * when stored) and its bank account; the units table (# | المعدة | المشروع |
+ * الوحدة | الكمية | سعر الوحدة | المستحق قبل الضريبة) from the frozen lines;
+ * then one row: the picture of the supplier's invoice at the start (its
+ * right edge on the table's) and the totals box at the end, both from the
+ * top — «الاجمالي قبل الضريبة», the VAT and «المبلغ المسدد», the invoice's own
+ * stored totals. No company footer (the sheet ends with the page line), no
+ * payment block, no signatures. Nothing is fetched here: the picture comes
+ * ready and decoded, and print waits for its element to load.
  */
 export function SupplierPaymentVoucherPrintSheet({
   number,
@@ -362,8 +360,8 @@ export function SupplierPaymentVoucherPrintSheet({
   names,
   supplier,
   lines,
+  totals,
   picture,
-  company = COMPANY_PROFILE,
   now,
   print = true,
   onDone,
@@ -583,9 +581,9 @@ export function SupplierPaymentVoucherPrintSheet({
           {top(true)}
           <VoucherTable groups={groups} look="full" measuring="full" />
           <VoucherTable groups={groups} look="compact" measuring="compact" />
-          <PictureBox picture={null} size={null} measuring />
-          <div style={{ height: GAP_PX }} />
-          <CompanyFooter company={company} measuring />
+          <div data-voucher="totals" className="w-fit">
+            <VoucherTotalsBox totals={totals} />
+          </div>
         </div>
       </div>,
       document.body,
@@ -594,6 +592,7 @@ export function SupplierPaymentVoucherPrintSheet({
   const pictureLast = Boolean(picture) && layout.pictureOwnPage
   const sheets: number[][] = pictureLast ? [...layout.pages, []] : layout.pages
   const last = sheets.length - 1
+  const tableLast = layout.pages.length - 1
   return createPortal(
     <div
       className="po-print-sheet print-export hidden bg-bg text-fg [-webkit-print-color-adjust:exact] [print-color-adjust:exact]"
@@ -613,21 +612,37 @@ export function SupplierPaymentVoucherPrintSheet({
           {indexes.length > 0 && (
             <VoucherTable groups={indexes.map((index) => groups[index])} look={layout.look} />
           )}
-          {page === last && (
-            <>
-              {picture && layout.picture ? (
-                <PictureBox
+          {/* Under the table: the picture at the start, the totals box at
+              the end, both from the top; the totals box alone without a
+              file or when the picture takes a page of its own. */}
+          {page === tableLast && (
+            <div
+              className="flex break-inside-avoid items-start justify-between"
+              style={{ marginTop: GAP_PX }}
+            >
+              {picture && layout.picture && !pictureLast ? (
+                <VoucherPictureImage
                   picture={picture}
                   size={layout.picture}
                   pictureRef={pictureRef}
                   onSettled={() => setPictureSettled(true)}
                 />
               ) : (
-                <div className="flex-1" />
+                <span />
               )}
-              <div className="shrink-0" style={{ height: GAP_PX }} />
-              <CompanyFooter company={company} />
-            </>
+              <VoucherTotalsBox totals={totals} />
+            </div>
+          )}
+          {pictureLast && page === last && picture && layout.picture && (
+            // Alone on its page, from the start edge as under the table.
+            <div className="flex">
+              <VoucherPictureImage
+                picture={picture}
+                size={layout.picture}
+                pictureRef={pictureRef}
+                onSettled={() => setPictureSettled(true)}
+              />
+            </div>
           )}
         </section>
       ))}

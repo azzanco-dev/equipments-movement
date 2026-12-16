@@ -4031,6 +4031,7 @@ export const translations = {
     supplierVoucherNotPaid: 'الفاتورة لم تعد مسددة، فلا يطبع لها مستخلص سداد.',
     supplierVoucherFileFailed: 'تعذر قراءة ملف فاتورة المورد لعرض صورته. افتح الملف من «عرض الملف» وتاكد منه، او ارفعه من جديد.',
     supplierVoucherFailed: 'تعذر تجهيز مستخلص السداد، حاول مرة اخرى.',
+    supplierVoucherAmountPaid: 'المبلغ المسدد',
     supplierExportMonthPrice: 'سعر الشهر',
     supplierPoErrorMonthPriceConflict: 'المعدة لها سعر شهر اقل من سعر امر الشراء في شهر ما انفوتر. شيل سعر الشهر من استحقاقات الموردين اول، او خل السعر اعلى منه وبنفس الوحدة.',
     // end supplier invoices (0239)
@@ -9204,6 +9205,7 @@ export const translations = {
     supplierVoucherNotPaid: 'The invoice is no longer paid, so it has no payment voucher.',
     supplierVoucherFileFailed: 'Could not read the supplier invoice file to picture it. Open it from «View file» and check it, or upload it again.',
     supplierVoucherFailed: 'Could not prepare the payment voucher. Try again.',
+    supplierVoucherAmountPaid: 'Amount paid',
     supplierExportMonthPrice: 'Month price',
     supplierPoErrorMonthPriceConflict: 'The unit has a month price below this purchase order price in a month not yet invoiced. Clear the month price in supplier dues first, or keep the price above it in the same unit.',
     // end supplier invoices (0239)
