@@ -97,8 +97,8 @@ const PARAM_MONTH = 'month'
 const PARAM_COMPANY = 'company'
 const PARAM_PROJECT = 'project'
 /** «فلتر الحالة» of the units (owner 2026-12-16): `recorded`,
- *  `unrecorded`, `invoiced` or `uninvoiced`, absent = «الكل»; kept on a
- *  change of project or month. */
+ *  `unrecorded`, `invoiced` or `uninvoiced`, absent = «الكل»; a change of
+ *  project opens on «الكل» again, a change of month keeps it. */
 const PARAM_STATE = 'state'
 const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/
 /** How long a unit found by the search stays marked. */
@@ -423,6 +423,7 @@ function HoursHub() {
     setParams({
       [PARAM_COMPANY]: row.company_id,
       [PARAM_PROJECT]: row.project_id,
+      [PARAM_STATE]: null,
     })
   }
   const selectMonth = async (next: MonthKey) => {
@@ -475,6 +476,7 @@ function HoursHub() {
       setParams({
         [PARAM_COMPANY]: next.company_id,
         [PARAM_PROJECT]: next.project_id,
+        [PARAM_STATE]: null,
       })
   }
 

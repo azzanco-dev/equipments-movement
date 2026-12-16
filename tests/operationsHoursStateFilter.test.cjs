@@ -101,8 +101,14 @@ test('the screen keeps the chip in the URL and select-all follows it', () => {
   assert.match(screen, /const PARAM_STATE = 'state'/)
   assert.match(screen, /parseHoursStateFilter\(params\.get\(PARAM_STATE\)\)/)
   assert.match(screen, /setParams\(\{ \[PARAM_STATE\]: value \}\)/)
-  // A change of project or month does not drop it.
-  assert.doesNotMatch(screen, /\[PARAM_STATE\]: null/)
+  // A change of PROJECT opens on «الكل» again (owner 2026-12-16, «الاختيار
+  // يصير الكل لما اغير المشروع»): both project changes clear it; a change of
+  // month keeps it.
+  assert.equal(
+    (screen.match(/\[PARAM_PROJECT\]: (?:row|next)\.project_id,\s+\[PARAM_STATE\]: null,/g) ?? []).length,
+    2,
+  )
+  assert.doesNotMatch(screen, /\[PARAM_MONTH\]: next,?\s+\[PARAM_STATE\]/)
   assert.match(screen, /slotSelectable\(row\) &&\s+slotMatchesState\(row, stateChoice\)/)
   assert.doesNotMatch(screen, /PARAM_RECORDED|PARAM_INVOICED/)
 })
