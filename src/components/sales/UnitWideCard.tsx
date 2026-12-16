@@ -15,6 +15,11 @@ import {
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import { formatDate } from '@/lib/dateFormat'
+import { MovementNoteMark } from '@/components/movement/MovementNoteMark'
+import {
+  hasMovementNotes,
+  type MovementVisitNotes,
+} from '@/lib/movementNotes'
 
 /** A PO number on the card: a real link when the shell opens its page. */
 export interface UnitWideCardPo {
@@ -67,6 +72,10 @@ export interface UnitWideCardProps {
   /** A badge at the top end of the card on a phone, beside the identity
    *  (below `lg` only: from `lg` the page shows it in its `end` block). */
   badge?: ReactNode
+  /** The notes of the visit's entry and exit (owner 2026-12-16): from `lg`
+   *  a grey «!» after the date of the movement that has one; below `lg`,
+   *  where the dates are hidden, one mark after the unit with both. */
+  notes?: MovementVisitNotes | null
 }
 
 /** The widths the card and its header row share. */
@@ -124,8 +133,10 @@ export function UnitWideCard({
   selected = false,
   end,
   badge,
+  notes,
 }: UnitWideCardProps) {
   const { t } = useI18n()
+  const noted = hasMovementNotes(notes)
 
   const onCardClick = (event: MouseEvent<HTMLDivElement>) => {
     if (hitsControl(event.target)) return
@@ -157,12 +168,21 @@ export function UnitWideCard({
       <div className="flex min-w-0 items-start gap-3 lg:contents">
         {selection}
         {/* The identity: the code, then the type and the plate under it; on
-            a phone the plate sits beside the code and the type under them. */}
+            a phone the plate sits beside the code and the type under them.
+            With a movement note, below lg (no dates there) the grey mark
+            follows the identity's first line; from lg the box is `contents`
+            and the marks sit after the dates. */}
+        <span
+          className={
+            noted ? 'flex min-w-0 flex-1 items-start lg:contents' : 'contents'
+          }
+        >
         <AppLink
           href={href}
           onNavigate={onOpen}
           className={cn(
-            'group/unit flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 rounded-sm text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:flex-none lg:flex-col lg:items-start lg:gap-x-0',
+            'group/unit flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 rounded-sm text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:flex-none lg:flex-col lg:items-start lg:gap-x-0',
+            noted ? 'flex-initial' : 'flex-1',
             IDENTITY_COLUMN,
           )}
         >
@@ -186,6 +206,12 @@ export function UnitWideCard({
           </span>
           <PlateOrChassis plate={unit.plate} chassis={unit.chassis} />
         </AppLink>
+        {noted && (
+          <span className="flex h-5 shrink-0 items-center lg:hidden">
+            <MovementNoteMark notes={notes} />
+          </span>
+        )}
+        </span>
         {badge && <span className="shrink-0 lg:hidden">{badge}</span>}
       </div>
 
@@ -211,20 +237,26 @@ export function UnitWideCard({
               </Badge>
             )}
             {entryAt && (
-              <span>
-                {t('opsCardsEntered')}{' '}
-                <bdi dir="ltr" className="tabular-nums">
-                  {formatDate(entryAt)}
-                </bdi>
+              <span className="inline-flex items-center">
+                <span>
+                  {t('opsCardsEntered')}{' '}
+                  <bdi dir="ltr" className="tabular-nums">
+                    {formatDate(entryAt)}
+                  </bdi>
+                </span>
+                <MovementNoteMark notes={notes} show="entry" />
               </span>
             )}
             {entryAt && exitAt && <span aria-hidden="true">·</span>}
             {exitAt && (
-              <span>
-                {t('siteUnitsExited')}{' '}
-                <bdi dir="ltr" className="tabular-nums">
-                  {formatDate(exitAt)}
-                </bdi>
+              <span className="inline-flex items-center">
+                <span>
+                  {t('siteUnitsExited')}{' '}
+                  <bdi dir="ltr" className="tabular-nums">
+                    {formatDate(exitAt)}
+                  </bdi>
+                </span>
+                <MovementNoteMark notes={notes} show="exit" />
               </span>
             )}
           </span>

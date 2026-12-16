@@ -22,6 +22,8 @@ import { usePermissions } from '@/auth/PermissionsContext'
 import { useListRequest } from '@/components/data-list/useListRequest'
 import { fetchProfileNames } from '@/components/details/profileNames'
 import { PurchasingUnitCell } from '@/components/purchasing/PurchasingUnitCell'
+import { MovementNoteMark } from '@/components/movement/MovementNoteMark'
+import { useCardMovementNotes } from '@/components/movement/useMovementNotes'
 import { AddContractCardsDialog } from '@/components/sales/AddContractCardsDialog'
 import { ClientPoOptionsMenu } from '@/components/sales/ClientPoOptionsMenu'
 import { ClientPoStatusBadge } from '@/components/sales/ClientPoStatusBadge'
@@ -223,6 +225,12 @@ function ClientPoDetailInner({
   useEffect(() => {
     fetchData()
   }, [fetchData])
+
+  // The movement notes of the lines' visits (owner 2026-12-16), read after
+  // the lines through their cards; a failed read is no mark.
+  const lineNotes = useCardMovementNotes(
+    lines.map((line) => line.equipment_card_id),
+  )
 
   if (loading && (loadedId !== poId || !po))
     return <PageSkeleton label={t('loading')} />
@@ -607,6 +615,9 @@ function ClientPoDetailInner({
                 const unit = line.card?.equipment ?? null
                 const companyNumber =
                   line.card?.entry?.contractor_equipment_code ?? null
+                // No dates on the line: one grey mark after the unit holds
+                // the entry's and the exit's notes (2026-12-16).
+                const notes = lineNotes.get(line.equipment_card_id) ?? null
                 return (
                   <li
                     key={line.id}
@@ -615,15 +626,30 @@ function ClientPoDetailInner({
                     <div className="flex flex-wrap items-start gap-x-4 gap-y-3 sm:flex-nowrap">
                       <div className="min-w-0 flex-1 sm:basis-2/5">
                         {unit && onOpenEquipment ? (
-                          <button
-                            type="button"
-                            className="text-start underline-offset-2 hover:underline"
-                            onClick={() => onOpenEquipment(unit.id)}
-                          >
-                            <PurchasingUnitCell unit={unit} withType />
-                          </button>
+                          <div className="flex items-start">
+                            <button
+                              type="button"
+                              className="min-w-0 text-start underline-offset-2 hover:underline"
+                              onClick={() => onOpenEquipment(unit.id)}
+                            >
+                              <PurchasingUnitCell unit={unit} withType />
+                            </button>
+                            {/* A control never sits inside the button: the
+                                mark follows it on the code's line. */}
+                            {notes && (
+                              <span className="flex h-5 shrink-0 items-center">
+                                <MovementNoteMark notes={notes} />
+                              </span>
+                            )}
+                          </div>
                         ) : (
-                          <PurchasingUnitCell unit={unit} withType />
+                          <PurchasingUnitCell
+                            unit={unit}
+                            withType
+                            mark={
+                              notes ? <MovementNoteMark notes={notes} /> : null
+                            }
+                          />
                         )}
                         {/* 0227: «ترقيم الشركة» of the card's entry. */}
                         <CompanyNumberChip

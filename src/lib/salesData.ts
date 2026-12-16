@@ -249,12 +249,14 @@ export type OperationsCardRow = Pick<
 > & {
   /** 0189: the exit that closes the card's entry; NULL while inside. */
   exit_at: string | null
+  /** The card's entry movement (2026-12-16: the movement-note mark). */
+  entry_log_id?: string | null
 }
 
 /** Only what the wide card shows: the read-only money columns, with the
  *  0223 EFFECTIVE client price (contract line first). */
 export const OPERATIONS_CARDS_SELECT =
-  'card_id,equipment_id,company_id,project_id,entry_at,exit_at,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,equipment_lessor_name,company_name_ar,company_name_en,project_name_ar,project_name_en,client_po_id,client_po_number,has_client_po,supplier_line_id,supplier_po_id,supplier_po_number,supplier_rate_unit,supplier_price,card_rate_unit,effective_client_price,effective_client_price_unit,effective_margin,effective_margin_pct,pricing_status,client_po_internal_number,contractor_equipment_code'
+  'card_id,equipment_id,company_id,project_id,entry_at,exit_at,entry_log_id,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,equipment_lessor_name,company_name_ar,company_name_en,project_name_ar,project_name_en,client_po_id,client_po_number,has_client_po,supplier_line_id,supplier_po_id,supplier_po_number,supplier_rate_unit,supplier_price,card_rate_unit,effective_client_price,effective_client_price_unit,effective_margin,effective_margin_pct,pricing_status,client_po_internal_number,contractor_equipment_code'
 
 /** The movement facts of a card's entry (`movement_visits`). */
 export interface CardVisitRow {
@@ -722,6 +724,8 @@ export interface RentalUnitRow {
   entry_at: string | null
   /** 0189: the exit that closes the card's entry; NULL while inside. */
   exit_at: string | null
+  /** The card's entry movement (2026-12-16: the movement-note mark). */
+  entry_log_id?: string | null
   equipment_code: string | null
   equipment_type: string | null
   equipment_plate_number: string | null
@@ -769,7 +773,7 @@ export interface RentalUnitRow {
 
 /** Only what the wide card of «حسب المعدات» shows and links. */
 export const RENTAL_UNITS_SELECT =
-  'card_id,equipment_id,company_id,project_id,entry_at,exit_at,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,equipment_lessor_id,equipment_lessor_name,company_name_ar,company_name_en,project_name_ar,project_name_en,client_line_id,client_po_id,client_po_number,client_po_status,has_client_po,supplier_line_id,supplier_po_id,supplier_po_number,supplier_price,supplier_rate_unit,pricing_status,supplier_po_approval_status,last_modified_at,card_rate_unit,effective_client_price,effective_client_price_unit,client_price_source,effective_margin,effective_margin_pct,client_po_internal_number,contractor_equipment_code'
+  'card_id,equipment_id,company_id,project_id,entry_at,exit_at,entry_log_id,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,equipment_lessor_id,equipment_lessor_name,company_name_ar,company_name_en,project_name_ar,project_name_en,client_line_id,client_po_id,client_po_number,client_po_status,has_client_po,supplier_line_id,supplier_po_id,supplier_po_number,supplier_price,supplier_rate_unit,pricing_status,supplier_po_approval_status,last_modified_at,card_rate_unit,effective_client_price,effective_client_price_unit,client_price_source,effective_margin,effective_margin_pct,client_po_internal_number,contractor_equipment_code'
 
 const RENTAL_UNITS_FILTER_KEYS = new Set(
   rentalUnitsListConfig.filterFields.map((field) => field.key),

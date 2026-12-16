@@ -26,6 +26,8 @@ import { usePermissions } from '@/auth/PermissionsContext'
 import { useListRequest } from '@/components/data-list/useListRequest'
 import { EquipmentIdentifierTag } from '@/components/data-list/EquipmentIdentifierTag'
 import { fetchProfileNames } from '@/components/details/profileNames'
+import { MovementNoteMark } from '@/components/movement/MovementNoteMark'
+import { useMovementNotes } from '@/components/movement/useMovementNotes'
 import {
   CardMonthDueCell,
   CardMonthStateBadge,
@@ -83,6 +85,7 @@ import { useTabTitle } from '@/components/TabTitle'
 import { formatDate, formatDateTime } from '@/lib/dateFormat'
 import { displayDriverName } from '@/lib/driverDisplayName'
 import { localizedName } from '@/lib/localizedName'
+import type { MovementVisitNotes } from '@/lib/movementNotes'
 import {
   SUPPLIER_PO_EVENTS_LIMIT,
   formatSupplierPoPrice,
@@ -427,6 +430,21 @@ function CardDetail({
     `${t('clientPo')} · `,
   )
 
+  // The notes of the card's entry and exit (owner 2026-12-16), read after
+  // the page beside it; a failed read is no mark.
+  const visitNotes = useMovementNotes(
+    card
+      ? [
+          {
+            key: card.card_id,
+            equipmentId: card.equipment_id,
+            entryLogId: visit?.entry_id ?? card.entry_log_id,
+            exitAt: visit?.exit_at ?? null,
+          },
+        ]
+      : [],
+  )
+
   if (loading && (loadedId !== cardId || !card))
     return <PageSkeleton label={t('loading')} />
   if (!card)
@@ -632,23 +650,37 @@ function CardDetail({
       tone: 'success',
     })
 
+  // A date with a movement note: the grey mark right after it (2026-12-16).
+  const notes = visitNotes.get(card.card_id) ?? null
+  const datedFact = (
+    date: string,
+    which: keyof MovementVisitNotes,
+  ): Pick<DescriptionListItem, 'value' | 'dir'> =>
+    notes?.[which]
+      ? {
+          value: (
+            <span className="inline-flex items-center whitespace-nowrap">
+              <bdi dir="ltr">{date}</bdi>
+              <MovementNoteMark notes={notes} show={which} />
+            </span>
+          ),
+        }
+      : { value: date, dir: 'ltr' }
   const movementFacts: DescriptionListItem[] = visit
     ? [
         {
           key: 'entry',
           icon: <LogIn size={16} />,
           label: t('supplierPoEntryDate'),
-          value: formatDate(visit.entry_at),
-          dir: 'ltr',
+          ...datedFact(formatDate(visit.entry_at), 'entry'),
         },
         {
           key: 'exit',
           icon: <LogOut size={16} />,
           label: t('equipmentCardExitDate'),
-          value: visit.exit_at
-            ? formatDate(visit.exit_at)
-            : t('equipmentCardStillInside'),
-          dir: visit.exit_at ? 'ltr' : undefined,
+          ...(visit.exit_at
+            ? datedFact(formatDate(visit.exit_at), 'exit')
+            : { value: t('equipmentCardStillInside') }),
         },
         {
           key: 'foreman',

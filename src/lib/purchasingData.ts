@@ -244,11 +244,14 @@ export interface PoUnitRow {
   equipment_plate_number: string | null
   equipment_chassis_number: string | null
   equipment_ownership_status: OwnershipStatus | null
+  /** 0189: the line's card (2026-12-16: the movement-note mark reads the
+   *  card's visit through it). */
+  equipment_card_id?: string | null
 }
 
 /** Only what the «حسب المعدات» table shows and its row opens. */
 export const PO_UNITS_SELECT =
-  'line_id,price,rate_unit,line_note,line_created_at,updated_at,is_priced,supplier_po_id,po_number,approval_status,start_date,lessor_id,owner_class,party_class,lessor_name,lessor_is_internal,company_id,company_name_ar,company_name_en,project_id,project_name_ar,project_name_en,equipment_id,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status'
+  'line_id,price,rate_unit,line_note,line_created_at,updated_at,is_priced,supplier_po_id,po_number,approval_status,start_date,lessor_id,owner_class,party_class,lessor_name,lessor_is_internal,company_id,company_name_ar,company_name_en,project_id,project_name_ar,project_name_en,equipment_id,equipment_code,equipment_type,equipment_plate_number,equipment_chassis_number,equipment_ownership_status,equipment_card_id'
 
 export interface EquipmentPurchasingRow extends SupplierPoLineRow {
   po: SupplierPoRow | null

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Check } from 'lucide-react'
+import { useMovementNotes } from '@/components/movement/useMovementNotes'
 import { CardPriceStateBadge as PriceStateBadge } from '@/components/sales/CardPricingCells'
 import { SalePrice } from '@/components/sales/SalePrice'
 import {
@@ -20,6 +21,7 @@ import {
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
 import { companyProjectNames } from '@/lib/companyProject'
+import { cardRowNoteVisits } from '@/lib/movementNotes'
 import {
   CARDS_CHIPS,
   CARDS_CHIP_TONE,
@@ -359,6 +361,9 @@ export function OperationsCardsList({
   onOpenContract,
 }: OperationsCardsListProps) {
   const { t, lang } = useI18n()
+  // The movement notes of the page's visits, read beside the rows (a failed
+  // read is no mark).
+  const notes = useMovementNotes(loading ? [] : cardRowNoteVisits(rows))
 
   const supplierName = (row: OperationsCardRow): string => {
     const status = row.equipment_ownership_status
@@ -406,6 +411,7 @@ export function OperationsCardsList({
                   visit={cardVisitState(row)}
                   entryAt={row.entry_at}
                   exitAt={row.exit_at}
+                  notes={notes.get(row.card_id) ?? null}
                   supplierName={supplierName(row)}
                   owned={row.equipment_ownership_status === 'alazani'}
                   supplierPo={

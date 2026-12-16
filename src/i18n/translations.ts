@@ -2309,6 +2309,9 @@ export const translations = {
     movementDeleted: 'حُذفت الحركة',
     movementDeleteFailed: 'تعذر حذف الحركة. حاول مرة اخرى.',
     movementDeleteEntryHasExit:
+    movementNoteEntry: 'ملاحظة الدخولية',
+    movementNoteExit: 'ملاحظة الخروجية',
+    movementNoteMarkLabel: 'ملاحظة على الحركة',
       'لا يمكن حذف دخول له خروج مسجل؛ احذف الخروج اولا.',
     movementDeleteNotLast: 'يمكن حذف اخر حركة فقط لهذه المعدة في هذا السياق.',
 
@@ -7335,6 +7338,9 @@ export const translations = {
     movementDeleteFailed: 'The movement could not be deleted. Try again.',
     movementDeleteEntryHasExit:
       'An entry that already has an exit cannot be deleted; delete the exit first.',
+    movementNoteEntry: 'Entry note',
+    movementNoteExit: 'Exit note',
+    movementNoteMarkLabel: 'Note on the movement',
     movementDeleteNotLast:
       'Only the last movement of this equipment in this context can be deleted.',
 

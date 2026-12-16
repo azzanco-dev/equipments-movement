@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { MovementNoteMark } from '@/components/movement/MovementNoteMark'
+import { useCardMovementNotes } from '@/components/movement/useMovementNotes'
 import { PurchasingUnitCell } from '@/components/purchasing/PurchasingUnitCell'
 import { SalePrice } from '@/components/sales/SalePrice'
 import { Badge, Skeleton } from '@/components/ui'
@@ -37,6 +39,12 @@ export function ClientPoLinesPanel({ poId }: { poId: string }) {
       })
     return () => controller.abort()
   }, [poId])
+
+  // The movement notes of the lines' visits, read after the lines through
+  // their cards (a failed read is no mark).
+  const notes = useCardMovementNotes(
+    lines?.map((line) => line.equipment_card_id) ?? [],
+  )
 
   if (failed)
     return (
@@ -82,10 +90,16 @@ export function ClientPoLinesPanel({ poId }: { poId: string }) {
         <tbody>
           {lines.map((line) => {
             const unit = line.card?.equipment ?? null
+            const lineNotes = notes.get(line.equipment_card_id)
             return (
               <tr key={line.id} className="border-t border-border">
                 <td className="py-2.5 pe-3">
-                  <PurchasingUnitCell unit={unit} />
+                  <PurchasingUnitCell
+                    unit={unit}
+                    mark={
+                      lineNotes ? <MovementNoteMark notes={lineNotes} /> : null
+                    }
+                  />
                 </td>
                 <td className="hidden py-2.5 pe-3 text-muted sm:table-cell">
                   {unit?.type ?? '—'}

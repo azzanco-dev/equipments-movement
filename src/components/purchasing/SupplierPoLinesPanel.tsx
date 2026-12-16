@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { MovementNoteMark } from '@/components/movement/MovementNoteMark'
+import { useCardMovementNotes } from '@/components/movement/useMovementNotes'
 import { Badge, Skeleton } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import {
@@ -47,6 +49,12 @@ export function SupplierPoLinesPanel({ poId }: { poId: string }) {
     return () => controller.abort()
   }, [poId])
 
+  // The movement notes of the lines' visits, read after the lines through
+  // their cards (a failed read is no mark).
+  const notes = useCardMovementNotes(
+    lines?.map((line) => line.equipment_card_id) ?? [],
+  )
+
   if (failed)
     return (
       <p role="alert" className={`${PANEL} text-sm text-danger`}>
@@ -93,10 +101,16 @@ export function SupplierPoLinesPanel({ poId }: { poId: string }) {
         <tbody>
           {lines.map((line) => {
             const unit = line.card?.equipment ?? null
+            const lineNotes = notes.get(line.equipment_card_id)
             return (
               <tr key={line.id} className="border-t border-border">
                 <td className="py-2.5 pe-3">
-                  <PurchasingUnitCell unit={unit} />
+                  <PurchasingUnitCell
+                    unit={unit}
+                    mark={
+                      lineNotes ? <MovementNoteMark notes={lineNotes} /> : null
+                    }
+                  />
                 </td>
                 <td className="hidden py-2.5 pe-3 text-muted sm:table-cell">
                   {unit?.type ?? '—'}

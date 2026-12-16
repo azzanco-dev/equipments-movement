@@ -10,6 +10,7 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react'
+import { useMovementNotes } from '@/components/movement/useMovementNotes'
 import { CardPriceStateBadge } from '@/components/sales/CardPricingCells'
 import { SalePrice } from '@/components/sales/SalePrice'
 import {
@@ -38,6 +39,10 @@ import {
 import { useI18n } from '@/i18n/I18nContext'
 import type { Language, TranslationKey } from '@/i18n/translations'
 import { companyProjectNames } from '@/lib/companyProject'
+import {
+  cardRowNoteVisits,
+  type MovementVisitNotes,
+} from '@/lib/movementNotes'
 import { cardVisitState } from '@/lib/operationsCards'
 import {
   RENTAL_UNITS_CHIPS,
@@ -459,6 +464,9 @@ export function RentalUnitsList(props: RentalUnitsListProps) {
     selectingAll = false,
   } = props
   const { t, lang } = useI18n()
+  // The movement notes of the page's visits, read beside the rows (a failed
+  // read is no mark).
+  const notes = useMovementNotes(loading ? [] : cardRowNoteVisits(rows))
   const selectedCount = selection.size
   const showSaveBar = canManage && !emptyOrError && rows.length > 0
 
@@ -554,6 +562,7 @@ export function RentalUnitsList(props: RentalUnitsListProps) {
                     row={row}
                     draft={drafts[row.card_id]}
                     selected={selection.has(row.card_id)}
+                    notes={notes.get(row.card_id) ?? null}
                   />
                 </li>
               ))}
@@ -614,6 +623,7 @@ function RentalUnitCard({
   row,
   draft,
   selected,
+  notes,
   canManage,
   canApprove,
   onDraft,
@@ -628,6 +638,7 @@ function RentalUnitCard({
   row: RentalUnitRow
   draft: string | undefined
   selected: boolean
+  notes: MovementVisitNotes | null
 }) {
   const { t, lang } = useI18n()
   const router = useRouter()
@@ -793,6 +804,7 @@ function RentalUnitCard({
       visit={cardVisitState(row)}
       entryAt={row.entry_at}
       exitAt={row.exit_at}
+      notes={notes}
       supplierName={supplierName}
       owned={status === 'alazani'}
       supplierPo={

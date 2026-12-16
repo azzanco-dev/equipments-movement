@@ -1309,7 +1309,8 @@ test('the PO list switches between «حسب المعدات» (the default) and �
   // plate column of its own.
   assert.match(
     units,
-    /<span className="flex flex-col text-start">\s+<span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">\s+<span dir="ltr" className="font-semibold">\s+\{row\.equipment_code \?\? '—'\}\s+<\/span>\s+<PlateOrChassis/,
+    // 2026-12-16: the code and its movement-note mark kept together.
+    /<span className="flex flex-col text-start">\s+<span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">[\s\S]*?<span dir="ltr" className="font-semibold">\s+\{row\.equipment_code \?\? '—'\}\s+<\/span>\s+<MovementNoteMark[\s\S]*?<\/span>\s+<PlateOrChassis/,
   )
   assert.doesNotMatch(units, /key: 'plate'/)
   assert.doesNotMatch(read(...TRANSLATIONS), /poUnitsPlateOrChassis/)

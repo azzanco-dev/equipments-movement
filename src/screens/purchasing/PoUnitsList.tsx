@@ -12,6 +12,8 @@ import { countActiveFilters } from '@/components/data-list/FilterBar'
 import { useCompanyProjectFilters } from '@/components/data-list/relationFilters'
 import { useDataListState } from '@/components/data-list/useDataListState'
 import { useListRequest } from '@/components/data-list/useListRequest'
+import { MovementNoteMark } from '@/components/movement/MovementNoteMark'
+import { useCardMovementNotes } from '@/components/movement/useMovementNotes'
 import { Price } from '@/components/purchasing/Price'
 import { SupplierPoApprovalBadge } from '@/components/purchasing/SupplierPoStatusBadge'
 import { poPillStyle } from '@/components/sales/PoPill'
@@ -164,6 +166,12 @@ export function PoUnitsList({ onSelectPo }: PoUnitsListProps) {
     fetchRows()
   }, [fetchRows])
 
+  // The movement notes of the page's visits (owner 2026-12-16), read after
+  // the rows through their cards; a failed read is no mark.
+  const notes = useCardMovementNotes(
+    loading ? [] : rows.map((row) => row.equipment_card_id),
+  )
+
   // ============ EXCEL EXPORT (owner 2026-11-16) ============
 
   const [exportOpen, setExportOpen] = useState(false)
@@ -222,8 +230,19 @@ export function PoUnitsList({ onSelectPo }: PoUnitsListProps) {
       cell: (row) => (
         <span className="flex flex-col text-start">
           <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span dir="ltr" className="font-semibold">
-              {row.equipment_code ?? '—'}
+            {/* No dates on the row: one grey mark after the code holds the
+                entry's and the exit's notes (2026-12-16). */}
+            <span className="inline-flex items-center whitespace-nowrap">
+              <span dir="ltr" className="font-semibold">
+                {row.equipment_code ?? '—'}
+              </span>
+              <MovementNoteMark
+                notes={
+                  row.equipment_card_id
+                    ? notes.get(row.equipment_card_id)
+                    : null
+                }
+              />
             </span>
             <PlateOrChassis
               plate={row.equipment_plate_number}

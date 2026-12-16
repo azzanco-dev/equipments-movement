@@ -33,6 +33,8 @@ import { DeleteSupplierPoDialog } from '@/components/purchasing/DeleteSupplierPo
 import { ReturnSupplierPoDialog } from '@/components/purchasing/ReturnSupplierPoDialog'
 import { Price, PricesByUnit } from '@/components/purchasing/Price'
 import { PurchasingUnitCell } from '@/components/purchasing/PurchasingUnitCell'
+import { MovementNoteMark } from '@/components/movement/MovementNoteMark'
+import { useCardMovementNotes } from '@/components/movement/useMovementNotes'
 import { SupplierPoEventsTimeline } from '@/components/purchasing/SupplierPoEventsTimeline'
 import { SupplierPoOptionsMenu } from '@/components/purchasing/SupplierPoOptionsMenu'
 import { SupplierPoPrintSheet } from '@/components/purchasing/SupplierPoPrintSheet'
@@ -257,6 +259,12 @@ function SupplierPoDetailInner({
   useEffect(() => {
     fetchData()
   }, [fetchData])
+
+  // The movement notes of the lines' visits (owner 2026-12-16), read after
+  // the lines through their cards; a failed read is no mark.
+  const lineNotes = useCardMovementNotes(
+    lines.map((line) => line.equipment_card_id),
+  )
 
   // Skeleton only while there is nothing to show for this PO yet; a refetch
   // of the PO already on screen keeps the page in place.
@@ -610,6 +618,9 @@ function SupplierPoDetailInner({
                 // an older PO with mixed units may not share with its start
                 // date. Nothing is shown when the movement is not readable.
                 const entryAt = line.card?.entry?.recorded_at ?? null
+                // The line shows the entry day only: the grey mark after it
+                // holds the entry's and the exit's notes (2026-12-16).
+                const notes = lineNotes.get(line.equipment_card_id) ?? null
                 return (
                   <li
                     key={line.id}
@@ -643,9 +654,12 @@ function SupplierPoDetailInner({
                               className="shrink-0"
                             />
                             <span>{t('entryDate')}</span>
-                            <bdi dir="ltr" className="tabular-nums text-fg">
-                              {formatDate(saudiDateKey(entryAt))}
-                            </bdi>
+                            <span className="inline-flex items-center whitespace-nowrap">
+                              <bdi dir="ltr" className="tabular-nums text-fg">
+                                {formatDate(saudiDateKey(entryAt))}
+                              </bdi>
+                              <MovementNoteMark notes={notes} />
+                            </span>
                           </p>
                         )}
                         {line.note && (
