@@ -56,6 +56,8 @@ import {
   isValidFigure,
   noteTooLong,
   slotAdditionalByAmount,
+  slotClearConflict,
+  slotClearsHours,
   slotExtraBlock,
   slotSelectable,
   slotTakesDays,
@@ -270,6 +272,11 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
     takesDays ? row.additional_days : row.additional_hours,
   )
   const extraDanger = block !== null && storedExtra > 0
+  // Owner 2026-12-16 («امكانية اني اشيل الساعات واسوي حفظ»): an emptied
+  // basic of a recorded month deletes its hours on save; with an extra above
+  // 0 left it is an invalid row.
+  const clears = canManage && dirty && slotClearsHours(row, draft)
+  const clearConflict = canManage && slotClearConflict(row, draft)
 
   // The due: the stored one, or an estimate of the typed figures.
   const price =
@@ -373,7 +380,8 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
         invalid={
           (extra && extraDanger) ||
           (invalid &&
-            !isValidFigure(extra ? draft.extra : draft.basic, takesDays))
+            (!isValidFigure(extra ? draft.extra : draft.basic, takesDays) ||
+              (extra && clearConflict)))
         }
         onChange={(event) =>
           onDraft(row, { [kind]: event.target.value } as Partial<HoursHubDraft>)
@@ -832,6 +840,11 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
           {heldText && (
             <span className="text-[11px] text-danger">{heldText}</span>
           )}
+          {clears && (
+            <span className="text-[11px] text-muted">
+              {t('opsHoursClearHint')}
+            </span>
+          )}
           {actionButton}
         </div>
         <div
@@ -877,11 +890,19 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
             {heldText && (
               <span className="text-[11px] text-danger">{heldText}</span>
             )}
+            {clears && (
+              <span className="text-[11px] text-muted">
+                {t('opsHoursClearHint')}
+              </span>
+            )}
           </div>
         </div>
         {phoneNote}
       </div>
 
+      {clearConflict && (
+        <p className="mt-2 text-xs text-danger">{t('opsHoursClearConflict')}</p>
+      )}
       {unusual && <div className="mt-2.5">{unusual}</div>}
     </div>
   )

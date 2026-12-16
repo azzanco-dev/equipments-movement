@@ -273,6 +273,10 @@ export const translations = {
     opsHoursSave: 'حفظ ساعات {units}',
     opsHoursUnsaved: 'غير محفوظ: ساعات {units}',
     opsHoursSaved: 'حُفظت ساعات {units}',
+    opsHoursCleared: 'حُذفت الساعات: {count}',
+    opsHoursClearHint: 'تنحذف ساعاتها عند الحفظ',
+    opsHoursClearConflict: 'اكتب الاساسي او امسح الاضافي',
+    opsHoursClearFailed: 'تعذر حذف ساعات {code}: {reason}',
     opsHoursHeadAmount: 'الساعات / الايام',
     opsHoursNote:
       'الصفوف الفارغة لا تحفظ. المعدة المسعرة بالساعة او بالشهر تكتب ساعاتها، والمسعرة باليوم او بالاسبوع تكتب ايامها.',
@@ -5346,6 +5350,10 @@ export const translations = {
     opsHoursSave: 'Save hours of {units}',
     opsHoursUnsaved: 'Unsaved: hours of {units}',
     opsHoursSaved: 'Hours saved for {units}',
+    opsHoursCleared: 'Hours deleted: {count}',
+    opsHoursClearHint: 'Its hours are deleted on save',
+    opsHoursClearConflict: 'Type the basic figure or clear the additional one',
+    opsHoursClearFailed: "Couldn't delete the hours of {code}: {reason}",
     opsHoursHeadAmount: 'Hours / days',
     opsHoursNote:
       'Empty rows are not saved. A unit priced per hour or per month takes its hours; one priced per day or per week takes its days.',

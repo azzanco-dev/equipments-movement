@@ -722,7 +722,8 @@ export function initialDraft(row: HoursSlotRow): HoursHubDraft {
  * With no basic figure a changed note alone makes a NOTE-ONLY item
  * (`hours: null`, owner 2026-12-08) when the month has no record: it is kept
  * as a pending note and the unit stays pending; a blank note removes it. A
- * recorded row with a cleared basic, or a typed extra alone, is no save.
+ * recorded row with a cleared basic, or a typed extra alone, is no item:
+ * the cleared basic is a deletion (`slotClearsHours`, `hoursSavePlan`).
  */
 export function slotSaveItem(
   row: HoursSlotRow,
@@ -783,7 +784,105 @@ export function slotSaveItem(
   }
 }
 
-/** True when a typed figure of the slot, or its note, is invalid. */
+/** A recorded month the user may still change (not invoiced). */
+function slotRecordedOpen(
+  row: Pick<HoursSlotRow, 'recorded' | 'status' | 'display_status'>,
+): boolean {
+  return (
+    row.recorded && row.status !== 'invoiced' && row.display_status !== 'invoiced'
+  )
+}
+
+/**
+ * «حذف الساعات» (owner 2026-12-16, «امكانية اني اشيل الساعات واسوي حفظ, فيه
+ * حقل مكتوب فيه 0 اذا حذفته مايقبل اني احفظ»): a recorded, not invoiced
+ * month whose basic figure is emptied (whitespace = empty) while the extra is
+ * empty or 0. «حفظ N» deletes its record (`delete_equipment_card_month`) and
+ * the unit is pending again.
+ */
+export function slotClearsHours(
+  row: HoursSlotRow,
+  draft: HoursHubDraft,
+): boolean {
+  if (!slotRecordedOpen(row) || draft.basic.trim()) return false
+  const extraText = draft.extra.trim()
+  return (
+    !extraText ||
+    (isValidFigure(extraText, slotTakesDays(row)) && Number(extraText) === 0)
+  )
+}
+
+/** The basic of a recorded, not invoiced month emptied while the extra holds
+ *  a figure above 0: an invalid row («اكتب الاساسي او امسح الاضافي»). */
+export function slotClearConflict(
+  row: HoursSlotRow,
+  draft: HoursHubDraft,
+): boolean {
+  if (!slotRecordedOpen(row) || draft.basic.trim()) return false
+  const extraText = draft.extra.trim()
+  return (
+    extraText !== '' &&
+    isValidFigure(extraText, slotTakesDays(row)) &&
+    Number(extraText) > 0
+  )
+}
+
+/** The note of a month whose hours are deleted: kept as its note without
+ *  hours (a null-hours item of the batch, sent AFTER the deletion); null
+ *  when the note is blank. */
+export function slotClearNoteItem(
+  row: HoursSlotRow,
+  draft: HoursHubDraft,
+): HoursSaveItem | null {
+  if (!slotClearsHours(row, draft) || noteTooLong(draft.note)) return null
+  const note = normalisedNote(draft.note)
+  if (!note) return null
+  return {
+    card_id: row.card_id,
+    hours: null,
+    days: null,
+    additional_hours: null,
+    additional_days: null,
+    note,
+  }
+}
+
+/** «حفظ N» split: the months whose hours are deleted (one
+ *  `delete_equipment_card_month` each, FIRST), then the batch items of
+ *  `record_equipment_card_months` (the other changed rows, and the notes kept
+ *  after a deletion), and every changed row (a deletion counts once). */
+export interface HoursSavePlan {
+  deletions: HoursSlotRow[]
+  items: HoursSaveItem[]
+  changed: HoursSlotRow[]
+}
+
+export function hoursSavePlan(
+  rows: readonly HoursSlotRow[],
+  draftOf: (row: HoursSlotRow) => HoursHubDraft | undefined,
+): HoursSavePlan {
+  const plan: HoursSavePlan = { deletions: [], items: [], changed: [] }
+  for (const row of rows) {
+    const draft = draftOf(row)
+    if (!draft) continue
+    if (slotClearsHours(row, draft)) {
+      plan.deletions.push(row)
+      plan.changed.push(row)
+      const noteItem = slotClearNoteItem(row, draft)
+      if (noteItem) plan.items.push(noteItem)
+      continue
+    }
+    const item = slotSaveItem(row, draft)
+    if (item) {
+      plan.items.push(item)
+      plan.changed.push(row)
+    }
+  }
+  return plan
+}
+
+/** True when a typed figure of the slot, or its note, is invalid, or the
+ *  basic of a recorded month is emptied while the extra holds a figure. */
 export function slotDraftInvalid(
   row: HoursSlotRow,
   draft: HoursHubDraft,
@@ -792,7 +891,8 @@ export function slotDraftInvalid(
   return (
     !isValidFigure(draft.basic, takesDays) ||
     !isValidFigure(draft.extra, takesDays) ||
-    noteTooLong(draft.note)
+    noteTooLong(draft.note) ||
+    slotClearConflict(row, draft)
   )
 }
 

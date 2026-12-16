@@ -41,11 +41,13 @@ import {
   hoursHubErrorMessage,
   hubFigures,
   hubRowKey,
+  hoursSavePlan,
   initialDraft,
   isValidStandardHours,
   nextHubRow,
   orderHubRows,
   parseHoursStateFilter,
+  slotClearsHours,
   slotDraftInvalid,
   slotSaveItem,
   slotInvoiceable,
@@ -57,7 +59,6 @@ import {
   type HoursAction,
   type HoursHubDraft,
   type HoursHubRow,
-  type HoursSaveItem,
   type HoursSlotRow,
   type HoursStateFilter,
 } from '@/lib/operationsHours'
@@ -85,6 +86,8 @@ import {
 import { rentalUnitsWords } from '@/lib/rentalContracts'
 import {
   SALE_RATE_UNIT_LABEL_KEYS,
+  cardMonthErrorText,
+  cardMonthFormMessage,
   currentSaudiMonthKey,
   monthKeyOf,
   monthLabel,
@@ -95,7 +98,10 @@ import {
   returnCardMonthsToForeman,
   type ForemanMark,
 } from '@/lib/foremanHoursData'
-import { fetchEarliestCardDay } from '@/lib/salesData'
+import {
+  deleteEquipmentCardMonth,
+  fetchEarliestCardDay,
+} from '@/lib/salesData'
 import { newSalesInvoiceHref } from '@/lib/salesInvoices'
 
 /** The URL parameters of the selection (Back restores it). */
@@ -244,7 +250,8 @@ function HoursHub() {
   const [standardDraft, setStandardDraft] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [busyCardId, setBusyCardId] = useState<string | null>(null)
-  const [saveError, setSaveError] = useState<TranslationKey | null>(null)
+  /** The page's save / action failure, as shown text. */
+  const [saveError, setSaveError] = useState<string | null>(null)
   // The multi-select (owner 2026-12-08, «اختيار متعدد للمعدات في الساعات»):
   // card ids, cleared on a change of project or month, and after a reload
   // kept only for the units still there and selectable.
@@ -257,7 +264,9 @@ function HoursHub() {
   }, [companyId, projectId, month])
   const startRowsRequest = useListRequest()
   const loadRows = useCallback(
-    async (quiet = false) => {
+    /** `keepDrafts`: a re-read after a save that stopped half way (a
+     *  refused deletion) keeps what the user typed. */
+    async (quiet = false, keepDrafts = false) => {
       const signal = startRowsRequest()
       if (!canView || !selected) {
         setRows([])
@@ -283,8 +292,10 @@ function HoursHub() {
           )
           return kept.size === current.size ? current : kept
         })
-        setDrafts({})
-        setStandardDraft(null)
+        if (!keepDrafts) {
+          setDrafts({})
+          setStandardDraft(null)
+        }
         setRowsState('ready')
       } catch {
         if (signal.aborted) return
@@ -412,18 +423,19 @@ function HoursHub() {
     !standardInvalid &&
     standardValue !== storedMonthStandard
 
-  const itemOf = (row: HoursSlotRow): HoursSaveItem | null =>
-    drafts[row.slot_id] ? slotSaveItem(row, drafts[row.slot_id]) : null
-  const changed = rows
-    .map((row) => ({ row, item: itemOf(row) }))
-    .filter(
-      (entry): entry is { row: HoursSlotRow; item: HoursSaveItem } =>
-        entry.item !== null,
-    )
+  // «حفظ N»: the changed rows; an emptied basic of a recorded month is a
+  // deletion of its hours (owner 2026-12-16, «امكانية اني اشيل الساعات
+  // واسوي حفظ»).
+  const savePlan = hoursSavePlan(rows, (row) => drafts[row.slot_id])
+  const changed = savePlan.changed
+  const rowChanged = (row: HoursSlotRow) =>
+    Boolean(drafts[row.slot_id]) &&
+    (slotClearsHours(row, drafts[row.slot_id]) ||
+      slotSaveItem(row, drafts[row.slot_id]) !== null)
   const invalidRows = rows.filter(
     (row) => drafts[row.slot_id] && slotDraftInvalid(row, drafts[row.slot_id]),
   )
-  const changedCardIds = new Set(changed.map(({ row }) => row.card_id))
+  const changedCardIds = new Set(changed.map((row) => row.card_id))
   const dirty = changed.length > 0 || standardChanged
   const writtenDue = rows.reduce(
     (sum, row) => (row.recorded ? sum + toNumber(row.client_due_total) : sum),
@@ -470,37 +482,77 @@ function HoursHub() {
   }
 
   const fail = (error: PostgresLikeError | null) => {
-    setSaveError(hoursHubErrorMessage(error))
+    setSaveError(t(hoursHubErrorMessage(error)))
+  }
+  /** A refused deletion of a unit's hours: the mapped message (0225 / 0239
+   *  guards), never the raw text, naming the unit. */
+  const clearFailedText = (row: HoursSlotRow, error: PostgresLikeError) => {
+    const reason =
+      cardMonthFormMessage(error) === 'supplierPoSaveFailed'
+        ? t(hoursHubErrorMessage(error))
+        : cardMonthErrorText(t, error)
+    return t('opsHoursClearFailed')
+      .replace('{code}', row.equipment_code ?? '—')
+      .replace('{reason}', reason)
   }
 
-  /** «حفظ N»: the changed rows and the standard hours in ONE call. Since
-   *  0229 what sales saves is ready for invoicing at once. */
+  /** «حفظ N»: first the deletions of the emptied months, one call per unit,
+   *  then the other changed rows, the notes kept after a deletion and the
+   *  standard hours in ONE call. Since 0229 what sales saves is ready for
+   *  invoicing at once. */
   const save = async (): Promise<boolean> => {
     if (!canManage || !selected || standardInvalid || invalidRows.length)
       return false
-    const items = changed.map(({ item }) => item)
-    if (!items.length && !standardChanged) return true
+    const { deletions, items } = savePlan
+    if (!deletions.length && !items.length && !standardChanged) return true
     setSaving(true)
     setSaveError(null)
-    const result = await saveHoursMonth({
-      month,
-      items,
-      companyId,
-      projectId,
-      standardHours: standardChanged ? standardValue : null,
-    })
-    setSaving(false)
-    if (result.error) {
-      fail(result.error)
+    // A save that stops after a deletion re-reads the rows (some months are
+    // gone) and keeps the drafts.
+    const stopped = (message: string) => {
+      setSaving(false)
+      setSaveError(message)
+      loadRows(true, true)
+      loadHub(true)
       return false
     }
+    for (const row of deletions) {
+      const removed = await deleteEquipmentCardMonth({
+        cardId: row.card_id,
+        month,
+      })
+      if (removed.error) return stopped(clearFailedText(row, removed.error))
+    }
+    if (items.length || standardChanged) {
+      const result = await saveHoursMonth({
+        month,
+        items,
+        companyId,
+        projectId,
+        standardHours: standardChanged ? standardValue : null,
+      })
+      if (result.error) {
+        if (deletions.length)
+          return stopped(t(hoursHubErrorMessage(result.error)))
+        setSaving(false)
+        fail(result.error)
+        return false
+      }
+    }
+    setSaving(false)
+    const onlyDeletions =
+      deletions.length > 0 &&
+      changed.length === deletions.length &&
+      !standardChanged
     toast({
-      title: items.length
-        ? t('opsHoursSaved').replace(
-            '{units}',
-            rentalUnitsWords(result.data, lang),
-          )
-        : t('opsHubStandardSaved').replace('{hours}', String(standardValue)),
+      title: onlyDeletions
+        ? t('opsHoursCleared').replace('{count}', String(deletions.length))
+        : changed.length
+          ? t('opsHoursSaved').replace(
+              '{units}',
+              rentalUnitsWords(changed.length, lang),
+            )
+          : t('opsHubStandardSaved').replace('{hours}', String(standardValue)),
       tone: 'success',
     })
     refresh()
@@ -897,7 +949,7 @@ function HoursHub() {
       canApprove={canApprove}
       draftOf={draftOf}
       onDraft={setDraft}
-      isDirty={(row) => itemOf(row) !== null}
+      isDirty={rowChanged}
       isInvalid={(row) =>
         Boolean(drafts[row.slot_id]) &&
         slotDraftInvalid(row, drafts[row.slot_id])
@@ -951,7 +1003,7 @@ function HoursHub() {
         <>
           {saveError && (
             <Notice tone="danger" size="compact">
-              {t(saveError)}
+              {saveError}
             </Notice>
           )}
           {invalidRows.length > 0 && (
