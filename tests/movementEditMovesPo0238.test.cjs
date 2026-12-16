@@ -72,8 +72,10 @@ test('the file sorts last after 0237, LF only, forward only, ends with its guard
     '20261215160000_0248_equipment_state_rows.sql',
     // 0249: supplier_dues_summary, the chips and the figures in one read.
     '20261215180000_0249_supplier_dues_summary.sql',
+    // 0250: the number of «مستخلص السداد», given by the first payment.
+    '20261216100000_0250_supplier_payment_voucher_number.sql',
   ]
-  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0249 sort after 0238')
+  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0250 sort after 0238')
   assert.ok(!SQL.includes('\r'))
   assert.match(SQL.trimEnd(), /END;\n\$\$;\n\nNOTIFY pgrst, 'reload schema';$/)
   assert.match(CODE, /DO \$\$[\s\S]*RAISE EXCEPTION '0238:/)
