@@ -313,7 +313,6 @@ function VoucherTotalsBox({ totals }: { totals: VoucherTotals }) {
       vat={totals.vat}
       total={totals.total}
       rate={totals.vatRate ?? undefined}
-      totalKey="supplierVoucherAmountPaid"
     />
   )
 }

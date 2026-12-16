@@ -283,7 +283,7 @@ test('PDF.js: a dependency loaded only by pdfFirstPage, through a dynamic import
 
 test('the sheet: the header, the parties, the table, then the picture beside the totals box; no footer, no payment, no signatures', () => {
   const sheet = read('src', 'components', 'supplierInvoices', 'SupplierPaymentVoucherPrintSheet.tsx')
-  for (const key of ['supplierVoucherTitle', 'supplierVoucherIssueDate', 'supplierStmtMonth', 'supplierPoSupplier', 'supplierVoucherCr', 'supplierVoucherVatNumber', 'supplierStmtIban', 'supplierVoucherEquipment', 'supplierVoucherProject', 'supplierStmtUnit', 'supplierStmtQuantity', 'supplierStmtUnitPrice', 'supplierVoucherDue', 'supplierVoucherAmountPaid', 'supplierVoucherInvoiceHeading'])
+  for (const key of ['supplierVoucherTitle', 'supplierVoucherIssueDate', 'supplierStmtMonth', 'supplierPoSupplier', 'supplierVoucherCr', 'supplierVoucherVatNumber', 'supplierStmtIban', 'supplierVoucherEquipment', 'supplierVoucherProject', 'supplierStmtUnit', 'supplierStmtQuantity', 'supplierStmtUnitPrice', 'supplierVoucherDue', 'supplierVoucherInvoiceHeading'])
     assert.ok(sheet.includes(`'${key}'`) || sheet.includes(`"${key}"`), key)
   // The owner's edited frame (2026-12-16): no box «صورة فاتورة المورد», no
   // company footer; no payment block and no signatures.
@@ -292,7 +292,10 @@ test('the sheet: the header, the parties, the table, then the picture beside the
   // The statement's totals box, page CSS and constants are shared; its
   // figures are the invoice's stored totals.
   assert.match(sheet, /TotalsBox,[\s\S]*from '\.\/SupplierStatementPrintSheet'/)
-  assert.match(sheet, /<TotalsBox\s+subtotal=\{totals\.subtotal\}\s+vat=\{totals\.vat\}\s+total=\{totals\.total\}\s+rate=\{totals\.vatRate \?\? undefined\}\s+totalKey="supplierVoucherAmountPaid"/)
+  assert.match(sheet, /<TotalsBox\s+subtotal=\{totals\.subtotal\}\s+vat=\{totals\.vat\}\s+total=\{totals\.total\}\s+rate=\{totals\.vatRate \?\? undefined\}\s+\/>/)
+  // The last line reads «الاجمالي / Total», the box's own default (owner
+  // 2026-12-16, on his frame 528:75901; it read «المبلغ المسدد» for a day).
+  assert.doesNotMatch(sheet, /totalKey=/)
   assert.match(sheet, /quotationPageCss\(issuedAt, 'both'\)/)
   // One row under the table: the picture first (the start, the right),
   // the totals box last, both from the top; 44 between them.
