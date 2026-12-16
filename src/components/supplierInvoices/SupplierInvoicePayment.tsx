@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
   AlertTriangle,
   Ban,
@@ -117,11 +117,14 @@ export function SupplierInvoicePaymentCard({
   invoice,
   canManage,
   onChanged,
+  voucherAction,
 }: {
   invoice: SupplierInvoiceRow
   canManage: boolean
   /** After a write or a refusal: the page reads the invoice again. */
   onChanged: () => void
+  /** «طباعة مستخلص السداد» on a paid invoice (0250), for every reader. */
+  voucherAction?: ReactNode
 }) {
   const { t, lang } = useI18n()
   const toast = useToast()
@@ -262,9 +265,10 @@ export function SupplierInvoicePaymentCard({
       )}
       <DescriptionList items={facts} />
 
-      {canManage && (
+      {(canManage || voucherAction) && (
         <div className="flex flex-wrap items-center gap-2">
-          {actions.pay && (
+          {status === 'paid' && voucherAction}
+          {canManage && actions.pay && (
             <Button
               variant="primary"
               size="sm"
@@ -274,7 +278,7 @@ export function SupplierInvoicePaymentCard({
               {t('supplierPayRecord')}
             </Button>
           )}
-          {actions.hold && (
+          {canManage && actions.hold && (
             <Button
               variant="outline"
               size="sm"
@@ -284,7 +288,7 @@ export function SupplierInvoicePaymentCard({
               {t('supplierPayHold')}
             </Button>
           )}
-          {actions.undo && (
+          {canManage && actions.undo && (
             <Button
               variant="outline"
               size="sm"
@@ -294,7 +298,7 @@ export function SupplierInvoicePaymentCard({
               {t('supplierPayUndo')}
             </Button>
           )}
-          {actions.release && (
+          {canManage && actions.release && (
             <Button
               variant="outline"
               size="sm"
@@ -304,7 +308,7 @@ export function SupplierInvoicePaymentCard({
               {t('supplierPayRelease')}
             </Button>
           )}
-          {actions.editNote && (
+          {canManage && actions.editNote && (
             <Button
               variant="ghost"
               size="sm"

@@ -1,0 +1,295 @@
+// «مستخلص السداد» (owner 2026-12-16, «اعتمد النموذج الثاني»; Figma
+// `528:75470`, `529:76402`, the button `527:74805`): the rows from the
+// frozen lines, the layout rule (full rows while the picture keeps 35% of the
+// page, compact while 25%, else its own page), the file name, the data layer
+// (the number read on its own, PDF.js loaded only on press), the sheet's
+// content (no totals, no payment block, no signatures), the button's wiring
+// and the copy.
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const vm = require('node:vm')
+const ts = require('typescript')
+
+const ROOT = path.join(__dirname, '..')
+const read = (...parts) =>
+  fs.readFileSync(path.join(ROOT, ...parts), 'utf8').replace(/\r\n/g, '\n')
+
+function loadLib(name, deps = {}) {
+  const file = path.join(ROOT, 'src', 'lib', `${name}.ts`)
+  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText
+  const exports = {}
+  vm.runInNewContext(
+    code,
+    {
+      exports,
+      Map,
+      Set,
+      Array,
+      Object,
+      JSON,
+      Math,
+      Number,
+      String,
+      Date,
+      Intl,
+      URLSearchParams,
+      require(request) {
+        if (deps[request]) return deps[request]
+        throw new Error(`Unexpected runtime import: ${request}`)
+      },
+    },
+    { filename: file },
+  )
+  return exports
+}
+
+const plain = (value) => JSON.parse(JSON.stringify(value ?? null))
+const invoices = loadLib('supplierInvoices')
+const lib = loadLib('supplierPaymentVoucher', { '@/lib/supplierInvoices': invoices })
+
+/** A frozen line: an hourly unit, 208 h at 95. */
+function line(overrides = {}) {
+  return {
+    id: 'l1',
+    month: '2026-11-01',
+    equipment_code: 'RW-EX-12',
+    rate_unit: 'hour',
+    price: '95',
+    standard_hours: null,
+    hours: '208',
+    days: null,
+    additional_hours: null,
+    additional_days: null,
+    additional_amount: null,
+    amount_basic: '19760.00',
+    amount_additional: null,
+    amount: '19760.00',
+    po_price: null,
+    month_price: null,
+    month_price_reason: null,
+    amount_basic_at_po_price: null,
+    equipment: { type: 'حفار', plate_number: '4521 RSA', chassis_number: null },
+    project: { name_ar: 'مركز التنس القدية', name_en: null },
+    company: { name_ar: 'شركة القدية للاستثمار' },
+    ...overrides,
+  }
+}
+
+test('one row per frozen line: the unit, its project and company, the hours, the price, the due', () => {
+  const rows = plain(lib.voucherRows([line()]))
+  assert.equal(rows.length, 1)
+  assert.deepEqual(
+    {
+      number: rows[0].number,
+      code: rows[0].code,
+      type: rows[0].type,
+      plate: rows[0].plate,
+      project: rows[0].project,
+      company: rows[0].company,
+      days: rows[0].days,
+      quantity: rows[0].quantity,
+      unitPrice: rows[0].unitPrice,
+      amount: rows[0].amount,
+      discount: rows[0].discount,
+    },
+    {
+      number: 1,
+      code: 'RW-EX-12',
+      type: 'حفار',
+      plate: '4521 RSA',
+      project: 'مركز التنس القدية',
+      company: 'شركة القدية للاستثمار',
+      days: false,
+      quantity: 208,
+      unitPrice: 95,
+      amount: 19760,
+      discount: null,
+    },
+  )
+})
+
+test('a day price shows days; a month price shows the price of one hour', () => {
+  const day = plain(lib.voucherRows([line({ rate_unit: 'day', price: '1150', hours: null, days: '26', amount_basic: '29900', amount: '29900' })]))[0]
+  assert.equal(day.days, true)
+  assert.equal(day.quantity, 26)
+  assert.equal(day.unitPrice, 1150)
+  const month = plain(lib.voucherRows([line({ rate_unit: 'month', price: '26000', standard_hours: 260, hours: '200', amount_basic: '20000', amount: '20000' })]))[0]
+  assert.equal(month.unitPrice, 100)
+  assert.equal(month.amount, 20000)
+})
+
+test('additional work and a month price get numbered rows of their own; the rows add up to the lines', () => {
+  const lines = [
+    line({ id: 'a', additional_hours: '10', additional_amount: '95', amount_additional: '950', amount: '20710.00' }),
+    line({
+      id: 'b',
+      equipment_code: 'RW-BT-04',
+      price: '85',
+      po_price: '90',
+      month_price: '85',
+      month_price_reason: 'other',
+      hours: '176',
+      amount_basic: '14960.00',
+      amount_basic_at_po_price: '15840.00',
+      amount: '14960.00',
+    }),
+  ]
+  const rows = plain(lib.voucherRows(lines))
+  assert.deepEqual(rows.map((r) => [r.number, r.group, r.amount, r.discount, r.quantity, r.unitPrice]), [
+    [1, 'a', 19760, null, 208, 95],
+    [2, 'a', 950, null, 10, 95],
+    [3, 'b', 15840, null, 176, 90],
+    [4, 'b', -880, 'other', null, null],
+  ])
+  assert.equal(lib.voucherRowsTotal(lib.voucherRows(lines)), 20710 + 14960)
+})
+
+test('the file name: «مستخلص سداد <supplier> <number>»', () => {
+  assert.equal(lib.voucherFileName(' مؤسسة الرواد ', 'MS-2026-0001'), 'مستخلص سداد مؤسسة الرواد MS-2026-0001')
+})
+
+test('the work months: the first and the last', () => {
+  assert.deepEqual(plain(lib.voucherMonths([{ month: '2026-12-01' }, { month: '2026-11-01' }])), {
+    from: '2026-11-01',
+    to: '2026-12-01',
+  })
+})
+
+// The drawing's measures (`528:75470`): 1023 px of room on the page, header
+// + parties 201, head 42, a full row 42–55, a compact row 26, the box's own
+// height 50, inner width 690, footer 38, the gap 16; an A4 picture.
+const base = {
+  page: 1023,
+  top: 201,
+  head: 42,
+  gap: 16,
+  footer: 38,
+  boxChrome: 50,
+  boxWidth: 690,
+  pageWidth: 793.7,
+  aspect: 1 / 1.414,
+}
+
+test('3 units: full rows, one page, the picture about 46% of the page', () => {
+  const layout = plain(lib.voucherLayout({ ...base, full: [42, 55, 42], compact: [26, 26, 26] }))
+  assert.equal(layout.look, 'full')
+  assert.deepEqual(layout.pages, [[0, 1, 2]])
+  assert.equal(layout.pictureOwnPage, false)
+  const share = layout.picture.width / base.pageWidth
+  assert.ok(share > 0.44 && share < 0.48, String(share))
+  assert.ok(Math.abs(layout.picture.width / layout.picture.height - base.aspect) < 0.01)
+})
+
+test('8 units with long names: compact rows keep the picture over 25%', () => {
+  // `528:75901` / `529:76402`: the full rows leave 20%, the compact 37%.
+  const layout = plain(lib.voucherLayout({ ...base, top: 235, full: Array(8).fill(50), compact: Array(8).fill(26) }))
+  assert.equal(layout.look, 'compact')
+  assert.deepEqual(layout.pages, [[0, 1, 2, 3, 4, 5, 6, 7]])
+  const share = layout.picture.width / base.pageWidth
+  assert.ok(share > 0.36 && share < 0.38, String(share))
+})
+
+test('too many units: the table over its pages, the picture alone on the next one at full size', () => {
+  const layout = plain(lib.voucherLayout({ ...base, full: Array(30).fill(42), compact: Array(30).fill(26) }))
+  assert.equal(layout.look, 'full')
+  assert.equal(layout.pictureOwnPage, true)
+  assert.ok(layout.pages.length >= 2)
+  assert.deepEqual(layout.pages.flat(), Array.from({ length: 30 }, (_, i) => i))
+  // The whole page but the box's own height, the two gaps and the footer.
+  const width = Math.floor((1023 - 16 - 50 - 16 - 38) * base.aspect)
+  assert.deepEqual(layout.picture, { width, height: Math.floor(width / base.aspect) })
+})
+
+test('a landscape picture is never wider than the box', () => {
+  const layout = plain(lib.voucherLayout({ ...base, aspect: 1.5, full: [42], compact: [26] }))
+  assert.equal(layout.picture.width, 690)
+  assert.equal(layout.picture.height, 460)
+})
+
+test('no file: no picture, the full rows over as many pages as they need', () => {
+  const layout = plain(lib.voucherLayout({ ...base, aspect: null, full: Array(40).fill(42), compact: Array(40).fill(26) }))
+  assert.equal(layout.picture, null)
+  assert.equal(layout.look, 'full')
+  assert.equal(layout.pictureOwnPage, false)
+  assert.ok(layout.pages.length >= 2)
+})
+
+test('the data layer: the number read on its own, 42703 = no number, the file through a five-minute link', () => {
+  const data = read('src', 'lib', 'supplierPaymentVoucherData.ts')
+  assert.match(data, /\.from\('supplier_invoice_list'\)\s*\.select\('payment_status,voucher_number,file_path,file_type'\)/)
+  assert.match(data, /code === '42703'\) return \{ kind: 'no_number' \}/)
+  assert.match(data, /if \(!row\.voucher_number\) return \{ kind: 'no_number' \}/)
+  assert.match(data, /createSignedUrl\(path, 300\)/)
+  assert.match(data, /await import\('@\/lib\/pdfFirstPage'\)/)
+  assert.doesNotMatch(data, /from '@\/lib\/pdfFirstPage'/)
+  // The invoice page's own read does not ask for the number.
+  assert.doesNotMatch(read('src', 'lib', 'supplierInvoicesData.ts'), /voucher_number/)
+})
+
+test('PDF.js: a dependency loaded only by pdfFirstPage, through a dynamic import, worker included', () => {
+  const pkg = JSON.parse(read('package.json'))
+  assert.ok(pkg.dependencies['pdfjs-dist'])
+  const pdf = read('src', 'lib', 'pdfFirstPage.ts')
+  assert.match(pdf, /await import\('pdfjs-dist\/legacy\/build\/pdf\.mjs'\)/)
+  assert.match(pdf, /new URL\(\s*'pdfjs-dist\/legacy\/build\/pdf\.worker\.min\.mjs',\s*import\.meta\.url,?\s*\)/)
+  const files = []
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name)
+      if (entry.isDirectory()) walk(full)
+      else if (/\.(ts|tsx)$/.test(entry.name)) files.push(full)
+    }
+  }
+  walk(path.join(ROOT, 'src'))
+  walk(path.join(ROOT, 'app'))
+  const users = files.filter((f) => /pdfjs-dist/.test(fs.readFileSync(f, 'utf8')))
+  assert.deepEqual(users.map((f) => path.relative(ROOT, f).replace(/\\/g, '/')), ['src/lib/pdfFirstPage.ts'])
+})
+
+test('the sheet: the header with the number, the parties, the table, the picture box; no totals, no payment, no signatures', () => {
+  const sheet = read('src', 'components', 'supplierInvoices', 'SupplierPaymentVoucherPrintSheet.tsx')
+  for (const key of ['supplierVoucherTitle', 'supplierVoucherIssueDate', 'supplierStmtMonth', 'supplierPoSupplier', 'supplierVoucherCr', 'supplierVoucherVatNumber', 'supplierStmtIban', 'supplierVoucherEquipment', 'supplierVoucherProject', 'supplierStmtUnit', 'supplierStmtQuantity', 'supplierStmtUnitPrice', 'supplierVoucherDue', 'supplierVoucherImage'])
+    assert.ok(sheet.includes(`'${key}'`) || sheet.includes(`"${key}"`), key)
+  for (const gone of ['supplierPoPrintTotal', 'supplierPoPrintVat', 'supplierPayDate', 'supplierPayRecordedBy', 'Prepared', 'اعده', 'اعتمده'])
+    assert.ok(!sheet.includes(gone), gone)
+  // The statement's footer, page CSS and constants are shared.
+  assert.match(sheet, /CompanyFooter,[\s\S]*from '\.\/SupplierStatementPrintSheet'/)
+  assert.match(sheet, /quotationPageCss\(issuedAt, 'both'\)/)
+  // Print waits for the picture to load and decode.
+  assert.match(sheet, /if \(picture && !pictureSettled && !pictureRef\.current\?\.complete\) return/)
+  assert.match(sheet, /pictureRef\.current\.decode\(\)/)
+  assert.match(sheet, /document\.title = voucherFileName\(names\.ar, number\)/)
+  // The columns of the two drawings.
+  assert.match(sheet, /full: \[24, 180, 180, 52, 60, 100, 120\]/)
+  assert.match(sheet, /compact: \[24, 120, 240, 52, 60, 100, 120\]/)
+  // object-contain: the picture is never cropped or stretched.
+  assert.match(sheet, /className="block border object-contain"/)
+})
+
+test('the button: in the payment card of a paid invoice, for purchasing.view; refusals are toasts', () => {
+  const page = read('src', 'screens', 'purchasing', 'SupplierInvoiceDetail.tsx')
+  assert.match(page, /const canPrintVoucher = can\('purchasing\.view'\)/)
+  assert.match(page, /<SupplierPaymentVoucherButton invoice=\{invoice\} onStale=\{\(\) => void reload\(\)\} \/>/)
+  const card = read('src', 'components', 'supplierInvoices', 'SupplierInvoicePayment.tsx')
+  assert.match(card, /\{status === 'paid' && voucherAction\}/)
+  assert.match(card, /\{canManage && actions\.undo && \(/)
+  const button = read('src', 'components', 'supplierInvoices', 'SupplierPaymentVoucherButton.tsx')
+  assert.match(button, /if \(head\.kind === 'no_number'\) return fail\('supplierVoucherNoNumber'\)/)
+  assert.match(button, /error instanceof VoucherFileError \? 'supplierVoucherFileFailed' : 'supplierVoucherFailed'/)
+  assert.match(button, /if \(head\.filePath\) picture = await loadVoucherPicture/)
+})
+
+test('the copy: Arabic and English together, no hamza on alif, no banned phrases', () => {
+  const tr = read('src', 'i18n', 'translations.ts')
+  const keys = ['supplierVoucherPrint', 'supplierVoucherTitle', 'supplierVoucherIssueDate', 'supplierVoucherEquipment', 'supplierVoucherProject', 'supplierVoucherDue', 'supplierVoucherCr', 'supplierVoucherVatNumber', 'supplierVoucherImage', 'supplierVoucherNoNumber', 'supplierVoucherNotPaid', 'supplierVoucherFileFailed', 'supplierVoucherFailed']
+  for (const key of keys) {
+    const lines = tr.split('\n').filter((l) => l.trim().startsWith(`${key}:`))
+    assert.equal(lines.length, 2, key)
+    assert.doesNotMatch(lines[0], /[أإآ]|يرجى|بنجاح|تم /, key)
+  }
+  assert.ok(tr.includes("supplierVoucherPrint: 'طباعة مستخلص السداد'"))
+})

@@ -33,7 +33,7 @@ import {
 import type { StatementSupplier } from '@/lib/supplierInvoicesData'
 
 /** If the browser never reports the dialog closed, the sheet leaves anyway. */
-const AFTERPRINT_FALLBACK_MS = 120_000
+export const AFTERPRINT_FALLBACK_MS = 120_000
 
 /**
  * The page box (owner 2026-12-13, the approved drawing): A4 with the page
@@ -42,15 +42,15 @@ const AFTERPRINT_FALLBACK_MS = 120_000
  * blank page — with 12 mm above, 10 mm at the sides and 1 mm under the
  * footer.
  */
-const PAGE_BOX_MM = 284
-const PAD_TOP_MM = 12
-const PAD_BOTTOM_MM = 1
+export const PAGE_BOX_MM = 284
+export const PAD_TOP_MM = 12
+export const PAD_BOTTOM_MM = 1
 /** The gaps of the drawing: under the header and the supplier row, above
  *  the totals box, and at the least above the footer. */
 const TOTALS_GAP_PX = 16
 const FOOTER_GAP_PX = 18
 /** Rounding of the collapsed table borders, per page. */
-const SLACK_PX = 6
+export const SLACK_PX = 6
 
 /** The table's columns in the drawing, from the start (right). */
 const COLUMN_WIDTHS = [24, 198, 52, 60, 96, 96, 96, 96] as const
@@ -95,7 +95,7 @@ const ar = (key: TranslationKey) => translations.ar[key]
 const en = (key: TranslationKey) => translations.en[key]
 
 /** The plate as «1128 XVV» (digits, then the letters), else the chassis. */
-function plateOrChassis(plate: string | null, chassis: string | null): string | null {
+export function plateOrChassis(plate: string | null, chassis: string | null): string | null {
   if (plate) {
     const parts = splitPlateForDisplay(plate)
     return parts ? `${parts.digits} ${parts.letters}` : plate
@@ -140,7 +140,7 @@ function measurePages(root: HTMLElement): number[][] {
 }
 
 /** A money figure: Inter, tabular, two decimals with thousands commas. */
-function Money({
+export function Money({
   value,
   className = 'font-medium',
 }: {
@@ -156,7 +156,7 @@ function Money({
 }
 
 /** The figure with the riyal at its end (the left on this sheet). */
-function WithRiyal({ value, className }: { value: number; className: string }) {
+export function WithRiyal({ value, className }: { value: number; className: string }) {
   return (
     <span className="inline-flex items-center gap-1">
       <Money value={value} className={className} />
@@ -367,7 +367,7 @@ function FooterFact({ fact }: { fact: CompanyProfileFact }) {
  * closing phrase and the electronic line («شيل مستند صادر»), with the
  * company's name («اسم الشركة؟»). Read from the company profile.
  */
-function CompanyFooter({ company, measuring = false }: { company: CompanyProfile; measuring?: boolean }) {
+export function CompanyFooter({ company, measuring = false }: { company: CompanyProfile; measuring?: boolean }) {
   const facts = companyProfileFacts(company)
   const fact = (key: CompanyProfileFactKey) => facts.find((item) => item.key === key)
   const numbers = FOOTER_FACTS.filter((key) => key !== 'address')

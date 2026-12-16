@@ -86,6 +86,8 @@ test('approved on /ui-kit, then used by the three bank screens', () => {
     'src/components/installments/BankAccountFields.tsx',
     // 2026-11-24: the installment PDF «سداد قسط» prints the bank's logo.
     'src/components/installments/InstallmentPrintSheet.tsx',
+    // 2026-12-16: «مستخلص السداد» prints the supplier's bank the same way.
+    'src/components/supplierInvoices/SupplierPaymentVoucherPrintSheet.tsx',
     // 2026-12-13: the supplier's «مستخلص» prints the bank of its IBAN.
     'src/components/supplierInvoices/SupplierStatementPrintSheet.tsx',
     'src/screens/lessors/LessorDetailsDialog.tsx',

@@ -30,6 +30,7 @@ import {
 } from '@/components/supplierInvoices/SupplierInvoiceDialogs'
 import { SupplierInvoiceFileButton } from '@/components/supplierInvoices/SupplierInvoiceFileButton'
 import { SupplierInvoiceLinesCard } from '@/components/supplierInvoices/SupplierInvoiceLinesCard'
+import { SupplierPaymentVoucherButton } from '@/components/supplierInvoices/SupplierPaymentVoucherButton'
 import {
   SupplierInvoiceLogCard,
   SupplierInvoicePaymentCard,
@@ -144,6 +145,8 @@ function SupplierInvoiceDetailInner({
   const justSaved = searchParams.get('saved') === '1'
   const { can } = usePermissions()
   const canManage = can('purchasing.manage')
+  // «طباعة مستخلص السداد» reads and prints, like the statement (0250).
+  const canPrintVoucher = can('purchasing.view')
   const [data, setData] = useState<SupplierInvoiceDetailData | null>(null)
   useTabTitle(data?.invoice.invoice_number)
   const [loading, setLoading] = useState(true)
@@ -392,6 +395,11 @@ function SupplierInvoiceDetailInner({
             invoice={invoice}
             canManage={canManage}
             onChanged={() => void reload()}
+            voucherAction={
+              canPrintVoucher ? (
+                <SupplierPaymentVoucherButton invoice={invoice} onStale={() => void reload()} />
+              ) : undefined
+            }
           />
           <Card className="space-y-3 p-4" as="section">
             <SectionHeader title={t('supplierInvFactsCard')} />

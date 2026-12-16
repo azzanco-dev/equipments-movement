@@ -269,8 +269,10 @@ test('the card: each state shows what the drawing shows, the actions only with p
   // Held: the note in an amber notice, who held it.
   assert.match(card, /status === 'held' && invoice\.hold_note && \(\s*<Notice\s+tone="warning"/)
   assert.match(card, /label: t\('supplierPayHeldBy'\),\s+value: byLine\(invoice\.held_by_name, invoice\.held_at\)/)
-  // The buttons follow supplierPaymentActions, all behind canManage.
-  const buttons = between(card, '{canManage && (\n        <div', '</div>\n      )}')
+  // The buttons follow supplierPaymentActions, each behind canManage; the row
+  // also shows for a reader when «مستخلص السداد» (0250) can be printed.
+  const buttons = between(card, '{(canManage || voucherAction) && (\n        <div', '</div>\n      )}')
+  assert.match(buttons, /^\s*\{status === 'paid' && voucherAction\}/m)
   for (const [flag, key] of [
     ['pay', 'supplierPayRecord'],
     ['hold', 'supplierPayHold'],
@@ -278,7 +280,7 @@ test('the card: each state shows what the drawing shows, the actions only with p
     ['release', 'supplierPayRelease'],
     ['editNote', 'supplierPayEditNote'],
   ])
-    assert.match(buttons, new RegExp(`\\{actions\\.${flag} && \\([\\s\\S]*?t\\('${key}'\\)`), flag)
+    assert.match(buttons, new RegExp(`\\{canManage && actions\\.${flag} && \\([\\s\\S]*?t\\('${key}'\\)`), flag)
   assert.match(card, /\{canManage && \(\s*<>\s*<PayDialog/)
   // The undo and the release ask a confirmation.
   assert.match(card, /<ConfirmDialog\s+open=\{dialog === 'undo'\}[\s\S]*?undoSupplierInvoicePaid\(invoice\.id\)/)
