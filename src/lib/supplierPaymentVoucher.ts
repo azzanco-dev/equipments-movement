@@ -127,7 +127,17 @@ export function voucherRowsTotal(rows: readonly VoucherRow[]): number {
   )
 }
 
-/** The PDF's suggested file name: «مستخلص سداد <supplier> <number>». */
+/**
+ * The voucher number (0250, applied 2026-12-16) is HIDDEN for now (owner
+ * 2026-12-16, «مبدئيا بيكون مخفي لين نحتاج نظهره»): the database still gives
+ * every paid invoice its number, but while this is false the button does not
+ * read it, never refuses for a missing one, and the sheet prints no number
+ * line. Showing it later is this one line.
+ */
+export const SHOW_VOUCHER_NUMBER: boolean = false
+
+/** The PDF's suggested file name: «مستخلص سداد <supplier> <reference>» —
+ *  the voucher number when shown, else the supplier's invoice number. */
 export function voucherFileName(party: string, number: string): string {
   return ['مستخلص سداد', party.trim(), number.trim()].filter(Boolean).join(' ')
 }

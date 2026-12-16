@@ -63,8 +63,12 @@ export interface VoucherPictureSource {
 }
 
 export interface SupplierPaymentVoucherPrintSheetProps {
-  /** MS-2026-0001 (0250). */
-  number: string
+  /** MS-2026-0001 (0250); null while the number is hidden
+   *  (`SHOW_VOUCHER_NUMBER`, owner 2026-12-16): no number line. */
+  number: string | null
+  /** The supplier's own invoice number: the file name while the voucher
+   *  number is hidden. */
+  invoiceNumber: string
   /** The supplier's names (the lessor's, or an owner class in both
    *  languages). */
   names: { ar: string; en: string | null }
@@ -343,8 +347,8 @@ function measure(root: HTMLElement, aspect: number | null): VoucherLayout {
  * picture keeps 35% of the page's width, compact while it keeps 25%, else
  * the table over its pages and the picture alone on the next one).
  *
- * The sheet: the logo, «مستخلص السداد / Payment Voucher» and its number, the
- * work month and the issue date; the supplier (its numbers when stored) and
+ * The sheet: the logo, «مستخلص السداد / Payment Voucher» (and its number
+ * when shown), the work month and the issue date; the supplier (its numbers when stored) and
  * its bank account; the units table (# | المعدة | المشروع | الوحدة |
  * الكمية | سعر الوحدة | المستحق قبل الضريبة) from the frozen lines; the box
  * «صورة فاتورة المورد» holding the picture alone; the company footer and
@@ -354,6 +358,7 @@ function measure(root: HTMLElement, aspect: number | null): VoucherLayout {
  */
 export function SupplierPaymentVoucherPrintSheet({
   number,
+  invoiceNumber,
   names,
   supplier,
   lines,
@@ -429,8 +434,9 @@ export function SupplierPaymentVoucherPrintSheet({
     }
     const fallback = window.setTimeout(finish, AFTERPRINT_FALLBACK_MS)
     window.addEventListener('afterprint', finish)
-    // The suggested PDF file name: «مستخلص سداد <supplier> <number>».
-    document.title = voucherFileName(names.ar, number)
+    // The suggested PDF file name: «مستخلص سداد <supplier> <reference>»,
+    // the supplier's invoice number while the voucher number is hidden.
+    document.title = voucherFileName(names.ar, number ?? invoiceNumber)
     const fontsReady =
       typeof document.fonts?.ready?.then === 'function' ? document.fonts.ready : Promise.resolve()
     const decoded = pictureRef.current?.decode
@@ -443,7 +449,7 @@ export function SupplierPaymentVoucherPrintSheet({
       window.removeEventListener('afterprint', finish)
       window.clearTimeout(fallback)
     }
-  }, [print, layout, logoSettled, bankLogoSettled, pictureSettled, bankLogo, picture, names.ar, number])
+  }, [print, layout, logoSettled, bankLogoSettled, pictureSettled, bankLogo, picture, names.ar, number, invoiceNumber])
 
   const headerFacts: { key: TranslationKey; value: string }[] = [
     { key: 'supplierStmtMonth', value: workMonth },
@@ -466,9 +472,11 @@ export function SupplierPaymentVoucherPrintSheet({
           <p className="text-sm font-semibold" dir="ltr">
             {en('supplierVoucherTitle')}
           </p>
-          <p className="mt-0.5 text-[12px] tabular-nums" dir="ltr">
-            {number}
-          </p>
+          {number && (
+            <p className="mt-0.5 text-[12px] tabular-nums" dir="ltr">
+              {number}
+            </p>
+          )}
         </div>
         <dl className="m-0 justify-self-end space-y-0.5 text-[11px]" dir="ltr">
           {headerFacts.map((fact) => (

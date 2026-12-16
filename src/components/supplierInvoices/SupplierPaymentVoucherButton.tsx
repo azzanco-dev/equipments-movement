@@ -5,7 +5,7 @@ import { useI18n } from '@/i18n/I18nContext'
 import { translations, type TranslationKey } from '@/i18n/translations'
 import { supplierPoSupplierNames } from '@/lib/purchasing'
 import type { SupplierInvoiceRow } from '@/lib/supplierInvoices'
-import type { VoucherLine } from '@/lib/supplierPaymentVoucher'
+import { SHOW_VOUCHER_NUMBER, type VoucherLine } from '@/lib/supplierPaymentVoucher'
 import {
   fetchVoucherHead,
   fetchVoucherLines,
@@ -18,7 +18,7 @@ import {
 import { SupplierPaymentVoucherPrintSheet } from './SupplierPaymentVoucherPrintSheet'
 
 interface Prepared {
-  number: string
+  number: string | null
   names: { ar: string; en: string | null }
   supplier: VoucherSupplier | null
   lines: VoucherLine[]
@@ -31,11 +31,12 @@ const en = (key: TranslationKey) => translations.en[key]
 /**
  * «طباعة مستخلص السداد» (owner 2026-12-16, «اعتمد النموذج الثاني»; the
  * button of the paid invoice page `527:74805`): on press it reads the
- * voucher number (0250) on its own, the frozen lines, the supplier and the
- * supplier's invoice file, makes the picture (a PDF's first page through
- * PDF.js, loaded only now), then mounts the sheet, which prints. Before 0250,
- * or for a paid invoice still without a number, a toast says so and nothing
- * prints; a file that cannot be read or rendered is a toast too, never a
+ * payment state and the file on their own, the frozen lines and the
+ * supplier, makes the picture (a PDF's first page through PDF.js, loaded
+ * only now), then mounts the sheet, which prints. The voucher number (0250)
+ * is read only while SHOW_VOUCHER_NUMBER is on (hidden for now, owner
+ * 2026-12-16); then a paid invoice still without one is a toast and nothing
+ * prints. A file that cannot be read or rendered is a toast too, never a
  * sheet with a broken picture. An invoice with no file prints without the
  * picture box (the owner's decision with the approval).
  */
@@ -71,7 +72,7 @@ export function SupplierPaymentVoucherButton({
     let picture: VoucherPicture | null = null
     try {
       const head = await fetchVoucherHead(invoice.id)
-      if (head.kind === 'no_number') return fail('supplierVoucherNoNumber')
+      if (SHOW_VOUCHER_NUMBER && head.kind === 'no_number') return fail('supplierVoucherNoNumber')
       if (head.kind !== 'ok') {
         fail('supplierVoucherNotPaid')
         onStale()
@@ -119,6 +120,7 @@ export function SupplierPaymentVoucherButton({
       {prepared && (
         <SupplierPaymentVoucherPrintSheet
           number={prepared.number}
+          invoiceNumber={invoice.invoice_number}
           names={prepared.names}
           supplier={prepared.supplier}
           lines={prepared.lines}

@@ -7,7 +7,9 @@ const path = require('node:path')
 // «مستخلص السداد» of a paid supplier invoice, its number read as
 // MS-2026-0001): supplier_invoices.voucher_number, given by the first
 // payment and kept for ever, a counter per year, the list view's trailing
-// column and the backfill. Static checks on the migration text.
+// column and the backfill. Static checks on the migration text. APPLIED on
+// production on 2026-12-16 by the lead (the owner's «طيب طبق المايقراشن»);
+// the number is hidden on the sheet for now (SHOW_VOUCHER_NUMBER).
 
 const DIR = path.join(__dirname, '..', 'supabase', 'migrations')
 const read = (file) => fs.readFileSync(path.join(DIR, file), 'utf8')
@@ -40,6 +42,7 @@ test('0250 is the single 0250 migration, after 0249, LF only, ends with the relo
   assert.ok(files.indexOf(FILE) > files.indexOf('20261215180000_0249_supplier_dues_summary.sql'))
   assert.ok(!SQL.includes('\r'))
   assert.match(SQL.trimEnd(), /NOTIFY pgrst, 'reload schema';$/)
+  // The header as written; the file is applied (2026-12-16) and never edited.
   assert.match(SQL, /Written 2026-12-16, NOT applied/)
   assert.ok(SQL.includes('اعتمد النموذج الثاني'))
 })

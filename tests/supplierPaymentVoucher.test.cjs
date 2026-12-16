@@ -2,7 +2,8 @@
 // `528:75470`, `529:76402`, the button `527:74805`): the rows from the
 // frozen lines, the layout rule (full rows while the picture keeps 35% of the
 // page, compact while 25%, else its own page), the file name, the data layer
-// (the number read on its own, PDF.js loaded only on press), the sheet's
+// (the payment state and the file read on their own, the voucher number only
+// while it is shown, PDF.js loaded only on press), the sheet's
 // content (no totals, no payment block, no signatures), the button's wiring
 // and the copy.
 const { test } = require('node:test')
@@ -218,11 +219,14 @@ test('no file: no picture, the full rows over as many pages as they need', () =>
   assert.ok(layout.pages.length >= 2)
 })
 
-test('the data layer: the number read on its own, 42703 = no number, the file through a five-minute link', () => {
+test('the data layer: the number only while shown, 42703 = no number, the file through a five-minute link', () => {
   const data = read('src', 'lib', 'supplierPaymentVoucherData.ts')
-  assert.match(data, /\.from\('supplier_invoice_list'\)\s*\.select\('payment_status,voucher_number,file_path,file_type'\)/)
-  assert.match(data, /code === '42703'\) return \{ kind: 'no_number' \}/)
-  assert.match(data, /if \(!row\.voucher_number\) return \{ kind: 'no_number' \}/)
+  assert.match(data, /const VOUCHER_HEAD_SELECT: string = 'payment_status,file_path,file_type'/)
+  assert.match(data, /const VOUCHER_HEAD_WITH_NUMBER: string = 'payment_status,voucher_number,file_path,file_type'/)
+  assert.match(data, /withNumber: boolean = SHOW_VOUCHER_NUMBER/)
+  assert.match(data, /\.select\(withNumber \? VOUCHER_HEAD_WITH_NUMBER : VOUCHER_HEAD_SELECT\)/)
+  assert.match(data, /if \(withNumber && \(error as \{ code\?: string \}\)\.code === '42703'\) return \{ kind: 'no_number' \}/)
+  assert.match(data, /if \(withNumber && !row\.voucher_number\) return \{ kind: 'no_number' \}/)
   assert.match(data, /createSignedUrl\(path, 300\)/)
   assert.match(data, /await import\('@\/lib\/pdfFirstPage'\)/)
   assert.doesNotMatch(data, /from '@\/lib\/pdfFirstPage'/)
@@ -262,7 +266,10 @@ test('the sheet: the header with the number, the parties, the table, the picture
   // Print waits for the picture to load and decode.
   assert.match(sheet, /if \(picture && !pictureSettled && !pictureRef\.current\?\.complete\) return/)
   assert.match(sheet, /pictureRef\.current\.decode\(\)/)
-  assert.match(sheet, /document\.title = voucherFileName\(names\.ar, number\)/)
+  // The number line only when a number is given; the file name falls back
+  // to the supplier's invoice number while the voucher number is hidden.
+  assert.match(sheet, /\{number && \(\s*<p className="mt-0\.5 text-\[12px\] tabular-nums" dir="ltr">\s*\{number\}/)
+  assert.match(sheet, /document\.title = voucherFileName\(names\.ar, number \?\? invoiceNumber\)/)
   // The columns of the two drawings.
   assert.match(sheet, /full: \[24, 180, 180, 52, 60, 100, 120\]/)
   assert.match(sheet, /compact: \[24, 120, 240, 52, 60, 100, 120\]/)
@@ -278,7 +285,8 @@ test('the button: in the payment card of a paid invoice, for purchasing.view; re
   assert.match(card, /\{status === 'paid' && voucherAction\}/)
   assert.match(card, /\{canManage && actions\.undo && \(/)
   const button = read('src', 'components', 'supplierInvoices', 'SupplierPaymentVoucherButton.tsx')
-  assert.match(button, /if \(head\.kind === 'no_number'\) return fail\('supplierVoucherNoNumber'\)/)
+  assert.match(button, /if \(SHOW_VOUCHER_NUMBER && head\.kind === 'no_number'\) return fail\('supplierVoucherNoNumber'\)/)
+  assert.match(button, /invoiceNumber=\{invoice\.invoice_number\}/)
   assert.match(button, /error instanceof VoucherFileError \? 'supplierVoucherFileFailed' : 'supplierVoucherFailed'/)
   assert.match(button, /if \(head\.filePath\) picture = await loadVoucherPicture/)
 })
@@ -292,4 +300,49 @@ test('the copy: Arabic and English together, no hamza on alif, no banned phrases
     assert.doesNotMatch(lines[0], /[أإآ]|يرجى|بنجاح|تم /, key)
   }
   assert.ok(tr.includes("supplierVoucherPrint: 'طباعة مستخلص السداد'"))
+})
+
+// The owner 2026-12-16 («طيب طبق المايقراشن, بس مبدئيا بيكون مخفي لين نحتاج
+// نظهره»): 0250 is applied and keeps numbering paid invoices, but the number
+// is hidden — one switch, off, and nothing asks the database for it.
+test('the voucher number is hidden: the switch is off and the press reads no number', async () => {
+  assert.equal(lib.SHOW_VOUCHER_NUMBER, false)
+  assert.match(read('src', 'lib', 'supplierPaymentVoucher.ts'), /^export const SHOW_VOUCHER_NUMBER: boolean = false$/m)
+  const asked = []
+  const answer = (row, error = null) => ({
+    from(table) {
+      assert.equal(table, 'supplier_invoice_list')
+      return {
+        select(columns) {
+          asked.push(columns)
+          return { eq: () => ({ maybeSingle: async () => ({ data: row, error }) }) }
+        },
+      }
+    },
+  })
+  const load = (client) =>
+    loadLib('supplierPaymentVoucherData', {
+      '@/lib/supabase': { supabase: client },
+      '@/lib/supabaseResult': { unwrapRows: (r) => r.data },
+      '@/lib/supplierInvoicesData': { SUPPLIER_INVOICE_BUCKET: 'supplier-invoices' },
+      '@/lib/supplierPaymentVoucher': lib,
+    })
+  // A paid invoice without a number still prints (no refusal), and the
+  // number is neither asked for nor passed on.
+  const paid = load(answer({ payment_status: 'paid', file_path: 'a/b.pdf', file_type: 'application/pdf' }))
+  assert.deepEqual(JSON.parse(JSON.stringify(await paid.fetchVoucherHead('inv'))), {
+    kind: 'ok',
+    number: null,
+    status: 'paid',
+    filePath: 'a/b.pdf',
+    fileType: 'application/pdf',
+  })
+  // A database answering 42703 is an error, not «no number», while hidden.
+  const broken = load(answer(null, { code: '42703', message: 'x' }))
+  await assert.rejects(() => broken.fetchVoucherHead('inv'))
+  assert.ok(asked.length === 2 && asked.every((c) => !c.includes('voucher_number')), String(asked))
+  // Turned on, the same reader asks for it and refuses a missing one.
+  const shown = load(answer({ payment_status: 'paid', voucher_number: null, file_path: null, file_type: null }))
+  assert.equal((await shown.fetchVoucherHead('inv', true)).kind, 'no_number')
+  assert.ok(asked[2].includes('voucher_number'))
 })

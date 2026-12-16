@@ -2,7 +2,7 @@ import { supabase } from '@/lib/supabase'
 import { unwrapRows } from '@/lib/supabaseResult'
 import type { SupplierPaymentStatus } from '@/lib/supplierInvoices'
 import { SUPPLIER_INVOICE_BUCKET } from '@/lib/supplierInvoicesData'
-import type { VoucherLine } from '@/lib/supplierPaymentVoucher'
+import { SHOW_VOUCHER_NUMBER, type VoucherLine } from '@/lib/supplierPaymentVoucher'
 
 /**
  * «مستخلص السداد» — the DATA side: everything is read again when the button
@@ -22,7 +22,8 @@ export interface VoucherSupplier {
 export type VoucherHeadResult =
   | {
       kind: 'ok'
-      number: string
+      /** Null while SHOW_VOUCHER_NUMBER is off (not read). */
+      number: string | null
       status: SupplierPaymentStatus
       filePath: string | null
       fileType: string | null
@@ -33,30 +34,37 @@ export type VoucherHeadResult =
   | { kind: 'not_paid' }
   | { kind: 'missing' }
 
-/** The number, the payment state and the file, read on their own. */
-export async function fetchVoucherHead(invoiceId: string): Promise<VoucherHeadResult> {
+const VOUCHER_HEAD_SELECT: string = 'payment_status,file_path,file_type'
+const VOUCHER_HEAD_WITH_NUMBER: string = 'payment_status,voucher_number,file_path,file_type'
+
+/** The payment state and the file, read on their own; the number too only
+ *  while it is shown (`SHOW_VOUCHER_NUMBER`). */
+export async function fetchVoucherHead(
+  invoiceId: string,
+  withNumber: boolean = SHOW_VOUCHER_NUMBER,
+): Promise<VoucherHeadResult> {
   const { data, error } = await supabase
     .from('supplier_invoice_list')
-    .select('payment_status,voucher_number,file_path,file_type')
+    .select(withNumber ? VOUCHER_HEAD_WITH_NUMBER : VOUCHER_HEAD_SELECT)
     .eq('id', invoiceId)
     .maybeSingle()
   if (error) {
-    // 42703: the column does not exist yet (0250 not applied).
-    if ((error as { code?: string }).code === '42703') return { kind: 'no_number' }
+    // 42703: the column does not exist (a database without 0250).
+    if (withNumber && (error as { code?: string }).code === '42703') return { kind: 'no_number' }
     throw error
   }
   if (!data) return { kind: 'missing' }
-  const row = data as {
+  const row = data as unknown as {
     payment_status: SupplierPaymentStatus
-    voucher_number: string | null
+    voucher_number?: string | null
     file_path: string | null
     file_type: string | null
   }
   if (row.payment_status !== 'paid') return { kind: 'not_paid' }
-  if (!row.voucher_number) return { kind: 'no_number' }
+  if (withNumber && !row.voucher_number) return { kind: 'no_number' }
   return {
     kind: 'ok',
-    number: row.voucher_number,
+    number: withNumber ? (row.voucher_number ?? null) : null,
     status: row.payment_status,
     filePath: row.file_path,
     fileType: row.file_type,
