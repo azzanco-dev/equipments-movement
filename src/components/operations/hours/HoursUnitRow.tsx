@@ -65,6 +65,7 @@ import {
   type HoursHubDraft,
   type HoursSlotRow,
 } from '@/lib/operationsHours'
+import type { ForemanMark } from '@/lib/foremanHoursData'
 import type { HoursMonthInvoice } from '@/lib/operationsHoursData'
 import { rentalContractHref } from '@/lib/rentalContracts'
 import { salesInvoicePath } from '@/lib/salesInvoices'
@@ -90,6 +91,7 @@ const ACTION_ICON: Readonly<Record<HoursAction, ReactNode>> = {
   hold: <Ban size={14} aria-hidden="true" />,
   release: <Unlock size={14} aria-hidden="true" />,
   return: <RotateCcw size={14} aria-hidden="true" />,
+  return_foreman: <RotateCcw size={14} aria-hidden="true" />,
 }
 
 /** A translated sentence with one value kept left-to-right inside it (a
@@ -213,6 +215,9 @@ export interface HoursUnitRowProps {
   /** «اصدار فاتورة» in the row menu (a ready month, `sales.manage`):
    *  «فاتورة جديدة» with this unit; null = no item. */
   invoiceHref?: string | null
+  /** 0251: who of the foremen sent the month, and the reason while it is
+   *  back with him. */
+  foreman?: ForemanMark | null
   /** Marked for a moment after a search by equipment opened it. */
   highlighted?: boolean
   /** The multi-select; null = no checkbox (nothing the user may act on). */
@@ -246,6 +251,7 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
     selection = null,
     invoice = null,
     invoiceHref = null,
+    foreman = null,
   } = props
   const { t, lang } = useI18n()
   const fieldId = useId()
@@ -256,8 +262,10 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
   const status = row.display_status
   const locked = status === 'invoiced'
   const can = { manage: canManage, approve: canApprove }
-  const primary = hoursPrimaryAction(status, can)
-  const menu = hoursMenuActions(status, can)
+  // 0251: a month returned to its foreman waits for him: no «ارسال للمراجعة».
+  const backWithForeman = status === 'draft' && Boolean(foreman?.returnReason)
+  const primary = backWithForeman ? null : hoursPrimaryAction(status, can)
+  const menu = hoursMenuActions(status, can, Boolean(foreman))
   const storedExtra = toNumber(
     takesDays ? row.additional_days : row.additional_hours,
   )
@@ -460,9 +468,16 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
         <SalesInvoiceNumberBadge number={invoice.number} />
       </AppLink>
     ) : (
-      <Badge size="sm" tone={HOURS_STATUS_BADGE[status].tone}>
+      <Badge
+        size="sm"
+        tone={backWithForeman ? 'warning' : HOURS_STATUS_BADGE[status].tone}
+      >
         <span className="whitespace-nowrap">
-          {t(HOURS_STATUS_BADGE[status].label)}
+          {t(
+            backWithForeman
+              ? 'opsHubStatusReturnedToForeman'
+              : HOURS_STATUS_BADGE[status].label,
+          )}
         </span>
       </Badge>
     )
@@ -482,6 +497,17 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
       </span>
     </Button>
   ) : null
+  // 0251: «كتبها {name}», and the reason while the month is back with him.
+  const foremanText = foreman
+    ? [
+        foreman.enteredByName
+          ? t('foremanEnteredBy').replace('{name}', foreman.enteredByName)
+          : null,
+        backWithForeman ? foreman.returnReason : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : ''
   const heldText =
     status === 'held'
       ? row.hold_note?.trim() ||
@@ -800,6 +826,9 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
           className={cn('flex flex-col items-start gap-1.5', HOURS_COLS.state)}
         >
           {badge}
+          {foremanText && (
+            <span className="text-[11px] text-muted">{foremanText}</span>
+          )}
           {heldText && (
             <span className="text-[11px] text-danger">{heldText}</span>
           )}
@@ -842,6 +871,9 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
               {badge}
               {rowMenu(true)}
             </div>
+            {foremanText && (
+              <span className="text-[11px] text-muted">{foremanText}</span>
+            )}
             {heldText && (
               <span className="text-[11px] text-danger">{heldText}</span>
             )}

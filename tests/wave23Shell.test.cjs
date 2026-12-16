@@ -672,6 +672,8 @@ test('the landing is the first passing section in menu order', () => {
   assert.deepEqual(landings, [
     'logs',
     'inquiry',
+    // 0251: the foremen's «ساعات التشغيل» (/hours) on hours.foreman_entry.
+    'hours',
     'equipment',
     // «العملاء» (2026-12-05): its key lands on its first page, «الشركات»
     // (the two were top-level entries, «المشاريع» first).

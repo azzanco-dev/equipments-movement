@@ -3,6 +3,7 @@ import { usePathname, useSearchParams } from 'next/navigation'
 import { CalendarDays, Download, Truck } from 'lucide-react'
 import { usePermissions } from '@/auth/PermissionsContext'
 import { HoursFigures } from '@/components/operations/hours/HoursFigures'
+import { ForemanReturnDialog } from '@/components/operations/hours/ForemanReturnDialog'
 import { HoursHoldDialog } from '@/components/operations/hours/HoursHoldDialog'
 import { HoursMonthBar } from '@/components/operations/hours/HoursMonthBar'
 import { HoursProjectPanel } from '@/components/operations/hours/HoursProjectPanel'
@@ -89,6 +90,11 @@ import {
   monthLabel,
   type MonthKey,
 } from '@/lib/sales'
+import {
+  fetchForemanMarks,
+  returnCardMonthsToForeman,
+  type ForemanMark,
+} from '@/lib/foremanHoursData'
 import { fetchEarliestCardDay } from '@/lib/salesData'
 import { newSalesInvoiceHref } from '@/lib/salesInvoices'
 
@@ -306,6 +312,37 @@ function HoursHub() {
         .join(','),
     [rows],
   )
+  // 0251: the months a foreman sent («كتبها …», the return reason). Not
+  // fatal: before 0251 is applied the columns do not exist and the page
+  // reads as before.
+  const recordedIds = useMemo(
+    () =>
+      rows
+        .filter((row) => row.month_id)
+        .map((row) => row.month_id!)
+        .sort()
+        .join(','),
+    [rows],
+  )
+  const [foremanMarks, setForemanMarks] = useState<Map<string, ForemanMark>>(
+    () => new Map(),
+  )
+  useEffect(() => {
+    const ids = recordedIds ? recordedIds.split(',') : []
+    if (!ids.length) {
+      setForemanMarks(new Map())
+      return
+    }
+    const controller = new AbortController()
+    fetchForemanMarks(ids, controller.signal)
+      .then((found) => {
+        if (!controller.signal.aborted) setForemanMarks(found)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setForemanMarks(new Map())
+      })
+    return () => controller.abort()
+  }, [recordedIds])
   useEffect(() => {
     const ids = invoicedIds ? invoicedIds.split(',') : []
     if (!ids.length) {
@@ -616,6 +653,11 @@ function HoursHub() {
       setReturnRow(row)
       return
     }
+    if (action === 'return_foreman') {
+      setForemanReturnError(null)
+      setForemanReturnRow(row)
+      return
+    }
     if (action === 'hold') {
       setHoldError(null)
       setHoldRow(row)
@@ -646,6 +688,34 @@ function HoursHub() {
       tone: 'success',
     })
     setHoldRow(null)
+    refresh()
+  }
+  // 0251: «ارجاع للفورمان» with its reason.
+  const [foremanReturnRow, setForemanReturnRow] = useState<HoursSlotRow | null>(null)
+  const [foremanReturnSaving, setForemanReturnSaving] = useState(false)
+  const [foremanReturnError, setForemanReturnError] = useState<string | null>(null)
+  const confirmForemanReturn = async (reason: string) => {
+    const row = foremanReturnRow
+    if (!row?.month_id) return
+    setForemanReturnSaving(true)
+    setForemanReturnError(null)
+    const result = await returnCardMonthsToForeman([row.month_id], reason)
+    setForemanReturnSaving(false)
+    if (result.error) {
+      setForemanReturnError(
+        t(
+          result.error.message?.includes('card_month_not_from_foreman')
+            ? 'foremanReturnNotFromForeman'
+            : 'foremanReturnError',
+        ),
+      )
+      return
+    }
+    toast({
+      title: t('foremanReturnDone').replace('{code}', code(row)),
+      tone: 'success',
+    })
+    setForemanReturnRow(null)
     refresh()
   }
   const confirmReturn = async () => {
@@ -850,6 +920,9 @@ function HoursHub() {
       invoiceOf={(row) =>
         row.month_id ? (invoices.get(row.month_id) ?? null) : null
       }
+      foremanOf={(row) =>
+        row.month_id ? (foremanMarks.get(row.month_id) ?? null) : null
+      }
       invoiceHrefOf={(row) =>
         slotInvoiceable(row, canManage) ? invoiceHrefFor([row.month_id!]) : null
       }
@@ -1027,6 +1100,16 @@ function HoursHub() {
         saving={holdSaving}
         error={holdError}
         onConfirm={confirmHold}
+      />
+      <ForemanReturnDialog
+        open={foremanReturnRow !== null}
+        onOpenChange={(open) => {
+          if (!open) setForemanReturnRow(null)
+        }}
+        code={foremanReturnRow ? code(foremanReturnRow) : ''}
+        saving={foremanReturnSaving}
+        error={foremanReturnError}
+        onConfirm={confirmForemanReturn}
       />
       <ConfirmDialog
         open={returnRow !== null || returnBulk !== null}

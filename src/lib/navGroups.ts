@@ -21,7 +21,7 @@ export interface NavGroup {
 }
 
 export const NAV_GROUPS: readonly NavGroup[] = [
-  { key: 'home', labelKey: 'navGroupHome', items: ['dashboard', 'logs', 'inquiry'] },
+  { key: 'home', labelKey: 'navGroupHome', items: ['dashboard', 'logs', 'inquiry', 'hours'] },
   {
     key: 'data',
     labelKey: 'navGroupData',

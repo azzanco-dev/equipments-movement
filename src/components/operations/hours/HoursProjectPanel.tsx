@@ -34,6 +34,7 @@ import {
   type HoursSlotRow,
   type HoursStateFilter,
 } from '@/lib/operationsHours'
+import type { ForemanMark } from '@/lib/foremanHoursData'
 import type { HoursMonthInvoice } from '@/lib/operationsHoursData'
 import { rentalUnitsWords } from '@/lib/rentalContracts'
 import { monthLabel, monthNameOf, type MonthKey } from '@/lib/sales'
@@ -116,6 +117,8 @@ export interface HoursProjectPanelProps {
   invoiceOf?: (row: HoursSlotRow) => HoursMonthInvoice | null
   /** «اصدار فاتورة» of one row, or null. */
   invoiceHrefOf?: (row: HoursSlotRow) => string | null
+  /** 0251: the foreman who sent the month and the return reason. */
+  foremanOf?: (row: HoursSlotRow) => ForemanMark | null
   /** «فلتر الحالة» (owner 2026-12-16): the chosen chip, kept by the
    *  screen in the URL. Absent = no chips, every row shown. */
   stateFilter?: HoursStateChips | null
@@ -169,6 +172,7 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
     selection = null,
     invoiceOf,
     invoiceHrefOf,
+    foremanOf,
     stateFilter = null,
     exportAction = null,
   } = props
@@ -465,6 +469,7 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
               highlighted={highlightCardId === row.card_id}
               invoice={invoiceOf ? invoiceOf(row) : null}
               invoiceHref={invoiceHrefOf ? invoiceHrefOf(row) : null}
+              foreman={foremanOf ? foremanOf(row) : null}
               selection={
                 selection
                   ? {

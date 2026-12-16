@@ -42,6 +42,8 @@ export type NavItemKey =
   | 'sales'
   | 'operations'
   | 'invoices'
+  // 0251: «ساعات التشغيل» of the foremen (/hours).
+  | 'hours'
   | 'drivers'
   | 'users'
   | 'activity'
@@ -123,6 +125,10 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     ],
   },
   { key: 'inquiry', requires: [{ key: 'inquiry.view' }] },
+  // 0251 (owner 2026-12-16, the approved Figma «2ب · ساعات التشغيل
+  // للفورمان»): the foremen type the month's hours of the units of their
+  // assigned projects; sales has its own page under «العمليات والتشغيل».
+  { key: 'hours', requires: [{ key: 'hours.foreman_entry' }] },
   { key: 'equipment', requires: [{ key: 'equipment.read' }] },
   // «العملاء» (owner 2026-12-05, «خلي الشركات والمشاريع submenu للعملاء»): a
   // parent like «المشتريات», «الشركات» first, then «المشاريع». Unlike the
@@ -658,6 +664,7 @@ const ADMIN_SHELL_PAGES: readonly RoutePage[] = [
   'dashboard',
   'logs',
   'inquiry',
+  'hours',
   'equipment',
   'clients',
   'projects',

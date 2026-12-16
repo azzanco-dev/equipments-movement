@@ -24,6 +24,8 @@ const PAGE_TITLES: Readonly<
   dashboard: { kind: 'top', name: 'dashboard' },
   logs: { kind: 'top', name: 'navLogs' },
   inquiry: { kind: 'top', name: 'inquiryPageTitle' },
+  // 0251: the foremen's hours page.
+  hours: { kind: 'top', name: 'operationsTabHours' },
   equipment: { kind: 'top', name: 'equipment' },
   // 2026-12-05: «العملاء» and its two pages, «الشركات · العملاء».
   clients: { kind: 'top', name: 'navClients' },

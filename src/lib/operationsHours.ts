@@ -54,7 +54,14 @@ export const HOURS_STATUS_BADGE: Readonly<
   invoiced: { tone: 'success', label: 'opsHubStatusInvoiced' },
 }
 
-export type HoursAction = 'submit' | 'approve' | 'hold' | 'release' | 'return'
+export type HoursAction =
+  | 'submit'
+  | 'approve'
+  | 'hold'
+  | 'release'
+  | 'return'
+  // 0251: «ارجاع للفورمان», with a reason (a month a foreman sent).
+  | 'return_foreman'
 
 export const HOURS_ACTION_LABEL: Readonly<Record<HoursAction, TranslationKey>> =
   {
@@ -63,6 +70,7 @@ export const HOURS_ACTION_LABEL: Readonly<Record<HoursAction, TranslationKey>> =
     hold: 'opsHubActHold',
     release: 'opsHubActRelease',
     return: 'opsHubActReturn',
+    return_foreman: 'foremanReturnAction',
   }
 
 /** The action under a status badge. Since 0229 (owner 2026-12-08, «من
@@ -93,11 +101,18 @@ export function hoursPrimaryAction(
 export function hoursMenuActions(
   status: HoursDisplayStatus,
   can: { manage: boolean; approve: boolean },
+  fromForeman = false,
 ): HoursAction[] {
   if (!can.approve || status === 'invoiced') return []
   if (status === 'held') return ['release']
-  if (status === 'ready') return ['hold', 'return']
-  return ['hold']
+  // 0251: a month a foreman sent goes back to him with a reason, from
+  // review or ready (return_card_months_to_foreman).
+  const toForeman: HoursAction[] =
+    fromForeman && (status === 'under_review' || status === 'ready')
+      ? ['return_foreman']
+      : []
+  if (status === 'ready') return ['hold', 'return', ...toForeman]
+  return ['hold', ...toForeman]
 }
 
 // --- The rows of the readers -------------------------------------------------------------

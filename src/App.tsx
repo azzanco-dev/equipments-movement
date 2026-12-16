@@ -47,6 +47,7 @@ import {
   ShoppingCart,
   Receipt,
   CalendarClock,
+  Clock,
   Gauge,
 } from 'lucide-react'
 import { FirstLoginPasswordDialog } from '@/components/FirstLoginPasswordDialog'
@@ -262,6 +263,14 @@ const OperationsHoursScreen = dynamic(
     ),
   { loading: listLoading },
 )
+// 0251: «ساعات التشغيل» of the foremen (/hours).
+const ForemanHoursScreen = dynamic(
+  () =>
+    import('@/screens/operations/ForemanHoursScreen').then(
+      (module) => module.ForemanHoursScreen,
+    ),
+  { loading: listLoading },
+)
 const EquipmentCardDetail = dynamic(
   () =>
     import('@/screens/sales/EquipmentCardDetail').then(
@@ -444,6 +453,7 @@ const NAV_PRESENTATION: Record<
   // Owner 2026-10-20: the sidebar calls the log «الدخوليات».
   logs: { label: 'navLogs', icon: <FileText size={18} /> },
   inquiry: { label: 'inquiryPageTitle', icon: <Search size={18} /> },
+  hours: { label: 'operationsTabHours', icon: <Clock size={18} /> },
   equipment: { label: 'equipment', icon: <Truck size={18} /> },
   // «العملاء» (2026-12-05): the parent of «الشركات» and «المشاريع», with the
   // icon the companies had (the client's icon of the details dialog too).
@@ -986,6 +996,7 @@ function AppContent() {
               />
             )}
             {page === 'operations/hours' && <OperationsHoursScreen />}
+            {page === 'hours' && <ForemanHoursScreen />}
             {page === 'sales/timesheets' && (
               <CardMonthsBatchScreen
                 onOpenCard={(id) => router.push(`/sales/cards/${id}`)}
