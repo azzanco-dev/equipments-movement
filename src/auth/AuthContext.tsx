@@ -165,7 +165,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     userSignOutRef.current = true
     try {
-      await supabase.auth.signOut()
+      // This device only (owner 2026-12-16, «في حال سجلت خروج من جهاز ثاني,
+      // يسجل خروج من كل الاجهزة, نبغى نلغيها»): the library's default scope
+      // is `global`, which ends the user's sessions on every device.
+      await supabase.auth.signOut({ scope: 'local' })
     } finally {
       // A failed sign-out fires no SIGNED_OUT; do not blame the next one.
       setTimeout(() => {

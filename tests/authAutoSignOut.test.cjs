@@ -144,8 +144,12 @@ test('the client, the provider and the login screen are wired', () => {
   )
   assert.match(
     provider,
-    /userSignOutRef\.current = true\s+try \{\s+await supabase\.auth\.signOut\(\)/,
+    /userSignOutRef\.current = true\s+try \{[\s\S]{0,400}?await supabase\.auth\.signOut\(\{ scope: 'local' \}\)/,
   )
+  // Owner 2026-12-16: signing out ends THIS device's session only; the
+  // library's default (`global`) ended every device's.
+  assert.doesNotMatch(provider, /auth\.signOut\(\)/)
+  assert.doesNotMatch(provider, /scope: '(global|others)'/)
   assert.match(provider, /clearAutoSignOut\(\)\s+resetRecordedAuthError\(\)/)
   // Nothing reaches the user (owner 2026-11-01): no state, no login notice.
   assert.doesNotMatch(provider, /autoSignOut:|readAutoSignOut/)

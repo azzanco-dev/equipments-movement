@@ -30,6 +30,7 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 - `recordAuthDebug` is the client's `auth.debug` logger, passed as a reference so `tests/authClientOptions.test.cjs` still reads the auth block.
 - A SIGNED_OUT while signed in, without the user's own `signOut()` (`userSignOutRef`), is recorded; the next successful sign-in clears it.
 - Nothing changes how sessions refresh; JWT expiry and session limits live in the Supabase dashboard.
+- «تسجيل الخروج» ends the session of THIS device only (owner 2026-12-16, «في حال سجلت خروج من جهاز ثاني, يسجل خروج من كل الاجهزة, نبغى نلغيها»): `AuthContext` calls `supabase.auth.signOut({ scope: 'local' })`; the library's default scope `global` revoked the user's sessions on every device, which the other devices then met as an automatic sign-out at their next token refresh. No button of the site ends a user's other devices any more (`tests/authAutoSignOut.test.cjs`).
 
 ## Daily backup to Google Drive
 
