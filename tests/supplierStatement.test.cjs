@@ -99,20 +99,21 @@ test('a row ticks when ready or waiting only for the additional amount', () => {
   assert.equal(lib.canTick(row()), true)
 })
 
-test('the two actions: one supplier prints; registering also needs every row ready', () => {
+test('the actions: one supplier prints; registering also needs every row ready; cash (0256) every row ready, any suppliers', () => {
   const missing = row({ card_month_id: 'm2', blocked_reason: 'additional_missing' })
-  assert.deepEqual(plain(lib.selectionActions([row()])), { register: 'ok', print: 'ok' })
+  assert.deepEqual(plain(lib.selectionActions([row()])), { register: 'ok', print: 'ok', cash: 'ok' })
   assert.deepEqual(plain(lib.selectionActions([row(), missing])), {
     register: 'not_ready',
     print: 'ok',
+    cash: 'not_ready',
   })
   assert.deepEqual(
     plain(lib.selectionActions([row(), row({ card_month_id: 'm3', lessor_id: 'L2' })])),
-    { register: 'mixed', print: 'mixed' },
+    { register: 'mixed', print: 'mixed', cash: 'ok' },
   )
   assert.deepEqual(
     plain(lib.selectionActions([row(), row({ card_month_id: 'm4', lessor_id: null, owner_class: 'takween' })])),
-    { register: 'mixed', print: 'mixed' },
+    { register: 'mixed', print: 'mixed', cash: 'ok' },
   )
 })
 

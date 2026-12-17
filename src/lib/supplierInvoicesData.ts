@@ -169,6 +169,8 @@ const DUES_SELECT = [
   'supplier_invoice_payment_status',
   'supplier_invoice_paid_on',
   'supplier_invoice_hold_note',
+  // 0256: tax («المفوتر») or cash («نقدي»).
+  'supplier_invoice_kind',
 ].join(',')
 
 /** What the list, the counts and the export read: the month, the filters'
@@ -184,7 +186,7 @@ export interface SupplierDuesRequest extends SupplierDuesScope {
   tab: SupplierDuesTab
   /** The chip of «بانتظار الفوترة». */
   chip: SupplierDuesChip
-  /** The chip of «المفوتر» (0246's payment state); absent = «الكل». */
+  /** The payment chip of «المفوتر» or «نقدي» (0246); absent = «الكل». */
   invoicedChip?: SupplierDuesInvoicedChip
   sort: string
   direction: 'asc' | 'desc'
@@ -217,12 +219,16 @@ function duesQuery(
 ) {
   let query = duesRpc(request, options).eq(
     'supplier_invoiced',
-    request.tab === 'invoiced',
+    request.tab !== 'waiting',
   )
+  // 0256: «المفوتر» the tax invoices, «نقدي» the cash entries.
+  if (request.tab === 'invoiced')
+    query = query.eq('supplier_invoice_kind', 'tax')
+  if (request.tab === 'cash') query = query.eq('supplier_invoice_kind', 'cash')
   const filter = request.tab === 'waiting' ? chipFilter(request.chip) : null
   if (filter) query = query.eq(filter.column, filter.value)
   if (
-    request.tab === 'invoiced' &&
+    request.tab !== 'waiting' &&
     request.invoicedChip &&
     request.invoicedChip !== 'all'
   )
@@ -527,7 +533,12 @@ export async function fetchFilterNames(
 
 function asResult<T>(result: {
   data: unknown
-  error: { code?: string; message: string; details?: string; hint?: string } | null
+  error: {
+    code?: string
+    message: string
+    details?: string
+    hint?: string
+  } | null
 }): RpcResult<T> {
   if (result.error)
     return {
@@ -579,6 +590,8 @@ const INVOICE_SELECT = [
   'hold_note',
   'held_at',
   'held_by_name',
+  // 0256: tax | cash («نقدي»).
+  'kind',
 ].join(',')
 
 // --- The Excel export (owner 2026-12-14, the dialogs `510:67131` / `510:68433`) ---
@@ -712,7 +725,10 @@ export async function fetchSupplierInvoice(
     head.maybeSingle(),
     lines.then((result) =>
       unwrapRows<SupplierInvoiceLine>(
-        result as unknown as { data: SupplierInvoiceLine[] | null; error: unknown },
+        result as unknown as {
+          data: SupplierInvoiceLine[] | null
+          error: unknown
+        },
       ),
     ),
   ])
@@ -765,7 +781,10 @@ export async function fetchPartyWaitingRows(
     .limit(SUPPLIER_PICK_MAX)
   if (signal) query = query.abortSignal(signal)
   return unwrapRows<SupplierWaitingRow>(
-    (await query) as unknown as { data: SupplierWaitingRow[] | null; error: unknown },
+    (await query) as unknown as {
+      data: SupplierWaitingRow[] | null
+      error: unknown
+    },
   )
 }
 
@@ -774,6 +793,20 @@ export async function createSupplierInvoice(
   call: CreateSupplierInvoiceCall,
 ): Promise<RpcResult<string>> {
   return asResult<string>(await supabase.rpc('create_supplier_invoice', call))
+}
+
+/** `create_supplier_cash_entries` (0256, «تسجيل نقدي»): one «نقدي» entry per
+ *  ticked unit on one date; how many were made. */
+export async function createSupplierCashEntries(
+  monthIds: readonly string[],
+  date: string,
+): Promise<RpcResult<number>> {
+  return asResult<number>(
+    await supabase.rpc('create_supplier_cash_entries', {
+      p_month_ids: [...monthIds],
+      p_date: date,
+    }),
+  )
 }
 
 /** `update_supplier_invoice`: the number, the date, the supplier's amount. */

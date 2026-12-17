@@ -35,6 +35,7 @@ import {
   amountText,
   canTick,
   headerChanged,
+  isCashInvoice,
   partyKeyOf,
   refusedMonthId,
   SUPPLIER_INVOICE_FIELD_RULES,
@@ -109,6 +110,9 @@ export function EditSupplierInvoiceDialog({
   onChanged: () => void
 }) {
   const { t } = useI18n()
+  // 0256 «نقدي»: the program's number stays, no supplier's amount, no file:
+  // only the date is edited.
+  const cash = isCashInvoice(invoice)
   const [values, setValues] = useState<EditValues>({
     invoice_number: invoice.invoice_number,
     invoice_date: invoice.invoice_date,
@@ -250,6 +254,7 @@ export function EditSupplierInvoiceDialog({
           label={t('supplierInvNumber')}
           required
           name="edit-invoice_number"
+          hint={cash ? t('supplierCashNumberHint') : undefined}
           error={errors.invoice_number ? t(errors.invoice_number) : undefined}
         >
           {(control) => (
@@ -258,7 +263,7 @@ export function EditSupplierInvoiceDialog({
               dir="auto"
               value={values.invoice_number}
               maxLength={SUPPLIER_INVOICE_NUMBER_MAX + 10}
-              disabled={saving}
+              disabled={saving || cash}
               onChange={(event) => set('invoice_number', event.target.value)}
             />
           )}
@@ -279,38 +284,44 @@ export function EditSupplierInvoiceDialog({
             />
           )}
         </Field>
-        <SupplierAmountField
-          name="edit-supplier_amount"
-          value={values.supplier_amount}
-          error={errors.supplier_amount ? t(errors.supplier_amount) : undefined}
-          disabled={saving}
-          onChange={(value) => set('supplier_amount', value)}
-        />
-        <Field
-          label={t('salesInvoiceFileLabel')}
-          name="edit-file"
-          hint={t('salesInvoiceFileHint')}
-          error={fileError ? t(fileError) : undefined}
-        >
-          {(control) => (
-            <SalesInvoiceFileField
-              id={control.id}
-              file={file}
-              stored={stored}
-              invalid={control.invalid}
-              disabled={saving}
-              onPick={(picked) => {
-                setFile(picked)
-                setFileError(salesInvoiceFileError(picked))
-              }}
-              onRemove={() => {
-                if (file) setFile(null)
-                else setRemoveStored(true)
-                setFileError(null)
-              }}
-            />
-          )}
-        </Field>
+        {!cash && (
+          <SupplierAmountField
+            name="edit-supplier_amount"
+            value={values.supplier_amount}
+            error={
+              errors.supplier_amount ? t(errors.supplier_amount) : undefined
+            }
+            disabled={saving}
+            onChange={(value) => set('supplier_amount', value)}
+          />
+        )}
+        {!cash && (
+          <Field
+            label={t('salesInvoiceFileLabel')}
+            name="edit-file"
+            hint={t('salesInvoiceFileHint')}
+            error={fileError ? t(fileError) : undefined}
+          >
+            {(control) => (
+              <SalesInvoiceFileField
+                id={control.id}
+                file={file}
+                stored={stored}
+                invalid={control.invalid}
+                disabled={saving}
+                onPick={(picked) => {
+                  setFile(picked)
+                  setFileError(salesInvoiceFileError(picked))
+                }}
+                onRemove={() => {
+                  if (file) setFile(null)
+                  else setRemoveStored(true)
+                  setFileError(null)
+                }}
+              />
+            )}
+          </Field>
+        )}
       </div>
     </Dialog>
   )

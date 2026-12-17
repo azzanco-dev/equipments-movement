@@ -250,9 +250,12 @@ test('the data layer: the page reads 0245\'s three readers; every sort ends in r
   // payment columns 0246 appends).
   const select = data.slice(data.indexOf('const DUES_SELECT'), data.indexOf("].join(',')", data.indexOf('const DUES_SELECT')))
   const M0246 = read('supabase', 'migrations', '20261215100000_0246_supplier_invoice_payment.sql')
+  const M0256 = read('supabase', 'migrations', '20261217130000_0256_supplier_cash_entries.sql')
   const view =
     MIGRATION.slice(MIGRATION.indexOf('CREATE VIEW public.supplier_dues_unit_months'), MIGRATION.indexOf('COMMENT ON VIEW public.supplier_dues_unit_months')) +
-    M0246.slice(M0246.indexOf('CREATE OR REPLACE VIEW public.supplier_dues_unit_months'), M0246.indexOf('COMMENT ON VIEW public.supplier_dues_unit_months'))
+    M0246.slice(M0246.indexOf('CREATE OR REPLACE VIEW public.supplier_dues_unit_months'), M0246.indexOf('COMMENT ON VIEW public.supplier_dues_unit_months')) +
+    // 0256 appends the kind of the row's supplier invoice («نقدي»).
+    M0256.slice(M0256.indexOf('CREATE OR REPLACE VIEW public.supplier_dues_unit_months'), M0256.indexOf('COMMENT ON COLUMN public.supplier_dues_unit_months.supplier_invoice_kind'))
   for (const [, column] of select.matchAll(/'(\w+)'/g))
     assert.match(view, new RegExp(`\\b${column}\\b`), column)
   // The old reader stays for the new-invoice page only.
@@ -283,12 +286,12 @@ test('the screen: two reads side by side (the summary since 0249, the rows), eac
 
 test('the toolbar: the shared list state, the filter dialog, «تصدير» at the end; the chips and the tabs', () => {
   const source = screen()
-  assert.match(source, /const list = useDataListState\(\s+invoicedTab \? supplierDuesInvoicedListConfig : supplierDuesWaitingListConfig,\s+\)/)
+  assert.match(source, /const list = useDataListState\(\s+payTab \? supplierDuesInvoicedListConfig : supplierDuesWaitingListConfig,\s+\)/)
   assert.match(source, /<DataListToolbar[\s\S]*?asyncFields=\{asyncFields\}[\s\S]*?actions=\{\s+<Button/)
   // A tab change drops the chip, the sort and the page; the month, the
   // search and the filters stay.
   const change = source.slice(source.indexOf('const changeTab'), source.indexOf('const changeChip'))
-  assert.match(change, /tab: next === 'invoiced' \? 'invoices' : null,\s+\[SUPPLIER_DUES_CHIP_KEY\]: null,\s+sort: null,\s+dir: null,\s+page: null,/)
+  assert.match(change, /tab: SUPPLIER_DUES_TAB_PARAM\[next as SupplierDuesTab\] \?\? null,\s+\[SUPPLIER_DUES_CHIP_KEY\]: null,\s+sort: null,\s+dir: null,\s+page: null,/)
   // The chips on both tabs (stage 4 gives «المفوتر» the payment's), as the
   // rental units' chips.
   assert.match(source, /\n      \{chips\}\n/)
@@ -298,13 +301,14 @@ test('the toolbar: the shared list state, the filter dialog, «تصدير» at t
   // The tab counts.
   assert.match(source, /\{tabCount\(counts\?\.all_count\)\}/)
   assert.match(source, /\{tabCount\(counts\?\.invoiced\)\}/)
-  // The strip: the five drawn cards, the three payment ones from one map
-  // (stage 4), as the installments' figure cards since 2026-12-15.
+  // The strip: the drawn cards, the three payment ones from one map
+  // (stage 4), as the installments' figure cards since 2026-12-15, and the
+  // sixth «نقدي» (0256).
   const strip = source.slice(source.indexOf('const strip'), source.indexOf('const chipSet'))
-  assert.equal((strip.match(/<FigureCard/g) ?? []).length, 3)
+  assert.equal((strip.match(/<FigureCard/g) ?? []).length, 4)
   assert.doesNotMatch(strip, /<StatCard/)
   assert.match(strip, /\(\['unpaid', 'paid', 'held'\] as const\)\.map\(\(status\) => \(\s+<FigureCard/)
-  assert.match(strip, /lg:grid-cols-5/)
+  assert.match(strip, /xl:grid-cols-6/)
   assert.match(strip, /t\('supplierDuesStatUnitsHint'\)\s+\.replace\('\{count\}', String\(stats\.units_with_hours\)\)\s+\.replace\('\{total\}', String\(stats\.units_total\)\)/)
   // The total with VAT since 2026-12-15 («خليها كلها الاجمالي»).
   assert.match(strip, /<Price value=\{stripAmount\(stats\?\.waiting_amount\)\.total\} \/>/)
@@ -329,7 +333,7 @@ test('«المفوتر»: unit rows, the supplier invoice pill opens its page, t
   assert.match(columns, /href=\{supplierInvoicePath\(row\.supplier_invoice_id\)\}/)
   assert.match(columns, /salesInvoiceOf\(row\) \?\? \(\s+<span className="text-xs text-muted">\s+\{t\('supplierDuesNoSalesInvoice'\)\}/)
   // The band only while sorted by the invoice.
-  assert.match(source, /invoicedTab && list\.sort === 'supplier_invoice_number'\s+\? bandedInvoiceRows\(rows\)/)
+  assert.match(source, /payTab && list\.sort === 'supplier_invoice_number'\s+\? bandedInvoiceRows\(rows\)/)
   assert.match(source, /banded\.has\(row\.row_id\) \? 'bg-surface' : undefined/)
   const configs = read('src', 'lib', 'listConfigs.ts')
   const invoiced = configs.slice(configs.indexOf('export const supplierDuesInvoicedListConfig'))

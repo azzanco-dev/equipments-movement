@@ -173,7 +173,7 @@ test('the screen: six grouped columns, «الاجراءات» last, the bar butt
   // A month with no hours record has nothing to do: an empty cell. A row's
   // button spins while its delivery (or its undo) is written.
   assert.match(columns, /isRecordedRow\(row\) \? \(\s+<SupplierRowActions\s+row=\{row\}\s+canManage=\{canManage\}\s+busy=\{\s+delivering\.has\(row\.card_month_id\) \|\|\s+\(undoing && undoRow\?\.card_month_id === row\.card_month_id\)\s+\}\s+days=\{rowFigures\(row\)\.days\}\s+onEdit=\{setEditing\}\s+onDeliver=\{\(target\) => void deliver\(\[target\.card_month_id\]\)\}\s+onUndo=\{setUndoRow\}\s+\/>\s+\) : null,/)
-  const bar = screen.slice(screen.indexOf('{!invoicedTab && summary.count > 0 && ('))
+  const bar = screen.slice(screen.indexOf('{!payTab && summary.count > 0 && ('))
   const button = bar.indexOf("{t('supplierWaitDeliver')}")
   assert.ok(button > 0 && button < bar.indexOf("{t('supplierStmtPrint')}"))
   assert.match(bar, /\{canManage &&\s+\(toDeliver\.length \? \(/)

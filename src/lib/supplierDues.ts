@@ -6,6 +6,7 @@ import {
   invoiceTotals,
   isUuid,
   rowStatus,
+  type SupplierInvoiceKind,
   type SupplierPaymentStatus,
   type SupplierRowStatus,
   type SupplierWaitingRow,
@@ -24,11 +25,7 @@ type Amount = number | string | null
 
 /** `due_state` of 0245: the chip a row belongs to. */
 export type SupplierDueState =
-  | 'no_hours'
-  | 'awaiting_approval'
-  | 'ready'
-  | 'held'
-  | 'invoiced'
+  'no_hours' | 'awaiting_approval' | 'ready' | 'held' | 'invoiced'
 
 /**
  * One row of `supplier_dues_unit_months` (0245): the columns of the old
@@ -74,6 +71,8 @@ export interface SupplierDuesRow
   supplier_invoice_payment_status: SupplierPaymentStatus | null
   supplier_invoice_paid_on: string | null
   supplier_invoice_hold_note: string | null
+  /** 0256: «المفوتر» (`tax`) or «نقدي» (`cash`); NULL off an invoice. */
+  supplier_invoice_kind: SupplierInvoiceKind | null
 }
 
 /** A row with a hours record: the one kind the selection, the delivery, the
@@ -107,26 +106,41 @@ export function duesBadgeStatus(row: SupplierDuesRow): SupplierRowStatus {
 
 // --- The tabs ----------------------------------------------------------------------------
 
-/** «بانتظار الفوترة» (no `tab`) or «المفوتر» (`tab=invoices`, the value
- *  the old invoices tab used, so links to it keep working). */
-export type SupplierDuesTab = 'waiting' | 'invoiced'
+/** «بانتظار الفوترة» (no `tab`), «المفوتر» (`tab=invoices`, the value the
+ *  old invoices tab used, so links to it keep working) or, since 0256,
+ *  «نقدي» (`tab=cash`, owner 2026-12-17 «ليش مانخليهم في تاب لحالهم,
+ *  نقدي؟»). */
+export type SupplierDuesTab = 'waiting' | 'invoiced' | 'cash'
+
+/** The URL value of each tab (absent = «بانتظار الفوترة»). */
+export const SUPPLIER_DUES_TAB_PARAM: Readonly<
+  Record<SupplierDuesTab, string | null>
+> = {
+  waiting: null,
+  invoiced: 'invoices',
+  cash: 'cash',
+}
 
 export function parseSupplierDuesTab(params: {
   get(name: string): string | null
 }): SupplierDuesTab {
-  return params.get('tab') === 'invoices' ? 'invoiced' : 'waiting'
+  const value = params.get('tab')
+  if (value === 'invoices') return 'invoiced'
+  if (value === 'cash') return 'cash'
+  return 'waiting'
+}
+
+/** The two tabs of units on a supplier invoice share the payment chips, the
+ *  columns and the row's «خيارات». */
+export function isPaymentTab(tab: SupplierDuesTab): boolean {
+  return tab !== 'waiting'
 }
 
 // --- The chips of «بانتظار الفوترة» ------------------------------------------------------
 
 /** The chips in the drawing's order; «الكل» first, the page opens on it. */
 export type SupplierDuesChip =
-  | 'all'
-  | 'no_hours'
-  | 'awaiting_approval'
-  | 'ready'
-  | 'not_delivered'
-  | 'held'
+  'all' | 'no_hours' | 'awaiting_approval' | 'ready' | 'not_delivered' | 'held'
 
 export const SUPPLIER_DUES_CHIPS: readonly SupplierDuesChip[] = [
   'all',
@@ -200,6 +214,11 @@ export interface SupplierDuesCounts {
   invoiced_unpaid: number
   invoiced_paid: number
   invoiced_held: number
+  /** 0256 «نقدي»: the same four for the cash entries. */
+  cash: number
+  cash_unpaid: number
+  cash_paid: number
+  cash_held: number
 }
 
 export function chipCount(
@@ -229,6 +248,15 @@ export interface SupplierDuesStats {
   held_units: number
   held_amount: Amount
   held_invoices: number
+  /** 0256 «نقدي» (one unit per entry; amounts with no VAT). */
+  cash_units: number
+  cash_amount: Amount
+  cash_unpaid_units: number
+  cash_unpaid_amount: Amount
+  cash_paid_units: number
+  cash_paid_amount: Amount
+  cash_held_units: number
+  cash_held_amount: Amount
 }
 
 // --- The chips of «المفوتر» (stage 4, 0246) ------------------------------------------------
@@ -271,12 +299,19 @@ export function readSupplierDuesInvoicedChip(
   return value && SUPPLIER_DUES_INVOICED_CHIPS.includes(value) ? value : 'all'
 }
 
-/** The count of a chip of «المفوتر». */
+/** The count of a payment chip of «المفوتر», or of «نقدي» (0256). */
 export function invoicedChipCount(
   counts: SupplierDuesCounts | null,
   chip: SupplierDuesInvoicedChip,
+  tab: 'invoiced' | 'cash' = 'invoiced',
 ): number | null {
   if (!counts) return null
+  if (tab === 'cash') {
+    if (chip === 'all') return counts.cash
+    if (chip === 'unpaid') return counts.cash_unpaid
+    if (chip === 'paid') return counts.cash_paid
+    return counts.cash_held
+  }
   if (chip === 'all') return counts.invoiced
   if (chip === 'unpaid') return counts.invoiced_unpaid
   if (chip === 'paid') return counts.invoiced_paid
@@ -287,7 +322,8 @@ export function invoicedChipCount(
 
 /** What `supplier_dues_summary` (0249) returns in its one row: the ten
  *  counts of `supplier_dues_counts` then the sixteen figures of
- *  `supplier_dues_stats`, same names. */
+ *  `supplier_dues_stats`, same names; since 0256 «المفوتر» counts the tax
+ *  invoices only and the «نقدي» counts and figures follow. */
 export type SupplierDuesSummaryRow = Partial<
   Record<keyof SupplierDuesCounts | keyof SupplierDuesStats, Amount>
 >
@@ -312,6 +348,10 @@ export function splitSupplierDuesSummary(
       invoiced_unpaid: countOf(r.invoiced_unpaid),
       invoiced_paid: countOf(r.invoiced_paid),
       invoiced_held: countOf(r.invoiced_held),
+      cash: countOf(r.cash),
+      cash_unpaid: countOf(r.cash_unpaid),
+      cash_paid: countOf(r.cash_paid),
+      cash_held: countOf(r.cash_held),
     },
     stats: {
       units_total: countOf(r.units_total),
@@ -330,6 +370,14 @@ export function splitSupplierDuesSummary(
       held_units: countOf(r.held_units),
       held_amount: r.held_amount ?? 0,
       held_invoices: countOf(r.held_invoices),
+      cash_units: countOf(r.cash_units),
+      cash_amount: r.cash_amount ?? 0,
+      cash_unpaid_units: countOf(r.cash_unpaid_units),
+      cash_unpaid_amount: r.cash_unpaid_amount ?? 0,
+      cash_paid_units: countOf(r.cash_paid_units),
+      cash_paid_amount: r.cash_paid_amount ?? 0,
+      cash_held_units: countOf(r.cash_held_units),
+      cash_held_amount: r.cash_held_amount ?? 0,
     },
   }
 }
@@ -347,9 +395,9 @@ export function supplierDuesTotal(
   chip: SupplierDuesChip,
   invoicedChip: SupplierDuesInvoicedChip,
 ): number | null {
-  return tab === 'invoiced'
-    ? invoicedChipCount(counts, invoicedChip)
-    : chipCount(counts, chip)
+  return tab === 'waiting'
+    ? chipCount(counts, chip)
+    : invoicedChipCount(counts, invoicedChip, tab)
 }
 
 // --- The filters ---------------------------------------------------------------------------

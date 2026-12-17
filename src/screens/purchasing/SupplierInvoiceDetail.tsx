@@ -64,6 +64,7 @@ import { formatFileSize, invoiceMonthsRange } from '@/lib/salesInvoices'
 import {
   compareSupplierAmount,
   formatAmount,
+  isCashInvoice,
   partyNameOf,
   paymentStatusOf,
   supplierPaymentActions,
@@ -227,6 +228,9 @@ function SupplierInvoiceDetailInner({
   // A paid invoice is frozen (0246's guard): no unit added or removed, no
   // deletion; the header and the file stay editable.
   const frozen = !supplierPaymentActions(paymentStatus).changeUnits
+  // 0256 «نقدي»: one unit, the program's number, no VAT, no file, no
+  // supplier's amount; it is deleted and done again, never given units.
+  const cash = isCashInvoice(invoice)
 
   const done = (title: string) => {
     setDialog(null)
@@ -257,20 +261,24 @@ function SupplierInvoiceDetailInner({
         >
           {t('supplierInvEdit')}
         </DropdownMenuItem>
-        <DropdownMenuItem
-          icon={<ListPlus size={15} />}
-          disabled={frozen}
-          onSelect={() => open('add')}
-        >
-          {t('supplierInvAddUnits')}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          icon={<ListMinus size={15} />}
-          disabled={frozen || lines.length < 2}
-          onSelect={() => open('remove')}
-        >
-          {t('supplierInvRemoveUnits')}
-        </DropdownMenuItem>
+        {!cash && (
+          <DropdownMenuItem
+            icon={<ListPlus size={15} />}
+            disabled={frozen}
+            onSelect={() => open('add')}
+          >
+            {t('supplierInvAddUnits')}
+          </DropdownMenuItem>
+        )}
+        {!cash && (
+          <DropdownMenuItem
+            icon={<ListMinus size={15} />}
+            disabled={frozen || lines.length < 2}
+            onSelect={() => open('remove')}
+          >
+            {t('supplierInvRemoveUnits')}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem
           icon={<Trash2 size={15} />}
           tone="danger"
@@ -326,9 +334,15 @@ function SupplierInvoiceDetailInner({
           badges={
             <>
               <SupplierPaymentBadge status={paymentStatus} />
-              <Badge tone="success" size="sm">
-                {t('supplierInvRecorded')}
-              </Badge>
+              {cash ? (
+                <Badge tone="neutral" size="sm">
+                  {t('supplierCashKindBadge')}
+                </Badge>
+              ) : (
+                <Badge tone="success" size="sm">
+                  {t('supplierInvRecorded')}
+                </Badge>
+              )}
             </>
           }
           subtitle={partyName}
@@ -350,38 +364,56 @@ function SupplierInvoiceDetailInner({
           />
           <StatCard
             size="sm"
-            label={t('supplierInvComputed')}
+            label={t(cash ? 'supplierWaitDue' : 'supplierInvComputed')}
             value={<Price value={invoice.subtotal} />}
-            hint={t('supplierInvComputedHint')}
+            hint={cash ? undefined : t('supplierInvComputedHint')}
           />
-          <StatCard
-            size="sm"
-            label={t('supplierInvAmountShort')}
-            tone={
-              difference.kind === 'more' || difference.kind === 'less'
-                ? 'warning'
-                : 'neutral'
-            }
-            value={
-              invoice.supplier_amount === null ? (
-                <span className="text-muted">—</span>
-              ) : (
-                <Price value={invoice.supplier_amount} />
-              )
-            }
-            hint={t(amountHint.key).replace('{amount}', amountHint.amount)}
-          />
-          <StatCard
-            size="sm"
-            label={t('supplierInvWithVat')}
-            value={<Price value={invoice.total} />}
-            hint={t('supplierInvVatHint')
-              .replace('{rate}', String(vatRate))
-              .replace(
-                '{amount}',
-                formatAmount(toNumber(invoice.vat_amount) ?? 0),
-              )}
-          />
+          {cash ? (
+            <>
+              <StatCard
+                size="sm"
+                label={t('supplierCashVat')}
+                value={t('supplierCashNoVat')}
+                hint={t('supplierCashKindValue')}
+              />
+              <StatCard
+                size="sm"
+                label={t('salesInvoiceTotal')}
+                value={<Price value={invoice.total} />}
+              />
+            </>
+          ) : (
+            <>
+              <StatCard
+                size="sm"
+                label={t('supplierInvAmountShort')}
+                tone={
+                  difference.kind === 'more' || difference.kind === 'less'
+                    ? 'warning'
+                    : 'neutral'
+                }
+                value={
+                  invoice.supplier_amount === null ? (
+                    <span className="text-muted">—</span>
+                  ) : (
+                    <Price value={invoice.supplier_amount} />
+                  )
+                }
+                hint={t(amountHint.key).replace('{amount}', amountHint.amount)}
+              />
+              <StatCard
+                size="sm"
+                label={t('supplierInvWithVat')}
+                value={<Price value={invoice.total} />}
+                hint={t('supplierInvVatHint')
+                  .replace('{rate}', String(vatRate))
+                  .replace(
+                    '{amount}',
+                    formatAmount(toNumber(invoice.vat_amount) ?? 0),
+                  )}
+              />
+            </>
+          )}
         </div>
       </Card>
 
@@ -409,8 +441,27 @@ function SupplierInvoiceDetailInner({
                   key: 'number',
                   icon: <Hash size={16} aria-hidden="true" />,
                   label: t('supplierInvNumber'),
-                  value: <bdi dir="ltr">{invoice.invoice_number}</bdi>,
+                  value: cash ? (
+                    <span className="flex flex-wrap items-baseline gap-x-2">
+                      <bdi dir="ltr">{invoice.invoice_number}</bdi>
+                      <span className="text-xs text-muted">
+                        {t('supplierCashNumberHint')}
+                      </span>
+                    </span>
+                  ) : (
+                    <bdi dir="ltr">{invoice.invoice_number}</bdi>
+                  ),
                 },
+                ...(cash
+                  ? [
+                      {
+                        key: 'kind',
+                        icon: <ReceiptText size={16} aria-hidden="true" />,
+                        label: t('supplierCashKindLabel'),
+                        value: t('supplierCashKindValue'),
+                      },
+                    ]
+                  : []),
                 {
                   key: 'date',
                   icon: <Calendar size={16} aria-hidden="true" />,
@@ -427,24 +478,28 @@ function SupplierInvoiceDetailInner({
                   label: t('supplierWaitSupplier'),
                   value: partyName,
                 },
-                {
-                  key: 'amount',
-                  icon: <Wallet size={16} aria-hidden="true" />,
-                  label: t('supplierInvAmount'),
-                  value:
-                    invoice.supplier_amount === null ? (
-                      <span className="text-muted">
-                        {t('supplierInvAmountNotTyped')}
-                      </span>
-                    ) : (
-                      <span className="inline-flex flex-wrap items-baseline gap-1">
-                        <Price value={invoice.supplier_amount} />
-                        <span className="text-xs text-muted">
-                          {t('supplierInvIncVatShort')}
-                        </span>
-                      </span>
-                    ),
-                },
+                ...(cash
+                  ? []
+                  : [
+                      {
+                        key: 'amount',
+                        icon: <Wallet size={16} aria-hidden="true" />,
+                        label: t('supplierInvAmount'),
+                        value:
+                          invoice.supplier_amount === null ? (
+                            <span className="text-muted">
+                              {t('supplierInvAmountNotTyped')}
+                            </span>
+                          ) : (
+                            <span className="inline-flex flex-wrap items-baseline gap-1">
+                              <Price value={invoice.supplier_amount} />
+                              <span className="text-xs text-muted">
+                                {t('supplierInvIncVatShort')}
+                              </span>
+                            </span>
+                          ),
+                      },
+                    ]),
                 {
                   key: 'created',
                   icon: <UserRound size={16} aria-hidden="true" />,
@@ -459,34 +514,40 @@ function SupplierInvoiceDetailInner({
                     </span>
                   ),
                 },
-                {
-                  key: 'file',
-                  icon: <FileText size={16} aria-hidden="true" />,
-                  label: t('salesInvoiceFile'),
-                  value: invoice.file_name ? (
-                    <span className="flex flex-wrap items-baseline gap-x-2">
-                      <bdi dir="auto" className="break-all">
-                        {invoice.file_name}
-                      </bdi>
-                      <bdi
-                        dir="ltr"
-                        className="text-xs text-muted tabular-nums"
-                      >
-                        {formatFileSize(invoice.file_size)}
-                      </bdi>
-                    </span>
-                  ) : (
-                    <span className="text-muted">
-                      {t('salesInvoiceNoFile')}
-                    </span>
-                  ),
-                },
+                ...(cash
+                  ? []
+                  : [
+                      {
+                        key: 'file',
+                        icon: <FileText size={16} aria-hidden="true" />,
+                        label: t('salesInvoiceFile'),
+                        value: invoice.file_name ? (
+                          <span className="flex flex-wrap items-baseline gap-x-2">
+                            <bdi dir="auto" className="break-all">
+                              {invoice.file_name}
+                            </bdi>
+                            <bdi
+                              dir="ltr"
+                              className="text-xs text-muted tabular-nums"
+                            >
+                              {formatFileSize(invoice.file_size)}
+                            </bdi>
+                          </span>
+                        ) : (
+                          <span className="text-muted">
+                            {t('salesInvoiceNoFile')}
+                          </span>
+                        ),
+                      },
+                    ]),
               ]}
             />
-            <SupplierAmountNotice
-              supplierAmount={invoice.supplier_amount}
-              total={invoice.total}
-            />
+            {!cash && (
+              <SupplierAmountNotice
+                supplierAmount={invoice.supplier_amount}
+                total={invoice.total}
+              />
+            )}
           </Card>
           <SupplierInvoiceLogCard invoiceId={invoice.id} reloadKey={logKey} />
         </div>

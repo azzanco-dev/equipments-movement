@@ -41,6 +41,8 @@ function figuresOf(row: SupplierDuesRow) {
 
 export const SUPPLIER_WAITING_EXPORT_FILE_NAME = 'supplier-dues-waiting'
 export const SUPPLIER_INVOICED_EXPORT_FILE_NAME = 'supplier-dues-invoiced'
+/** 0256: «نقدي» exports with the columns of «المفوتر». */
+export const SUPPLIER_CASH_EXPORT_FILE_NAME = 'supplier-dues-cash'
 
 /** The name in the file's language, the other one when it is missing. */
 function named(ar: string | null, en: string | null, lang: Language): string {

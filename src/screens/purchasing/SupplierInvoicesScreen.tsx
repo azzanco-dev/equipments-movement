@@ -8,6 +8,7 @@ import {
 import { usePathname, useSearchParams } from 'next/navigation'
 import {
   AlertTriangle,
+  Banknote,
   Check,
   CircleCheck,
   CirclePause,
@@ -39,6 +40,7 @@ import {
 import { PoPill } from '@/components/sales/PoPill'
 import { UnitIdentityCell } from '@/components/sales/UnitIdentityCell'
 import { AdjustedHoursMark } from '@/components/supplierInvoices/AdjustedHoursMark'
+import { SupplierCashDialog } from '@/components/supplierInvoices/SupplierCashDialog'
 import { SupplierFiguresDialog } from '@/components/supplierInvoices/SupplierFiguresDialog'
 import {
   QuantityPhrase,
@@ -99,6 +101,7 @@ import {
   chipCount,
   duesBadgeStatus,
   invoicedChipCount,
+  isPaymentTab,
   isRecordedRow,
   parseSupplierDuesTab,
   readSupplierDuesChip,
@@ -113,6 +116,7 @@ import {
   SUPPLIER_DUES_INVOICED_CHIP_LABEL_KEYS,
   SUPPLIER_DUES_INVOICED_CHIP_TONE,
   SUPPLIER_DUES_INVOICED_CHIPS,
+  SUPPLIER_DUES_TAB_PARAM,
   supplierDuesArgs,
   type SupplierDuesChip,
   type SupplierDuesInvoicedChip,
@@ -121,8 +125,10 @@ import {
   type SupplierDuesRecordedRow,
   type SupplierDuesRow,
   type SupplierDuesStats,
+  type SupplierDuesTab,
 } from '@/lib/supplierDues'
 import {
+  SUPPLIER_CASH_EXPORT_FILE_NAME,
   SUPPLIER_INVOICED_EXPORT_FILE_NAME,
   SUPPLIER_WAITING_EXPORT_FILE_NAME,
   supplierInvoicedExportColumns,
@@ -222,14 +228,32 @@ const INVOICED_SHARES = {
   actions: { unit: 15.5, project: 17.5, hours: 14.5, due: 13, invoices: 14.5, payment: 13.5 },
 } as const
 
-// The strip's payment icons, and its amounts a step smaller while five cards
-// share a row below `xl` (a long amount stays on the card).
+// The strip's payment icons, and its amounts a step smaller while six cards
+// share a row (from `xl`, 0256) below `2xl` (a long amount stays on the card).
 const STRIP_PAYMENT_ICON: Record<SupplierPaymentStatus, ReactNode> = {
   unpaid: <Hourglass />,
   paid: <CircleCheck />,
   held: <CirclePause />,
 }
-const STRIP_AMOUNT = 'lg:text-sm xl:text-base'
+const STRIP_AMOUNT = 'xl:text-sm 2xl:text-base'
+
+/** One line of the «نقدي» card's foot: «بانتظار السداد: 1,200.00». */
+function CashFootLine({
+  template,
+  amount,
+}: {
+  template: string
+  amount: number | string | null | undefined
+}) {
+  const [before, after = ''] = template.split('{amount}')
+  return (
+    <span className="block">
+      {before}
+      <Price value={amount ?? 0} />
+      {after}
+    </span>
+  )
+}
 
 /** The foot of an amount card (owner 2026-12-15, «خليها كلها الاجمالي, ووضح
  *  في الكرت كم الضريبة»): the VAT inside the total, then the units line. */
@@ -286,15 +310,18 @@ function SupplierDuesScreen({
   // --- The URL: the month, the tab, the chip; the list state (search, the
   // filters, the sort, the page) through the shared hook.
   const tab = parseSupplierDuesTab(params)
-  const invoicedTab = tab === 'invoiced'
+  // «المفوتر» and «نقدي» (0256) list units on a supplier invoice: the same
+  // payment chips, columns and row «خيارات».
+  const cashTab = tab === 'cash'
+  const payTab = isPaymentTab(tab)
   const list = useDataListState(
-    invoicedTab ? supplierDuesInvoicedListConfig : supplierDuesWaitingListConfig,
+    payTab ? supplierDuesInvoicedListConfig : supplierDuesWaitingListConfig,
   )
-  const chip: SupplierDuesChip = invoicedTab
+  const chip: SupplierDuesChip = payTab
     ? 'all'
     : readSupplierDuesChip((name) => params.get(name))
   // «المفوتر»'s chips (stage 4): the payment state of the unit's invoice.
-  const invoicedChip: SupplierDuesInvoicedChip = invoicedTab
+  const invoicedChip: SupplierDuesInvoicedChip = payTab
     ? readSupplierDuesInvoicedChip((name) => params.get(name))
     : 'all'
   const setParams = useCallback(
@@ -489,7 +516,7 @@ function SupplierDuesScreen({
 
   const changeTab = (next: string) =>
     setParams({
-      tab: next === 'invoiced' ? 'invoices' : null,
+      tab: SUPPLIER_DUES_TAB_PARAM[next as SupplierDuesTab] ?? null,
       [SUPPLIER_DUES_CHIP_KEY]: null,
       sort: null,
       dir: null,
@@ -744,10 +771,10 @@ function SupplierDuesScreen({
   const [exportOpen, setExportOpen] = useState(false)
   const exportColumns = useMemo(
     () =>
-      invoicedTab
+      payTab
         ? supplierInvoicedExportColumns(t, lang)
         : supplierWaitingExportColumns(t, lang),
-    [invoicedTab, t, lang],
+    [payTab, t, lang],
   )
   const exportRequest = useCallback(
     (scope: ExportScope): SupplierDuesRequest => {
@@ -801,14 +828,25 @@ function SupplierDuesScreen({
     (chip === 'all' ? 0 : 1) +
     (invoicedChip === 'all' ? 0 : 1)
   const exportTabName = t(
-    invoicedTab ? 'supplierDuesInvoicedTab' : 'supplierWaitTab',
+    cashTab
+      ? 'supplierCashTab'
+      : payTab
+        ? 'supplierDuesInvoicedTab'
+        : 'supplierWaitTab',
   )
-  const exportFileName = invoicedTab
-    ? SUPPLIER_INVOICED_EXPORT_FILE_NAME
-    : SUPPLIER_WAITING_EXPORT_FILE_NAME
+  const exportFileName = cashTab
+    ? SUPPLIER_CASH_EXPORT_FILE_NAME
+    : payTab
+      ? SUPPLIER_INVOICED_EXPORT_FILE_NAME
+      : SUPPLIER_WAITING_EXPORT_FILE_NAME
 
   // --- «تعديل ساعات المورد».
   const [editing, setEditing] = useState<SupplierDuesRecordedRow | null>(null)
+
+  // --- «تسجيل نقدي» (owner 2026-12-17; 0256): the ticked units become
+  // «نقدي» entries, one per unit, then the selection clears and the page is
+  // read again (the units move to the tab «نقدي»).
+  const [cashOpen, setCashOpen] = useState(false)
 
   const filtered =
     Boolean(list.search) ||
@@ -1235,10 +1273,10 @@ function SupplierDuesScreen({
   // sorted by the invoice (the proposal on `498:54956`).
   const banded = useMemo(
     () =>
-      invoicedTab && list.sort === 'supplier_invoice_number'
+      payTab && list.sort === 'supplier_invoice_number'
         ? bandedInvoiceRows(rows)
         : new Set<string>(),
-    [invoicedTab, list.sort, rows],
+    [payTab, list.sort, rows],
   )
 
   const monthBar = (
@@ -1297,7 +1335,7 @@ function SupplierDuesScreen({
   const strip = statsError ? (
     <ErrorState description={t('supplierDuesStatsLoadError')} onRetry={reload} />
   ) : (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
       <FigureCard
         tone="neutral"
         icon={<Truck />}
@@ -1359,12 +1397,44 @@ function SupplierDuesScreen({
           }
         />
       ))}
+      {/* 0256 «نقدي» (owner 2026-12-17): the month's cash entries, no VAT,
+          with what waits and what is paid under it; the three payment cards
+          before it count the tax invoices only. */}
+      <FigureCard
+        tone="neutral"
+        icon={<Banknote />}
+        title={t('supplierCashTab')}
+        loading={!stats}
+        footLines={stats && Number(stats.cash_held_amount) > 0 ? 3 : 2}
+        valueClassName={STRIP_AMOUNT}
+        value={<Price value={stats?.cash_amount ?? 0} />}
+        foot={
+          stats ? (
+            <>
+              <CashFootLine
+                template={t('supplierCashFootUnpaid')}
+                amount={stats.cash_unpaid_amount}
+              />
+              <CashFootLine
+                template={t('supplierCashFootPaid')}
+                amount={stats.cash_paid_amount}
+              />
+              {Number(stats.cash_held_amount) > 0 && (
+                <CashFootLine
+                  template={t('supplierCashFootHeld')}
+                  amount={stats.cash_held_amount}
+                />
+              )}
+            </>
+          ) : undefined
+        }
+      />
     </div>
   )
 
   // The chips of «بانتظار الفوترة» (the unit's way), or of «المفوتر» (the
   // payment state, stage 4: الكل، المتبقي للسداد، مسدد، معلّق عن السداد).
-  const chipSet = invoicedTab
+  const chipSet = payTab
     ? {
         value: invoicedChip as string,
         values: SUPPLIER_DUES_INVOICED_CHIPS as readonly string[],
@@ -1378,7 +1448,11 @@ function SupplierDuesScreen({
             ],
           ),
         count: (value: string) =>
-          invoicedChipCount(counts, value as SupplierDuesInvoicedChip),
+          invoicedChipCount(
+            counts,
+            value as SupplierDuesInvoicedChip,
+            cashTab ? 'cash' : 'invoiced',
+          ),
       }
     : {
         value: chip as string,
@@ -1471,6 +1545,13 @@ function SupplierDuesScreen({
               {tabCount(counts?.invoiced)}
             </span>
           </TabsTrigger>
+          {/* 0256 «نقدي»: the units recorded without a tax invoice. */}
+          <TabsTrigger value="cash">
+            <span className="inline-flex items-center gap-2">
+              {t('supplierCashTab')}
+              {tabCount(counts?.cash)}
+            </span>
+          </TabsTrigger>
         </TabsList>
       </Tabs>
 
@@ -1480,7 +1561,7 @@ function SupplierDuesScreen({
           «تصدير» (the drawing's «شريط الادوات والتصدير»). */}
       <DataListToolbar
         config={
-          invoicedTab
+          payTab
             ? supplierDuesInvoicedListConfig
             : supplierDuesWaitingListConfig
         }
@@ -1521,7 +1602,7 @@ function SupplierDuesScreen({
         collectRows={collectExportRows}
         fileTypes={EXCEL_ONLY}
         selectedOnly={
-          !invoicedTab && selected.size > 0
+          !payTab && selected.size > 0
             ? {
                 count: selected.size,
                 collectRows: async (maxRows) => {
@@ -1550,15 +1631,17 @@ function SupplierDuesScreen({
           title={t(
             filtered
               ? 'supplierWaitEmptyFiltered'
-              : invoicedTab
-                ? 'supplierDuesEmptyInvoiced'
-                : 'supplierWaitEmpty',
+              : cashTab
+                ? 'supplierCashEmpty'
+                : payTab
+                  ? 'supplierDuesEmptyInvoiced'
+                  : 'supplierWaitEmpty',
           )}
         />
       ) : (
         <DataTable
           size="md"
-          columns={invoicedTab ? invoicedColumns : waitingColumns}
+          columns={payTab ? invoicedColumns : waitingColumns}
           rows={rows}
           rowKey={(row) => row.row_id}
           rowClassName={(row) =>
@@ -1581,7 +1664,7 @@ function SupplierDuesScreen({
           الضريبة» and the amount; ticked rows of more than one supplier add
           «اختر معدات مورد واحد!» and turn off the print and the register.
           On a phone a spacer under the list keeps the last row reachable. */}
-      {!invoicedTab && summary.count > 0 && (
+      {!payTab && summary.count > 0 && (
         <>
           <div aria-hidden="true" className="h-24 md:hidden" />
           <div
@@ -1654,6 +1737,31 @@ function SupplierDuesScreen({
                 >
                   {t('supplierStmtPrint')}
                 </Button>
+                {/* «تسجيل نقدي» (0256): any suppliers, every unit ready. */}
+                {canCreate &&
+                  (actions.cash === 'ok' ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      icon={<Banknote size={14} aria-hidden="true" />}
+                      onClick={() => setCashOpen(true)}
+                    >
+                      {t('supplierCashRegister')}
+                    </Button>
+                  ) : (
+                    <Tooltip content={t('supplierWaitRegisterNotReady')}>
+                      <span tabIndex={0}>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          icon={<Banknote size={14} aria-hidden="true" />}
+                          disabled
+                        >
+                          {t('supplierCashRegister')}
+                        </Button>
+                      </span>
+                    </Tooltip>
+                  ))}
                 {canCreate &&
                   (actions.register === 'mixed' ? (
                     <Button variant="primary" size="sm" disabled>
@@ -1733,6 +1841,26 @@ function SupplierDuesScreen({
           onDone={() => setStatement(null)}
         />
       )}
+      <SupplierCashDialog
+        open={cashOpen}
+        onOpenChange={setCashOpen}
+        monthIds={[...selected.keys()]}
+        total={summary.total}
+        suppliers={summary.parties.length}
+        codeOf={codeOf}
+        onDone={(count) => {
+          setCashOpen(false)
+          setSelected(new Map())
+          toast({
+            title: t('supplierCashDone').replace(
+              '{units}',
+              unitsWords(count, lang),
+            ),
+            tone: 'success',
+          })
+          reload()
+        }}
+      />
       {/* The invoice payment dialogs and «مستخلص السداد» of «المفوتر». */}
       {payFlow.node}
 

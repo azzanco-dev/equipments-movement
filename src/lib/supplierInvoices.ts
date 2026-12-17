@@ -382,17 +382,21 @@ export function canSelect(row: SupplierWaitingRow): boolean {
   return status === 'ready' || status === 'additional_missing'
 }
 
-/** The selection bar's two actions: «تسجيل فاتورة المورد» needs one
- *  supplier and every ticked row ready; «طباعة مستخلص» one supplier. */
+/** The selection bar's actions: «تسجيل فاتورة المورد» needs one supplier
+ *  and every ticked row ready; «طباعة مستخلص» one supplier; «تسجيل نقدي»
+ *  (0256) every ticked row ready, of any suppliers (one entry per unit). */
 export function selectionActions(rows: readonly SupplierWaitingRow[]): {
   register: 'ok' | 'mixed' | 'not_ready'
   print: 'ok' | 'mixed'
+  cash: 'ok' | 'not_ready'
 } {
   const parties = new Set(rows.map(partyKeyOf))
   const mixed = parties.size > 1
+  const ready = rows.every(canTick)
   return {
-    register: mixed ? 'mixed' : rows.every(canTick) ? 'ok' : 'not_ready',
+    register: mixed ? 'mixed' : ready ? 'ok' : 'not_ready',
     print: mixed ? 'mixed' : 'ok',
+    cash: ready ? 'ok' : 'not_ready',
   }
 }
 
@@ -1357,6 +1361,17 @@ export interface SupplierInvoiceRow {
   hold_note: string | null
   held_at: string | null
   held_by_name: string | null
+  /** 0256: tax, or a «نقدي» entry (absent on a row read before 0256). */
+  kind?: SupplierInvoiceKind
+}
+
+/** 0256: a supplier's tax invoice, or a «نقدي» entry (owner 2026-12-17:
+ *  one unit, a number given by the program, no VAT, no file). */
+export type SupplierInvoiceKind = 'tax' | 'cash'
+
+/** A «نقدي» entry (0256). */
+export function isCashInvoice(invoice: { kind?: string | null }): boolean {
+  return invoice.kind === 'cash'
 }
 
 // --- «السداد» (0246) ------------------------------------------------------------------
@@ -1782,6 +1797,12 @@ export const SUPPLIER_INVOICE_ERROR_MESSAGES: Readonly<
   invalid_file: 'supplierInvErrFile',
   // 0246: a paid invoice is frozen (DETAIL = its number).
   supplier_invoice_paid: 'supplierInvErrPaid',
+  // 0256: «نقدي» keeps its program number, one unit, no file, no amount.
+  supplier_invoice_kind_fixed: 'supplierCashErrFixed',
+  supplier_cash_number_fixed: 'supplierCashErrFixed',
+  supplier_cash_no_file: 'supplierCashErrFixed',
+  supplier_cash_no_amount: 'supplierCashErrFixed',
+  supplier_cash_one_unit: 'supplierCashErrOneUnit',
 }
 
 /** The refusals after which the list of units is read again (another user

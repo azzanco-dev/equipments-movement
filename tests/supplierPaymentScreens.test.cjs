@@ -234,7 +234,8 @@ test('the four writers and the log call 0246 with its argument names', () => {
 // --- The invoice page ------------------------------------------------------------------------
 
 test('the page: the badge beside «مسجلة», the card above the facts, the log under them', () => {
-  assert.match(DETAIL, /<SupplierPaymentBadge status=\{paymentStatus\} \/>\s*<Badge tone="success" size="sm">\s*\{t\('supplierInvRecorded'\)\}/)
+  // 0256: a «نقدي» entry shows its own badge in the place of «مسجلة».
+  assert.match(DETAIL, /<SupplierPaymentBadge status=\{paymentStatus\} \/>\s*\{cash \? \(\s*<Badge tone="neutral" size="sm">\s*\{t\('supplierCashKindBadge'\)\}\s*<\/Badge>\s*\) : \(\s*<Badge tone="success" size="sm">\s*\{t\('supplierInvRecorded'\)\}/)
   const side = DETAIL.slice(DETAIL.indexOf('<SupplierInvoicePaymentCard'))
   assert.ok(side.indexOf('<SupplierInvoicePaymentCard') < side.indexOf("t('supplierInvFactsCard')"))
   assert.ok(side.indexOf("t('supplierInvFactsCard')") < side.indexOf('<SupplierInvoiceLogCard'))
@@ -424,7 +425,8 @@ test('the chips of «المفوتر»: الكل، بانتظار السداد، 
 
 test('the chip filters on the server by the invoice payment state, on «المفوتر» only', () => {
   const query = between(DATA, 'function duesQuery(', '\n}\n')
-  assert.match(query, /request\.tab === 'invoiced' &&\s+request\.invoicedChip &&\s+request\.invoicedChip !== 'all'\s+\)\s+query = query\.eq\('supplier_invoice_payment_status', request\.invoicedChip\)/)
+  // 0256: «نقدي» has the same payment chips.
+  assert.match(query, /request\.tab !== 'waiting' &&\s+request\.invoicedChip &&\s+request\.invoicedChip !== 'all'\s+\)\s+query = query\.eq\('supplier_invoice_payment_status', request\.invoicedChip\)/)
   const view = between(MIGRATION, 'CREATE OR REPLACE VIEW public.supplier_dues_unit_months', 'COMMENT ON VIEW public.supplier_dues_unit_months')
   for (const column of ['supplier_invoice_payment_status', 'supplier_invoice_paid_on', 'supplier_invoice_hold_note']) {
     assert.match(view, new RegExp(`\\b${column}\\b`), column)
@@ -432,15 +434,15 @@ test('the chip filters on the server by the invoice payment state, on «المف
   }
   // The screen reads the chip from the URL on «المفوتر», sends it with the
   // rows and the export, and a change of tab clears it.
-  assert.match(SCREEN, /const invoicedChip: SupplierDuesInvoicedChip = invoicedTab\s+\? readSupplierDuesInvoicedChip\(\(name\) => params\.get\(name\)\)\s+: 'all'/)
+  assert.match(SCREEN, /const invoicedChip: SupplierDuesInvoicedChip = payTab\s+\? readSupplierDuesInvoicedChip\(\(name\) => params\.get\(name\)\)\s+: 'all'/)
   assert.match(SCREEN, /chip,\s+invoicedChip,\s+sort: list\.sort,\s+direction: list\.direction,\s+page: list\.page,/)
   assert.match(SCREEN, /invoicedChip: current \? invoicedChip : 'all'/)
   assert.match(SCREEN, /\(invoicedChip === 'all' \? 0 : 1\)/)
   assert.match(between(SCREEN, 'const changeTab', 'const changeChip'), /\[SUPPLIER_DUES_CHIP_KEY\]: null/)
-  const chips = between(SCREEN, 'const chipSet = invoicedTab', 'const chips =')
+  const chips = between(SCREEN, 'const chipSet = payTab', 'const chips =')
   assert.match(chips, /values: SUPPLIER_DUES_INVOICED_CHIPS/)
   assert.match(chips, /label: t\('supplierDuesPayChipsLabel'\)/)
-  assert.match(chips, /invoicedChipCount\(counts, value as SupplierDuesInvoicedChip\)/)
+  assert.match(chips, /invoicedChipCount\(\s+counts,\s+value as SupplierDuesInvoicedChip,\s+cashTab \? 'cash' : 'invoiced',\s+\)/)
 })
 
 test('«السداد» on each unit row: the badge, the date under «مسدد», the note under «موقوف»', () => {
@@ -527,9 +529,10 @@ test('the strip is the installments figure cards, shared from the ui, the instal
   assert.match(strip, /tone="neutral"\s+icon=\{<Truck \/>\}\s+title=\{t\('supplierDuesStatUnits'\)\}/)
   assert.match(strip, /tone="neutral"\s+icon=\{<FileClock \/>\}\s+title=\{t\('supplierWaitTab'\)\}/)
   assert.match(strip, /value=\{stats\?\.units_total \?\? 0\}/)
-  assert.equal((strip.match(/loading=\{!stats\}/g) ?? []).length, 3)
+  // Four in the code (the payment three are one map), the sixth «نقدي» (0256).
+  assert.equal((strip.match(/loading=\{!stats\}/g) ?? []).length, 4)
   assert.match(strip, /<ErrorState description=\{t\('supplierDuesStatsLoadError'\)\} onRetry=\{reload\} \/>/)
-  assert.match(strip, /className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5"/)
+  assert.match(strip, /className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"/)
   assert.match(SCREEN, /const STRIP_PAYMENT_ICON: Record<SupplierPaymentStatus, ReactNode> = \{\s+unpaid: <Hourglass \/>,\s+paid: <CircleCheck \/>,\s+held: <CirclePause \/>,\s+\}/)
   assert.deepEqual(plain(lib.SUPPLIER_PAYMENT_TONE), { unpaid: 'info', paid: 'success', held: 'warning' })
 })
@@ -703,8 +706,9 @@ test('the summary: one read of supplier_dues_summary fills the counts and the fi
   assert.equal(columns.length, 26)
   const row = Object.fromEntries(columns.map((c, i) => [c, c.endsWith('_amount') ? `${i}.50` : i + 1]))
   const { counts, stats } = plain(dues.splitSupplierDuesSummary(row))
-  assert.deepEqual(Object.keys(counts), columns.slice(0, 10))
-  assert.deepEqual(Object.keys(stats), columns.slice(10))
+  // 0256 appends the «نقدي» counts and figures after these.
+  assert.deepEqual(Object.keys(counts).slice(0, 10), columns.slice(0, 10))
+  assert.deepEqual(Object.keys(stats).slice(0, 16), columns.slice(10))
   assert.equal(counts.all_count, 1)
   assert.equal(stats.waiting_amount, '13.50')
   assert.equal(stats.held_invoices, 26)
@@ -729,7 +733,7 @@ test('no flash: the previous row stays while the next loads; a failed read is an
   assert.match(block, /const statsError = summaryError/)
   assert.match(block, /const counts = summaryError \? null : \(duesSummary\?\.counts \?\? null\)/)
   // The strip: skeletons only while there is no row, its error on a failure.
-  assert.equal((between(SCREEN, 'const strip = statsError', 'const chipSet').match(/loading=\{!stats\}/g) ?? []).length, 3)
+  assert.equal((between(SCREEN, 'const strip = statsError', 'const chipSet').match(/loading=\{!stats\}/g) ?? []).length, 4)
 })
 
 test('the rows ask no count: the pager\'s total is the summary\'s count of the open tab and chip', () => {

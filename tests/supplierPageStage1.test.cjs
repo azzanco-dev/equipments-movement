@@ -138,7 +138,8 @@ test('the export reads the tab under its search and filters, and throws on any f
   assert.doesNotMatch(block, /attachSalesInvoices|attachDeliveries|catch/)
   assert.match(block, /if \(error\) throw error/)
   const query = data.slice(data.indexOf('function duesQuery('), data.indexOf('function ordered'))
-  assert.match(query, /\.eq\(\s+'supplier_invoiced',\s+request\.tab === 'invoiced',\s+\)/)
+  // 0256: «المفوتر» and «نقدي» are both on a supplier invoice.
+  assert.match(query, /\.eq\(\s+'supplier_invoiced',\s+request\.tab !== 'waiting',\s+\)/)
 
   const source = screen()
   assert.match(source, /<ExportDialog<SupplierDuesExportRow>/)
@@ -149,7 +150,7 @@ test('the export reads the tab under its search and filters, and throws on any f
   // For every reader: the button is not gated by a permission.
   assert.match(source, /<Button\s+size="sm"\s+variant="outline"\s+icon=\{<Download size=\{14\} aria-hidden="true" \/>\}\s+onClick=\{\(\) => setExportOpen\(true\)\}/)
   // «المحدد فقط» only on «بانتظار الفوترة» with ticked rows, read by their ids.
-  assert.match(source, /selectedOnly=\{\s+!invoicedTab && selected\.size > 0/)
+  assert.match(source, /selectedOnly=\{\s+!payTab && selected\.size > 0/)
   assert.match(source, /await fetchSupplierDuesByMonthIds\(\s+monthStart,\s+ids\.slice\(0, maxRows\),/)
 })
 
