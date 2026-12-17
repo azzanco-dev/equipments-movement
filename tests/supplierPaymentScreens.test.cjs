@@ -273,7 +273,7 @@ test('the card: each state shows what the drawing shows, the actions only with p
   // The buttons follow supplierPaymentActions, each behind canManage; the row
   // also shows for a reader when «مستخلص السداد» (0250) can be printed.
   const buttons = between(card, '{(canManage || voucherAction) && (\n        <div', '</div>\n      )}')
-  assert.match(buttons, /^\s*\{status === 'paid' && voucherAction\}/m)
+  assert.match(buttons, /^\s*\{status !== 'held' && voucherAction\}/m)
   for (const [flag, key] of [
     ['pay', 'supplierPayRegister'],
     ['hold', 'supplierPayHold'],
@@ -283,7 +283,7 @@ test('the card: each state shows what the drawing shows, the actions only with p
   ])
     assert.match(buttons, new RegExp(`\\{canManage && actions\\.${flag} && \\([\\s\\S]*?t\\('${key}'\\)`), flag)
   // The dialogs are the shared flow's (also the «خيارات» of «المفوتر»).
-  assert.match(card, /const flow = useSupplierPaymentFlow\(\{\s+canManage,\s+onChanged,\s+reprintHint: 'supplierPayPrintAgainPage',\s+\}\)/)
+  assert.match(card, /const flow = useSupplierPaymentFlow\(\{ canManage, onChanged \}\)/)
   assert.match(card, /\{flow\.node\}/)
   const flow = between(PAYMENT, 'export function useSupplierPaymentFlow(', '\nexport function SupplierInvoicePaymentCard(')
   assert.match(flow, /\{canManage && invoice && \(\s*<>\s*<PayDialog/)

@@ -7,22 +7,22 @@ import { useSupplierVoucher, VOUCHER_FAILURE_KEYS } from './useSupplierVoucher'
 
 /**
  * «طباعة مستخلص السداد» (owner 2026-12-16, «اعتمد النموذج الثاني»; the
- * button of the paid invoice page `527:74805`): prints the sheet again, no
- * write; beside it «مشاركة عبر الواتس» (owner 2026-12-17, «طيب زر مشاركة
- * المستخلص عبر الواتس»), the same sheet as a PDF file handed to the phone's
- * share sheet (downloaded on a browser that cannot share files). The
- * preparation is `useSupplierVoucher`, shared with «مستخلص السداد» of an
- * unpaid invoice. A paid invoice still without a voucher number while the
- * number shows (SHOW_VOUCHER_NUMBER, hidden for now), a file that cannot be
- * read or rendered, or an invoice no longer paid is a toast and nothing
- * prints or is shared; the last one reads the page again.
+ * button of the invoice page `527:74805`): prints the sheet, no write; since
+ * 2026-12-17 («ابغى اقدر اطبع مستخلص السداد بدون ماسوي سداد, السداد يكون
+ * بعدين») for an unpaid invoice too, not while held. Beside it «مشاركة عبر
+ * الواتس» (owner 2026-12-17), the same sheet as a PDF file handed to the
+ * phone's share sheet (downloaded on a browser that cannot share files).
+ * The preparation is `useSupplierVoucher`, shared with the row «خيارات» of
+ * «المفوتر». A file that cannot be read or rendered, or an invoice held
+ * meanwhile, is a toast and nothing prints or is shared; the last one reads
+ * the page again.
  */
 export function SupplierPaymentVoucherButton({
   invoice,
   onStale,
 }: {
   invoice: SupplierInvoiceRow
-  /** The invoice is no longer paid: the page reads it again. */
+  /** The invoice was held meanwhile: the page reads it again. */
   onStale: () => void
 }) {
   const { t } = useI18n()

@@ -150,12 +150,6 @@ export function voucherRowsTotal(rows: readonly VoucherRow[]): number {
  */
 export const SHOW_VOUCHER_NUMBER: boolean = false
 
-/** The PDF's suggested file name: «مستخلص سداد <supplier> <reference>» —
- *  the voucher number when shown, else the supplier's invoice number. */
-export function voucherFileName(party: string, number: string): string {
-  return ['مستخلص سداد', party.trim(), number.trim()].filter(Boolean).join(' ')
-}
-
 /** The rows of the drawing `528:75470` (the unit's type and plate, the
  *  project's company, the unit in two languages) or of `529:76402` (one
  *  line per unit, the project cut with «…»). */

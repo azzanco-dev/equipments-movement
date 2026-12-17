@@ -696,11 +696,6 @@ export function paginateStatement(input: {
   return pages
 }
 
-/** The PDF's suggested file name: «مستخلص <supplier> <month>». */
-export function statementFileName(party: string, month: string): string {
-  return ['مستخلص', party.trim(), month].filter(Boolean).join(' ')
-}
-
 /** The due a row shows: the total, else the basic alone while the
  *  additional amount is missing («من غير الاضافي» under it). */
 export function shownDue(row: SupplierWaitingRow): {

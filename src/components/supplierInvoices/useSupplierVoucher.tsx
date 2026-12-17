@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { translations, type TranslationKey } from '@/i18n/translations'
-import { formatSupplierPoPrice, supplierPoSupplierNames } from '@/lib/purchasing'
+import { supplierPoSupplierNames } from '@/lib/purchasing'
 import { renderSheetPdf, shareSheetPdf } from '@/lib/sheetPdf'
-import { ltr, sheetShareText, type SheetShareOutcome } from '@/lib/sheetShare'
+import type { SheetShareOutcome } from '@/lib/sheetShare'
 import type { SupplierInvoiceRow } from '@/lib/supplierInvoices'
 import { SHOW_VOUCHER_NUMBER, type VoucherLine, type VoucherTotals } from '@/lib/supplierPaymentVoucher'
 import {
@@ -29,8 +29,8 @@ interface Prepared {
   mode: 'print' | 'file'
 }
 
-/** Why a sheet was not printed or shared: the invoice is no longer paid
- *  (`stale`), it has no voucher number while the number shows, its file
+/** Why a sheet was not printed or shared: the invoice is held or gone
+ *  (`stale`; owner 2026-12-17, an unpaid invoice prints too), it has no voucher number while the number shows, its file
  *  could not be read or rendered, the PDF could not be made (`pdf`), or
  *  anything else. */
 export type VoucherFailure = 'stale' | 'no_number' | 'file' | 'pdf' | 'other'
@@ -43,7 +43,7 @@ export type VoucherShareOutcome =
 
 /** The message of a failure printed or shared on its own. */
 export const VOUCHER_FAILURE_KEYS: Readonly<Record<VoucherFailure, TranslationKey>> = {
-  stale: 'supplierVoucherNotPaid',
+  stale: 'supplierVoucherHeld',
   no_number: 'supplierVoucherNoNumber',
   file: 'supplierVoucherFileFailed',
   pdf: 'sheetShareFailed',
@@ -55,9 +55,10 @@ const en = (key: TranslationKey) => translations.en[key]
 
 /**
  * The preparation of «مستخلص السداد» (owner 2026-12-16, «اعتمد النموذج
- * الثاني»), shared by the print button of a paid invoice, by «مستخلص
- * السداد», which pays first and prints after (owner 2026-12-16, «مستخلص
- * السداد بيصير قبل السداد ومن صف الفاتورة»), and by «مشاركة عبر الواتس»
+ * الثاني»), shared by the print button of the invoice page and the row
+ * «خيارات» of «المفوتر» — an unpaid or a paid invoice, never a held one
+ * (owner 2026-12-17, «ابغى اقدر اطبع مستخلص السداد بدون ماسوي سداد, السداد
+ * يكون بعدين»; the payment no longer prints) — and by «مشاركة عبر الواتس»
  * (owner 2026-12-17, «طيب زر مشاركة المستخلص عبر الواتس»). `print` reads the
  * payment state and the file on their own, the frozen lines and the
  * supplier, makes the picture (a PDF's first page through PDF.js, loaded
@@ -182,12 +183,7 @@ export function useSupplierVoucher(): {
         } finally {
           if (mounted.current) setPrepared(null)
         }
-        const text = sheetShareText(translations.ar.supplierShareVoucherText, {
-          supplier: next.names.ar,
-          reference: ltr(next.number ?? next.invoiceNumber),
-          amount: formatSupplierPoPrice(next.totals.total),
-        })
-        return { ok: true, share: await shareSheetPdf(pdf, title, text) }
+        return { ok: true, share: await shareSheetPdf(pdf, title) }
       } finally {
         finish()
       }

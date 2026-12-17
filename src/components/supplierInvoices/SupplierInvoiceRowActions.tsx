@@ -17,13 +17,15 @@ import {
 } from '@/lib/supplierInvoices'
 import type { PaymentDialog } from './SupplierInvoicePayment'
 
-/** What an item of the menu does: a payment dialog, or the sheet of a paid
- *  invoice printed again (`print`, no write) or shared as a PDF file
- *  (`share`, «مشاركة عبر الواتس», no write). */
+/** What an item of the menu does: a payment dialog, or the sheet printed
+ *  (`print`, no write) or shared as a PDF file (`share`, «مشاركة عبر
+ *  الواتس», no write), before or after the payment. */
 export type InvoiceRowAction = PaymentDialog | 'print' | 'share'
 
 /** The menu of each payment state, in its order (owner 2026-12-16, «ممكن
- *  زر خيارات, سداد, ايقاف عن السداد»). */
+ *  زر خيارات, سداد, ايقاف عن السداد»; 2026-12-17, «ابغى اقدر اطبع مستخلص
+ *  السداد بدون ماسوي سداد, السداد يكون بعدين»: the sheet before the
+ *  payment, which records only). No sheet while held. */
 export const INVOICE_ROW_MENU: Readonly<
   Record<
     SupplierPaymentStatus,
@@ -31,7 +33,9 @@ export const INVOICE_ROW_MENU: Readonly<
   >
 > = {
   unpaid: [
-    { action: 'payPrint', label: 'supplierPayRegister' },
+    { action: 'print', label: 'supplierVoucherPrint' },
+    { action: 'share', label: 'sheetShareWhatsapp' },
+    { action: 'pay', label: 'supplierPayRegister' },
     { action: 'hold', label: 'supplierPayHold' },
   ],
   held: [
@@ -48,7 +52,7 @@ export const INVOICE_ROW_MENU: Readonly<
 const ICONS: Readonly<
   Record<InvoiceRowAction, (props: { size?: number }) => ReactNode>
 > = {
-  payPrint: Check,
+  pay: Check,
   print: Printer,
   share: WhatsAppIcon,
   hold: Ban,

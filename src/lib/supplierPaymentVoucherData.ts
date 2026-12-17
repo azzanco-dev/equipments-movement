@@ -33,7 +33,9 @@ export type VoucherHeadResult =
   /** No number: 0250 not applied yet (the column is missing), or a paid
    *  invoice whose number is still empty. */
   | { kind: 'no_number' }
-  | { kind: 'not_paid' }
+  /** «موقوف عن السداد»: no sheet while held (owner 2026-12-17, «ابغى اقدر
+   *  اطبع مستخلص السداد بدون ماسوي سداد»: unpaid and paid print). */
+  | { kind: 'held' }
   | { kind: 'missing' }
 
 const VOUCHER_HEAD_SELECT: string = 'payment_status,file_path,file_type,subtotal,vat_rate,vat_amount,total'
@@ -67,7 +69,7 @@ export async function fetchVoucherHead(
     vat_amount: number | string | null
     total: number | string | null
   }
-  if (row.payment_status !== 'paid') return { kind: 'not_paid' }
+  if (row.payment_status === 'held') return { kind: 'held' }
   if (withNumber && !row.voucher_number) return { kind: 'no_number' }
   return {
     kind: 'ok',

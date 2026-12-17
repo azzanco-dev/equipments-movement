@@ -329,7 +329,9 @@ test('when the totals and the footer do not fit under the last rows, the last un
 })
 
 test('the file name and the sales invoice page', () => {
-  assert.equal(lib.statementFileName(' مورد الشرق ', '2026-11'), 'مستخلص مورد الشرق 2026-11')
+  // The file is named by the work month alone (owner 2026-12-17).
+  assert.equal(lib.statementFileName, undefined)
+  assert.match(read('src', 'components', 'supplierInvoices', 'SupplierStatementPrintSheet.tsx'), /document\.title = sheetDocName\(monthKey\)/)
   assert.equal(lib.salesInvoicePagePath('abc'), '/sales/invoices/abc')
 })
 

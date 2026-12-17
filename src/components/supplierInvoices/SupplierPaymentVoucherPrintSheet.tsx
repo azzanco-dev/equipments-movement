@@ -8,9 +8,9 @@ import { printIssuedAtLabel, quotationPageCss } from '@/lib/quotationPrint'
 import { monthKeyOf, monthLabel } from '@/lib/sales'
 import { saudiDateKey } from '@/lib/saudiTime'
 import { SHEET_FILE_STYLE, type SheetFileInfo } from '@/lib/sheetPdf'
+import { sheetDocName } from '@/lib/sheetShare'
 import { formatFigure, STATEMENT_MM, type SupplierMonthPriceReason } from '@/lib/supplierInvoices'
 import {
-  voucherFileName,
   voucherLayout,
   voucherMonths,
   voucherRows,
@@ -462,7 +462,7 @@ export function SupplierPaymentVoucherPrintSheet({
         window.requestAnimationFrame(() => {
           if (sheetRef.current) readyRef.current?.(sheetRef.current, {
               issuedAt,
-              title: voucherFileName(names.ar, number ?? invoiceNumber),
+              title: sheetDocName(invoiceNumber),
             })
         }),
       )
@@ -480,9 +480,9 @@ export function SupplierPaymentVoucherPrintSheet({
     }
     const fallback = window.setTimeout(finish, AFTERPRINT_FALLBACK_MS)
     window.addEventListener('afterprint', finish)
-    // The suggested PDF file name: «مستخلص سداد <supplier> <reference>»,
-    // the supplier's invoice number while the voucher number is hidden.
-    document.title = voucherFileName(names.ar, number ?? invoiceNumber)
+    // The suggested PDF file name, as the shared file's (owner 2026-12-17,
+    // «لاتخليه اسم وصفي»): the invoice's own number, Latin only.
+    document.title = sheetDocName(invoiceNumber)
     const fontsReady =
       typeof document.fonts?.ready?.then === 'function' ? document.fonts.ready : Promise.resolve()
     const decoded = pictureRef.current?.decode

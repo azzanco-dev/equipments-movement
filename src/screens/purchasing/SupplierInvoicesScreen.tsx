@@ -83,7 +83,6 @@ import {
   type DataTableColumn,
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
-import { translations } from '@/i18n/translations'
 import { formatDate } from '@/lib/dateFormat'
 import type { ExportFileType, ExportScope } from '@/lib/exportOptions'
 import {
@@ -91,10 +90,6 @@ import {
   supplierDuesWaitingListConfig,
 } from '@/lib/listConfigs'
 import { localizedName } from '@/lib/localizedName'
-import {
-  formatSupplierPoPrice,
-  supplierPoSupplierNames,
-} from '@/lib/purchasing'
 import {
   currentSaudiMonthKey,
   monthKeyOf,
@@ -105,7 +100,6 @@ import {
 } from '@/lib/sales'
 import { fetchEarliestCardDay } from '@/lib/salesData'
 import { renderSheetPdf, shareSheetPdf } from '@/lib/sheetPdf'
-import { sheetShareText } from '@/lib/sheetShare'
 import {
   argsKey,
   bandedInvoiceRows,
@@ -156,7 +150,6 @@ import {
   selectionActions,
   selectionSummary,
   shownMonthPrice,
-  statementOf,
   SUPPLIER_INVOICE_NEW_PATH,
   SUPPLIER_PAYMENT_LABEL_KEYS,
   SUPPLIER_PAYMENT_TONE,
@@ -712,7 +705,6 @@ function SupplierDuesScreen({
   const payFlow = useSupplierPaymentFlow({
     canManage,
     onChanged: reload,
-    reprintHint: 'supplierPayPrintAgainList',
   })
   const [openingInvoice, setOpeningInvoice] = useState<string | null>(null)
   const invoiceAction = async (row: SupplierDuesRow, action: InvoiceRowAction) => {
@@ -816,22 +808,8 @@ function SupplierDuesScreen({
       } finally {
         setStatement(null)
       }
-      const first = read.rows[0]
-      const names = supplierPoSupplierNames(
-        {
-          is_internal: false,
-          owner_class: first?.owner_class ?? null,
-          lessor: { name: read.supplier?.name ?? first?.party_name ?? null },
-        },
-        (key) => translations.ar[key],
-        (key) => translations.en[key],
-      )
-      const text = sheetShareText(translations.ar.supplierShareStatementText, {
-        supplier: names.ar,
-        reference: monthLabel(monthKeyOf(monthStart), 'ar'),
-        amount: formatSupplierPoPrice(statementOf(read.rows).total),
-      })
-      announceShare(await shareSheetPdf(pdf, title, text))
+      // The file alone, named by the work month (owner 2026-12-17).
+      announceShare(await shareSheetPdf(pdf, title))
     } finally {
       setPreparing(null)
     }

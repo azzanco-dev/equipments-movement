@@ -150,8 +150,8 @@ test('additional work and a month price get numbered rows of their own; the rows
   assert.equal(lib.voucherRowsTotal(lib.voucherRows(lines)), 20710 + 14960)
 })
 
-test('the file name: «مستخلص سداد <supplier> <number>»', () => {
-  assert.equal(lib.voucherFileName(' مؤسسة الرواد ', 'MS-2026-0001'), 'مستخلص سداد مؤسسة الرواد MS-2026-0001')
+test('the file name: the invoice number alone (owner 2026-12-17, «لاتخليه اسم وصفي»)', () => {
+  assert.equal(lib.voucherFileName, undefined)
 })
 
 test('the work months: the first and the last', () => {
@@ -310,7 +310,8 @@ test('the sheet: the header, the parties, the table, then the picture beside the
   // The number line only when a number is given; the file name falls back
   // to the supplier's invoice number while the voucher number is hidden.
   assert.match(sheet, /\{number && \(\s*<p className="mt-0\.5 text-\[12px\] tabular-nums" dir="ltr">\s*\{number\}/)
-  assert.match(sheet, /document\.title = voucherFileName\(names\.ar, number \?\? invoiceNumber\)/)
+  assert.match(sheet, /document\.title = sheetDocName\(invoiceNumber\)/)
+  assert.match(sheet, /title: sheetDocName\(invoiceNumber\),/)
   // The columns of the two drawings.
   assert.match(sheet, /full: \[24, 180, 180, 52, 60, 100, 120\]/)
   assert.match(sheet, /compact: \[24, 120, 240, 52, 60, 100, 120\]/)
@@ -332,7 +333,7 @@ test('the button: in the payment card of a paid invoice, for purchasing.view; re
   assert.match(page, /const canPrintVoucher = can\('purchasing\.view'\)/)
   assert.match(page, /<SupplierPaymentVoucherButton invoice=\{invoice\} onStale=\{\(\) => void reload\(\)\} \/>/)
   const card = read('src', 'components', 'supplierInvoices', 'SupplierInvoicePayment.tsx')
-  assert.match(card, /\{status === 'paid' && voucherAction\}/)
+  assert.match(card, /\{status !== 'held' && voucherAction\}/)
   assert.match(card, /\{canManage && actions\.undo && \(/)
   const button = read('src', 'components', 'supplierInvoices', 'SupplierPaymentVoucherButton.tsx')
   assert.match(button, /const outcome = await voucher\.print\(invoice\)/)
@@ -352,7 +353,7 @@ test('the button: in the payment card of a paid invoice, for purchasing.view; re
 
 test('the copy: Arabic and English together, no hamza on alif, no banned phrases', () => {
   const tr = read('src', 'i18n', 'translations.ts')
-  const keys = ['supplierVoucherPrint', 'supplierVoucherTitle', 'supplierVoucherIssueDate', 'supplierVoucherEquipment', 'supplierVoucherProject', 'supplierVoucherDue', 'supplierVoucherCr', 'supplierVoucherVatNumber', 'supplierVoucherAmountPaid', 'supplierVoucherInvoiceHeading', 'supplierVoucherNoNumber', 'supplierVoucherNotPaid', 'supplierVoucherFileFailed', 'supplierVoucherFailed']
+  const keys = ['supplierVoucherPrint', 'supplierVoucherTitle', 'supplierVoucherIssueDate', 'supplierVoucherEquipment', 'supplierVoucherProject', 'supplierVoucherDue', 'supplierVoucherCr', 'supplierVoucherVatNumber', 'supplierVoucherAmountPaid', 'supplierVoucherInvoiceHeading', 'supplierVoucherNoNumber', 'supplierVoucherHeld', 'supplierVoucherFileFailed', 'supplierVoucherFailed']
   for (const key of keys) {
     const lines = tr.split('\n').filter((l) => l.trim().startsWith(`${key}:`))
     assert.equal(lines.length, 2, key)

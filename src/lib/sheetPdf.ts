@@ -134,14 +134,15 @@ function download(file: File): void {
  */
 export async function shareSheetPdf(
   pdf: Blob,
-  title: string,
-  text: string,
+  reference: string,
 ): Promise<SheetShareOutcome> {
-  const file = new File([pdf], sheetPdfFileName(title), { type: 'application/pdf' })
+  const file = new File([pdf], sheetPdfFileName(reference), { type: 'application/pdf' })
   const attempt = async (retrying: boolean): Promise<SheetShareResult | 'needs_tap'> => {
     if (sheetShareRoute(navigator, file) === 'share') {
       try {
-        await navigator.share({ files: [file], title, text })
+        // The file alone (owner 2026-12-17, «رسالة الواتس شيل منها النص,
+        // خليه بس الملف»): no text, no title (some apps write it in the chat).
+        await navigator.share({ files: [file] })
         return 'shared'
       } catch (error) {
         if (isShareCancel(error)) return 'cancelled'

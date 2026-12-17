@@ -110,15 +110,22 @@ export function jpegPagesToPdf(
   return out
 }
 
-/** The file name of a sheet: the print's suggested title, without the
- *  characters a file name cannot hold, with «.pdf». */
-export function sheetPdfFileName(title: string): string {
-  const clean = Array.from(title, (char) => (char.charCodeAt(0) < 32 ? ' ' : char))
-    .join('')
-    .replace(/[\\/:*?"<>|]+/g, ' ')
-    .replace(/\s+/g, ' ')
+/** The name of a sheet's file and of the print's suggested PDF (owner
+ *  2026-12-17, «مسمى الملف جاي غريب (لاتخليه اسم وصفي)»): the document's own
+ *  number only — Latin letters, digits, «-», «_» and «.»; anything else
+ *  (Arabic, spaces) becomes «-», which WhatsApp would mangle. */
+export function sheetDocName(reference: string): string {
+  const clean = reference
     .trim()
-  return `${clean || 'document'}.pdf`
+    .replace(/[^A-Za-z0-9._-]+/g, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^[-.]+|[-.]+$/g, '')
+  return clean || 'document'
+}
+
+/** The file of a sheet: `sheetDocName` with «.pdf». */
+export function sheetPdfFileName(reference: string): string {
+  return `${sheetDocName(reference)}.pdf`
 }
 
 /** The footer of each page, as the print's @page boxes write it
@@ -189,21 +196,4 @@ export type SheetShareResult = 'shared' | 'cancelled' | 'downloaded'
 export interface SheetShareOutcome {
   result: SheetShareResult | 'needs_tap'
   again: () => Promise<SheetShareResult>
-}
-
-/** A left-to-right isolate: an invoice number or an amount keeps its order
- *  inside Arabic text. */
-export const ltr = (text: string): string => `\u2066${text}\u2069`
-
-/** The short message sent with the file: the template's {supplier},
- *  {reference} (an invoice number, isolated by the caller, or a month) and
- *  {amount} (isolated here) filled in. */
-export function sheetShareText(
-  template: string,
-  values: { supplier: string; reference: string; amount: string },
-): string {
-  return template
-    .replace('{supplier}', values.supplier)
-    .replace('{reference}', values.reference)
-    .replace('{amount}', ltr(values.amount))
 }

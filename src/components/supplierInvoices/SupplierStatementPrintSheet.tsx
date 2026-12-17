@@ -18,12 +18,12 @@ import { formatSupplierPoPrice, supplierPoSupplierNames } from '@/lib/purchasing
 import { printIssuedAtLabel, quotationPageCss } from '@/lib/quotationPrint'
 import { monthLabel, monthKeyOf } from '@/lib/sales'
 import { SHEET_FILE_STYLE, type SheetFileInfo } from '@/lib/sheetPdf'
+import { sheetDocName } from '@/lib/sheetShare'
 import { saudiDateKey } from '@/lib/saudiTime'
 import {
   formatFigure,
   paginateStatement,
   STATEMENT_MM,
-  statementFileName,
   statementOf,
   SUPPLIER_VAT_RATE,
   type Statement,
@@ -524,7 +524,7 @@ export function SupplierStatementPrintSheet({
           if (sheetRef.current)
             readyRef.current?.(sheetRef.current, {
               issuedAt,
-              title: statementFileName(names.ar, monthKey),
+              title: sheetDocName(monthKey),
             })
         }),
       )
@@ -542,8 +542,9 @@ export function SupplierStatementPrintSheet({
     }
     const fallback = window.setTimeout(finish, AFTERPRINT_FALLBACK_MS)
     window.addEventListener('afterprint', finish)
-    // The suggested PDF file name: «مستخلص <supplier> <month>».
-    document.title = statementFileName(names.ar, monthKey)
+    // The suggested PDF file name, as the shared file's (owner 2026-12-17,
+    // «لاتخليه اسم وصفي»): the work month, YYYY-MM.
+    document.title = sheetDocName(monthKey)
     const fontsReady =
       typeof document.fonts?.ready?.then === 'function'
         ? document.fonts.ready

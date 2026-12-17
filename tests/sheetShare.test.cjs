@@ -69,13 +69,14 @@ test('the PDF: one JPEG per A4 page, a valid cross-reference table', () => {
   assert.throws(() => lib.jpegPagesToPdf([]), /pdf_no_pages/)
 })
 
-test('the file name: the print title, cleaned, with .pdf', () => {
-  assert.equal(
-    lib.sheetPdfFileName('مستخلص سداد مؤسسة الراشد INV-2026/0457'),
-    'مستخلص سداد مؤسسة الراشد INV-2026 0457.pdf',
-  )
-  assert.equal(lib.sheetPdfFileName('مستخلص  a:b*c?"d<e>f|g\\h\n2026-11'), 'مستخلص a b c d e f g h 2026-11.pdf')
-  assert.equal(lib.sheetPdfFileName('  '), 'document.pdf')
+test('the file name: the document\'s number only, Latin, no spaces (owner 2026-12-17, «لاتخليه اسم وصفي»)', () => {
+  assert.equal(lib.sheetPdfFileName('INV-2026/0457'), 'INV-2026-0457.pdf')
+  assert.equal(lib.sheetPdfFileName('BF-2026-0001'), 'BF-2026-0001.pdf')
+  assert.equal(lib.sheetPdfFileName('2026-11'), '2026-11.pdf')
+  assert.equal(lib.sheetPdfFileName(' فاتورة 123 / ب '), '123.pdf')
+  assert.equal(lib.sheetPdfFileName('A 1__b.c'), 'A-1__b.c.pdf')
+  assert.equal(lib.sheetPdfFileName('مستخلص'), 'document.pdf')
+  assert.equal(lib.sheetDocName('INV 77'), 'INV-77')
 })
 
 test('the footer: the print\'s two @page boxes in both languages', () => {
@@ -116,21 +117,12 @@ test('share or download: the share sheet only where files can be shared', () => 
   assert.equal(lib.isShareBlocked({ name: 'AbortError' }), false)
 })
 
-test('the message: the supplier, the reference and the amount, the digits isolated', () => {
-  assert.equal(
-    lib.sheetShareText('مستخلص سداد {supplier}، فاتورة {reference}، المبلغ {amount} ريال', {
-      supplier: 'مؤسسة الراشد',
-      reference: lib.ltr('INV-0457'),
-      amount: '57,323.06',
-    }),
-    'مستخلص سداد مؤسسة الراشد، فاتورة ⁦INV-0457⁩، المبلغ ⁦57,323.06⁩ ريال',
-  )
+test('the copy of the share: the file alone, no message', () => {
   const tr = read('src', 'i18n', 'translations.ts')
-  for (const key of ['supplierShareVoucherText', 'supplierShareStatementText']) {
-    const lines = tr.split('\n').filter((line) => line.startsWith(`    ${key}: `))
-    assert.equal(lines.length, 2, key)
-    for (const part of ['{supplier}', '{reference}', '{amount}']) assert.ok(lines.every((l) => l.includes(part)), key + part)
-  }
+  for (const key of ['supplierShareVoucherText', 'supplierShareStatementText'])
+    assert.ok(!tr.includes(`    ${key}: `), key)
+  assert.equal(lib.sheetShareText, undefined)
+  assert.equal(lib.ltr, undefined)
   for (const key of ['sheetShareWhatsapp', 'sheetShareDownloaded', 'sheetShareReady', 'sheetShareNow', 'sheetShareFailed']) {
     const lines = tr.split('\n').filter((line) => line.startsWith(`    ${key}: `))
     assert.equal(lines.length, 2, key)
@@ -150,7 +142,10 @@ test('the drawing library is loaded on the press only, the file is drawn from th
   for (const file of walk(path.join(ROOT, 'src')).filter((f) => /\.tsx?$/.test(f)))
     assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /from 'modern-screenshot'/, file)
   assert.match(pdf, /scale: SHEET_PDF_SCALE,/)
-  assert.match(pdf, /navigator\.share\(\{ files: \[file\], title, text \}\)/)
+  // The file alone (owner 2026-12-17, «رسالة الواتس شيل منها النص, خليه بس الملف»).
+  assert.match(pdf, /navigator\.share\(\{ files: \[file\] \}\)/)
+  assert.doesNotMatch(pdf, /share\(\{[^}]*\b(text|title)\b/)
+  assert.match(pdf, /export async function shareSheetPdf\(\s+pdf: Blob,\s+reference: string,\s+\)/)
   assert.doesNotMatch(pdf, /https?:\/\/(wa\.me|api\.whatsapp)/)
   // Both sheets hand their laid-out element over instead of printing.
   for (const sheet of ['SupplierPaymentVoucherPrintSheet', 'SupplierStatementPrintSheet']) {
