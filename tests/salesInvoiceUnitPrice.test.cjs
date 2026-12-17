@@ -58,6 +58,14 @@ test('no unit price without a price, or a month price without standard hours', (
   assert.equal(lib.invoiceUnitPrice(row(12000, 'month', 0)).price, null)
 })
 
+test('a copy button beside the unit price copies the figure with two decimals', () => {
+  const card = read('src', 'components', 'salesInvoices', 'InvoiceableMonthsCard.tsx')
+  assert.match(card, /<Price value=\{unitPrice\.price\} \/>\s+<CopyButton\s+value=\{unitPrice\.price\.toFixed\(2\)\}\s+what=\{t\('copyWhatUnitPrice'\)\}/)
+  const tr = read('src', 'i18n', 'translations.ts')
+  assert.ok(tr.includes("copyWhatUnitPrice: 'سعر الوحدة',"))
+  assert.ok(tr.includes("copyWhatUnitPrice: 'unit price',"))
+})
+
 test('the page reads the divisor of the client due and the words exist in both languages', () => {
   assert.match(read('src', 'lib', 'salesInvoicesData.ts'), /,client_due_total,due_standard_hours,/)
   const tr = read('src', 'i18n', 'translations.ts')

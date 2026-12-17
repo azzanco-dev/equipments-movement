@@ -10,6 +10,7 @@ import {
   Button,
   Card,
   Checkbox,
+  CopyButton,
   EmptyState,
   ErrorState,
   Field,
@@ -287,7 +288,16 @@ export function InvoiceableMonthsCard({
                               {unitPrice.price === null ? (
                                 <span className="text-muted">—</span>
                               ) : (
-                                <Price value={unitPrice.price} />
+                                // Owner 2026-12-17, «جنب سعر الوحدة زر نسخ»:
+                                // the figure as typed elsewhere, two decimals,
+                                // no thousands separator.
+                                <span className="inline-flex items-center gap-1">
+                                  <Price value={unitPrice.price} />
+                                  <CopyButton
+                                    value={unitPrice.price.toFixed(2)}
+                                    what={t('copyWhatUnitPrice')}
+                                  />
+                                </span>
                               )}
                               {row.effective_client_price_unit !== 'hour' &&
                                 row.effective_client_price_unit !== 'day' && (

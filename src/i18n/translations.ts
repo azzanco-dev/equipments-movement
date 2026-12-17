@@ -1146,6 +1146,7 @@ export const translations = {
     copyFailed: 'تعذر نسخ {what}، انسخه يدويا',
     copyWhatClientPo: 'رقم عقد التاجير',
     copyWhatCompanyNumber: 'ترقيم الشركة',
+    copyWhatUnitPrice: 'سعر الوحدة',
     // party-documents (0182) — start
     partyDocumentsSection: 'المستندات',
     partyDocCount: '{filled} من {total}',
@@ -6291,6 +6292,7 @@ export const translations = {
     copyFailed: "Couldn't copy the {what}. Copy it by hand.",
     copyWhatClientPo: 'rental contract number',
     copyWhatCompanyNumber: 'company number',
+    copyWhatUnitPrice: 'unit price',
     // party-documents (0182) — start
     partyDocumentsSection: 'Documents',
     partyDocCount: '{filled} of {total}',
