@@ -107,7 +107,7 @@ export function CardMonthsBatchScreen(props: CardMonthsBatchScreenProps) {
 function BatchScreen({ onOpenCard }: CardMonthsBatchScreenProps) {
   const { t, lang } = useI18n()
   const { can } = usePermissions()
-  const canManage = can('sales.manage')
+  const canManage = can('hours.manage')
   const toast = useToast()
   const pathname = usePathname()
   const params = useSearchParams()

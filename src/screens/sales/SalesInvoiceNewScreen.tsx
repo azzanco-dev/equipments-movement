@@ -119,7 +119,7 @@ export function SalesInvoiceNewScreen({
   const fromHours = query.monthIds.length > 0
   const { can } = usePermissions()
   const canManage = can('sales.manage')
-  const canApprove = can('sales.approve')
+  const canApprove = can('hours.approve')
 
   // The client and the two filters.
   const [companyId, setCompanyId] = useState(query.companyId ?? '')

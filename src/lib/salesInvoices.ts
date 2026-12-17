@@ -700,6 +700,8 @@ export const SALES_INVOICE_ERROR_MESSAGES: Readonly<
 > = {
   sales_manage_required: 'salesInvoiceErrManageRequired',
   sales_approve_required: 'salesInvoiceErrApproveRequired',
+  // 0254: a hold or a release inside an invoice needs hours.approve.
+  hours_approve_required: 'salesInvoiceErrApproveRequired',
   invalid_company: 'salesInvoiceErrCompany',
   invalid_invoice_number: 'salesInvoiceErrNumber',
   invalid_invoice_date: 'salesInvoiceErrDate',

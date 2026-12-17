@@ -144,15 +144,15 @@ test('the card page hides the months behind SHOW_CARD_MONTHS = false and shows t
   assert.match(page, /\{SHOW_CARD_MONTHS && \(\s+<Card padded=\{false\}/)
   assert.match(
     page,
-    /\{canManage && SHOW_CARD_MONTHS && recordButton\('sm'\)\}/,
+    /\{canRecordHours && SHOW_CARD_MONTHS && recordButton\('sm'\)\}/,
   )
   assert.match(
     page,
-    /\{canManage && SHOW_CARD_MONTHS && recordButton\('md'\)\}/,
+    /\{canRecordHours && SHOW_CARD_MONTHS && recordButton\('md'\)\}/,
   )
   assert.match(
     page,
-    /\{canManage && SHOW_CARD_MONTHS && \(\s+<RecordCardMonthDialog/,
+    /\{canRecordHours && SHOW_CARD_MONTHS && \(\s+<RecordCardMonthDialog/,
   )
   assert.match(
     page,

@@ -40,7 +40,7 @@ test('the save is one recordEquipmentCardMonths call with the changed rows only'
   assert.match(code, /cardMonthFormMessage\(result\.error\)/)
   assert.match(code, /beforeunload/)
   assert.match(code, /can\('sales\.view'\)/)
-  assert.match(code, /can\('sales\.manage'\)/)
+  assert.match(code, /can\('hours\.manage'\)/)
 })
 
 test('no money on the page', () => {

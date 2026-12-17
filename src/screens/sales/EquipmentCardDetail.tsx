@@ -262,6 +262,8 @@ function CardDetail({
   const { can } = usePermissions()
   const canManage = can('sales.manage')
   const canApprove = can('sales.approve')
+  // 0254: recording a month is «التشغيل: ادخال الساعات».
+  const canRecordHours = can('hours.manage')
   const toast = useToast()
   const [card, setCard] = useState<SalesEquipmentCardRow | null>(null)
   const [pricingDialog, setPricingDialog] = useState<
@@ -1127,7 +1129,7 @@ function CardDetail({
                   </Button>
                 )}
                 {canApprove && pricingButton('sm')}
-                {canManage && SHOW_CARD_MONTHS && recordButton('sm')}
+                {canRecordHours && SHOW_CARD_MONTHS && recordButton('sm')}
               </div>
             ) : undefined
           }
@@ -1475,13 +1477,13 @@ function CardDetail({
       </p>
 
       {/* 6. The mobile action bar. */}
-      {(canApprove || (canManage && SHOW_CARD_MONTHS)) && (
+      {(canApprove || (canRecordHours && SHOW_CARD_MONTHS)) && (
         <div
           className="sticky bottom-0 z-10 -mx-4 flex gap-2 border-t bg-bg p-3 sm:hidden"
           style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
         >
           {canApprove && pricingButton('md')}
-          {canManage && SHOW_CARD_MONTHS && recordButton('md')}
+          {canRecordHours && SHOW_CARD_MONTHS && recordButton('md')}
         </div>
       )}
 
@@ -1526,7 +1528,7 @@ function CardDetail({
         </>
       )}
 
-      {canManage && SHOW_CARD_MONTHS && (
+      {canRecordHours && SHOW_CARD_MONTHS && (
         <RecordCardMonthDialog
           open={dialog !== null}
           onOpenChange={(next) => {

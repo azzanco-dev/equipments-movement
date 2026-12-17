@@ -1560,6 +1560,8 @@ export const CARD_MONTH_FORM_MESSAGES: Readonly<
   Record<string, TranslationKey>
 > = {
   sales_manage_required: 'clientPoErrorManageRequired',
+  // 0254: the month writers need hours.manage («التشغيل: ادخال الساعات»).
+  hours_manage_required: 'opsHubErrManageRequired',
   invalid_card: 'equipmentCardNotFound',
   invalid_month: 'cardMonthMonthRequired',
   invalid_hours: 'cardMonthHoursInvalid',

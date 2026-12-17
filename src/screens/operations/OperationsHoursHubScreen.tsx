@@ -147,8 +147,11 @@ function HoursHub() {
   const { t, lang } = useI18n()
   const { can } = usePermissions()
   const canView = can('sales.view')
-  const canManage = can('sales.manage')
-  const canApprove = can('sales.approve')
+  // 0254 (owner 2026-12-17): the hours have their own keys in «التشغيل»;
+  // a sales invoice from the hours stays sales.manage.
+  const canManage = can('hours.manage')
+  const canApprove = can('hours.approve')
+  const canInvoice = can('sales.manage')
   const toast = useToast()
   const { confirm, confirmDialog } = useConfirm()
   const pathname = usePathname()
@@ -574,7 +577,7 @@ function HoursHub() {
   const submitIds = bulkSubmitIds(rows, selection, changedCardIds, bulkCan)
   const approveIds = bulkApproveIds(rows, selection, changedCardIds, bulkCan)
   const returnIds = bulkReturnIds(rows, selection, bulkCan)
-  const invoiceIds = bulkInvoiceIds(rows, selection, canManage)
+  const invoiceIds = bulkInvoiceIds(rows, selection, canInvoice)
   const toggleUnit = (row: HoursSlotRow, checked: boolean) =>
     setSelection((current) => {
       const next = new Set(current)
@@ -976,10 +979,10 @@ function HoursHub() {
         row.month_id ? (foremanMarks.get(row.month_id) ?? null) : null
       }
       invoiceHrefOf={(row) =>
-        slotInvoiceable(row, canManage) ? invoiceHrefFor([row.month_id!]) : null
+        slotInvoiceable(row, canInvoice) ? invoiceHrefFor([row.month_id!]) : null
       }
       selection={
-        canManage || canApprove
+        canManage || canApprove || canInvoice
           ? {
               selected: selection,
               onToggle: toggleUnit,
@@ -993,7 +996,7 @@ function HoursHub() {
               onReturn: () => {
                 if (returnIds.length) setReturnBulk(returnIds)
               },
-              invoiceCount: canManage ? invoiceIds.length : null,
+              invoiceCount: canInvoice ? invoiceIds.length : null,
               invoiceHref: invoiceHrefFor(invoiceIds),
               busy: bulkBusy,
             }

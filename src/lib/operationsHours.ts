@@ -978,6 +978,9 @@ export const HOURS_HUB_ERROR_MESSAGES: Readonly<
 > = {
   sales_manage_required: 'clientPoErrorManageRequired',
   sales_approve_required: 'opsHubErrApproveRequired',
+  // 0254: the hours writers need the «التشغيل» keys.
+  hours_manage_required: 'opsHubErrManageRequired',
+  hours_approve_required: 'opsHubErrApproveRequired',
   card_month_invoiced_locked: 'opsHubErrInvoiced',
   card_month_recorded: 'opsHubErrMonthRecorded',
   additional_shift_pct_missing: 'opsHubErrPctMissing',

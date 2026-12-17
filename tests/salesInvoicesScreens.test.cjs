@@ -442,7 +442,8 @@ test('the screens use the shared pieces: AppLink, RiyalSign through Price, the Z
   const form = read('src', 'screens', 'sales', 'SalesInvoiceNewScreen.tsx')
   assert.match(form, /salesInvoiceFormErrors\(values\)/)
   assert.match(form, /mapDatabaseErrorToField\(/)
-  assert.match(form, /can\('sales\.approve'\)/)
+  // 0254: a hold inside the invoice needs «التشغيل: اعتماد الساعات».
+  assert.match(form, /can\('hours\.approve'\)/)
   assert.match(form, /\?upload=failed/)
   const validation = read('src', 'lib', 'formValidation.ts')
   assert.match(validation, /export const salesInvoiceFormSchema = z/)
@@ -486,7 +487,7 @@ test('the hours page issues an invoice for ready months and links invoiced ones'
 
   const screen = read('src', 'screens', 'operations', 'OperationsHoursHubScreen.tsx')
   assert.match(screen, /newSalesInvoiceHref\(\{ companyId, monthIds, back: backHere \}\)/)
-  assert.match(screen, /invoiceCount: canManage \? invoiceIds\.length : null/)
+  assert.match(screen, /invoiceCount: canInvoice \? invoiceIds\.length : null/)
   assert.match(screen, /fetchHoursMonthInvoices\(ids, controller\.signal\)/)
 
   const tr = read('src', 'i18n', 'translations.ts')

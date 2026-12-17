@@ -308,6 +308,9 @@ test('the error tokens map to keys, never the raw text', () => {
         'month_in_future',
         'sales_manage_required',
         'sales_approve_required',
+        // 0254: the «التشغيل» keys replaced the two above in the writers.
+        'hours_manage_required',
+        'hours_approve_required',
         'card_month_not_found',
         // Raised by the note-only save of the later migration.
         'card_month_recorded',
@@ -318,8 +321,11 @@ test('the error tokens map to keys, never the raw text', () => {
 
 test('the screen: permissions, URL state, mounted on the hours route', () => {
   assert.match(SCREEN, /can\('sales\.view'\)/)
-  assert.match(SCREEN, /can\('sales\.manage'\)/)
-  assert.match(SCREEN, /can\('sales\.approve'\)/)
+  // 0254: typing / approving the hours are the «التشغيل» keys; the
+  // invoice from the hours stays sales.manage.
+  assert.match(SCREEN, /const canManage = can\('hours\.manage'\)/)
+  assert.match(SCREEN, /const canApprove = can\('hours\.approve'\)/)
+  assert.match(SCREEN, /const canInvoice = can\('sales\.manage'\)/)
   assert.match(SCREEN, /!canView \? null/)
   for (const key of ["'month'", "'company'", "'project'"])
     assert.ok(SCREEN.includes(key), key)

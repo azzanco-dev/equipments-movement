@@ -80,7 +80,7 @@ function HoursScreen() {
   const { t, lang } = useI18n()
   const { can } = usePermissions()
   const canView = can('sales.view')
-  const canManage = can('sales.manage')
+  const canManage = can('hours.manage')
   const toast = useToast()
   const pathname = usePathname()
   const params = useSearchParams()
