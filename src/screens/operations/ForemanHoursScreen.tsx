@@ -4,7 +4,7 @@ import { Check, Info, MessageSquareText, Pencil, Send, Truck } from 'lucide-reac
 import { usePermissions } from '@/auth/PermissionsContext'
 import { HoursMonthBar } from '@/components/operations/hours/HoursMonthBar'
 import { presetMonthKeys } from '@/components/sales/CardMonthPicker'
-import { PlateOrChassis } from '@/components/sales/UnitIdentityCell'
+import { CompanyNumberChip, PlateOrChassis } from '@/components/sales/UnitIdentityCell'
 import { DataListPagination } from '@/components/data-list/DataListPagination'
 import { useListRequest } from '@/components/data-list/useListRequest'
 import {
@@ -587,6 +587,9 @@ function ForemanUnitCard({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-bold" dir="ltr">{row.equipment_code}</span>
+            {/* «ترقيم الشركة» and the plate or chassis (owner 2026-12-17,
+                «في ساعات الفورمين نبغى تضيف ترقيم الشركة واللوحة او الشاصي»). */}
+            <CompanyNumberChip value={row.contractor_equipment_code} />
             <PlateOrChassis
               plate={row.equipment_plate_number}
               chassis={row.equipment_chassis_number}
@@ -726,6 +729,7 @@ function ForemanUnitRow({
       <td className={cell}>
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-bold" dir="ltr">{row.equipment_code}</span>
+          <CompanyNumberChip value={row.contractor_equipment_code} />
           <PlateOrChassis
             plate={row.equipment_plate_number}
             chassis={row.equipment_chassis_number}

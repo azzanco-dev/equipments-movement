@@ -178,3 +178,16 @@ test('the new Arabic copy has no hamza on alif and the keys exist in both langua
   const arBlock = tr.slice(arStart, tr.indexOf('opsHubStatusReturnedToForeman', arStart))
   assert.doesNotMatch(arBlock, /[أإآ]/)
 })
+
+test('each unit shows «ترقيم الشركة» and its plate or chassis (owner 2026-12-17)', () => {
+  const screen = read('src/screens/operations/ForemanHoursScreen.tsx')
+  assert.match(screen, /import \{ CompanyNumberChip, PlateOrChassis \} from '@\/components\/sales\/UnitIdentityCell'/)
+  // On the phone card and on the desktop row, right after the code.
+  assert.equal((screen.match(/<CompanyNumberChip value=\{row\.contractor_equipment_code\} \/>/g) ?? []).length, 2)
+  assert.equal((screen.match(/plate=\{row\.equipment_plate_number\}\s+chassis=\{row\.equipment_chassis_number\}/g) ?? []).length, 2)
+  // The reader already returns both facts; the search matches them.
+  const sql = SQL.slice(SQL.indexOf('CREATE FUNCTION public.foreman_hours_units('))
+  assert.match(sql, /contractor_equipment_code text/)
+  assert.match(sql, /strpos\(lower\(COALESCE\(s\.contractor_equipment_code, ''\)\), lower\(v_search\)\) > 0/)
+  assert.match(sql, /strpos\(lower\(COALESCE\(s\.equipment_plate_number, ''\)\), lower\(v_search\)\) > 0/)
+})
