@@ -1,5 +1,5 @@
-import { Printer, Share2 } from 'lucide-react'
-import { Button, useToast } from '@/components/ui'
+import { Printer } from 'lucide-react'
+import { Button, useToast, WhatsAppIcon } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import type { SupplierInvoiceRow } from '@/lib/supplierInvoices'
 import { useAnnounceShare } from './useSheetFile'
@@ -65,7 +65,7 @@ export function SupplierPaymentVoucherButton({
         size="sm"
         loading={voucher.busyMode === 'share'}
         disabled={voucher.busyMode === 'print'}
-        icon={<Share2 size={14} aria-hidden="true" />}
+        icon={<WhatsAppIcon size={14} />}
         onClick={() => void share()}
       >
         {t('sheetShareWhatsapp')}

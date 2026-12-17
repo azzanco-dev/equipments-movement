@@ -181,3 +181,23 @@ test('the buttons: beside each print, the same rules', () => {
   assert.match(hook, /pdf: 'sheetShareFailed',/)
   assert.match(hook, /onReady=\{prepared\.mode === 'file' \? ready\.onReady : undefined\}/)
 })
+
+test('«ايقونة واتس»: the WhatsApp glyph in currentColor on every share button, no generic share icon', () => {
+  const icon = read('src', 'components', 'ui', 'WhatsAppIcon.tsx')
+  assert.match(icon, /fill="currentColor"/)
+  assert.match(icon, /aria-hidden="true"/)
+  assert.equal((icon.match(/<path /g) ?? []).length, 1)
+  assert.doesNotMatch(icon, /#[0-9a-f]{3,6}\b/i)
+  assert.match(read('src', 'components', 'ui', 'index.ts'), /export \{ WhatsAppIcon \} from '\.\/WhatsAppIcon'/)
+  const files = [
+    ['src', 'components', 'supplierInvoices', 'SupplierInvoiceRowActions.tsx'],
+    ['src', 'components', 'supplierInvoices', 'SupplierPaymentVoucherButton.tsx'],
+    ['src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx'],
+  ]
+  for (const parts of files) {
+    const source = read(...parts)
+    assert.match(source, /WhatsAppIcon/, parts.at(-1))
+    assert.doesNotMatch(source, /\bShare2\b/, parts.at(-1))
+  }
+  assert.match(read(...files[0]), /share: WhatsAppIcon,/)
+})

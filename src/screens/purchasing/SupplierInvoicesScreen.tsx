@@ -18,7 +18,6 @@ import {
   MessageSquareText,
   Plus,
   Printer,
-  Share2,
   ReceiptText,
   Truck,
   X,
@@ -80,6 +79,7 @@ import {
   ToastProvider,
   Tooltip,
   useToast,
+  WhatsAppIcon,
   type DataTableColumn,
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
@@ -1816,7 +1816,7 @@ function SupplierDuesScreen({
                 <Button
                   variant="outline"
                   size="sm"
-                  icon={<Share2 size={14} aria-hidden="true" />}
+                  icon={<WhatsAppIcon size={14} />}
                   disabled={actions.print !== 'ok' || preparing === 'print'}
                   loading={preparing === 'share'}
                   onClick={() => void shareStatement()}

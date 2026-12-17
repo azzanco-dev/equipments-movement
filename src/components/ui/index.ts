@@ -126,6 +126,7 @@ export type {
   InfoGridSectionProps,
 } from './InfoGrid'
 export { RiyalSign } from './RiyalSign'
+export { WhatsAppIcon } from './WhatsAppIcon'
 export { cn } from './cn'
 export { CopyButton } from './CopyButton'
 export type { CopyButtonProps } from './CopyButton'

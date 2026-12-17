@@ -1,10 +1,12 @@
-import { Ban, Check, ChevronDown, Pencil, Printer, Share2, Undo2 } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Ban, Check, ChevronDown, Pencil, Printer, Undo2 } from 'lucide-react'
 import {
   Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  WhatsAppIcon,
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
@@ -43,10 +45,12 @@ export const INVOICE_ROW_MENU: Readonly<
   ],
 }
 
-const ICONS: Readonly<Record<InvoiceRowAction, typeof Printer>> = {
+const ICONS: Readonly<
+  Record<InvoiceRowAction, (props: { size?: number }) => ReactNode>
+> = {
   payPrint: Check,
   print: Printer,
-  share: Share2,
+  share: WhatsAppIcon,
   hold: Ban,
   release: Undo2,
   note: Pencil,
