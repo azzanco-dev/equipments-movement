@@ -442,7 +442,7 @@ test('the screens use the shared pieces: AppLink, RiyalSign through Price, the Z
   const form = read('src', 'screens', 'sales', 'SalesInvoiceNewScreen.tsx')
   assert.match(form, /salesInvoiceFormErrors\(values\)/)
   assert.match(form, /mapDatabaseErrorToField\(/)
-  // 0253: a hold inside the invoice needs «التشغيل: اعتماد الساعات».
+  // 0254: a hold inside the invoice needs «التشغيل: اعتماد الساعات».
   assert.match(form, /can\('hours\.approve'\)/)
   assert.match(form, /\?upload=failed/)
   const validation = read('src', 'lib', 'formValidation.ts')

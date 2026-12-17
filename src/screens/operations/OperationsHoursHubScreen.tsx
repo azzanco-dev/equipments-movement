@@ -147,7 +147,7 @@ function HoursHub() {
   const { t, lang } = useI18n()
   const { can } = usePermissions()
   const canView = can('sales.view')
-  // 0253 (owner 2026-12-17): the hours have their own keys in «التشغيل»;
+  // 0254 (owner 2026-12-17): the hours have their own keys in «التشغيل»;
   // a sales invoice from the hours stays sales.manage.
   const canManage = can('hours.manage')
   const canApprove = can('hours.approve')

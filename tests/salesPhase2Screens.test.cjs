@@ -208,7 +208,7 @@ test('every month write is one of the three 0172 wrappers; the batch is ONE call
   assert.match(batch, /t\('cardMonthsSaved'\)/)
   assert.match(batch, /cardMonthFormMessage\(result\.error\)/)
   assert.match(batch, /<ErrorState/)
-  // 0253: recording months is «التشغيل: ادخال الساعات».
+  // 0254: recording months is «التشغيل: ادخال الساعات».
   assert.match(batch, /const canManage = can\('hours\.manage'\)/)
   // The selection lives in the URL.
   assert.match(batch, /const PARAM_COMPANY = 'company'/)

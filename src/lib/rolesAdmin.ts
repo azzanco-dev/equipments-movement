@@ -359,7 +359,7 @@ export const PERMISSION_GROUP_LABEL_KEYS: Record<string, TranslationKey> = {
   purchasing: 'permissionGroupPurchasing',
   // 0169: sales.view / sales.manage.
   sales: 'permissionGroupSales',
-  // 0253: hours.manage / hours.approve / hours.foreman_entry («التشغيل»).
+  // 0254: hours.manage / hours.approve / hours.foreman_entry («التشغيل»).
   operations: 'permissionGroupOperations',
   // 0203: installments.view / installments.manage.
   installments: 'permissionGroupInstallments',

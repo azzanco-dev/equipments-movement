@@ -262,7 +262,7 @@ function CardDetail({
   const { can } = usePermissions()
   const canManage = can('sales.manage')
   const canApprove = can('sales.approve')
-  // 0253: recording a month is «التشغيل: ادخال الساعات».
+  // 0254: recording a month is «التشغيل: ادخال الساعات».
   const canRecordHours = can('hours.manage')
   const toast = useToast()
   const [card, setCard] = useState<SalesEquipmentCardRow | null>(null)

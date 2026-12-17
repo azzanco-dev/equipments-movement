@@ -1,4 +1,4 @@
-// 0253 (owner 2026-12-17, «نقدر نخلي التشغيل والعمليات لها صلاحية مستقلة؟
+// 0254 (owner 2026-12-17, «نقدر نخلي التشغيل والعمليات لها صلاحية مستقلة؟
 // وتحتها ادخال الساعات اعتماد الساعات», then «نعم الابسط»): the hours keys
 // hours.manage / hours.approve in the roles group «التشغيل», the eleven
 // writers switched with nothing else changed, the screens on the new keys.
@@ -10,7 +10,7 @@ const path = require('node:path')
 const ROOT = path.join(__dirname, '..')
 const read = (...parts) => fs.readFileSync(path.join(ROOT, ...parts), 'utf8')
 const MIGRATIONS = path.join(ROOT, 'supabase', 'migrations')
-const FILE = '20261217100000_0253_operations_hours_permissions.sql'
+const FILE = '20261217100000_0254_operations_hours_permissions.sql'
 const SQL = read('supabase', 'migrations', FILE)
 
 const MANAGE = [
@@ -44,7 +44,7 @@ function lastCreate(source, name) {
     .replace(/^CREATE FUNCTION/, 'CREATE OR REPLACE FUNCTION')
 }
 
-/** The previous definition: the latest migration before 0253 that has it. */
+/** The previous definition: the latest migration before 0254 that has it. */
 function previousCreate(name) {
   const files = fs
     .readdirSync(MIGRATIONS)
@@ -58,7 +58,7 @@ function previousCreate(name) {
   return found
 }
 
-test('0253 sorts right after 0252 (the link-less 0253 of 2026-12-16 was dropped)', () => {
+test('0254 sorts right after 0252 (the link-less 0253 of 2026-12-16 was dropped)', () => {
   const files = fs.readdirSync(MIGRATIONS).filter((file) => file.endsWith('.sql')).sort()
   assert.equal(files[files.indexOf(FILE) - 1], '20261216150000_0252_alazani_card_rule.sql')
   assert.ok(!files.some((file) => file.includes('foreman_hours_no_links_all')))
