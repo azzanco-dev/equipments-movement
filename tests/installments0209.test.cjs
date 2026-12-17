@@ -127,7 +127,7 @@ test('0209: the readers stay security invoker', () => {
 
 test('the files client: the limit, and an order that leaves no row without its file', () => {
   const rules = read('src', 'lib', 'installmentFiles.ts')
-  assert.match(rules, /INSTALLMENT_FILE_MAX_BYTES = 5 \* 1024 \* 1024/)
+  assert.match(rules, /INSTALLMENT_FILE_MAX_BYTES = 50 \* 1024 \* 1024/) // 50 MB since 0255
   assert.match(rules, /INSTALLMENT_FILES_BUCKET = 'installment-contract-files'/)
   const data = read('src', 'lib', 'installmentFilesData.ts')
   const upload = data.indexOf('.upload(path, file')

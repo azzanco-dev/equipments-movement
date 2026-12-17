@@ -10,15 +10,16 @@ import {
 
 /**
  * The files of an installment contract (migration 0209, owner 2026-11-22
- * «ارفاق ملف العقد», «حد الملف 5 ميقا»): the pure rules. Several files per
+ * «ارفاق ملف العقد», «حد الملف 5 ميقا»; 50 MB since 0255, owner 2026-12-17
+ * «50 ميقا»): the pure rules. Several files per
  * contract in the private bucket `installment-contract-files`, at
- * <contract id>/<uuid>.<ext>; PDF or a JPEG / PNG / WEBP image, at most 5 MB
- * (the limits of the receipts and the party documents). A cancelled
+ * <contract id>/<uuid>.<ext>; PDF or a JPEG / PNG / WEBP image, at most 50 MB
+ * (the receipts and the party documents stay at 5 MB). A cancelled
  * contract keeps its files, view only.
  */
 
 export const INSTALLMENT_FILES_BUCKET = 'installment-contract-files'
-export const INSTALLMENT_FILE_MAX_BYTES = 5 * 1024 * 1024
+export const INSTALLMENT_FILE_MAX_BYTES = 50 * 1024 * 1024
 export const INSTALLMENT_FILE_ACCEPT = PARTY_DOCUMENT_MIME_TYPES.join(',')
 export const INSTALLMENT_FILE_TITLE_MAX = 100
 export const INSTALLMENT_FILE_SELECT =

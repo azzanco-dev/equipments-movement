@@ -60,7 +60,9 @@ function previousCreate(name) {
 
 test('0254 sorts after the parked 0253', () => {
   const files = fs.readdirSync(MIGRATIONS).filter((file) => file.endsWith('.sql')).sort()
-  assert.equal(files[files.length - 1], FILE)
+  // 0255 (installment contract files, 50 MB) touches no hours function.
+  const later = files.filter((file) => file > FILE)
+  assert.deepEqual(later, ['20261217110000_0255_installment_contract_files_50mb.sql'])
 })
 
 test('the keys: group operations, require sales.view, the foreman key moved', () => {

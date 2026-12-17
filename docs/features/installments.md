@@ -5,7 +5,7 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 ## Summary
 
 - «الاقساط»: contracts bought on credit from a financier («الجهة التمويلية»), with first payments, a generated schedule, an optional VAT row, payments with a transfer receipt, contract files, and a daily WhatsApp reminder.
-- Migrations 0203, 0205–0210, 0213 and 0215, all applied (0204, 0211, 0212 and 0214 belong to other features); screens and reminder are on `main`. Keys `installments.view` / `installments.manage`.
+- Migrations 0203, 0205–0210, 0213 and 0215, all applied, and 0255 (contract files 50 MB), written, not applied (0204, 0211, 0212 and 0214 belong to other features); screens and reminder are on `main`. Keys `installments.view` / `installments.manage`.
 - Pages: `/installments` (five tabs), `/installments/:id`, `/installments/new`, `/installments/:id/edit`.
 
 ## Owner rules in force
@@ -54,7 +54,7 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 - `bank_name` on a financier or a contract is an FK to the banks list with ON DELETE RESTRICT (0208): a bank in use cannot be deleted from Settings.
 - Bank accounts (2026-11-21, «وفيه بعض الجهات التمويلية ترسل ايبان مختلف مع كل عقد»): a financier and a contract each have an optional bank and Saudi IBAN; the contract's own account wins, else the financier's (`installmentAccountOf`).
 - One optional transfer receipt per payment (2026-11-19). A failed upload never undoes the payment: the page warns and the file can be attached later from the payment card. A VOIDED payment keeps its file, view only (agent's choice, told to the owner).
-- Several files per contract, 5 MB (2026-11-22, «حد الملف 5 ميقا»), each with a kind (العقد / ملحق / جدول السداد / اخرى) and an optional title. A cancelled contract keeps its files, view only.
+- Several files per contract, 50 MB each (2026-11-22 «حد الملف 5 ميقا»; raised to 50 MB on 2026-12-17, «50 ميقا», migration 0255: the bucket, the column check and `add_installment_contract_file`; the receipts keep 5 MB), each with a kind (العقد / ملحق / جدول السداد / اخرى) and an optional title. A cancelled contract keeps its files, view only.
 
 ### Display rules the owner decided
 
@@ -100,7 +100,7 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 - Financiers are written DIRECTLY under RLS by `installments.manage` (like `banks`), not through a function; its name is unique as `lower(btrim(name))`; a financier with contracts is not deleted (FK RESTRICT). The trigger `normalise_installment_financier` (latest 0208) stores the IBAN without spaces or dashes, upper-cased.
 - No event log table (agent's choice, told to the owner): the payments carry who recorded, voided and edited; «سجل العقد» is derived by `contractHistory`; a cancel stores no canceller.
 - `installment_payment_allocations` → schedule is ON DELETE CASCADE: a rebuild deletes only installment rows without posted money.
-- `installment_payment_receipts` and `installment_contract_files` have NO write policy and no client write grant: only the functions write them. Storage policies of the two private buckets (`installment-receipts`, `<contract>/<payment>/<uuid>.<ext>`; `installment-contract-files`, `<contract>/<uuid>.<ext>`; 5 MB, PDF / JPEG / PNG / WEBP) go through SECURITY DEFINER helpers: read `installments.view`; upload `installments.manage` (a receipt only under a POSTED payment of that contract); delete only once no row stores the path; no update policy.
+- `installment_payment_receipts` and `installment_contract_files` have NO write policy and no client write grant: only the functions write them. Storage policies of the two private buckets (`installment-receipts`, `<contract>/<payment>/<uuid>.<ext>`; `installment-contract-files`, `<contract>/<uuid>.<ext>`; receipts 5 MB, contract files 50 MB since 0255, PDF / JPEG / PNG / WEBP) go through SECURITY DEFINER helpers: read `installments.view`; upload `installments.manage` (a receipt only under a POSTED payment of that contract); delete only once no row stores the path; no update policy.
 - File order: upload first, then the `set_…` / `add_…` function (a refused new file is removed), then remove a replaced file; to remove: the row, then the file. `delete_installment_contract` returns the receipt paths only, so the page lists the contract files first and removes both.
 - `installment_contract_deletions` is the append-only copy of a deleted contract (no foreign keys, no screen, no client write).
 - The views are `security_invoker`. Latest definitions: `installment_dues` 0210, `installment_contract_summary` 0209, `installment_payment_list` 0213, `installment_overview` 0209 (dated unpaid rows of ACTIVE contracts only).
@@ -116,6 +116,7 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 | `set_installment_due_date`, `set_installment_first_due_date`, `set_installment_payment_date`, `set_installment_row_note` | 0213, 0209, 0209, 0210 | |
 | `delete_installment_contract` | 0210 | Cancelled only (`contract_not_cancelled`; `contract_has_payments` kept as a guard). |
 | `cancel_installment_contract` | 0203 | |
+| `add_installment_contract_file` | 0255 | The 0209 body with a 50 MB ceiling (`installment_contract_files_size_check` too). |
 | `generate_installment_schedule` | 0210 | Executable by nobody; rebuilds installment rows only, keeping names. |
 | `next_installment_contract_number` | 0215 | Executable by nobody. |
 
