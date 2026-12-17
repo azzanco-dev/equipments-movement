@@ -193,6 +193,12 @@ test('each unit shows «ترقيم الشركة» and its plate or chassis (owne
   assert.equal((screen.match(/<span className="text-muted">—<\/span>/g) ?? []).length >= 2, true)
   assert.match(screen, /className="flex flex-col gap-3 xl:hidden"/)
   assert.match(screen, /className="hidden overflow-hidden xl:block"/)
+  // The widths are percentages summing to 100 (no empty room after the note),
+  // and no LTR code carries text-start (it put the codes on the far side).
+  const widths = [...screen.matchAll(/<col className="w-\[(\d+)%\]" \/>/g)].map((m) => Number(m[1]))
+  assert.equal(widths.length, 9)
+  assert.equal(widths.reduce((a, b) => a + b, 0), 100)
+  assert.doesNotMatch(screen, /dir="ltr" className="[^"]*text-start/)
   // The reader already returns both facts; the search matches them.
   const sql = SQL.slice(SQL.indexOf('CREATE FUNCTION public.foreman_hours_units('))
   assert.match(sql, /contractor_equipment_code text/)

@@ -657,19 +657,21 @@ function ForemanUnitsTable({
   const head = 'px-2.5 py-2 text-start text-xs font-medium text-muted'
   return (
     <table className="w-full table-fixed text-[13px]">
-      {/* From xl (content 976 px at 1280, 1136 px at 1440): the fixed
-          columns take 855 px, the note the rest (121 / 281 px); no sideways
-          scroll. Below xl the page shows the cards. */}
+      {/* From xl. The columns share the table's width by percentages that
+          sum to 100 (owner 2026-12-17, «فيه مساحة بعد عمود الملاحظة مساحة
+          زايدة»: a fixed-width table gave all the spare room to the note):
+          at 1280 (content 976 px) and 1440 (1136 px) no sideways scroll and
+          no empty column. Below xl the page shows the cards. */}
       <colgroup>
-        <col className="w-[110px]" />
-        <col className="w-[100px]" />
-        <col className="w-[100px]" />
-        <col className="w-[130px]" />
-        <col className="w-[110px]" />
-        <col className="w-[90px]" />
-        <col className="w-[90px]" />
-        <col />
-        <col className="w-[125px]" />
+        <col className="w-[11%]" />
+        <col className="w-[10%]" />
+        <col className="w-[10%]" />
+        <col className="w-[15%]" />
+        <col className="w-[11%]" />
+        <col className="w-[9%]" />
+        <col className="w-[9%]" />
+        <col className="w-[13%]" />
+        <col className="w-[12%]" />
       </colgroup>
       <thead className="bg-surface">
         <tr className="border-b border-border">
@@ -739,21 +741,28 @@ function ForemanUnitRow({
   return (
     <tr className="border-b border-border last:border-b-0">
       <td className={cell}>
-        <bdi dir="ltr" className="block text-start font-bold">{row.equipment_code}</bdi>
+        {/* The LTR codes sit in a block of the page's direction, so they
+            start under their header (a `text-start` on the LTR element
+            itself pushed them to the far side: «المحاذاة خربت»). */}
+        <div className="truncate font-bold">
+          <bdi dir="ltr">{row.equipment_code}</bdi>
+        </div>
         {row.equipment_type && <p className="break-words text-xs text-muted">{row.equipment_type}</p>}
       </td>
       <td className={cell}>
         {companyNumber ? (
-          <bdi dir="ltr" className="block truncate text-start" title={companyNumber}>
+          <div dir="ltr" className="truncate text-right" title={companyNumber}>
             {companyNumber}
-          </bdi>
+          </div>
         ) : (
           <span className="text-muted">—</span>
         )}
       </td>
       <td className={cell}>
         {hasPlate ? (
-          <div className="min-w-0 truncate">
+          // LTR and right-aligned: under its header, and a long chassis is
+          // cut at its END, not its start.
+          <div dir="ltr" className="min-w-0 truncate text-right">
             <PlateOrChassis plate={row.equipment_plate_number} chassis={row.equipment_chassis_number} />
           </div>
         ) : (
