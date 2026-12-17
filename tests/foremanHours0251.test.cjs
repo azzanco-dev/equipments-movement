@@ -190,7 +190,7 @@ test('each unit shows «ترقيم الشركة» and its plate or chassis (owne
   // the table from xl, the cards below it.
   assert.match(screen, /\{t\('foremanHoursColUnit'\)\}<\/th>\s+\{\/\*[^*]*\*\/\}\s+<th className=\{head\}>\{t\('contractorEquipmentCode'\)\}<\/th>\s+<th className=\{head\}>\{t\('eqListColPlate'\)\}<\/th>/)
   assert.match(screen, /const companyNumber = displayCompanyNumber\(row\.contractor_equipment_code\)/)
-  assert.equal((screen.match(/<span className="text-muted">—<\/span>/g) ?? []).length >= 2, true)
+  assert.equal((screen.match(/<div className="text-muted">—<\/div>/g) ?? []).length >= 2, true)
   assert.match(screen, /className="flex flex-col gap-3 xl:hidden"/)
   assert.match(screen, /className="hidden overflow-hidden xl:block"/)
   // The widths are percentages summing to 100 (no empty room after the note),
@@ -199,9 +199,27 @@ test('each unit shows «ترقيم الشركة» and its plate or chassis (owne
   assert.equal(widths.length, 9)
   assert.equal(widths.reduce((a, b) => a + b, 0), 100)
   assert.doesNotMatch(screen, /dir="ltr" className="[^"]*text-start/)
+  // One rule for the cells: top-aligned on their header's edge (owner
+  // 2026-12-17, the ragged rows).
+  assert.match(screen, /const cell = 'px-2 py-2 text-start align-top'/)
+  assert.doesNotMatch(screen, /align-middle/)
   // The reader already returns both facts; the search matches them.
   const sql = SQL.slice(SQL.indexOf('CREATE FUNCTION public.foreman_hours_units('))
   assert.match(sql, /contractor_equipment_code text/)
   assert.match(sql, /strpos\(lower\(COALESCE\(s\.contractor_equipment_code, ''\)\), lower\(v_search\)\) > 0/)
   assert.match(sql, /strpos\(lower\(COALESCE\(s\.equipment_plate_number, ''\)\), lower\(v_search\)\) > 0/)
+})
+
+test('the note is typed in its editor and reaches the row only with «تم» (owner 2026-12-17)', () => {
+  const screen = read('src/screens/operations/ForemanHoursScreen.tsx')
+  const start = screen.indexOf('function NoteControl(')
+  const body = screen.slice(start, screen.indexOf('\nfunction ', start + 10))
+  // The textarea writes the editor's own text, never the row's draft.
+  assert.match(body, /value=\{text\}\s+onChange=\{\(event\) => setText\(event\.target\.value\)\}/)
+  assert.doesNotMatch(body, /onChange=\{\(event\) => onDraft/)
+  // Opening starts from the row's note; «تم» commits and closes; the other
+  // ways out only close.
+  assert.match(body, /if \(next\) setText\(draft\.note\)/)
+  assert.match(body, /onDraft\(\{ note: text \}\)\s+setOpen\(false\)/)
+  assert.match(body, /<PopoverClose asChild>\s+<Button size="sm" variant="outline">\s+\{t\('cancel'\)\}/)
 })

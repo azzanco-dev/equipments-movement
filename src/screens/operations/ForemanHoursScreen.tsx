@@ -500,10 +500,21 @@ function NoteControl({
 }) {
   const { t } = useI18n()
   const note = draft.note.trim()
+  // The editor types into its own text (owner 2026-12-17, «لما اكتب الملاحظة
+  // لاتخليها تنكتب real time في العمود, لين اسوي حفظ او تم»): the row keeps
+  // its note until «تم»; «الغاء», Escape or a press outside drop the typing.
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState(draft.note)
   if (disabled)
     return note ? <span className="text-sm text-fg">{note}</span> : <span className="text-sm text-muted">—</span>
   return (
-    <Popover>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setText(draft.note)
+        setOpen(next)
+      }}
+    >
       <PopoverTrigger asChild>
         {note ? (
           <button
@@ -528,15 +539,25 @@ function NoteControl({
         <Textarea
           rows={3}
           maxLength={HOURS_NOTE_MAX}
-          value={draft.note}
-          onChange={(event) => onDraft({ note: event.target.value })}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
         />
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
           <PopoverClose asChild>
-            <Button size="sm" variant="primary">
-              {t('opsHubNoteDone')}
+            <Button size="sm" variant="outline">
+              {t('cancel')}
             </Button>
           </PopoverClose>
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() => {
+              onDraft({ note: text })
+              setOpen(false)
+            }}
+          >
+            {t('opsHubNoteDone')}
+          </Button>
         </div>
       </PopoverContent>
     </Popover>
@@ -654,7 +675,7 @@ function ForemanUnitsTable({
   busy: boolean
 }) {
   const { t } = useI18n()
-  const head = 'px-2.5 py-2 text-start text-xs font-medium text-muted'
+  const head = 'px-2 py-2 text-start align-bottom text-xs font-medium text-muted'
   return (
     <table className="w-full table-fixed text-[13px]">
       {/* From xl. The columns share the table's width by percentages that
@@ -663,14 +684,14 @@ function ForemanUnitsTable({
           at 1280 (content 976 px) and 1440 (1136 px) no sideways scroll and
           no empty column. Below xl the page shows the cards. */}
       <colgroup>
-        <col className="w-[11%]" />
-        <col className="w-[10%]" />
-        <col className="w-[10%]" />
-        <col className="w-[15%]" />
-        <col className="w-[11%]" />
-        <col className="w-[9%]" />
-        <col className="w-[9%]" />
         <col className="w-[13%]" />
+        <col className="w-[9%]" />
+        <col className="w-[11%]" />
+        <col className="w-[17%]" />
+        <col className="w-[11%]" />
+        <col className="w-[8%]" />
+        <col className="w-[8%]" />
+        <col className="w-[11%]" />
         <col className="w-[12%]" />
       </colgroup>
       <thead className="bg-surface">
@@ -720,13 +741,15 @@ function ForemanUnitRow({
   const facts = useRowFacts(row, month)
   const locked = foremanRowLocked(row)
   const bad = rowInvalid(row, draft)
-  const cell = 'px-2.5 py-2 align-middle'
+  // One rule for every cell (owner 2026-12-17, the ragged rows): top-aligned
+  // and on its header's edge, as the main tables.
+  const cell = 'px-2 py-2 text-start align-top'
   const companyNumber = displayCompanyNumber(row.contractor_equipment_code)
   const hasPlate = Boolean(row.equipment_plate_number?.trim() || row.equipment_chassis_number?.trim())
   // The input, the unit word under it (the column stays 90 px).
   const figure = (key: 'basic' | 'extra', label: TranslationKey) => (
     <div className="flex flex-col items-start gap-0.5">
-      <div className="w-[64px]">
+      <div className="w-[60px]">
         <FigureInput
           value={draft[key]}
           onChange={(value) => onDraft({ [key]: value })}
@@ -755,7 +778,7 @@ function ForemanUnitRow({
             {companyNumber}
           </div>
         ) : (
-          <span className="text-muted">—</span>
+          <div className="text-muted">—</div>
         )}
       </td>
       <td className={cell}>
@@ -766,7 +789,7 @@ function ForemanUnitRow({
             <PlateOrChassis plate={row.equipment_plate_number} chassis={row.equipment_chassis_number} />
           </div>
         ) : (
-          <span className="text-muted">—</span>
+          <div className="text-muted">—</div>
         )}
       </td>
       <td className={cell}>
@@ -783,7 +806,7 @@ function ForemanUnitRow({
         <NoteControl row={row} draft={draft} onDraft={onDraft} disabled={locked || busy} />
       </td>
       <td className={cell}>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {row.foreman_status === 'returned' && row.return_reason && (
             <ReturnReasonMark reason={row.return_reason} code={row.equipment_code} />
           )}
