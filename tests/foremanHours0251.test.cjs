@@ -182,9 +182,17 @@ test('the new Arabic copy has no hamza on alif and the keys exist in both langua
 test('each unit shows «ترقيم الشركة» and its plate or chassis (owner 2026-12-17)', () => {
   const screen = read('src/screens/operations/ForemanHoursScreen.tsx')
   assert.match(screen, /import \{ CompanyNumberChip, PlateOrChassis \} from '@\/components\/sales\/UnitIdentityCell'/)
-  // On the phone card and on the desktop row, right after the code.
-  assert.equal((screen.match(/<CompanyNumberChip value=\{row\.contractor_equipment_code\} \/>/g) ?? []).length, 2)
+  // The phone card: the chip and the plate beside the code.
+  assert.equal((screen.match(/<CompanyNumberChip value=\{row\.contractor_equipment_code\} \/>/g) ?? []).length, 1)
   assert.equal((screen.match(/plate=\{row\.equipment_plate_number\}\s+chassis=\{row\.equipment_chassis_number\}/g) ?? []).length, 2)
+  // The desktop table (owner «اضف عمود لترقيم الشركة», «وعمود للوحة او
+  // الشاصي»): two columns of their own after the unit, a dash when empty;
+  // the table from xl, the cards below it.
+  assert.match(screen, /\{t\('foremanHoursColUnit'\)\}<\/th>\s+\{\/\*[^*]*\*\/\}\s+<th className=\{head\}>\{t\('contractorEquipmentCode'\)\}<\/th>\s+<th className=\{head\}>\{t\('eqListColPlate'\)\}<\/th>/)
+  assert.match(screen, /const companyNumber = displayCompanyNumber\(row\.contractor_equipment_code\)/)
+  assert.equal((screen.match(/<span className="text-muted">—<\/span>/g) ?? []).length >= 2, true)
+  assert.match(screen, /className="flex flex-col gap-3 xl:hidden"/)
+  assert.match(screen, /className="hidden overflow-hidden xl:block"/)
   // The reader already returns both facts; the search matches them.
   const sql = SQL.slice(SQL.indexOf('CREATE FUNCTION public.foreman_hours_units('))
   assert.match(sql, /contractor_equipment_code text/)

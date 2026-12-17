@@ -59,6 +59,7 @@ import {
   fetchForemanHoursUnits,
   saveForemanHours,
 } from '@/lib/foremanHoursData'
+import { displayCompanyNumber } from '@/lib/companyNumber'
 import { localizedName } from '@/lib/localizedName'
 import { HOURS_NOTE_MAX, slotVisitMarks } from '@/lib/operationsHours'
 import { currentSaudiMonthKey, shiftMonth, type MonthKey } from '@/lib/sales'
@@ -333,7 +334,7 @@ function ForemanHours() {
       ) : (
         <>
           {/* Phone: one card per unit. */}
-          <div className="flex flex-col gap-3 md:hidden">
+          <div className="flex flex-col gap-3 xl:hidden">
             {rows.map((row) => (
               <ForemanUnitCard
                 key={row.card_id}
@@ -346,7 +347,7 @@ function ForemanHours() {
             ))}
           </div>
           {/* From md: the table. */}
-          <Card padded={false} className="hidden overflow-hidden md:block">
+          <Card padded={false} className="hidden overflow-hidden xl:block">
             <ForemanUnitsTable
               rows={rows}
               month={month}
@@ -653,21 +654,29 @@ function ForemanUnitsTable({
   busy: boolean
 }) {
   const { t } = useI18n()
-  const head = 'px-3 py-2 text-start text-xs font-medium text-muted'
+  const head = 'px-2.5 py-2 text-start text-xs font-medium text-muted'
   return (
     <table className="w-full table-fixed text-[13px]">
+      {/* From xl (content 976 px at 1280, 1136 px at 1440): the fixed
+          columns take 855 px, the note the rest (121 / 281 px); no sideways
+          scroll. Below xl the page shows the cards. */}
       <colgroup>
-        <col className="w-[190px]" />
-        <col className="w-[170px]" />
+        <col className="w-[110px]" />
+        <col className="w-[100px]" />
+        <col className="w-[100px]" />
         <col className="w-[130px]" />
-        <col className="w-[120px]" />
-        <col className="w-[120px]" />
+        <col className="w-[110px]" />
+        <col className="w-[90px]" />
+        <col className="w-[90px]" />
         <col />
-        <col className="w-[150px]" />
+        <col className="w-[125px]" />
       </colgroup>
       <thead className="bg-surface">
         <tr className="border-b border-border">
           <th className={head}>{t('foremanHoursColUnit')}</th>
+          {/* Owner 2026-12-17: «اضف عمود لترقيم الشركة», «وعمود للوحة او الشاصي». */}
+          <th className={head}>{t('contractorEquipmentCode')}</th>
+          <th className={head}>{t('eqListColPlate')}</th>
           <th className={head}>{t('foremanHoursColProject')}</th>
           <th className={head}>{t('foremanHoursColDates')}</th>
           <th className={head}>{t('opsHubHeadBasic')}</th>
@@ -709,10 +718,13 @@ function ForemanUnitRow({
   const facts = useRowFacts(row, month)
   const locked = foremanRowLocked(row)
   const bad = rowInvalid(row, draft)
-  const cell = 'px-3 py-2 align-middle'
+  const cell = 'px-2.5 py-2 align-middle'
+  const companyNumber = displayCompanyNumber(row.contractor_equipment_code)
+  const hasPlate = Boolean(row.equipment_plate_number?.trim() || row.equipment_chassis_number?.trim())
+  // The input, the unit word under it (the column stays 90 px).
   const figure = (key: 'basic' | 'extra', label: TranslationKey) => (
-    <div className="flex items-center gap-2">
-      <div className="w-[72px]">
+    <div className="flex flex-col items-start gap-0.5">
+      <div className="w-[64px]">
         <FigureInput
           value={draft[key]}
           onChange={(value) => onDraft({ [key]: value })}
@@ -727,16 +739,26 @@ function ForemanUnitRow({
   return (
     <tr className="border-b border-border last:border-b-0">
       <td className={cell}>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-bold" dir="ltr">{row.equipment_code}</span>
-          <CompanyNumberChip value={row.contractor_equipment_code} />
-          <PlateOrChassis
-            plate={row.equipment_plate_number}
-            chassis={row.equipment_chassis_number}
-            className="text-xs text-muted"
-          />
-        </div>
-        {row.equipment_type && <p className="text-xs text-muted">{row.equipment_type}</p>}
+        <bdi dir="ltr" className="block text-start font-bold">{row.equipment_code}</bdi>
+        {row.equipment_type && <p className="break-words text-xs text-muted">{row.equipment_type}</p>}
+      </td>
+      <td className={cell}>
+        {companyNumber ? (
+          <bdi dir="ltr" className="block truncate text-start" title={companyNumber}>
+            {companyNumber}
+          </bdi>
+        ) : (
+          <span className="text-muted">—</span>
+        )}
+      </td>
+      <td className={cell}>
+        {hasPlate ? (
+          <div className="min-w-0 truncate">
+            <PlateOrChassis plate={row.equipment_plate_number} chassis={row.equipment_chassis_number} />
+          </div>
+        ) : (
+          <span className="text-muted">—</span>
+        )}
       </td>
       <td className={cell}>
         <p className="font-medium">{facts.project}</p>
