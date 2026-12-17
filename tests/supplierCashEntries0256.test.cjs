@@ -162,8 +162,13 @@ test('the guards: the kind and a cash number never change, no file, no amount, o
 test('the two views keep every column and add the kind at the end', () => {
   const M0250 = read('supabase', 'migrations', '20261216100000_0250_supplier_payment_voucher_number.sql')
   const M0246 = read('supabase', 'migrations', '20261215100000_0246_supplier_invoice_payment.sql')
-  const view = (text, name) =>
-    squash(between(text, `CREATE OR REPLACE VIEW public.${name}`, ';'))
+  // The statement without its comments, up to its own semicolon.
+  const view = (text, name) => {
+    const head = `CREATE OR REPLACE VIEW public.${name}`
+    assert.ok(text.includes(head), head)
+    const code = squash(text.slice(text.indexOf(head)))
+    return code.slice(0, code.indexOf(';'))
+  }
   const list = view(SQL, 'supplier_invoice_list')
   assert.equal(
     list,
@@ -173,13 +178,22 @@ test('the two views keep every column and add the kind at the end', () => {
     ),
   )
   const units = view(SQL, 'supplier_dues_unit_months')
+  const deliverable =
+    "b.recorded AND sil.id IS NULL AND b.supplier_line_id IS NOT NULL AND r.blocked_reason IS DISTINCT FROM 'not_approved'"
   assert.equal(
     units,
-    view(M0246, 'supplier_dues_unit_months').replace(
-      'si.hold_note AS supplier_invoice_hold_note FROM',
-      'si.hold_note AS supplier_invoice_hold_note, si.kind AS supplier_invoice_kind FROM',
-    ),
+    view(M0246, 'supplier_dues_unit_months')
+      .replace(
+        'si.hold_note AS supplier_invoice_hold_note FROM',
+        'si.hold_note AS supplier_invoice_hold_note, si.kind AS supplier_invoice_kind FROM',
+      )
+      // F: «تسليم الكرت» of a held month.
+      .replace(
+        'sel.can_select AS can_deliver, (sel.can_select AND dl.card_month_id IS NULL) AS not_delivered,',
+        `(${deliverable}) AS can_deliver, (${deliverable} AND dl.card_month_id IS NULL) AS not_delivered,`,
+      ),
   )
+  assert.ok(units.includes('sel.can_select,'))
   assert.ok(units.includes('WITH (security_invoker = true)'))
 })
 
@@ -348,4 +362,25 @@ test('the copy: Arabic and English together, no hamza forms in the new Arabic', 
     assert.doesNotMatch(lines[0], /[أإآ]/, key)
     assert.doesNotMatch(lines[0], /يرجى|بنجاح|حدث خطا|لم يتم/, key)
   }
+})
+
+test('F: «تسليم الكرت» of a held month — the writer refuses only hours not approved', () => {
+  const M0242 = read('supabase', 'migrations', '20261213100000_0242_supplier_month_delivered.sql')
+  const fn = (text, head) => squash(between(text, head, '$$;'))
+  const now = fn(SQL, 'CREATE OR REPLACE FUNCTION public.set_card_month_supplier_delivered(')
+  const before = fn(M0242, 'CREATE FUNCTION public.set_card_month_supplier_delivered(')
+  // The 0242 body with that one rule changed, nothing else.
+  assert.equal(
+    now.replace('CREATE OR REPLACE FUNCTION', 'CREATE FUNCTION'),
+    before.replace(
+      "IF v_reason IS NOT NULL AND v_reason <> 'additional_missing' THEN RAISE EXCEPTION 'card_month_not_deliverable' USING ERRCODE = '55000', DETAIL = v_month.id::text, HINT = 'The month cannot be printed in the statement yet: ' || v_reason || '.';",
+      "IF v_reason = 'not_approved' THEN RAISE EXCEPTION 'card_month_not_deliverable' USING ERRCODE = '55000', DETAIL = v_month.id::text, HINT = 'The hours of the month are not approved yet.';",
+    ),
+  )
+  assert.ok(now.includes("RAISE EXCEPTION 'card_month_no_supplier_po'"))
+  assert.ok(
+    CODE.includes(
+      'GRANT EXECUTE ON FUNCTION public.set_card_month_supplier_delivered(uuid[], boolean) TO authenticated;',
+    ),
+  )
 })

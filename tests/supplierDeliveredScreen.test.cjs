@@ -44,10 +44,14 @@ const row = (overrides = {}) => ({
   ...overrides,
 })
 
-test('the button: a row the «مستخلص» prints, not marked yet', () => {
+test('the button: a ready or held row, not marked yet (0256: «طيب افتح زر تسليم الكرت للمعدات المعلقة»)', () => {
   assert.equal(lib.canDeliver(row()), true)
   assert.equal(lib.canDeliver(row({ blocked_reason: 'additional_missing' })), true)
-  for (const reason of ['not_approved', 'po_not_approved', 'no_timesheet', 'no_supplier_price'])
+  // A held month is delivered like a ready one.
+  for (const reason of ['po_not_approved', 'no_timesheet', 'no_supplier_price'])
+    assert.equal(lib.canDeliver(row({ blocked_reason: reason })), true, reason)
+  // Hours not approved or not recorded, or no supplier line: refused.
+  for (const reason of ['not_approved', 'no_hours', 'no_supplier_po'])
     assert.equal(lib.canDeliver(row({ blocked_reason: reason })), false, reason)
   assert.equal(lib.canDeliver(row({ delivered_at: '2026-12-13T08:00:00Z' })), false)
   assert.equal(lib.canDeliver(row({ supplier_invoice_id: 'i1' })), false)
@@ -107,8 +111,15 @@ test('rowActions: the three menu shapes, nothing without purchasing.manage', () 
     plainSet(lib.rowActions(row({ delivered_at: '2026-12-12T08:00:00Z' }), true)),
     { edit: true, deliver: false, undo: true, menu: true },
   )
-  // Cannot be delivered (a draft PO, hours awaiting approval …): edit only.
-  for (const reason of ['po_not_approved', 'not_approved', 'no_timesheet', 'no_supplier_price'])
+  // A held month (0256): edit and deliver.
+  for (const reason of ['po_not_approved', 'no_timesheet', 'no_supplier_price'])
+    assert.deepEqual(
+      plainSet(lib.rowActions(row({ blocked_reason: reason }), true)),
+      { edit: true, deliver: true, undo: false, menu: true },
+      reason,
+    )
+  // Cannot be delivered (hours awaiting approval, no supplier line): edit only.
+  for (const reason of ['not_approved', 'no_supplier_po'])
     assert.deepEqual(
       plainSet(lib.rowActions(row({ blocked_reason: reason }), true)),
       { edit: true, deliver: false, undo: false, menu: true },

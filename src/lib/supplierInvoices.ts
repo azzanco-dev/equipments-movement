@@ -400,11 +400,24 @@ export function selectionActions(rows: readonly SupplierWaitingRow[]): {
   }
 }
 
-/** «تم التسليم» (0242): the button shows on a row the «مستخلص» prints (the
- *  ticking rule) that is not marked yet; the writer refuses the others
+/** The statuses «تسليم الكرت» refuses (0256, owner 2026-12-17, «طيب افتح
+ *  زر تسليم الكرت للمعدات المعلقة»): hours not approved or not recorded, no
+ *  supplier line, or already on a supplier invoice. A HELD month
+ *  (no_timesheet, po_not_approved, no_supplier_price) is delivered like a
+ *  ready one; the hold still keeps it off the «مستخلص» and an invoice. */
+const NOT_DELIVERABLE: ReadonlySet<SupplierRowStatus> =
+  new Set<SupplierRowStatus>([
+    'invoiced',
+    'not_approved',
+    'no_hours',
+    'no_supplier_po',
+  ])
+
+/** «تم التسليم» (0242, 0256): the menu item shows on a row not marked yet
+ *  whose status allows it; the writer refuses the others
  *  (`card_month_not_deliverable`). */
 export function canDeliver(row: SupplierWaitingRow): boolean {
-  return canSelect(row) && !row.delivered_at
+  return !NOT_DELIVERABLE.has(rowStatus(row)) && !row.delivered_at
 }
 
 /** What the row's «خيارات» menu holds (owner 2026-12-15, «الفكرة منه يكون

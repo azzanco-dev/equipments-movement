@@ -70,6 +70,17 @@
 --      page that makes them, so the live page reads the same numbers.
 --      supplier_dues_counts / supplier_dues_stats (0246) are left as they
 --      are: no screen reads them since 0249.
+--    - supplier_dues_unit_months: can_deliver and not_delivered follow F
+--      (a held month can be delivered, so it is «لم يُسلّم الكرت» until it
+--      is); can_select is unchanged.
+-- F. «تسليم الكرت» of a held month (owner 2026-12-17, «طيب افتح زر تسليم
+--    الكرت للمعدات المعلقة»): set_card_month_supplier_delivered (0242)
+--    replaced with one rule changed — card_month_not_deliverable now refuses
+--    only a month whose hours are not approved (not_approved); a month held
+--    for no_timesheet, po_not_approved or no_supplier_price is delivered like
+--    a ready one. A unit with no supplier line stays refused
+--    (card_month_no_supplier_po). The mark still blocks and changes nothing
+--    else: the hold keeps the month off the «مستخلص» and a supplier invoice.
 --
 -- Stable tokens:
 --   purchasing_manage_required     42501  (assert_purchasing_manage)
@@ -674,8 +685,13 @@ SELECT
     AS due_without_additional,
   sel.can_select,
   (b.recorded AND sil.id IS NULL AND r.blocked_reason IS NULL) AS can_invoice,
-  sel.can_select AS can_deliver,
-  (sel.can_select AND dl.card_month_id IS NULL) AS not_delivered,
+  -- F: «تسليم الكرت» also on a held month (on a supplier line, hours
+  -- approved, not on a supplier invoice), as the writer above.
+  (b.recorded AND sil.id IS NULL AND b.supplier_line_id IS NOT NULL
+    AND r.blocked_reason IS DISTINCT FROM 'not_approved') AS can_deliver,
+  (b.recorded AND sil.id IS NULL AND b.supplier_line_id IS NOT NULL
+    AND r.blocked_reason IS DISTINCT FROM 'not_approved'
+    AND dl.card_month_id IS NULL) AS not_delivered,
   dl.created_at AS delivered_at,
   dl.created_by AS delivered_by,
   dln.full_name AS delivered_by_name,
@@ -920,5 +936,173 @@ COMMENT ON FUNCTION public.supplier_dues_summary(date, uuid[], text[], uuid[], u
 
 REVOKE ALL ON FUNCTION public.supplier_dues_summary(date, uuid[], text[], uuid[], uuid[], text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.supplier_dues_summary(date, uuid[], text[], uuid[], uuid[], text) TO authenticated;
+
+-- ===========================================================================
+-- F. «تسليم الكرت» of a held month
+-- ===========================================================================
+-- 0242's writer with one rule changed (the rest copied as it is).
+
+CREATE OR REPLACE FUNCTION public.set_card_month_supplier_delivered(
+  p_month_ids uuid[],
+  p_delivered boolean
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_month public.equipment_card_months%ROWTYPE;
+  v_row record;
+  v_po record;
+  v_mark public.card_month_supplier_deliveries%ROWTYPE;
+  v_reason text;
+  v_found integer;
+  v_count integer := 0;
+BEGIN
+  -- auth.uid() and purchasing.manage (purchasing_manage_required).
+  PERFORM public.assert_purchasing_manage();
+
+  IF p_delivered IS NULL THEN
+    RAISE EXCEPTION 'invalid_delivered'
+      USING ERRCODE = '22023',
+            HINT = 'true sets «تم التسليم», false removes it.';
+  END IF;
+
+  -- A non-empty list of distinct ids, at most a page of the list (500).
+  IF p_month_ids IS NULL
+     OR cardinality(p_month_ids) = 0
+     OR cardinality(p_month_ids) > 500
+     OR array_position(p_month_ids, NULL) IS NOT NULL
+     OR cardinality(p_month_ids) <> (SELECT count(DISTINCT x) FROM unnest(p_month_ids) AS x) THEN
+    RAISE EXCEPTION 'invalid_items'
+      USING ERRCODE = '22023',
+            HINT = 'A non-empty list of at most 500 distinct month record ids is required.';
+  END IF;
+
+  SELECT count(*) INTO v_found
+  FROM public.equipment_card_months m
+  WHERE m.id = ANY (p_month_ids);
+  IF v_found <> cardinality(p_month_ids) THEN
+    RAISE EXCEPTION 'card_month_not_found' USING ERRCODE = 'P0002';
+  END IF;
+
+  -- The locks of 0239's supplier_invoice_attach_months: the cards first (in
+  -- id order, as the hours writers lock a card before its month), then the
+  -- month records. A supplier invoice and a press on the same month wait for
+  -- each other.
+  PERFORM 1
+  FROM public.equipment_cards c
+  WHERE c.id IN (
+    SELECT m.equipment_card_id FROM public.equipment_card_months m WHERE m.id = ANY (p_month_ids)
+  )
+  ORDER BY c.id
+  FOR UPDATE;
+
+  FOR v_month IN
+    SELECT m.*
+    FROM public.equipment_card_months m
+    WHERE m.id = ANY (p_month_ids)
+    ORDER BY m.equipment_card_id, m.month
+    FOR UPDATE
+  LOOP
+    -- Frozen once on a supplier invoice, both ways.
+    IF EXISTS (SELECT 1 FROM public.supplier_invoice_lines l WHERE l.card_month_id = v_month.id) THEN
+      RAISE EXCEPTION 'card_month_supplier_invoiced'
+        USING ERRCODE = '55000',
+              DETAIL = v_month.id::text,
+              HINT = 'The month is on a supplier invoice: its «تم التسليم» mark stays as it is.';
+    END IF;
+
+    SELECT * INTO v_mark
+    FROM public.card_month_supplier_deliveries d
+    WHERE d.card_month_id = v_month.id;
+
+    IF p_delivered THEN
+      -- A repeat changes nothing (no event, not counted).
+      CONTINUE WHEN v_mark.card_month_id IS NOT NULL;
+
+      -- A supplier-payable unit-month that can be printed in the «مستخلص».
+      SELECT * INTO v_row FROM public.sales_card_months s WHERE s.id = v_month.id;
+      IF v_row.owned IS TRUE THEN
+        RAISE EXCEPTION 'card_month_owned'
+          USING ERRCODE = '55000',
+                DETAIL = v_month.id::text,
+                HINT = 'An owned unit has no supplier.';
+      END IF;
+      IF v_row.supplier_line_id IS NULL OR v_row.supplier_po_id IS NULL THEN
+        RAISE EXCEPTION 'card_month_no_supplier_po'
+          USING ERRCODE = '55000',
+                DETAIL = v_month.id::text,
+                HINT = 'The unit is on no supplier purchase order.';
+      END IF;
+      SELECT sp.lessor_id, sp.owner_class, sp.is_internal, sp.approval_status INTO v_po
+      FROM public.supplier_pos sp
+      WHERE sp.id = v_row.supplier_po_id;
+      IF v_po.is_internal OR v_po.owner_class = 'alazani' THEN
+        RAISE EXCEPTION 'card_month_owned'
+          USING ERRCODE = '55000',
+                DETAIL = v_month.id::text,
+                HINT = 'An internal purchase order has no supplier.';
+      END IF;
+      v_reason := public.supplier_invoice_blocked_reason(
+        v_row.status, v_po.approval_status, v_row.hold_reason_code,
+        v_row.supplier_due_basic, v_row.supplier_due_additional, v_row.supplier_additional_missing
+      );
+      -- 0256 (owner 2026-12-17, «طيب افتح زر تسليم الكرت للمعدات المعلقة»):
+      -- a held month is delivered too (no_timesheet, po_not_approved,
+      -- no_supplier_price); only hours not approved yet are refused. The
+      -- hold still keeps the month off the «مستخلص» and a supplier invoice.
+      IF v_reason = 'not_approved' THEN
+        RAISE EXCEPTION 'card_month_not_deliverable'
+          USING ERRCODE = '55000',
+                DETAIL = v_month.id::text,
+                HINT = 'The hours of the month are not approved yet.';
+      END IF;
+
+      INSERT INTO public.card_month_supplier_deliveries (card_month_id, created_by)
+      VALUES (v_month.id, auth.uid());
+
+      PERFORM public.record_equipment_card_event(
+        v_month.equipment_card_id,
+        'month_supplier_delivered',
+        jsonb_build_object(
+          'month', v_month.month,
+          'month_id', v_month.id,
+          'lessor_id', v_po.lessor_id,
+          'owner_class', v_po.owner_class
+        )
+      );
+    ELSE
+      -- Nothing to remove: a repeat changes nothing.
+      CONTINUE WHEN v_mark.card_month_id IS NULL;
+
+      DELETE FROM public.card_month_supplier_deliveries d
+      WHERE d.card_month_id = v_month.id;
+
+      PERFORM public.record_equipment_card_event(
+        v_month.equipment_card_id,
+        'month_supplier_undelivered',
+        jsonb_build_object(
+          'month', v_month.month,
+          'month_id', v_month.id,
+          'delivered_at', v_mark.created_at,
+          'delivered_by', v_mark.created_by
+        )
+      );
+    END IF;
+
+    v_count := v_count + 1;
+  END LOOP;
+
+  RETURN v_count;
+END;
+$$;
+
+COMMENT ON FUNCTION public.set_card_month_supplier_delivered(uuid[], boolean) IS
+  '0242, 0256: «تم التسليم» of the supplier invoices'' «بانتظار الفوترة» — p_delivered true sets the mark of each month record of p_month_ids, false removes it. purchasing.manage (purchasing_manage_required); p_delivered not NULL (invalid_delivered); a non-empty list of at most 500 distinct ids (invalid_items), each existing (card_month_not_found). Locks the cards then the months as supplier_invoice_attach_months. Refuses a month on a supplier invoice both ways (card_month_supplier_invoiced). Setting asks a supplier-payable month that the «مستخلص» can print: not an owned unit nor on an internal / alazani PO (card_month_owned), with a supplier line (card_month_no_supplier_po), and hours approved: supplier_invoice_blocked_reason other than not_approved — since 0256 a held month (no_timesheet, po_not_approved, no_supplier_price) too (card_month_not_deliverable). Every per-month refusal carries DETAIL = the record id and refuses the whole call. A month already marked (set) or not marked (remove) is skipped: no change, no event. Records month_supplier_delivered {month, month_id, lessor_id, owner_class} or month_supplier_undelivered {month, month_id, delivered_at, delivered_by} on the card. Returns the number of months changed. Changes no status and nothing else.';
+
+REVOKE ALL ON FUNCTION public.set_card_month_supplier_delivered(uuid[], boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.set_card_month_supplier_delivered(uuid[], boolean) TO authenticated;
 
 NOTIFY pgrst, 'reload schema';
