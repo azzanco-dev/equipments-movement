@@ -31,7 +31,8 @@ test('the menu of each payment state, in its order', () => {
   const menu = between(ACTIONS, 'export const INVOICE_ROW_MENU', '\n}\n')
   assert.match(menu, /unpaid: \[\s+\{ action: 'payPrint', label: 'supplierPayRegister' \},\s+\{ action: 'hold', label: 'supplierPayHold' \},\s+\]/)
   assert.match(menu, /held: \[\s+\{ action: 'release', label: 'supplierPayRelease' \},\s+\{ action: 'note', label: 'supplierPayEditNote' \},\s+\]/)
-  assert.match(menu, /paid: \[\s+\{ action: 'print', label: 'supplierVoucherPrint' \},\s+\{ action: 'undo', label: 'supplierPayUndo' \},\s+\]/)
+  // «مشاركة عبر الواتس» (2026-12-17) beside the print.
+  assert.match(menu, /paid: \[\s+\{ action: 'print', label: 'supplierVoucherPrint' \},\s+\{ action: 'share', label: 'sheetShareWhatsapp' \},\s+\{ action: 'undo', label: 'supplierPayUndo' \},\s+\]/)
   assert.match(ACTIONS, /payPrint: Check,/)
   assert.doesNotMatch(ACTIONS, /^\s+pay: /m)
   assert.match(ACTIONS, /print: Printer,/)
@@ -57,7 +58,7 @@ test('the column: last, for purchasing.manage only, the invoice\'s actions on ev
   assert.match(act, /await fetchSupplierInvoiceHead\(id\)/)
   assert.match(act, /paymentStatusOf\(invoice\.payment_status\) !==\s+paymentStatusOf\(row\.supplier_invoice_payment_status\)/)
   assert.match(act, /toast\(\{ title: t\('supplierPayStateChanged'\), tone: 'danger' \}\)\s+reload\(\)/)
-  assert.match(act, /if \(action === 'print'\) void payFlow\.printAgain\(invoice\)\s+else payFlow\.open\(action, invoice\)/)
+  assert.match(act, /if \(action === 'print'\) void payFlow\.printAgain\(invoice\)\s+else if \(action === 'share'\) void payFlow\.shareVoucher\(invoice\)\s+else payFlow\.open\(action, invoice\)/)
   assert.match(act, /toast\(\{ title: t\('supplierInvLoadError'\), tone: 'danger' \}\)/)
   assert.match(SCREEN, /const payFlow = useSupplierPaymentFlow\(\{\s+canManage,\s+onChanged: reload,\s+reprintHint: 'supplierPayPrintAgainList',\s+\}\)/)
   assert.match(SCREEN, /\{payFlow\.node\}/)
@@ -108,9 +109,11 @@ test('«مستخلص السداد» on an unpaid invoice: the payment first, the
 
 test('the shared preparation: one hook for the print button and for «مستخلص السداد»', () => {
   assert.match(HOOK, /export function useSupplierVoucher\(\)/)
-  assert.match(HOOK, /if \(head\.kind !== 'ok'\) return \{ ok: false, reason: 'stale' \}/)
-  // Busy until the sheet's own print ends.
-  assert.match(HOOK, /onDone=\{\(\) => \{\s+setPrepared\(null\)\s+running\.current = false\s+setBusyId\(null\)\s+\}\}/)
+  assert.match(HOOK, /if \(head\.kind !== 'ok'\) return 'stale'/)
+  // Busy until the sheet's own print ends (a file's sheet is unmounted by
+  // `share`, «مشاركة عبر الواتس», 2026-12-17).
+  assert.match(HOOK, /onDone=\{\(\) => \{\s+\/\/[^\n]*\n\s+if \(prepared\.mode !== 'print'\) return\s+setPrepared\(null\)\s+finish\(\)\s+\}\}/)
+  assert.match(HOOK, /const finish = \(\) => \{\s+running\.current = false\s+if \(mounted\.current\) setBusy\(null\)\s+\}/)
   assert.match(PAYMENT, /const voucher = useSupplierVoucher\(\)/)
   assert.match(PAYMENT, /\{voucher\.sheet\}/)
 })

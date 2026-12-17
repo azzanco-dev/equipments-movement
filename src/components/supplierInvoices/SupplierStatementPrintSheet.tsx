@@ -17,6 +17,7 @@ import { splitPlateForDisplay } from '@/lib/plate'
 import { formatSupplierPoPrice, supplierPoSupplierNames } from '@/lib/purchasing'
 import { printIssuedAtLabel, quotationPageCss } from '@/lib/quotationPrint'
 import { monthLabel, monthKeyOf } from '@/lib/sales'
+import { SHEET_FILE_STYLE, type SheetFileInfo } from '@/lib/sheetPdf'
 import { saudiDateKey } from '@/lib/saudiTime'
 import {
   formatFigure,
@@ -81,6 +82,11 @@ export interface SupplierStatementPrintSheetProps {
   company?: CompanyProfile
   /** The print dialog closed (or never opened): the sheet is unmounted. */
   onDone: () => void
+  /** «مشاركة عبر الواتس» (owner 2026-12-17): instead of printing, the sheet
+   *  is laid out off screen in the light colours and handed over once it is
+   *  ready (fonts, pages, logos), its pages as the `section` children of the
+   *  element; the caller makes the file and unmounts it. */
+  onReady?: (root: HTMLElement, sheet: SheetFileInfo) => void
 }
 
 /** Bilingual like the PO sheet: every label in Arabic, then in English. */
@@ -446,8 +452,13 @@ export function SupplierStatementPrintSheet({
   supplier,
   company = COMPANY_PROFILE,
   onDone,
+  onReady,
 }: SupplierStatementPrintSheetProps) {
   const measureRef = useRef<HTMLDivElement>(null)
+  const sheetRef = useRef<HTMLDivElement>(null)
+  const readyRef = useRef(onReady)
+  readyRef.current = onReady
+  const forFile = Boolean(onReady)
   const logoRef = useRef<HTMLImageElement>(null)
   const bankLogoRef = useRef<HTMLImageElement>(null)
   const [pages, setPages] = useState<number[][] | null>(null)
@@ -500,6 +511,25 @@ export function SupplierStatementPrintSheet({
     if (!logoSettled && !logoRef.current?.complete) return
     if (bankLogo && !bankLogoSettled && !bankLogoRef.current?.complete) return
     printed.current = true
+    if (forFile) {
+      // The same wait as the print, then the laid-out sheet is handed over
+      // (once: a later change of the effect's inputs does not cancel it; an
+      // unmounted sheet has no element to hand over).
+      const fontsReady =
+        typeof document.fonts?.ready?.then === 'function'
+          ? document.fonts.ready
+          : Promise.resolve()
+      void fontsReady.then(() =>
+        window.requestAnimationFrame(() => {
+          if (sheetRef.current)
+            readyRef.current?.(sheetRef.current, {
+              issuedAt,
+              title: statementFileName(names.ar, monthKey),
+            })
+        }),
+      )
+      return
+    }
     const previousTitle = document.title
     let finished = false
     const finish = () => {
@@ -525,7 +555,16 @@ export function SupplierStatementPrintSheet({
       window.removeEventListener('afterprint', finish)
       window.clearTimeout(fallback)
     }
-  }, [pages, logoSettled, bankLogoSettled, bankLogo, names.ar, monthKey])
+  }, [
+    pages,
+    forFile,
+    issuedAt,
+    logoSettled,
+    bankLogoSettled,
+    bankLogo,
+    names.ar,
+    monthKey,
+  ])
 
   const headerFacts: { key: TranslationKey; value: string }[] = [
     { key: 'supplierStmtMonth', value: monthLabel(monthKey, 'en') },
@@ -645,12 +684,18 @@ export function SupplierStatementPrintSheet({
   const last = pages.length - 1
   return createPortal(
     <div
-      className="po-print-sheet print-export hidden bg-bg text-fg [-webkit-print-color-adjust:exact] [print-color-adjust:exact]"
+      ref={sheetRef}
+      className={
+        forFile
+          ? 'print-export bg-bg text-fg'
+          : 'po-print-sheet print-export hidden bg-bg text-fg [-webkit-print-color-adjust:exact] [print-color-adjust:exact]'
+      }
       dir="rtl"
       lang="ar"
       aria-hidden="true"
+      style={forFile ? SHEET_FILE_STYLE : undefined}
     >
-      <style>{quotationPageCss(issuedAt, 'both')}</style>
+      {!forFile && <style>{quotationPageCss(issuedAt, 'both')}</style>}
       {pages.map((indexes, page) => (
         <section
           key={page}

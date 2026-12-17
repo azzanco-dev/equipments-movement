@@ -1,4 +1,4 @@
-import { Ban, Check, ChevronDown, Pencil, Printer, Undo2 } from 'lucide-react'
+import { Ban, Check, ChevronDown, Pencil, Printer, Share2, Undo2 } from 'lucide-react'
 import {
   Button,
   DropdownMenu,
@@ -16,8 +16,9 @@ import {
 import type { PaymentDialog } from './SupplierInvoicePayment'
 
 /** What an item of the menu does: a payment dialog, or the sheet of a paid
- *  invoice printed again (`print`, no write). */
-export type InvoiceRowAction = PaymentDialog | 'print'
+ *  invoice printed again (`print`, no write) or shared as a PDF file
+ *  (`share`, «مشاركة عبر الواتس», no write). */
+export type InvoiceRowAction = PaymentDialog | 'print' | 'share'
 
 /** The menu of each payment state, in its order (owner 2026-12-16, «ممكن
  *  زر خيارات, سداد, ايقاف عن السداد»). */
@@ -37,6 +38,7 @@ export const INVOICE_ROW_MENU: Readonly<
   ],
   paid: [
     { action: 'print', label: 'supplierVoucherPrint' },
+    { action: 'share', label: 'sheetShareWhatsapp' },
     { action: 'undo', label: 'supplierPayUndo' },
   ],
 }
@@ -44,6 +46,7 @@ export const INVOICE_ROW_MENU: Readonly<
 const ICONS: Readonly<Record<InvoiceRowAction, typeof Printer>> = {
   payPrint: Check,
   print: Printer,
+  share: Share2,
   hold: Ban,
   release: Undo2,
   note: Pencil,

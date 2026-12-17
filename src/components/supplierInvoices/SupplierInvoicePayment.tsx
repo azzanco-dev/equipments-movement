@@ -58,6 +58,7 @@ import {
   undoSupplierInvoicePaid,
   type RpcResult,
 } from '@/lib/supplierInvoicesData'
+import { useAnnounceShare } from './useSheetFile'
 import { useSupplierVoucher, VOUCHER_FAILURE_KEYS } from './useSupplierVoucher'
 
 /**
@@ -150,6 +151,8 @@ export function useSupplierPaymentFlow({
 }): {
   open: (dialog: PaymentDialog, invoice: SupplierInvoiceRow) => void
   printAgain: (invoice: SupplierInvoiceRow) => Promise<void>
+  /** «مشاركة عبر الواتس» of a paid invoice's sheet (owner 2026-12-17). */
+  shareVoucher: (invoice: SupplierInvoiceRow) => Promise<void>
   /** The invoice whose confirm or sheet is running, if any. */
   busyId: string | null
   node: ReactNode
@@ -157,6 +160,7 @@ export function useSupplierPaymentFlow({
   const { t, lang } = useI18n()
   const toast = useToast()
   const voucher = useSupplierVoucher()
+  const announceShare = useAnnounceShare()
   const [state, setState] = useState<{
     dialog: PaymentDialog
     invoice: SupplierInvoiceRow
@@ -219,6 +223,17 @@ export function useSupplierPaymentFlow({
     if (voucher.busy) return
     const outcome = await voucher.print(target)
     if (outcome.ok) return
+    toast({ title: t(VOUCHER_FAILURE_KEYS[outcome.reason]), tone: 'danger' })
+    if (outcome.reason === 'stale') onChanged()
+  }
+
+  const shareVoucher = async (target: SupplierInvoiceRow) => {
+    if (voucher.busy) return
+    const outcome = await voucher.share(target)
+    if (outcome.ok) {
+      announceShare(outcome.share)
+      return
+    }
     toast({ title: t(VOUCHER_FAILURE_KEYS[outcome.reason]), tone: 'danger' })
     if (outcome.reason === 'stale') onChanged()
   }
@@ -318,6 +333,7 @@ export function useSupplierPaymentFlow({
       if (canManage) setState({ dialog: next, invoice: target })
     },
     printAgain,
+    shareVoucher,
     busyId: voucher.busyId ?? (saving && invoice ? invoice.id : null),
     node,
   }

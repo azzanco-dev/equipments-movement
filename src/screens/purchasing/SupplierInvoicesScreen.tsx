@@ -18,6 +18,7 @@ import {
   MessageSquareText,
   Plus,
   Printer,
+  Share2,
   ReceiptText,
   Truck,
   X,
@@ -54,6 +55,10 @@ import {
 } from '@/components/supplierInvoices/SupplierInvoiceRowActions'
 import { SupplierRowActions } from '@/components/supplierInvoices/SupplierRowActions'
 import { SupplierStatementPrintSheet } from '@/components/supplierInvoices/SupplierStatementPrintSheet'
+import {
+  useAnnounceShare,
+  useSheetReady,
+} from '@/components/supplierInvoices/useSheetFile'
 import { WaitingSalesInvoiceCell } from '@/components/supplierInvoices/WaitingSalesInvoiceCell'
 import {
   AppLink,
@@ -78,6 +83,7 @@ import {
   type DataTableColumn,
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
+import { translations } from '@/i18n/translations'
 import { formatDate } from '@/lib/dateFormat'
 import type { ExportFileType, ExportScope } from '@/lib/exportOptions'
 import {
@@ -85,6 +91,10 @@ import {
   supplierDuesWaitingListConfig,
 } from '@/lib/listConfigs'
 import { localizedName } from '@/lib/localizedName'
+import {
+  formatSupplierPoPrice,
+  supplierPoSupplierNames,
+} from '@/lib/purchasing'
 import {
   currentSaudiMonthKey,
   monthKeyOf,
@@ -94,6 +104,8 @@ import {
   type MonthKey,
 } from '@/lib/sales'
 import { fetchEarliestCardDay } from '@/lib/salesData'
+import { renderSheetPdf, shareSheetPdf } from '@/lib/sheetPdf'
+import { sheetShareText } from '@/lib/sheetShare'
 import {
   argsKey,
   bandedInvoiceRows,
@@ -144,6 +156,7 @@ import {
   selectionActions,
   selectionSummary,
   shownMonthPrice,
+  statementOf,
   SUPPLIER_INVOICE_NEW_PATH,
   SUPPLIER_PAYMENT_LABEL_KEYS,
   SUPPLIER_PAYMENT_TONE,
@@ -719,6 +732,7 @@ function SupplierDuesScreen({
         return
       }
       if (action === 'print') void payFlow.printAgain(invoice)
+      else if (action === 'share') void payFlow.shareVoucher(invoice)
       else payFlow.open(action, invoice)
     } catch {
       toast({ title: t('supplierInvLoadError'), tone: 'danger' })
@@ -734,12 +748,20 @@ function SupplierDuesScreen({
   const [statement, setStatement] = useState<{
     rows: SupplierDuesRecordedRow[]
     supplier: StatementSupplier | null
+    /** Printed, or laid out for «مشاركة عبر الواتس». */
+    mode: 'print' | 'file'
   } | null>(null)
-  const [preparing, setPreparing] = useState(false)
-  const printStatement = async () => {
+  const [preparing, setPreparing] = useState<'print' | 'share' | null>(null)
+  const statementReady = useSheetReady()
+  const announceShare = useAnnounceShare()
+  /** The ticked rows read again, the printable ones, and the supplier; a
+   *  toast and null when nothing can be printed or the read failed. */
+  const readStatement = async (): Promise<{
+    rows: SupplierDuesRecordedRow[]
+    supplier: StatementSupplier | null
+  } | null> => {
     const first = picked[0]
-    if (!first || actions.print !== 'ok') return
-    setPreparing(true)
+    if (!first || actions.print !== 'ok') return null
     try {
       const [fresh, supplier] = await Promise.all([
         fetchSupplierDuesByMonthIds(monthStart, [...selected.keys()]),
@@ -750,15 +772,68 @@ function SupplierDuesScreen({
       const printable = fresh.filter(canSelectDue)
       if (!printable.length) {
         toast({ title: t('supplierStmtNothing'), tone: 'warning' })
-        return
+        return null
       }
       if (printable.length < picked.length)
         toast({ title: t('supplierStmtSomeLeft'), tone: 'warning' })
-      setStatement({ rows: printable, supplier })
+      return { rows: printable, supplier }
     } catch {
       toast({ title: t('supplierStmtFailed'), tone: 'danger' })
+      return null
+    }
+  }
+  const printStatement = async () => {
+    if (preparing) return
+    setPreparing('print')
+    try {
+      const read = await readStatement()
+      if (read) setStatement({ ...read, mode: 'print' })
     } finally {
-      setPreparing(false)
+      setPreparing(null)
+    }
+  }
+  // «مشاركة عبر الواتس» (owner 2026-12-17, «طيب زر مشاركة المستخلص عبر
+  // الواتس»): the same rows and sheet, laid out off screen and drawn to a PDF
+  // file, then the phone's share sheet (a download where files cannot be
+  // shared). Reads only; nothing is written.
+  const shareStatement = async () => {
+    if (preparing) return
+    setPreparing('share')
+    try {
+      const read = await readStatement()
+      if (!read) return
+      let pdf: Blob
+      let title: string
+      try {
+        const waiting = statementReady.wait()
+        setStatement({ ...read, mode: 'file' })
+        const { root, info } = await waiting
+        pdf = await renderSheetPdf(root, info.issuedAt)
+        title = info.title
+      } catch {
+        toast({ title: t('sheetShareFailed'), tone: 'danger' })
+        return
+      } finally {
+        setStatement(null)
+      }
+      const first = read.rows[0]
+      const names = supplierPoSupplierNames(
+        {
+          is_internal: false,
+          owner_class: first?.owner_class ?? null,
+          lessor: { name: read.supplier?.name ?? first?.party_name ?? null },
+        },
+        (key) => translations.ar[key],
+        (key) => translations.en[key],
+      )
+      const text = sheetShareText(translations.ar.supplierShareStatementText, {
+        supplier: names.ar,
+        reference: monthLabel(monthKeyOf(monthStart), 'ar'),
+        amount: formatSupplierPoPrice(statementOf(read.rows).total),
+      })
+      announceShare(await shareSheetPdf(pdf, title, text))
+    } finally {
+      setPreparing(null)
     }
   }
 
@@ -1731,11 +1806,22 @@ function SupplierDuesScreen({
                   variant="outline"
                   size="sm"
                   icon={<Printer size={14} aria-hidden="true" />}
-                  disabled={actions.print !== 'ok' || preparing}
-                  loading={preparing}
+                  disabled={actions.print !== 'ok' || preparing === 'share'}
+                  loading={preparing === 'print'}
                   onClick={() => void printStatement()}
                 >
                   {t('supplierStmtPrint')}
+                </Button>
+                {/* «مشاركة عبر الواتس» (owner 2026-12-17): the same rule. */}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={<Share2 size={14} aria-hidden="true" />}
+                  disabled={actions.print !== 'ok' || preparing === 'print'}
+                  loading={preparing === 'share'}
+                  onClick={() => void shareStatement()}
+                >
+                  {t('sheetShareWhatsapp')}
                 </Button>
                 {/* «تسجيل نقدي» (0256): any suppliers, every unit ready. */}
                 {canCreate &&
@@ -1838,7 +1924,11 @@ function SupplierDuesScreen({
           rows={statement.rows}
           monthStart={monthStart}
           supplier={statement.supplier}
-          onDone={() => setStatement(null)}
+          onReady={statement.mode === 'file' ? statementReady.onReady : undefined}
+          onDone={() => {
+            // A file's sheet is unmounted by `shareStatement`.
+            if (statement.mode === 'print') setStatement(null)
+          }}
         />
       )}
       <SupplierCashDialog

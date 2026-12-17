@@ -377,12 +377,13 @@ test('the 0236 policies let purchasing.view read the sales invoices', () => {
 
 test('the sheet prints through the browser like the PO PDF, with nothing of the client', () => {
   const sheet = read('src', 'components', 'supplierInvoices', 'SupplierStatementPrintSheet.tsx')
-  assert.match(sheet, /className="po-print-sheet print-export hidden/)
+  // «مشاركة عبر الواتس» (2026-12-17) lays the same sheet out for a file.
+  assert.match(sheet, /: 'po-print-sheet print-export hidden /)
   assert.match(sheet, /createPortal\(/)
   assert.match(sheet, /window\.print\(\)/)
   assert.match(sheet, /addEventListener\('afterprint', finish\)/)
   // The page line of the quotations on every page.
-  assert.match(sheet, /<style>\{quotationPageCss\(issuedAt, 'both'\)\}<\/style>/)
+  assert.match(sheet, /\{!forFile && <style>\{quotationPageCss\(issuedAt, 'both'\)\}<\/style>\}/)
   assert.match(sheet, /statementOf\(rows\)/)
   // Never the client, the project, reasons or notes.
   for (const forbidden of [
@@ -527,7 +528,7 @@ test('the selection bar: «طباعة مستخلص» for one supplier, registeri
   assert.match(screen, /disabled=\{!canSelectDue\(row\)\}/)
   assert.doesNotMatch(screen, /\bcanTick\b/)
   assert.match(screen, /const actions = selectionActions\(picked\)/)
-  assert.match(screen, /disabled=\{actions\.print !== 'ok' \|\| preparing\}/)
+  assert.match(screen, /disabled=\{actions\.print !== 'ok' \|\| preparing === 'share'\}/)
   assert.match(screen, /\{t\('supplierStmtPrint'\)\}/)
   assert.match(screen, /actions\.register === 'mixed' \?/)
   assert.match(screen, /actions\.register === 'not_ready' \?/)

@@ -7,6 +7,7 @@ import { formatIban } from '@/lib/partyFields'
 import { printIssuedAtLabel, quotationPageCss } from '@/lib/quotationPrint'
 import { monthKeyOf, monthLabel } from '@/lib/sales'
 import { saudiDateKey } from '@/lib/saudiTime'
+import { SHEET_FILE_STYLE, type SheetFileInfo } from '@/lib/sheetPdf'
 import { formatFigure, STATEMENT_MM, type SupplierMonthPriceReason } from '@/lib/supplierInvoices'
 import {
   voucherFileName,
@@ -89,6 +90,12 @@ export interface SupplierPaymentVoucherPrintSheetProps {
   now?: Date
   /** False only for the visual check: the sheet shows and never prints. */
   print?: boolean
+  /** «مشاركة عبر الواتس» (owner 2026-12-17): instead of printing, the sheet
+   *  is laid out off screen in the light colours and handed over once it is
+   *  ready (fonts, layout, logos, the decoded picture), its pages as the
+   *  `section` children of the element; the caller makes the file and
+   *  unmounts it. */
+  onReady?: (root: HTMLElement, sheet: SheetFileInfo) => void
   /** The print dialog closed (or never opened): the sheet is unmounted. */
   onDone: () => void
 }
@@ -381,9 +388,14 @@ export function SupplierPaymentVoucherPrintSheet({
   picture,
   now,
   print = true,
+  onReady,
   onDone,
 }: SupplierPaymentVoucherPrintSheetProps) {
   const measureRef = useRef<HTMLDivElement>(null)
+  const sheetRef = useRef<HTMLDivElement>(null)
+  const readyRef = useRef(onReady)
+  readyRef.current = onReady
+  const forFile = Boolean(onReady)
   const logoRef = useRef<HTMLImageElement>(null)
   const bankLogoRef = useRef<HTMLImageElement>(null)
   const pictureRef = useRef<HTMLImageElement>(null)
@@ -437,6 +449,25 @@ export function SupplierPaymentVoucherPrintSheet({
     if (bankLogo && !bankLogoSettled && !bankLogoRef.current?.complete) return
     if (picture && !pictureSettled && !pictureRef.current?.complete) return
     printed.current = true
+    if (forFile) {
+      // The same wait as the print, then the laid-out sheet is handed over
+      // (once: a later change of the effect's inputs does not cancel it; an
+      // unmounted sheet has no element to hand over).
+      const fontsReady =
+        typeof document.fonts?.ready?.then === 'function' ? document.fonts.ready : Promise.resolve()
+      const decoded = pictureRef.current?.decode
+        ? pictureRef.current.decode().catch(() => undefined)
+        : Promise.resolve()
+      void Promise.all([fontsReady, decoded]).then(() =>
+        window.requestAnimationFrame(() => {
+          if (sheetRef.current) readyRef.current?.(sheetRef.current, {
+              issuedAt,
+              title: voucherFileName(names.ar, number ?? invoiceNumber),
+            })
+        }),
+      )
+      return
+    }
     const previousTitle = document.title
     let finished = false
     const finish = () => {
@@ -464,7 +495,7 @@ export function SupplierPaymentVoucherPrintSheet({
       window.removeEventListener('afterprint', finish)
       window.clearTimeout(fallback)
     }
-  }, [print, layout, logoSettled, bankLogoSettled, pictureSettled, bankLogo, picture, names.ar, number, invoiceNumber])
+  }, [print, forFile, issuedAt, layout, logoSettled, bankLogoSettled, pictureSettled, bankLogo, picture, names.ar, number, invoiceNumber])
 
   const headerFacts: { key: TranslationKey; value: string }[] = [
     { key: 'supplierStmtMonth', value: workMonth },
@@ -613,12 +644,18 @@ export function SupplierPaymentVoucherPrintSheet({
   const tableLast = layout.pages.length - 1
   return createPortal(
     <div
-      className="po-print-sheet print-export hidden bg-bg text-fg [-webkit-print-color-adjust:exact] [print-color-adjust:exact]"
+      ref={sheetRef}
+      className={
+        forFile
+          ? 'print-export bg-bg text-fg'
+          : 'po-print-sheet print-export hidden bg-bg text-fg [-webkit-print-color-adjust:exact] [print-color-adjust:exact]'
+      }
       dir="rtl"
       lang="ar"
       aria-hidden="true"
+      style={forFile ? SHEET_FILE_STYLE : undefined}
     >
-      <style>{quotationPageCss(issuedAt, 'both')}</style>
+      {!forFile && <style>{quotationPageCss(issuedAt, 'both')}</style>}
       {sheets.map((indexes, page) => (
         <section
           key={page}
