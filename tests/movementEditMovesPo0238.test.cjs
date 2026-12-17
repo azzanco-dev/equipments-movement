@@ -80,12 +80,9 @@ test('the file sorts last after 0237, LF only, forward only, ends with its guard
     // guard_movement_with_po (tests/alazaniCardRule0252.test.cjs), not
     // admin_update_movement.
     '20261216150000_0252_alazani_card_rule.sql',
-    // 0253: a foreman without any company link sees every unit (two
-    // foreman functions only).
-    '20261216170000_0253_foreman_hours_no_links_all.sql',
-    // 0254: the hours keys of «التشغيل» (eleven hours writers, neither
+    // 0253: the hours keys of «التشغيل» (eleven hours writers, neither
     // function of this file).
-    '20261217100000_0254_operations_hours_permissions.sql',
+    '20261217100000_0253_operations_hours_permissions.sql',
     // 0255: installment contract files up to 50 MB (one installments
     // function, neither function of this file).
     '20261217110000_0255_installment_contract_files_50mb.sql',

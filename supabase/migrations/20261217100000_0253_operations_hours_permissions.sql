@@ -1,4 +1,4 @@
--- 0254: «التشغيل» on the roles page — the hours keys apart from the sales keys
+-- 0253: «التشغيل» on the roles page — the hours keys apart from the sales keys
 -- (owner 2026-12-17: «نقدر نخلي التشغيل والعمليات لها صلاحية مستقلة؟ وتحتها
 -- ادخال الساعات اعتماد الساعات», then «نبغى شي ابسط», «نعم الابسط»).
 --
@@ -28,7 +28,7 @@
 --                     hold_card_month, release_card_month_hold (0225),
 --                     return_card_months_to_foreman (0251)
 --    CREATE OR REPLACE keeps each function's owner, grants and comment; the
---    comment gets a 0254 line appended (E).
+--    comment gets a 0253 line appended (E).
 --    Consequences, by design: a sales invoice that holds a left-out unit or
 --    takes a held month (create_sales_invoice / sales_invoice_attach_months
 --    call hold_card_month / release_card_month_hold) now needs hours.approve
@@ -107,7 +107,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.assert_hours_manage() IS
-  '0254: raises hours_manage_required (42501) unless the caller is signed in and holds hours.manage. Internal.';
+  '0253: raises hours_manage_required (42501) unless the caller is signed in and holds hours.manage. Internal.';
 
 REVOKE ALL ON FUNCTION public.assert_hours_manage() FROM PUBLIC, anon, authenticated;
 
@@ -127,7 +127,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.assert_hours_approve() IS
-  '0254: raises hours_approve_required (42501) unless the caller is signed in and holds hours.approve. Internal.';
+  '0253: raises hours_approve_required (42501) unless the caller is signed in and holds hours.approve. Internal.';
 
 REVOKE ALL ON FUNCTION public.assert_hours_approve() FROM PUBLIC, anon, authenticated;
 
@@ -1173,8 +1173,8 @@ BEGIN
                'approve_card_months', 'return_card_months', 'hold_card_month',
                'release_card_month_hold', 'return_card_months_to_foreman'
              )
-             THEN '0254: needs hours.approve (hours_approve_required) instead of sales.approve.'
-             ELSE '0254: needs hours.manage (hours_manage_required) instead of sales.manage.'
+             THEN '0253: needs hours.approve (hours_approve_required) instead of sales.approve.'
+             ELSE '0253: needs hours.manage (hours_manage_required) instead of sales.manage.'
            END
     );
   END LOOP;
@@ -1210,7 +1210,7 @@ BEGIN
     );
 
   IF v_bad IS NOT NULL THEN
-    RAISE EXCEPTION '0254: writers not switched: %', v_bad;
+    RAISE EXCEPTION '0253: writers not switched: %', v_bad;
   END IF;
 
   IF (SELECT count(*) FROM pg_proc p
@@ -1222,7 +1222,7 @@ BEGIN
           'approve_card_months', 'return_card_months', 'hold_card_month',
           'release_card_month_hold', 'return_card_months_to_foreman'
         )) <> 11 THEN
-    RAISE EXCEPTION '0254: expected exactly eleven hours writers (one signature each)';
+    RAISE EXCEPTION '0253: expected exactly eleven hours writers (one signature each)';
   END IF;
 END;
 $$;
