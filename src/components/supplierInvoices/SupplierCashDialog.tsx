@@ -15,25 +15,25 @@ import {
   refusedMonthId,
   supplierInvoiceErrorText,
   supplierInvoiceErrorToken,
-  suppliersWords,
   unitsWords,
 } from '@/lib/supplierInvoices'
-import { createSupplierCashEntries } from '@/lib/supplierInvoicesData'
+import { createSupplierCashEntry } from '@/lib/supplierInvoicesData'
 
 /**
  * «تسجيل نقدي» (owner 2026-12-17, «ليش مانخليهم في تاب لحالهم, نقدي؟» then
  * «اعتمد في اللوكل»; migration 0256): the ticked units of «بانتظار الفوترة»
- * become «نقدي» entries, one per unit, on one date. Nothing else is typed:
- * the program gives each one its number, the VAT is zero, no file. The
- * units may be of several suppliers (each entry has its own). A refusal
- * names the unit it is about (`refusedMonthId`) and changes nothing.
+ * of ONE supplier become ONE «نقدي» entry on one date («لا خليها حسب تحديد
+ * الموظف»: separate entries are ticked and recorded separately). Nothing
+ * else is typed: the program gives the entry its number, the VAT is zero,
+ * no file. A refusal names the unit it is about (`refusedMonthId`) and
+ * changes nothing.
  */
 export function SupplierCashDialog({
   open,
   onOpenChange,
   monthIds,
   total,
-  suppliers,
+  supplier,
   codeOf,
   onDone,
 }: {
@@ -43,12 +43,12 @@ export function SupplierCashDialog({
   monthIds: readonly string[]
   /** Their dues, before VAT (no VAT on cash). */
   total: number
-  /** How many suppliers they belong to. */
-  suppliers: number
+  /** Their one supplier's name. */
+  supplier: string
   /** The unit code of a record id, for a refusal's message. */
   codeOf: (id: string | null) => string | null
-  /** The entries are made (their count): the caller reads the page again. */
-  onDone: (count: number) => void
+  /** The entry is made: the caller reads the page again. */
+  onDone: () => void
 }) {
   const { t, lang } = useI18n()
   const today = saudiDateKey()
@@ -74,7 +74,7 @@ export function SupplierCashDialog({
     }
     setDateError(false)
     setSaving(true)
-    const result = await createSupplierCashEntries(monthIds, date)
+    const result = await createSupplierCashEntry(monthIds, date)
     setSaving(false)
     if (result.error) {
       if (supplierInvoiceErrorToken(result.error) === 'invalid_invoice_date') {
@@ -90,7 +90,7 @@ export function SupplierCashDialog({
       setMessage(code ? `${code}: ${text}` : text)
       return
     }
-    onDone(result.data ?? monthIds.length)
+    onDone()
   }
 
   return (
@@ -166,10 +166,10 @@ export function SupplierCashDialog({
               ),
             },
             {
-              key: 'suppliers',
+              key: 'supplier',
               icon: <Building2 size={16} aria-hidden="true" />,
-              label: t('supplierCashSuppliers'),
-              value: suppliersWords(suppliers, lang),
+              label: t('supplierWaitSupplier'),
+              value: supplier,
             },
           ]}
         />

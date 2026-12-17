@@ -795,14 +795,15 @@ export async function createSupplierInvoice(
   return asResult<string>(await supabase.rpc('create_supplier_invoice', call))
 }
 
-/** `create_supplier_cash_entries` (0256, «تسجيل نقدي»): one «نقدي» entry per
- *  ticked unit on one date; how many were made. */
-export async function createSupplierCashEntries(
+/** `create_supplier_cash_entry` (0256, «تسجيل نقدي»): ONE «نقدي» entry for
+ *  the ticked units of one supplier, on one date («لا خليها حسب تحديد
+ *  الموظف»); the entry's id. */
+export async function createSupplierCashEntry(
   monthIds: readonly string[],
   date: string,
-): Promise<RpcResult<number>> {
-  return asResult<number>(
-    await supabase.rpc('create_supplier_cash_entries', {
+): Promise<RpcResult<string>> {
+  return asResult<string>(
+    await supabase.rpc('create_supplier_cash_entry', {
       p_month_ids: [...monthIds],
       p_date: date,
     }),

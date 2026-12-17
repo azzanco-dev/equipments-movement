@@ -1,6 +1,7 @@
 // «نقدي» (owner 2026-12-17: «ليش مانخليهم في تاب لحالهم, نقدي؟», then
-// «اعتمد في اللوكل»): supplier units paid without a tax invoice, one unit per
-// entry, a number from the program, no VAT, no file. Migration 0256 (static
+// «اعتمد في اللوكل»): supplier units paid without a tax invoice, the units
+// ticked together in ONE entry («لا خليها حسب تحديد الموظف»), a number from
+// the program, no VAT, no file. Migration 0256 (static
 // checks on its text), the pure rules of the page (the third tab, its chips
 // and total, the summary's new columns, the bar's «تسجيل نقدي»), the data
 // layer's filters and the screens' wiring.
@@ -102,9 +103,9 @@ test('the BF number comes from a counter of its own, closed to clients', () => {
   )
 })
 
-test('create_supplier_cash_entries: manage, the checks, the locks, one entry per unit through the attach', () => {
-  const fn = between(CODE, 'CREATE FUNCTION public.create_supplier_cash_entries(', '$$;')
-  assert.match(fn, /SECURITY DEFINER SET search_path = public, pg_temp/)
+test('create_supplier_cash_entry: manage, the checks, the locks, ONE entry for the ticked units through the attach', () => {
+  const fn = between(CODE, 'CREATE FUNCTION public.create_supplier_cash_entry(', '$$;')
+  assert.match(fn, /RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp/)
   const order = [
     'PERFORM public.assert_purchasing_manage();',
     "RAISE EXCEPTION 'invalid_items'",
@@ -113,13 +114,17 @@ test('create_supplier_cash_entries: manage, the checks, the locks, one entry per
     'FROM public.equipment_cards c',
     'ORDER BY c.id FOR UPDATE;',
     'ORDER BY m.equipment_card_id, m.month FOR UPDATE;',
+    // The party of the first unit; the attach refuses another party.
+    'ORDER BY m.equipment_card_id, m.month LIMIT 1;',
+    'WHERE s.id = v_first;',
     "RAISE EXCEPTION 'card_month_no_supplier_po'",
     "RAISE EXCEPTION 'card_month_owned'",
     "RAISE EXCEPTION 'supplier_invoice_internal_party'",
     'public.next_supplier_cash_number(extract(year FROM p_date)::integer)',
     "0, 'cash', auth.uid()",
-    'PERFORM public.supplier_invoice_attach_months(v_id, ARRAY[v_month.id]);',
+    'PERFORM public.supplier_invoice_attach_months(v_id, p_month_ids);',
     'PERFORM public.supplier_invoice_refresh_totals(v_id);',
+    'RETURN v_id;',
   ]
   let at = -1
   for (const part of order) {
@@ -128,14 +133,20 @@ test('create_supplier_cash_entries: manage, the checks, the locks, one entry per
     at = next
   }
   assert.ok(fn.includes("p_date > (now() AT TIME ZONE 'Asia/Riyadh')::date"))
+  // One number, one insert: no loop over the units.
+  assert.equal((fn.match(/next_supplier_cash_number\(/g) ?? []).length, 1)
+  assert.equal((fn.match(/INSERT INTO public\.supplier_invoices \(/g) ?? []).length, 1)
+  assert.doesNotMatch(fn, /\bLOOP\b/)
   assert.ok(
     CODE.includes(
-      'REVOKE ALL ON FUNCTION public.create_supplier_cash_entries(uuid[], date) FROM PUBLIC, anon; GRANT EXECUTE ON FUNCTION public.create_supplier_cash_entries(uuid[], date) TO authenticated;',
+      'REVOKE ALL ON FUNCTION public.create_supplier_cash_entry(uuid[], date) FROM PUBLIC, anon; GRANT EXECUTE ON FUNCTION public.create_supplier_cash_entry(uuid[], date) TO authenticated;',
     ),
   )
+  // The plural writer of the first draft is gone.
+  assert.ok(!CODE.includes('create_supplier_cash_entries'))
 })
 
-test('the guards: the kind and a cash number never change, no file, no amount, one unit', () => {
+test('the guards: the kind and a cash number never change, no file, no amount; units added and removed as on a tax invoice', () => {
   const kind = between(CODE, 'CREATE FUNCTION public.guard_supplier_invoice_kind()', '$$;')
   for (const token of [
     'supplier_invoice_kind_fixed',
@@ -149,14 +160,8 @@ test('the guards: the kind and a cash number never change, no file, no amount, o
       'CREATE TRIGGER supplier_invoices_kind_guard BEFORE UPDATE ON public.supplier_invoices FOR EACH ROW EXECUTE FUNCTION public.guard_supplier_invoice_kind();',
     ),
   )
-  const one = between(CODE, 'CREATE FUNCTION public.guard_supplier_cash_one_unit()', '$$;')
-  assert.ok(one.includes("v_invoice.kind = 'cash'"))
-  assert.ok(one.includes("'supplier_cash_one_unit'"))
-  assert.ok(
-    CODE.includes(
-      'CREATE TRIGGER supplier_invoice_lines_cash_one_unit BEFORE INSERT OR UPDATE OF invoice_id ON public.supplier_invoice_lines FOR EACH ROW EXECUTE FUNCTION public.guard_supplier_cash_one_unit();',
-    ),
-  )
+  // No one-unit guard («لا خليها حسب تحديد الموظف»).
+  assert.ok(!CODE.includes('one_unit'))
 })
 
 test('the two views keep every column and add the kind at the end', () => {
@@ -284,7 +289,7 @@ test('the summary row splits the «نقدي» counts and figures; the chips and 
 test('the error tokens of 0256 have their own messages', () => {
   const message = (token) =>
     invoices.supplierInvoiceErrorMessage({ message: token, code: 'P0001' })
-  assert.equal(message('supplier_cash_one_unit'), 'supplierCashErrOneUnit')
+  assert.equal(message('supplier_invoice_party_mismatch'), 'supplierInvErrPartyMismatch')
   for (const token of [
     'supplier_invoice_kind_fixed',
     'supplier_cash_number_fixed',
@@ -305,7 +310,7 @@ test('the reader: «المفوتر» the tax invoices, «نقدي» the cash ent
   assert.ok(data.includes("request.tab !== 'waiting',"))
   assert.ok(data.includes("query = query.eq('supplier_invoice_kind', 'tax')"))
   assert.ok(data.includes("query = query.eq('supplier_invoice_kind', 'cash')"))
-  assert.ok(data.includes("supabase.rpc('create_supplier_cash_entries', {"))
+  assert.ok(data.includes("supabase.rpc('create_supplier_cash_entry', {"))
   assert.ok(data.includes("  'kind',\n].join(',')"))
 })
 
@@ -316,18 +321,21 @@ test('the page: the third tab, the sixth card, «تسجيل نقدي» in the ba
   assert.ok(screen.includes("xl:grid-cols-6"))
   assert.ok(screen.includes('value={<Price value={stats?.cash_amount ?? 0} />}'))
   assert.ok(screen.includes("actions.cash === 'ok'"))
+  assert.ok(screen.includes("actions.cash === 'mixed'"))
+  assert.ok(screen.includes('supplier={picked[0] ? partyNameOf(picked[0], t) : \'\'}'))
   assert.ok(screen.includes('<SupplierCashDialog'))
   assert.ok(!screen.includes('invoicedTab'))
   const dialog = read('src', 'components', 'supplierInvoices', 'SupplierCashDialog.tsx')
-  assert.ok(dialog.includes('createSupplierCashEntries(monthIds, date)'))
+  assert.ok(dialog.includes('createSupplierCashEntry(monthIds, date)'))
+  assert.ok(dialog.includes("label: t('supplierWaitSupplier'),"))
   assert.ok(dialog.includes('max={today}'))
 })
 
-test('the invoice page and its edit: a cash entry has no units to add or remove, no file, no amount', () => {
+test('the invoice page and its edit: a cash entry adds and removes units as a tax invoice, no file, no amount', () => {
   const page = read('src', 'screens', 'purchasing', 'SupplierInvoiceDetail.tsx')
   assert.ok(page.includes('const cash = isCashInvoice(invoice)'))
-  assert.match(page, /\{!cash && \(\s*<DropdownMenuItem\s*icon=\{<ListPlus/)
-  assert.match(page, /\{!cash && \(\s*<DropdownMenuItem\s*icon=\{<ListMinus/)
+  assert.doesNotMatch(page, /\{!cash && \(\s*<DropdownMenuItem\s*icon=\{<List(Plus|Minus)/)
+  assert.match(page, /<DropdownMenuItem\s*icon=\{<ListPlus size=\{15\} \/>\}\s*disabled=\{frozen\}/)
   assert.ok(page.includes("t('supplierCashNoVat')"))
   const edit = read('src', 'components', 'supplierInvoices', 'SupplierInvoiceDialogs.tsx')
   assert.ok(edit.includes('disabled={saving || cash}'))
@@ -344,7 +352,6 @@ test('the copy: Arabic and English together, no hamza forms in the new Arabic', 
     'supplierCashDone',
     'supplierCashFailed',
     'supplierCashErrFixed',
-    'supplierCashErrOneUnit',
     'supplierCashErrDate',
     'supplierCashFootUnpaid',
     'supplierCashFootPaid',

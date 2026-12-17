@@ -6,12 +6,15 @@
 --     بعض معدات ال F و B, مش كلها» and «خلنا نحلها من صفحة فواتير الموردين
 --     بدون اضافة للمعدات او الموردين»: the choice is made on the supplier
 --     page, unit by unit; nothing is added to the equipment or the suppliers.
---   - «هي مفروض لكل معدة فاتورة», «البدون ضريبة بس»: ONE unit per entry, for
---     these only (a tax invoice keeps many units).
+--   - «البدون ضريبة بس»: for these units only. Asked whether each cash unit
+--     is its own entry: «لا خليها حسب تحديد الموظف» — ONE entry for the units
+--     ticked together, exactly as a tax invoice groups its units; separate
+--     entries are ticked and recorded separately. (This replaces his earlier
+--     «هي مفروض لكل معدة فاتورة», one unit per entry.)
 --   - «ليش مانخليهم في تاب لحالهم, نقدي؟», then «اعتمد في اللوكل»: a third tab
 --     «نقدي» beside «بانتظار الفوترة» and «المفوتر»; the ticked units of
 --     «بانتظار الفوترة» go there through «تسجيل نقدي» (a date, nothing else);
---     the program numbers each one; no VAT, no number typed, no file; a wrong
+--     the program numbers the entry; no VAT, no number typed, no file; a wrong
 --     entry is deleted and done again.
 --
 -- WHERE IT LIVES: an entry is a row of supplier_invoices with kind 'cash'
@@ -27,21 +30,23 @@
 -- B. supplier_cash_counters (a counter table, created_at only) and
 --    next_supplier_cash_number(year) → BF-<year>-0001 onwards (four digits
 --    at the least), as 0250's voucher counter.
--- C. create_supplier_cash_entries(p_month_ids uuid[], p_date date) RETURNS
---    integer — «تسجيل نقدي»: purchasing.manage; a non-empty list of distinct
---    record ids (invalid_items); every one exists (card_month_not_found);
---    the date (invalid_invoice_date: NULL or after the Saudi today). The
---    cards then the months are locked first, in the order of every hours
---    writer. Then, unit by unit in (card, month) order: the party of the
---    unit's supplier PO (none: card_month_no_supplier_po; internal or
---    alazani: card_month_owned; an internal supplier row:
---    supplier_invoice_internal_party; DETAIL = the record id), a cash entry
---    with the next number and vat_rate 0, its month put on it by 0239's
---    supplier_invoice_attach_months (every rule of a tax invoice: approved
---    hours, an approved PO, no missing-timesheet hold, priced, the
---    additional covered, not invoiced yet), the totals. One transaction: a
---    refused unit refuses them all (and no number is spent). Returns the
---    count.
+-- C. create_supplier_cash_entry(p_month_ids uuid[], p_date date) RETURNS
+--    uuid — «تسجيل نقدي»: ONE entry for the ticked units (the singular
+--    name says it). purchasing.manage; a non-empty list of distinct record
+--    ids (invalid_items); every one exists (card_month_not_found); the date
+--    (invalid_invoice_date: NULL or after the Saudi today). The cards then
+--    the months are locked first, in the order of every hours writer. The
+--    party is the supplier PO's of the first unit in (card, month) order
+--    (none: card_month_no_supplier_po; internal or alazani:
+--    card_month_owned; an internal supplier row:
+--    supplier_invoice_internal_party; DETAIL = the record id). Then one cash
+--    entry with the next number and vat_rate 0, ALL the months put on it by
+--    0239's supplier_invoice_attach_months (every rule of a tax invoice: one
+--    party — supplier_invoice_party_mismatch, DETAIL = the record id —
+--    approved hours, an approved PO, no missing-timesheet hold, priced, the
+--    additional covered, not invoiced yet; several months may go together,
+--    as on a tax invoice), the totals. One transaction: a refused unit
+--    refuses the entry (and no number is spent). Returns the entry's id.
 -- D. The guards (triggers, so 0239's writers keep their bodies):
 --    - supplier_invoices BEFORE UPDATE: the kind never changes
 --      (supplier_invoice_kind_fixed); a cash entry keeps its number
@@ -49,10 +54,9 @@
 --      and no supplier's amount (supplier_cash_no_amount). The date stays
 --      editable through update_supplier_invoice (the same number sent back
 --      passes).
---    - supplier_invoice_lines BEFORE INSERT OR UPDATE OF invoice_id: a cash
---      entry holds one unit (supplier_cash_one_unit; add_supplier_invoice_
---      months locks the invoice row first, so two adds wait for each other).
---      Removing its unit is 0239's supplier_invoice_empty already.
+--    - The units of a cash entry are added and removed as a tax invoice's
+--      (add_supplier_invoice_months / remove_supplier_invoice_months, 0239;
+--      the last one stays, supplier_invoice_empty).
 -- E. The readers (columns added at the END, the others unchanged):
 --    - supplier_invoice_list: kind.
 --    - supplier_dues_unit_months: supplier_invoice_kind (NULL off an
@@ -90,12 +94,12 @@
 --   card_month_no_supplier_po      55000  DETAIL = the record id
 --   card_month_owned               55000  DETAIL = the record id
 --   supplier_invoice_internal_party 55000 DETAIL = the record id
+--   supplier_invoice_party_mismatch 55000 DETAIL = the record id (attach)
 --   (and every refusal of supplier_invoice_attach_months, DETAIL = the id)
 --   supplier_invoice_kind_fixed    55000
 --   supplier_cash_number_fixed     55000
 --   supplier_cash_no_file          55000
 --   supplier_cash_no_amount        55000
---   supplier_cash_one_unit         55000  DETAIL = the entry's number
 --
 -- Rollout: apply, then deploy the page with «نقدي».
 -- ===========================================================================
@@ -112,7 +116,7 @@ ALTER TABLE public.supplier_invoices
     CHECK (kind <> 'cash' OR (vat_rate = 0 AND supplier_amount IS NULL AND file_path IS NULL));
 
 COMMENT ON COLUMN public.supplier_invoices.kind IS
-  '0256: ''tax'' — a supplier''s tax invoice recorded from outside the program (many units, the supplier''s number, VAT); ''cash'' «نقدي» — a unit paid without a tax invoice (owner 2026-12-17): one unit, a number given by the program (BF-<year>-NNNN, supplier_cash_counters), vat_rate 0, no supplier''s amount, no file (supplier_invoices_cash_check). Written only by create_supplier_cash_entries; never changes (supplier_invoice_kind_fixed).';
+  '0256: ''tax'' — a supplier''s tax invoice recorded from outside the program (many units, the supplier''s number, VAT); ''cash'' «نقدي» — units paid without a tax invoice (owner 2026-12-17): the units the employee ticks together, a number given by the program (BF-<year>-NNNN, supplier_cash_counters), vat_rate 0, no supplier''s amount, no file (supplier_invoices_cash_check). Written only by create_supplier_cash_entry; never changes (supplier_invoice_kind_fixed).';
 
 -- ===========================================================================
 -- B. The numbers of «نقدي»
@@ -152,29 +156,28 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.next_supplier_cash_number(integer) IS
-  '0256: the next number of «نقدي» for the year p_year, BF-<year>-0001 onwards (four digits at the least). Takes the year''s counter row, so a number is never given twice; a refused call rolls the counter back with it. Called by create_supplier_cash_entries only; not callable by clients.';
+  '0256: the next number of «نقدي» for the year p_year, BF-<year>-0001 onwards (four digits at the least). Takes the year''s counter row, so a number is never given twice; a refused call rolls the counter back with it. Called by create_supplier_cash_entry only; not callable by clients.';
 
 REVOKE ALL ON FUNCTION public.next_supplier_cash_number(integer) FROM PUBLIC, anon, authenticated;
 
 -- ===========================================================================
 -- C. «تسجيل نقدي»
 -- ===========================================================================
-CREATE FUNCTION public.create_supplier_cash_entries(
+CREATE FUNCTION public.create_supplier_cash_entry(
   p_month_ids uuid[],
   p_date date
 )
-RETURNS integer
+RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_found integer;
-  v_month record;
+  v_first uuid;
   v_po record;
   v_id uuid;
   v_number text;
-  v_count integer := 0;
 BEGIN
   PERFORM public.assert_purchasing_manage();
 
@@ -212,72 +215,71 @@ BEGIN
   ORDER BY m.equipment_card_id, m.month
   FOR UPDATE;
 
-  FOR v_month IN
-    SELECT m.id, m.equipment_card_id, m.month
-    FROM public.equipment_card_months m
-    WHERE m.id = ANY (p_month_ids)
-    ORDER BY m.equipment_card_id, m.month
-  LOOP
-    -- The party: the unit's supplier PO of the month.
-    SELECT sp.lessor_id, sp.owner_class, sp.is_internal,
-           COALESCE(ls.is_internal, false) AS lessor_internal
-    INTO v_po
-    FROM public.sales_card_months s
-    JOIN public.supplier_pos sp ON sp.id = s.supplier_po_id
-    LEFT JOIN public.lessors ls ON ls.id = sp.lessor_id
-    WHERE s.id = v_month.id;
-    IF NOT FOUND THEN
-      RAISE EXCEPTION 'card_month_no_supplier_po'
-        USING ERRCODE = '55000',
-              DETAIL = v_month.id::text,
-              HINT = 'The unit is on no supplier purchase order.';
-    END IF;
-    IF v_po.is_internal OR v_po.owner_class = 'alazani' THEN
-      RAISE EXCEPTION 'card_month_owned'
-        USING ERRCODE = '55000',
-              DETAIL = v_month.id::text,
-              HINT = 'Owned units have no supplier entry.';
-    END IF;
-    IF v_po.lessor_internal THEN
-      RAISE EXCEPTION 'supplier_invoice_internal_party'
-        USING ERRCODE = '55000',
-              DETAIL = v_month.id::text,
-              HINT = 'Owned units have no supplier entry.';
-    END IF;
+  -- The party: the supplier PO of the first unit; the attach refuses a unit
+  -- of another party (supplier_invoice_party_mismatch).
+  SELECT m.id INTO v_first
+  FROM public.equipment_card_months m
+  WHERE m.id = ANY (p_month_ids)
+  ORDER BY m.equipment_card_id, m.month
+  LIMIT 1;
 
-    v_number := public.next_supplier_cash_number(extract(year FROM p_date)::integer);
-    BEGIN
-      INSERT INTO public.supplier_invoices (
-        lessor_id, owner_class, invoice_number, invoice_date, supplier_amount,
-        vat_rate, kind, created_by
-      )
-      VALUES (
-        v_po.lessor_id, v_po.owner_class, v_number, p_date, NULL,
-        0, 'cash', auth.uid()
-      )
-      RETURNING id INTO v_id;
-    EXCEPTION WHEN unique_violation THEN
-      RAISE EXCEPTION 'supplier_invoice_number_taken'
-        USING ERRCODE = '23505',
-              DETAIL = v_number,
-              HINT = 'Another invoice of this supplier carries this number.';
-    END;
+  SELECT sp.lessor_id, sp.owner_class, sp.is_internal,
+         COALESCE(ls.is_internal, false) AS lessor_internal
+  INTO v_po
+  FROM public.sales_card_months s
+  JOIN public.supplier_pos sp ON sp.id = s.supplier_po_id
+  LEFT JOIN public.lessors ls ON ls.id = sp.lessor_id
+  WHERE s.id = v_first;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'card_month_no_supplier_po'
+      USING ERRCODE = '55000',
+            DETAIL = v_first::text,
+            HINT = 'The unit is on no supplier purchase order.';
+  END IF;
+  IF v_po.is_internal OR v_po.owner_class = 'alazani' THEN
+    RAISE EXCEPTION 'card_month_owned'
+      USING ERRCODE = '55000',
+            DETAIL = v_first::text,
+            HINT = 'Owned units have no supplier entry.';
+  END IF;
+  IF v_po.lessor_internal THEN
+    RAISE EXCEPTION 'supplier_invoice_internal_party'
+      USING ERRCODE = '55000',
+            DETAIL = v_first::text,
+            HINT = 'Owned units have no supplier entry.';
+  END IF;
 
-    PERFORM 1 FROM public.supplier_invoices i WHERE i.id = v_id FOR UPDATE;
-    PERFORM public.supplier_invoice_attach_months(v_id, ARRAY[v_month.id]);
-    PERFORM public.supplier_invoice_refresh_totals(v_id);
-    v_count := v_count + 1;
-  END LOOP;
+  v_number := public.next_supplier_cash_number(extract(year FROM p_date)::integer);
+  BEGIN
+    INSERT INTO public.supplier_invoices (
+      lessor_id, owner_class, invoice_number, invoice_date, supplier_amount,
+      vat_rate, kind, created_by
+    )
+    VALUES (
+      v_po.lessor_id, v_po.owner_class, v_number, p_date, NULL,
+      0, 'cash', auth.uid()
+    )
+    RETURNING id INTO v_id;
+  EXCEPTION WHEN unique_violation THEN
+    RAISE EXCEPTION 'supplier_invoice_number_taken'
+      USING ERRCODE = '23505',
+            DETAIL = v_number,
+            HINT = 'Another invoice of this supplier carries this number.';
+  END;
 
-  RETURN v_count;
+  PERFORM 1 FROM public.supplier_invoices i WHERE i.id = v_id FOR UPDATE;
+  PERFORM public.supplier_invoice_attach_months(v_id, p_month_ids);
+  PERFORM public.supplier_invoice_refresh_totals(v_id);
+
+  RETURN v_id;
 END;
 $$;
 
-COMMENT ON FUNCTION public.create_supplier_cash_entries(uuid[], date) IS
-  '0256: «تسجيل نقدي» (owner 2026-12-17) — one «نقدي» entry per given month record: a supplier_invoices row of kind cash with the next BF-<year of p_date>-NNNN number, vat_rate 0, the party of the unit''s supplier PO, and the month put on it by supplier_invoice_attach_months (every rule of a tax invoice). purchasing.manage; invalid_items; card_month_not_found; invalid_invoice_date (NULL or after the Saudi today); card_month_no_supplier_po, card_month_owned, supplier_invoice_internal_party (DETAIL = the record id). Locks the cards then the months first. One transaction: a refused unit refuses all. Returns the count.';
+COMMENT ON FUNCTION public.create_supplier_cash_entry(uuid[], date) IS
+  '0256: «تسجيل نقدي» (owner 2026-12-17, «لا خليها حسب تحديد الموظف») — ONE «نقدي» entry for the given month records together, as a tax invoice groups its units: a supplier_invoices row of kind cash with the next BF-<year of p_date>-NNNN number, vat_rate 0, the party of the first unit''s supplier PO (in card, month order), and every month put on it by supplier_invoice_attach_months (every rule of a tax invoice, one party included). purchasing.manage; invalid_items; card_month_not_found; invalid_invoice_date (NULL or after the Saudi today); card_month_no_supplier_po, card_month_owned, supplier_invoice_internal_party (DETAIL = the record id). Locks the cards then the months first. One transaction: a refused unit refuses the entry. Returns the entry''s id.';
 
-REVOKE ALL ON FUNCTION public.create_supplier_cash_entries(uuid[], date) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.create_supplier_cash_entries(uuid[], date) TO authenticated;
+REVOKE ALL ON FUNCTION public.create_supplier_cash_entry(uuid[], date) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.create_supplier_cash_entry(uuid[], date) TO authenticated;
 
 -- ===========================================================================
 -- D. The guards
@@ -322,42 +324,6 @@ REVOKE ALL ON FUNCTION public.guard_supplier_invoice_kind() FROM PUBLIC, anon, a
 CREATE TRIGGER supplier_invoices_kind_guard
   BEFORE UPDATE ON public.supplier_invoices
   FOR EACH ROW EXECUTE FUNCTION public.guard_supplier_invoice_kind();
-
-CREATE FUNCTION public.guard_supplier_cash_one_unit()
-RETURNS trigger
-LANGUAGE plpgsql
-SET search_path = public, pg_temp
-AS $$
-DECLARE
-  v_invoice record;
-BEGIN
-  IF TG_OP = 'UPDATE' AND NEW.invoice_id IS NOT DISTINCT FROM OLD.invoice_id THEN
-    RETURN NEW;
-  END IF;
-  SELECT i.kind, i.invoice_number INTO v_invoice
-  FROM public.supplier_invoices i
-  WHERE i.id = NEW.invoice_id;
-  IF v_invoice.kind = 'cash' AND EXISTS (
-    SELECT 1 FROM public.supplier_invoice_lines l
-    WHERE l.invoice_id = NEW.invoice_id AND l.id IS DISTINCT FROM NEW.id
-  ) THEN
-    RAISE EXCEPTION 'supplier_cash_one_unit'
-      USING ERRCODE = '55000',
-            DETAIL = v_invoice.invoice_number,
-            HINT = 'A cash entry holds one unit.';
-  END IF;
-  RETURN NEW;
-END;
-$$;
-
-COMMENT ON FUNCTION public.guard_supplier_cash_one_unit() IS
-  '0256: BEFORE INSERT OR UPDATE OF invoice_id on supplier_invoice_lines — a cash entry («نقدي») holds one unit (supplier_cash_one_unit, DETAIL = its number). The writers lock the invoice row first, so two adds wait for each other.';
-
-REVOKE ALL ON FUNCTION public.guard_supplier_cash_one_unit() FROM PUBLIC, anon, authenticated;
-
-CREATE TRIGGER supplier_invoice_lines_cash_one_unit
-  BEFORE INSERT OR UPDATE OF invoice_id ON public.supplier_invoice_lines
-  FOR EACH ROW EXECUTE FUNCTION public.guard_supplier_cash_one_unit();
 
 -- ===========================================================================
 -- E. The readers
@@ -434,7 +400,7 @@ LEFT JOIN public.profile_names ppn ON ppn.id = i.paid_by
 LEFT JOIN public.profile_names hpn ON hpn.id = i.held_by;
 
 COMMENT ON COLUMN public.supplier_invoice_list.kind IS
-  '0256: tax — a supplier''s tax invoice; cash — a «نقدي» entry (one unit, a program number, no VAT, no file).';
+  '0256: tax — a supplier''s tax invoice; cash — a «نقدي» entry (the units ticked together, a program number, no VAT, no file).';
 
 -- E2. The supplier page's unit-months: 0246's columns, then the kind of the
 -- row's supplier invoice.

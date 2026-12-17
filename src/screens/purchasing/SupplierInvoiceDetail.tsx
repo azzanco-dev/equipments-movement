@@ -261,24 +261,21 @@ function SupplierInvoiceDetailInner({
         >
           {t('supplierInvEdit')}
         </DropdownMenuItem>
-        {!cash && (
-          <DropdownMenuItem
-            icon={<ListPlus size={15} />}
-            disabled={frozen}
-            onSelect={() => open('add')}
-          >
-            {t('supplierInvAddUnits')}
-          </DropdownMenuItem>
-        )}
-        {!cash && (
-          <DropdownMenuItem
-            icon={<ListMinus size={15} />}
-            disabled={frozen || lines.length < 2}
-            onSelect={() => open('remove')}
-          >
-            {t('supplierInvRemoveUnits')}
-          </DropdownMenuItem>
-        )}
+        {/* A «نقدي» entry groups its units as a tax invoice (0256). */}
+        <DropdownMenuItem
+          icon={<ListPlus size={15} />}
+          disabled={frozen}
+          onSelect={() => open('add')}
+        >
+          {t('supplierInvAddUnits')}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          icon={<ListMinus size={15} />}
+          disabled={frozen || lines.length < 2}
+          onSelect={() => open('remove')}
+        >
+          {t('supplierInvRemoveUnits')}
+        </DropdownMenuItem>
         <DropdownMenuItem
           icon={<Trash2 size={15} />}
           tone="danger"

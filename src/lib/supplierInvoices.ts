@@ -382,13 +382,13 @@ export function canSelect(row: SupplierWaitingRow): boolean {
   return status === 'ready' || status === 'additional_missing'
 }
 
-/** The selection bar's actions: «تسجيل فاتورة المورد» needs one supplier
- *  and every ticked row ready; «طباعة مستخلص» one supplier; «تسجيل نقدي»
- *  (0256) every ticked row ready, of any suppliers (one entry per unit). */
+/** The selection bar's actions: «تسجيل فاتورة المورد» and «تسجيل نقدي»
+ *  (0256: ONE entry for the ticked units, «لا خليها حسب تحديد الموظف») need
+ *  one supplier and every ticked row ready; «طباعة مستخلص» one supplier. */
 export function selectionActions(rows: readonly SupplierWaitingRow[]): {
   register: 'ok' | 'mixed' | 'not_ready'
   print: 'ok' | 'mixed'
-  cash: 'ok' | 'not_ready'
+  cash: 'ok' | 'mixed' | 'not_ready'
 } {
   const parties = new Set(rows.map(partyKeyOf))
   const mixed = parties.size > 1
@@ -396,7 +396,7 @@ export function selectionActions(rows: readonly SupplierWaitingRow[]): {
   return {
     register: mixed ? 'mixed' : ready ? 'ok' : 'not_ready',
     print: mixed ? 'mixed' : 'ok',
-    cash: ready ? 'ok' : 'not_ready',
+    cash: mixed ? 'mixed' : ready ? 'ok' : 'not_ready',
   }
 }
 
@@ -1810,12 +1810,11 @@ export const SUPPLIER_INVOICE_ERROR_MESSAGES: Readonly<
   invalid_file: 'supplierInvErrFile',
   // 0246: a paid invoice is frozen (DETAIL = its number).
   supplier_invoice_paid: 'supplierInvErrPaid',
-  // 0256: «نقدي» keeps its program number, one unit, no file, no amount.
+  // 0256: «نقدي» keeps its program number, no file, no amount.
   supplier_invoice_kind_fixed: 'supplierCashErrFixed',
   supplier_cash_number_fixed: 'supplierCashErrFixed',
   supplier_cash_no_file: 'supplierCashErrFixed',
   supplier_cash_no_amount: 'supplierCashErrFixed',
-  supplier_cash_one_unit: 'supplierCashErrOneUnit',
 }
 
 /** The refusals after which the list of units is read again (another user

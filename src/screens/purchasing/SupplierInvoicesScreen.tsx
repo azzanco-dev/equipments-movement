@@ -1823,9 +1823,19 @@ function SupplierDuesScreen({
                 >
                   {t('sheetShareWhatsapp')}
                 </Button>
-                {/* «تسجيل نقدي» (0256): any suppliers, every unit ready. */}
+                {/* «تسجيل نقدي» (0256): ONE entry for the ticked units of
+                    one supplier, every unit ready (as a tax invoice). */}
                 {canCreate &&
-                  (actions.cash === 'ok' ? (
+                  (actions.cash === 'mixed' ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      icon={<Banknote size={14} aria-hidden="true" />}
+                      disabled
+                    >
+                      {t('supplierCashRegister')}
+                    </Button>
+                  ) : actions.cash === 'ok' ? (
                     <Button
                       variant="outline"
                       size="sm"
@@ -1936,9 +1946,10 @@ function SupplierDuesScreen({
         onOpenChange={setCashOpen}
         monthIds={[...selected.keys()]}
         total={summary.total}
-        suppliers={summary.parties.length}
+        supplier={picked[0] ? partyNameOf(picked[0], t) : ''}
         codeOf={codeOf}
-        onDone={(count) => {
+        onDone={() => {
+          const count = selected.size
           setCashOpen(false)
           setSelected(new Map())
           toast({
