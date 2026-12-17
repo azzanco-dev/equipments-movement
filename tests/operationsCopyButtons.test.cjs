@@ -222,14 +222,17 @@ test('«فاتورة جديدة»: supplier, company number, contract PO with co
   assert.match(card, /companyNumber=\{row\.contractor_equipment_code\}/)
   assert.match(card, /contractNumber=\{row\.client_po_number\}/)
   assert.match(card, /row\.equipment_lessor_name\?\.trim\(\) \|\|/)
-  assert.match(card, /<th className=\{HEAD\}>\{t\('salesInvoicePrice'\)\}<\/th>/)
+  // 2026-12-17: «الوحدة» after the month and «سعر الوحدة» in place of
+  // «السعر»; a month or week price stays under the unit price.
+  assert.match(card, /<th className=\{HEAD\}>\{t\('salesInvoiceRateUnit'\)\}<\/th>\s+<th className=\{HEAD\}>\{t\('salesInvoiceHours'\)\}<\/th>\s+<th className=\{HEAD\}>\{t\('salesInvoiceUnitPrice'\)\}<\/th>/)
+  assert.match(card, /const unitPrice = invoiceUnitPrice\(row\)/)
   assert.match(
     card,
     /<SalePrice\s+value=\{row\.effective_client_price\}\s+unit=\{row\.effective_client_price_unit\}/,
   )
-  // Six columns after the box: the full-width rows under a month follow.
-  assert.equal((card.match(/colSpan=\{6\}/g) ?? []).length, 2)
-  assert.doesNotMatch(card, /colSpan=\{5\}/)
+  // Seven columns after the box: the full-width rows under a month follow.
+  assert.equal((card.match(/colSpan=\{7\}/g) ?? []).length, 2)
+  assert.doesNotMatch(card, /colSpan=\{[56]\}/)
   // The invoice's own page keeps the short identity.
   assert.doesNotMatch(
     read('src/components/salesInvoices/SalesInvoiceLinesCard.tsx'),

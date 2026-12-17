@@ -27,6 +27,7 @@ import { localizedName } from '@/lib/localizedName'
 import {
   invoiceMonthBlock,
   invoiceMonthShort,
+  invoiceUnitPrice,
   isHeldMonth,
   needsHoldReason,
   SALES_INVOICE_HOLD_NOTE_MAX,
@@ -148,7 +149,7 @@ export function InvoiceableMonthsCard({
             </p>
           )}
           <div className="overflow-x-auto rounded-lg border" data-field="rows">
-            <table className="w-full min-w-[820px] border-collapse">
+            <table className="w-full min-w-[880px] border-collapse">
               <caption className="sr-only">
                 {t('salesInvoiceReadyUnits')}
               </caption>
@@ -160,8 +161,9 @@ export function InvoiceableMonthsCard({
                   <th className={HEAD}>{t('salesInvoiceUnit')}</th>
                   <th className={HEAD}>{t('salesInvoiceProject')}</th>
                   <th className={HEAD}>{t('salesInvoiceMonth')}</th>
+                  <th className={HEAD}>{t('salesInvoiceRateUnit')}</th>
                   <th className={HEAD}>{t('salesInvoiceHours')}</th>
-                  <th className={HEAD}>{t('salesInvoicePrice')}</th>
+                  <th className={HEAD}>{t('salesInvoiceUnitPrice')}</th>
                   <th className={cn(HEAD, 'w-36 text-end')}>
                     {t('salesInvoiceAmount')}
                   </th>
@@ -171,6 +173,7 @@ export function InvoiceableMonthsCard({
                 {rows.map((row) => {
                   const choice = choices[row.id]
                   const block = invoiceMonthBlock(row)
+                  const unitPrice = invoiceUnitPrice(row)
                   const held = isHeldMonth(row)
                   const isTicked = !block && Boolean(choice?.ticked)
                   const locked = Boolean(block) || !canApprove
@@ -244,6 +247,20 @@ export function InvoiceableMonthsCard({
                         <td className={cn(CELL, 'whitespace-nowrap')}>
                           {invoiceMonthShort(row.month, lang)}
                         </td>
+                        {/* Owner 2026-12-17 («اعرض الوحدة وسعر الوحدة»): the
+                            hour for an hour or month price, the day for a day
+                            or week price, as on the supplier «مستخلص». */}
+                        <td className={cn(CELL, 'whitespace-nowrap')}>
+                          {unitPrice.unit ? (
+                            t(
+                              unitPrice.unit === 'day'
+                                ? 'salesInvoiceUnitDay'
+                                : 'salesInvoiceUnitHour',
+                            )
+                          ) : (
+                            <span className="text-muted">—</span>
+                          )}
+                        </td>
                         <td className={CELL}>
                           <InvoiceQuantity
                             hours={row.hours}
@@ -256,18 +273,32 @@ export function InvoiceableMonthsCard({
                             amount={row.client_additional_amount}
                           />
                         </td>
-                        {/* Owner 2026-12-12 («برضه اضف سعر الساعة»): the
-                            client's price with its unit («/ ساعة»). */}
+                        {/* «سعر الوحدة» (owner 2026-12-17): the price of one
+                            hour or day; a month or week price stays under it
+                            with its unit («/ شهر»), the source of the figure
+                            (owner 2026-12-12, «برضه اضف سعر الساعة»). */}
                         <td className={cn(CELL, 'whitespace-nowrap')}>
                           {row.effective_client_price === null ||
                           row.effective_client_price === undefined ||
                           row.effective_client_price === '' ? (
                             <span className="text-muted">—</span>
                           ) : (
-                            <SalePrice
-                              value={row.effective_client_price}
-                              unit={row.effective_client_price_unit}
-                            />
+                            <span className="flex flex-col items-start gap-0.5">
+                              {unitPrice.price === null ? (
+                                <span className="text-muted">—</span>
+                              ) : (
+                                <Price value={unitPrice.price} />
+                              )}
+                              {row.effective_client_price_unit !== 'hour' &&
+                                row.effective_client_price_unit !== 'day' && (
+                                  <span className="text-xs text-muted">
+                                    <SalePrice
+                                      value={row.effective_client_price}
+                                      unit={row.effective_client_price_unit}
+                                    />
+                                  </span>
+                                )}
+                            </span>
                           )}
                         </td>
                         <td className={cn(CELL, 'w-36 text-end')}>
@@ -301,7 +332,7 @@ export function InvoiceableMonthsCard({
                       {held && !isTicked && (
                         <tr className="bg-surface-hover/60">
                           <td />
-                          <td colSpan={6} className="px-3 pb-2 text-xs text-muted">
+                          <td colSpan={7} className="px-3 pb-2 text-xs text-muted">
                             {t('salesInvoiceHeldReason').replace(
                               '{reason}',
                               (lang === 'ar'
@@ -320,7 +351,7 @@ export function InvoiceableMonthsCard({
                       {needsReason && choice && (
                         <tr className="bg-surface-hover/60">
                           <td />
-                          <td colSpan={6} className="space-y-2 px-3 pb-3">
+                          <td colSpan={7} className="space-y-2 px-3 pb-3">
                             <p className="text-xs text-muted">
                               {t('salesInvoiceOutsideHint')}
                             </p>

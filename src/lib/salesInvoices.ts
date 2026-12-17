@@ -174,6 +174,9 @@ export interface InvoiceableMonth {
   client_due_basic: number | string | null
   client_due_additional: number | string | null
   client_due_total: number | string | null
+  /** The standard hours the client's due divides a month price by (the
+   *  contract's, else the month's; `sales_card_months`). */
+  due_standard_hours?: number | string | null
   additional_pct_missing: boolean | null
   /** ready, or held (a ready month with a hold). */
   display_status: string
@@ -190,6 +193,35 @@ export interface InvoiceableMonth {
   contractor_equipment_code: string | null
   equipment_lessor_name: string | null
   equipment_ownership_status: OwnershipStatus | null
+}
+
+/**
+ * «الوحدة» and «سعر الوحدة» of a unit-month on «فاتورة جديدة» (owner
+ * 2026-12-17, «في صفحة انشاء فاتورة المبيعات في صف المعدة اعرض الوحدة وسعر
+ * الوحدة»), as on the supplier «مستخلص»: the unit is the hour for an hour or
+ * month price and the day for a day or week price; the unit price is the
+ * price of one of them — an hour or day price as is, a month price ÷ the
+ * standard hours the due divides by, a week price ÷ 7 — to two decimals.
+ * Null when there is no price, or a month price has no standard hours. It
+ * is shown only: the amount stays the stored due.
+ */
+export function invoiceUnitPrice(
+  row: Pick<
+    InvoiceableMonth,
+    'effective_client_price' | 'effective_client_price_unit' | 'due_standard_hours'
+  >,
+): { unit: 'hour' | 'day' | null; price: number | null } {
+  const unit = row.effective_client_price_unit
+  const kind = unit === 'hour' || unit === 'month' ? 'hour' : unit === 'day' || unit === 'week' ? 'day' : null
+  const raw = row.effective_client_price
+  const price = raw === null || raw === undefined || raw === '' ? null : Number(raw)
+  if (price === null || !Number.isFinite(price) || kind === null) return { unit: kind, price: null }
+  const round2 = (value: number) => Math.round(value * 100) / 100
+  if (unit === 'hour' || unit === 'day') return { unit: kind, price: round2(price) }
+  if (unit === 'week') return { unit: kind, price: round2(price / 7) }
+  const std = row.due_standard_hours
+  const hours = std === null || std === undefined || std === '' ? null : Number(std)
+  return { unit: kind, price: hours !== null && Number.isFinite(hours) && hours > 0 ? round2(price / hours) : null }
 }
 
 /** Why a month cannot be invoiced now, or null: no client rent («تحتاج
