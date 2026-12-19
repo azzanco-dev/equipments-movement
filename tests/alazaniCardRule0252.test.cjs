@@ -73,7 +73,9 @@ test('the file: its own version after 0251, LF only, the closing guard and NOTIF
   // Plain $$ quoting only.
   assert.ok(!/\$[a-z_]+\$/i.test(CODE.replace(/\$\$/g, '')))
   // No applied migration edited: nothing but this file mentions 0252 objects.
-  for (const f of files.filter((x) => x !== FILE)) {
+  // 0258 (group «ا» of the split visits) writes the table as data.
+  const LATER_USERS = ['20261219120000_0258_merge_split_visits_group_a.sql']
+  for (const f of files.filter((x) => x !== FILE && !LATER_USERS.includes(x))) {
     assert.ok(!read(f).includes('equipment_card_visits'), f)
   }
 })
