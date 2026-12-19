@@ -320,6 +320,9 @@ test('the page: the third tab, the sixth card, «تسجيل نقدي» in the ba
   assert.ok(screen.includes('{tabCount(counts?.cash)}'))
   assert.ok(screen.includes("xl:grid-cols-6"))
   assert.ok(screen.includes('value={<Price value={stats?.cash_amount ?? 0} />}'))
+  // Its units under the amount (owner 2026-12-19, «في كرت النقدي اضف عدد المعدات»).
+  assert.match(screen, /<span className="block">\s*\{unitsWords\(stats\.cash_units, lang\)\}\s*<\/span>\s*<CashFootLine\s+template=\{t\('supplierCashFootUnpaid'\)\}/)
+  assert.ok(screen.includes('footLines={stats && Number(stats.cash_held_amount) > 0 ? 4 : 3}'))
   assert.ok(screen.includes("actions.cash === 'ok'"))
   assert.ok(screen.includes("actions.cash === 'mixed'"))
   assert.ok(screen.includes('supplier={picked[0] ? partyNameOf(picked[0], t) : \'\'}'))

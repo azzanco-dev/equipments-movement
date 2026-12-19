@@ -1451,19 +1451,23 @@ function SupplierDuesScreen({
         />
       ))}
       {/* 0256 «نقدي» (owner 2026-12-17): the month's cash entries, no VAT,
-          with what waits and what is paid under it; the three payment cards
-          before it count the tax invoices only. */}
+          their units (owner 2026-12-19, «في كرت النقدي اضف عدد المعدات»),
+          then what waits and what is paid; the three payment cards before
+          it count the tax invoices only. */}
       <FigureCard
         tone="neutral"
         icon={<Banknote />}
         title={t('supplierCashTab')}
         loading={!stats}
-        footLines={stats && Number(stats.cash_held_amount) > 0 ? 3 : 2}
+        footLines={stats && Number(stats.cash_held_amount) > 0 ? 4 : 3}
         valueClassName={STRIP_AMOUNT}
         value={<Price value={stats?.cash_amount ?? 0} />}
         foot={
           stats ? (
             <>
+              <span className="block">
+                {unitsWords(stats.cash_units, lang)}
+              </span>
               <CashFootLine
                 template={t('supplierCashFootUnpaid')}
                 amount={stats.cash_unpaid_amount}
