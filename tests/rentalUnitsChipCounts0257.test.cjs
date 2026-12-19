@@ -80,18 +80,13 @@ test('one new sql function: STABLE, SECURITY INVOKER, no SET clause, authenticat
 
 test('the row: five chips then the same five with has_client_po = false, one pass over the view', () => {
   const body = CODE.slice(CODE.indexOf('AS $$'), CODE.lastIndexOf('$$;'))
-  // One FROM (the IS DISTINCT FROM of no_supplier_price aside).
-  assert.equal((body.match(/(?<!DISTINCT )\bFROM\b/g) || []).length, 1)
-  // The base: a supplier PO line or an Al-Azani card (0252, owner 2026-12-19).
-  assert.match(
-    body,
-    /FROM public\.sales_equipment_cards c WHERE \(c\.supplier_line_id IS NOT NULL OR c\.equipment_ownership_status = 'alazani'\) AND/,
-  )
+  assert.equal((body.match(/\bFROM\b/g) || []).length, 1)
+  assert.match(body, /FROM public\.sales_equipment_cards c WHERE c\.supplier_line_id IS NOT NULL/)
   const fill = (rest) => `count(*) FILTER (WHERE ${rest})`
   const chips = [
-    "c.pricing_status = 'draft' AND (c.supplier_price IS NOT NULL OR c.equipment_ownership_status = 'alazani') AND c.effective_client_price IS NULL",
-    "c.pricing_status = 'draft' AND c.supplier_price IS NULL AND c.equipment_ownership_status IS DISTINCT FROM 'alazani'",
-    "c.pricing_status = 'draft' AND (c.supplier_price IS NOT NULL OR c.equipment_ownership_status = 'alazani') AND c.effective_client_price IS NOT NULL",
+    "c.pricing_status = 'draft' AND c.supplier_price IS NOT NULL AND c.effective_client_price IS NULL",
+    "c.pricing_status = 'draft' AND c.supplier_price IS NULL",
+    "c.pricing_status = 'draft' AND c.supplier_price IS NOT NULL AND c.effective_client_price IS NOT NULL",
     "c.pricing_status = 'approved'",
   ]
   for (const chip of chips) {

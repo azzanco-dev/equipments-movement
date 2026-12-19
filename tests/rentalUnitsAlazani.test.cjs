@@ -3,8 +3,9 @@
 // Al-Azani card is made at the entry with NO supplier PO line, and it is
 // approved on its client price alone; the list needed a supplier line, so it
 // hid them. The base condition is now «a supplier line OR an Al-Azani card»,
-// the chips never wait for an Al-Azani card's supplier price, migration 0257
-// counts exactly the screen's conditions, and the wide card shows no supplier
+// the chips never wait for an Al-Azani card's supplier price, migration 0259
+// (0257's chip reader replaced; 0257 itself is applied and untouched) counts
+// exactly the screen's conditions, and the wide card shows no supplier
 // price, margin or supplier PO for such a card.
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
@@ -17,9 +18,13 @@ const ROOT = path.join(__dirname, '..')
 const read = (...parts) =>
   fs.readFileSync(path.join(ROOT, ...parts), 'utf8').replace(/\r\n/g, '\n')
 const squash = (s) => s.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ').trim()
-const SQL = squash(
-  read('supabase', 'migrations', '20261219100000_0257_rental_units_chip_counts.sql'),
-)
+const DIR = path.join(ROOT, 'supabase', 'migrations')
+const FILE = '20261219140000_0259_rental_units_chip_counts_alazani.sql'
+const FILE_0257 = '20261219100000_0257_rental_units_chip_counts.sql'
+const RAW = fs.readFileSync(path.join(DIR, FILE), 'utf8')
+const SQL = squash(RAW)
+const SQL_0257 = squash(fs.readFileSync(path.join(DIR, FILE_0257), 'utf8'))
+const SIG = 'text, text, text[], uuid[], uuid[], uuid[]'
 const LIST = read('src', 'components', 'sales', 'RentalUnitsList.tsx')
 const TRANSLATIONS = read('src', 'i18n', 'translations.ts')
 
@@ -116,7 +121,39 @@ test('the list holds every supplier-line card and every Al-Azani card, nothing e
   assert.equal(count(alazani, 'no_supplier_price'), 0)
 })
 
-// --- 0257 counts exactly the screen's conditions ---------------------------------------
+// --- 0259 replaces 0257's reader and counts exactly the screen's conditions -------------
+
+test('0259: after 0257, LF only, one CREATE OR REPLACE with 0257\'s head, grants repeated', () => {
+  const files = fs.readdirSync(DIR).sort()
+  assert.ok(files.indexOf(FILE) > files.indexOf(FILE_0257))
+  assert.ok(!RAW.includes('\r'))
+  assert.ok(SQL.endsWith("NOTIFY pgrst, 'reload schema';"))
+  assert.equal((SQL.match(/\bCREATE\b/g) || []).length, 1)
+  assert.ok(!/\b(DROP|ALTER|TRIGGER|POLICY|INSERT|UPDATE|DELETE|SECURITY DEFINER)\b/.test(SQL))
+  // The head (signature, defaults, return type, language, volatility,
+  // security, no SET clause) is 0257's word for word.
+  const head = (code, create) => {
+    const from = code.indexOf(create)
+    return code.slice(from + create.length, code.indexOf(' AS $$', from))
+  }
+  const head0259 = head(SQL, 'CREATE OR REPLACE FUNCTION public.rental_units_chip_counts(')
+  assert.equal(head0259, head(SQL_0257, 'CREATE FUNCTION public.rental_units_chip_counts('))
+  assert.match(head0259, /LANGUAGE sql STABLE SECURITY INVOKER$/)
+  assert.doesNotMatch(head0259, /\bSET\b/)
+  assert.ok(
+    SQL.includes(
+      `REVOKE ALL ON FUNCTION public.rental_units_chip_counts(${SIG}) FROM PUBLIC, anon; GRANT EXECUTE ON FUNCTION public.rental_units_chip_counts(${SIG}) TO authenticated;`,
+    ),
+  )
+  assert.ok(SQL.includes(`COMMENT ON FUNCTION public.rental_units_chip_counts(${SIG}) IS '0257 / 0259:`))
+  // The search and the four filters are 0257's, word for word.
+  const tail = (code) => {
+    const body = code.slice(code.indexOf('AS $$'), code.lastIndexOf('$$;'))
+    return body.slice(body.indexOf(' AND ( p_search IS NULL'))
+  }
+  assert.ok(tail(SQL).length > 200)
+  assert.equal(tail(SQL), tail(SQL_0257))
+})
 
 const sqlOf = (t) => {
   if (t.test === 'any') {
@@ -134,7 +171,7 @@ const sqlOf = (t) => {
     : `c.${t.column} = '${t.value}'`
 }
 
-test('0257: the WHERE is the base condition and every FILTER is a chip of the screen', () => {
+test('0259: the WHERE is the base condition and every FILTER is a chip of the screen', () => {
   const base = lib.RENTAL_UNITS_BASE_CONDITIONS.map(sqlOf).join(' AND ')
   assert.ok(SQL.includes(`FROM public.sales_equipment_cards c WHERE ${base} AND`), base)
   const n = lib.RENTAL_UNITS_BASE_CONDITIONS.length

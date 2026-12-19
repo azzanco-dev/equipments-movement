@@ -286,7 +286,8 @@ export const RENTAL_UNITS_BASE_CONDITIONS: readonly RentalUnitsCondition[] = [
  * - the toggle «بدون عقد تاجير»: no OPEN contract (`has_client_po = false`),
  *   combined with any chip.
  *
- * Migration 0257 (`rental_units_chip_counts`) counts the same conditions.
+ * Migration 0259 (`rental_units_chip_counts`, replacing 0257's) counts the
+ * same conditions.
  */
 export function rentalUnitsConditions(
   chip: RentalUnitsChip,
