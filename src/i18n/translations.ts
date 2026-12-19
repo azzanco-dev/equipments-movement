@@ -68,6 +68,10 @@ export const translations = {
     previousDriver: 'السائق السابق',
     noDriverChanges: 'لم يتغير السائق خلال هذه الزيارة.',
     driverChangeFailed: 'تعذر تغيير السائق. تحقق أن الزيارة ما زالت مفتوحة.',
+    driverChangeFailedNewDriverSaved:
+      'السائق الجديد مضاف الى السائقين، لكن تعذر تغيير السائق. تحقق ان الزيارة ما زالت مفتوحة واحفظ مرة اخرى.',
+    driverChangeQuickDriverFailed: 'تعذر اضافة السائق، حاول مرة اخرى.',
+    driverChangeNewDriverReady: 'السائق الجديد مضاف، احفظ لتغيير السائق.',
     entryDriver: 'سائق الدخول',
     exitDriver: 'سائق الخروج',
     workshopPhotoRequired: 'يجب إرفاق صورة واحدة على الأقل لحركة الورشة.',
@@ -5215,6 +5219,11 @@ export const translations = {
     noDriverChanges: 'The driver was not changed during this visit.',
     driverChangeFailed:
       'Could not change the driver. Confirm the visit is still open.',
+    driverChangeFailedNewDriverSaved:
+      'The new driver is added to the drivers, but the driver could not be changed. Confirm the visit is still open and save again.',
+    driverChangeQuickDriverFailed: 'Could not add the driver. Try again.',
+    driverChangeNewDriverReady:
+      'The new driver is added. Save to change the driver.',
     entryDriver: 'Entry driver',
     exitDriver: 'Exit driver',
     workshopPhotoRequired:

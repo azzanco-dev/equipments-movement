@@ -7,6 +7,7 @@ import { useAuth } from '@/auth/AuthContext'
 import { usePermissions } from '@/auth/PermissionsContext'
 import {
   movementDetailActions,
+  movementFormActions,
   movementSkeletonShape,
   photoViewerFor,
 } from '@/lib/actionPermissions'
@@ -32,6 +33,7 @@ import type {
   Company,
   Project,
   EntryExitPhoto,
+  Driver,
   MovementDriverChange,
 } from '@/lib/types'
 import { AsyncSearchSelect } from '@/components/AsyncSearchSelect'
@@ -40,10 +42,26 @@ import { buildSearchFilter, DRIVER_SEARCH_FIELDS } from '@/lib/search'
 import { unwrapRows } from '@/lib/supabaseResult'
 import type { TranslationKey } from '@/i18n/translations'
 import {
+  clearFieldErrors,
   driverChangeFormSchema,
   focusFieldControl,
+  focusFirstError,
+  hasErrors,
+  normalizeQuickNumber,
   validateWithSchema,
+  type FieldErrors,
 } from '@/lib/formValidation'
+import {
+  QUICK_DRIVER_FIELD_ORDER,
+  quickDriverSaveFieldErrors,
+  validateQuickDriverForm,
+  type QuickDriverFormValues,
+} from '@/lib/driverForm'
+import {
+  EMPTY_QUICK_DRIVER,
+  QuickDriverForm,
+} from '@/components/movement/QuickDriverForm'
+import { driverOption } from '@/lib/driverOptions'
 import { formatDate, formatDateTime } from '@/lib/dateFormat'
 import { formatElapsedDuration } from '@/lib/duration'
 import { localizedName } from '@/lib/localizedName'
@@ -212,6 +230,20 @@ function MovementDetailInner({
   const [driverChangeError, setDriverChangeError] = useState<string | null>(
     null,
   )
+  // Owner 2026-12-19 «اضافة سائق جديد في تغيير السائق»: the entry form's quick
+  // driver create, inside the change panel. The new driver is selected in the
+  // field; the change itself is still saved only by the panel's «حفظ».
+  const [quickDriver, setQuickDriver] = useState(EMPTY_QUICK_DRIVER)
+  const [quickDriverErrors, setQuickDriverErrors] = useState<
+    FieldErrors<QuickDriverFormValues>
+  >({})
+  const [quickDriverSaving, setQuickDriverSaving] = useState(false)
+  const [quickDriverError, setQuickDriverError] = useState<string | null>(null)
+  // The driver this panel created, so a failed change says the driver stays.
+  const [quickCreatedDriverId, setQuickCreatedDriverId] = useState<
+    string | null
+  >(null)
+  const quickDriverRef = useRef<HTMLDivElement>(null)
   // wave6-J3/J4 — the single admin correction dialog and the admin delete,
   // behind the header menu (migrations 0104/0105).
   const router = useRouter()
@@ -583,14 +615,78 @@ function MovementDetailInner({
         setDriverChangeFieldError('driverChangeSameDriver')
       else if (message.includes('invalid_driver_id'))
         setDriverChangeFieldError('movementAdminInvalidDriver')
-      else setDriverChangeError(t('driverChangeFailed'))
+      // The quick-created driver is a saved record: never report it lost.
+      else
+        setDriverChangeError(
+          t(
+            quickCreatedDriverId && quickCreatedDriverId === newDriverId
+              ? 'driverChangeFailedNewDriverSaved'
+              : 'driverChangeFailed',
+          ),
+        )
       return
     }
+    closeDriverChange()
+    await fetchData()
+  }
+
+  const resetQuickDriver = () => {
+    setQuickDriver(EMPTY_QUICK_DRIVER)
+    setQuickDriverErrors({})
+    setQuickDriverError(null)
+  }
+
+  const closeDriverChange = () => {
     setDriverChangeOpen(false)
     setNewDriverId('')
     setNewDriverOption(null)
     setDriverChangeNote('')
-    await fetchData()
+    setDriverChangeError(null)
+    setQuickCreatedDriverId(null)
+    resetQuickDriver()
+  }
+
+  // Same call as the movement entry form: `quick_create_driver` (0228) checks
+  // `drivers.quick_create`, and the movement's unit lets it give a NEW driver
+  // of an external supplier's unit the «مورد خارجي» employment type (0119).
+  // An existing driver with that mobile / ID is returned as is.
+  const createQuickDriver = async () => {
+    const invalid = validateQuickDriverForm(quickDriver)
+    if (hasErrors(invalid)) {
+      setQuickDriverErrors(invalid)
+      focusFirstError(invalid, QUICK_DRIVER_FIELD_ORDER, {
+        root: quickDriverRef.current,
+      })
+      return
+    }
+    setQuickDriverSaving(true)
+    setQuickDriverError(null)
+    const { data, error } = await supabase.rpc('quick_create_driver', {
+      p_full_name: quickDriver.fullName.trim(),
+      p_mobile_number: normalizeQuickNumber(quickDriver.mobile),
+      p_equipment_id: log?.equipment_id ?? null,
+      p_id_number: normalizeQuickNumber(quickDriver.idNumber),
+    })
+    setQuickDriverSaving(false)
+    if (error || !data) {
+      const attributed = quickDriverSaveFieldErrors(error)
+      if (attributed) {
+        setQuickDriverErrors(attributed)
+        focusFirstError(attributed, QUICK_DRIVER_FIELD_ORDER, {
+          root: quickDriverRef.current,
+        })
+        return
+      }
+      setQuickDriverError(t('driverChangeQuickDriverFailed'))
+      return
+    }
+    const driver = data as Driver
+    setNewDriverId(driver.id)
+    setNewDriverOption(driverOption(driver))
+    setQuickCreatedDriverId(driver.id)
+    setDriverChangeFieldError(null)
+    setDriverChangeError(null)
+    resetQuickDriver()
   }
 
   const openContractorCodeEdit = () => {
@@ -866,6 +962,9 @@ function MovementDetailInner({
   })
   const canEditContractorCode = actions.editContractorCode
   const canChangeDriver = actions.changeDriver
+  // «اضافة سائق جديد +» in the change field: the entry form's own key.
+  const canQuickCreateDriver =
+    movementFormActions(permissionState).quickCreateDriver
   const canAddPhotos = actions.addPhotos
   const canEditMovement = actions.editDelete
 
@@ -1287,7 +1386,8 @@ function MovementDetailInner({
                   icon={<RefreshCw size={16} />}
                   onClick={() => {
                     setDriverChangeFieldError(null)
-                    setDriverChangeOpen((value) => !value)
+                    if (driverChangeOpen) closeDriverChange()
+                    else setDriverChangeOpen(true)
                   }}
                 >
                   {t('changeDriver')}
@@ -1305,6 +1405,11 @@ function MovementDetailInner({
                 name="driver_id"
                 required
                 error={driverChangeFieldError && t(driverChangeFieldError)}
+                hint={
+                  quickCreatedDriverId && quickCreatedDriverId === newDriverId
+                    ? t('driverChangeNewDriverReady')
+                    : undefined
+                }
               >
                 {(control) => (
                   <AsyncSearchSelect
@@ -1318,9 +1423,49 @@ function MovementDetailInner({
                     }}
                     loadOptions={loadDrivers}
                     placeholder={t('selectDriver')}
+                    createLabel={`${t('addNewDriver')} +`}
+                    onCreate={
+                      canQuickCreateDriver
+                        ? (query) => {
+                            setQuickDriverErrors({})
+                            setQuickDriverError(null)
+                            setQuickDriver({
+                              ...EMPTY_QUICK_DRIVER,
+                              open: true,
+                              fullName: query,
+                            })
+                          }
+                        : undefined
+                    }
+                    alwaysShowCreate
                   />
                 )}
               </Field>
+              {quickDriver.open && (
+                <div ref={quickDriverRef} className="space-y-3">
+                  <QuickDriverForm
+                    value={quickDriver}
+                    onChange={(next) => {
+                      setQuickDriverErrors((current) =>
+                        clearFieldErrors(
+                          current,
+                          QUICK_DRIVER_FIELD_ORDER.filter(
+                            (field) => next[field] !== quickDriver[field],
+                          ),
+                        ),
+                      )
+                      setQuickDriver(next)
+                    }}
+                    errors={quickDriverErrors}
+                    saving={quickDriverSaving}
+                    onCancel={resetQuickDriver}
+                    onSave={createQuickDriver}
+                  />
+                  {quickDriverError && (
+                    <Notice tone="danger">{quickDriverError}</Notice>
+                  )}
+                </div>
+              )}
               <Field label={t('notes')}>
                 {(control) => (
                   <Input
@@ -1340,7 +1485,7 @@ function MovementDetailInner({
                 <Button
                   variant="outline"
                   className="flex-1"
-                  onClick={() => setDriverChangeOpen(false)}
+                  onClick={closeDriverChange}
                 >
                   {t('cancel')}
                 </Button>
@@ -1348,6 +1493,7 @@ function MovementDetailInner({
                   variant="primary"
                   className="flex-1"
                   loading={driverChangeBusy}
+                  disabled={quickDriverSaving}
                   onClick={changeDriver}
                 >
                   {t('save')}
