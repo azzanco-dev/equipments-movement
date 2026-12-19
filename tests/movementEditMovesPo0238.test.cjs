@@ -98,8 +98,10 @@ test('the file sorts last after 0237, LF only, forward only, ends with its guard
     // 0259: the chips' one read counts the Al-Azani cards (0257's reader
     // replaced, neither function of this file).
     '20261219140000_0259_rental_units_chip_counts_alazani.sql',
+    // 0260: the split visits the owner chose join one card (data only).
+    '20261219160000_0260_merge_split_visits_owner_picks.sql',
   ]
-  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0259 sort after 0238')
+  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0260 sort after 0238')
   assert.ok(!SQL.includes('\r'))
   assert.match(SQL.trimEnd(), /END;\n\$\$;\n\nNOTIFY pgrst, 'reload schema';$/)
   assert.match(CODE, /DO \$\$[\s\S]*RAISE EXCEPTION '0238:/)
