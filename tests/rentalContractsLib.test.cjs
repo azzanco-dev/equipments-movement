@@ -253,7 +253,10 @@ test('the chips are server conditions, always on a supplier line; the toggle com
     ['eq', 'has_client_po', false],
   ])
   // The data side uses them for the rows and for one head-only count per chip.
-  assert.match(SALES_DATA, /\.select\(columns, \{ count: 'exact', head \}\)/)
+  assert.match(
+    SALES_DATA,
+    /\.select\(columns, count \? \{ count: 'exact', head \} : \{ head \}\)/,
+  )
   assert.match(
     SALES_DATA,
     /rentalUnitsConditions\(state\.chip, state\.noContract\)/,

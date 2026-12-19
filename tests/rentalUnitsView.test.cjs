@@ -1,7 +1,7 @@
 // «عقود التاجير» › «حسب المعدات» (stage 2 of the rental cycle, package B,
 // 2026-12-06; Figma frame 368:58419): the container `RentalUnitsView` reads
 // and writes ONLY through the foundation (`fetchRentalUnitsPage`,
-// `fetchRentalUnitsChipCounts`, `saveUnitPrices`, the existing approve /
+// `fetchRentalUnitsChipSummary` (0257), `saveUnitPrices`, the existing approve /
 // return dialogs), always sends the card's unit (no unit select), gates each
 // action on its permission key, never prints an approver, links for real and
 // shows a failed load as an `ErrorState`. The presentational
@@ -25,7 +25,8 @@ const HAMZA_ALIF = /[أإآ]/
 test('the view reads and writes through the foundation only', () => {
   const view = code(VIEW)
   assert.match(view, /fetchRentalUnitsPage\(/)
-  assert.match(view, /fetchRentalUnitsChipCounts\(/)
+  // 0257: the chips' numbers in ONE read.
+  assert.match(view, /fetchRentalUnitsChipSummary\(/)
   assert.match(view, /saveUnitPrices\(/)
   assert.match(view, /useDataListState\(rentalUnitsListConfig, RENTAL_UNITS_URL_PREFIX\)/)
   assert.match(view, /readRentalUnitsChip\(/)

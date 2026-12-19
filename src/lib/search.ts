@@ -98,10 +98,9 @@ export function buildSearchFilter(
   fields: readonly string[],
   rawTerm: string,
 ): string | null {
-  const term = toLatinDigits(sanitizeSearchTerm(rawTerm))
-  if (!term) return null
-  const normalized = normalizeSearchText(term)
-  const plateDigits = plateDigitsSearchTerm(term)
+  const found = searchTermParts(rawTerm)
+  if (!found) return null
+  const { term, normalized, plateDigits } = found
 
   const parts: string[] = []
   for (const field of fields) {
@@ -114,6 +113,29 @@ export function buildSearchFilter(
     }
   }
   return parts.length ? parts.join(',') : null
+}
+
+/**
+ * The three forms of a search box's term that `buildSearchFilter` matches:
+ * the sanitised term with ASCII digits (plain fields), its normalised form
+ * (`*_search` fields, `''` when nothing is left) and the compact plate digits
+ * (a digits-only term, else `null`). `null` when nothing is left to search.
+ * A database reader that mirrors a list's search (0257
+ * `rental_units_chip_counts`) takes its arguments from here, so both sides
+ * read the same term.
+ */
+export function searchTermParts(rawTerm: string): {
+  term: string
+  normalized: string
+  plateDigits: string | null
+} | null {
+  const term = toLatinDigits(sanitizeSearchTerm(rawTerm))
+  if (!term) return null
+  return {
+    term,
+    normalized: normalizeSearchText(term),
+    plateDigits: plateDigitsSearchTerm(term) || null,
+  }
 }
 
 // ---------------------------------------------------------------------------

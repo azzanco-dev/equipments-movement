@@ -49,6 +49,12 @@ import {
 } from '@/lib/cardVisits'
 import { saudiDateKey, saudiDayStart } from '@/lib/saudiTime'
 import { buildSearchFilter } from '@/lib/search'
+import {
+  rentalUnitsChipCountArgs,
+  splitRentalUnitsChipSummary,
+  type RentalUnitsChipSummary,
+  type RentalUnitsChipSummaryRow,
+} from '@/lib/rentalUnitsChipCounts'
 import { recentVisitOrClause } from '@/lib/siteVisits'
 import { supabase } from '@/lib/supabase'
 import { unwrapRows } from '@/lib/supabaseResult'
@@ -807,10 +813,11 @@ function rentalUnitsQuery(
   columns: string,
   head: boolean,
   state: RentalUnitsQuery,
+  count = true,
 ) {
   let query = supabase
     .from('sales_equipment_cards')
-    .select(columns, { count: 'exact', head })
+    .select(columns, count ? { count: 'exact', head } : { head })
   const searchFilter = buildSearchFilter(
     rentalUnitsListConfig.searchFields,
     state.search,
@@ -827,7 +834,9 @@ function rentalUnitsQuery(
  * One page of «حسب المعدات», sorted on the server (the sort key, then the
  * unit code and the card id: deterministic paging). A failed read THROWS
  * (`SupabaseLoadError`): the page shows its error state, never an empty
- * list.
+ * list. Since 0257 the page's own read asks NO count (`count: false`): its
+ * total is the chosen chip's number from `fetchRentalUnitsChipSummary`;
+ * «تحديد الكل» still asks it (its 500 cap). `total` is `null` without it.
  */
 export async function fetchRentalUnitsPage(
   input: RentalUnitsQuery & {
@@ -836,9 +845,11 @@ export async function fetchRentalUnitsPage(
     page: number
     pageSize: number
     signal?: AbortSignal
+    count?: boolean
   },
-): Promise<{ rows: RentalUnitRow[]; total: number }> {
-  let request = rentalUnitsQuery(RENTAL_UNITS_SELECT, false, input)
+): Promise<{ rows: RentalUnitRow[]; total: number | null }> {
+  const count = input.count ?? true
+  let request = rentalUnitsQuery(RENTAL_UNITS_SELECT, false, input, count)
     .order(input.sort, {
       ascending: input.direction === 'asc',
       nullsFirst: false,
@@ -852,13 +863,62 @@ export async function fetchRentalUnitsPage(
     data: result.data as unknown as RentalUnitRow[] | null,
     error: result.error,
   })
-  return { rows, total: result.count ?? 0 }
+  return { rows, total: count ? (result.count ?? 0) : null }
+}
+
+/**
+ * The exact count of one chip under the search, the filters and the toggle
+ * (a head-only read): the pager's total when the chips' read failed. Throws
+ * on a failure.
+ */
+export async function countRentalUnits(
+  input: RentalUnitsQuery & { signal?: AbortSignal },
+): Promise<number> {
+  let request = rentalUnitsQuery('card_id', true, input)
+  if (input.signal) request = request.abortSignal(input.signal)
+  const { count, error } = await request
+  if (error) throw error
+  return count ?? 0
+}
+
+/**
+ * Every chip's number under the search and the filters, both without and
+ * with the toggle «بدون عقد تاجير», in ONE read: 0257
+ * `rental_units_chip_counts` (owner 2026-12-19). When the URL holds a filter
+ * shape the function does not take (`rentalUnitsChipCountArgs` is null), the
+ * separate counts of before (`fetchRentalUnitsChipCounts`, twice). Throws on
+ * a failed read: the chips then show no number, never 0.
+ */
+export async function fetchRentalUnitsChipSummary(input: {
+  search: string
+  filters: ListFilter[]
+  signal?: AbortSignal
+}): Promise<RentalUnitsChipSummary> {
+  const args = rentalUnitsChipCountArgs(input.search, input.filters)
+  if (!args) {
+    const [all, noContract] = await Promise.all([
+      fetchRentalUnitsChipCounts({ ...input, noContract: false }),
+      fetchRentalUnitsChipCounts({ ...input, noContract: true }),
+    ])
+    return { all, noContract }
+  }
+  let request = supabase.rpc('rental_units_chip_counts', { ...args })
+  if (input.signal) request = request.abortSignal(input.signal)
+  const rows = unwrapRows<RentalUnitsChipSummaryRow>(
+    (await request) as unknown as {
+      data: RentalUnitsChipSummaryRow[] | null
+      error: unknown
+    },
+  )
+  if (!rows[0]) throw new Error('rental_units_chip_counts returned no row')
+  return splitRentalUnitsChipSummary(rows[0])
 }
 
 /**
  * The chips' counts under the current search, filters and toggle: one
  * head-only count per chip (no row is read). A failed count is `null` (no
- * number shown, never 0); it never throws.
+ * number shown, never 0); it never throws. Since 0257 only the fallback of
+ * `fetchRentalUnitsChipSummary`.
  */
 export async function fetchRentalUnitsChipCounts(
   input: Omit<RentalUnitsQuery, 'chip'> & { signal?: AbortSignal },

@@ -49,11 +49,12 @@ import {
   type LinkableCard,
   type LinkCardsResult,
   type RentalUnitsChip,
-  type RentalUnitsChipCounts,
 } from '@/lib/rentalContracts'
+import type { RentalUnitsChipSummary } from '@/lib/rentalUnitsChipCounts'
 import { cardPricingFormMessage, parseCardPrice } from '@/lib/sales'
 import {
-  fetchRentalUnitsChipCounts,
+  countRentalUnits,
+  fetchRentalUnitsChipSummary,
   fetchRentalUnitsPage,
   saveUnitPrices,
   type RentalUnitRow,
@@ -151,14 +152,8 @@ function UnitsView({
   )
 
   const [rows, setRows] = useState<RentalUnitRow[]>([])
-  const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
-  const [counts, setCounts] = useState<RentalUnitsChipCounts>(
-    NO_RENTAL_UNITS_CHIP_COUNTS,
-  )
-  const [noContractCounts, setNoContractCounts] =
-    useState<RentalUnitsChipCounts>(NO_RENTAL_UNITS_CHIP_COUNTS)
   const [reloadKey, setReloadKey] = useState(0)
   const reload = useCallback(() => setReloadKey((key) => key + 1), [])
 
@@ -176,7 +171,8 @@ function UnitsView({
   const [approving, setApproving] = useState<CardPricingTarget | null>(null)
   const [returning, setReturning] = useState<CardPricingTarget | null>(null)
 
-  // --- The rows: aborted on every change of the query.
+  // --- The rows: aborted on every change of the query. No count (0257: the
+  // pager's total is the chosen chip's number, below).
   useEffect(() => {
     if (!canView) return
     const controller = new AbortController()
@@ -192,11 +188,11 @@ function UnitsView({
       page: list.page,
       pageSize: list.pageSize,
       signal: controller.signal,
+      count: false,
     })
-      .then(({ rows: next, total: count }) => {
+      .then(({ rows: next }) => {
         if (controller.signal.aborted) return
         setRows(next)
-        setTotal(count)
         setLoading(false)
         // A typed value follows its row's fresh state; one whose row can no
         // longer be typed on (approved, closed contract) is dropped.
@@ -217,7 +213,6 @@ function UnitsView({
         if (controller.signal.aborted) return
         setLoadError(true)
         setRows([])
-        setTotal(0)
         setLoading(false)
       })
     return () => controller.abort()
@@ -234,25 +229,91 @@ function UnitsView({
     reloadKey,
   ])
 
-  // --- The chips' counts under the search, the filters and the toggle; and
-  // while the toggle is off, the count it would give for the chosen chip.
+  // --- The chips' numbers, both without and with the toggle «بدون عقد
+  // تاجير», in ONE read (0257 `rental_units_chip_counts`, owner 2026-12-19
+  // «ابدا في بطء حسب المعدات»; it replaced ten exact head counts), again
+  // when the search, the filters or a write change — not on a page, sort,
+  // chip or toggle change. The previous numbers stay on screen while the next
+  // load (no flash to empty); a failed read shows the chips without numbers,
+  // never zeros.
+  const summaryKey = [
+    JSON.stringify(list.filters),
+    list.search,
+    reloadKey,
+  ].join('|')
+  const [summary, setSummary] = useState<
+    ({ key: string } & RentalUnitsChipSummary) | null
+  >(null)
+  const [summaryFailed, setSummaryFailed] = useState<string | null>(null)
   useEffect(() => {
     if (!canView) return
     const controller = new AbortController()
-    const base = {
+    const key = [JSON.stringify(list.filters), list.search, reloadKey].join(
+      '|',
+    )
+    fetchRentalUnitsChipSummary({
       search: list.search,
       filters: list.filters,
       signal: controller.signal,
-    }
-    fetchRentalUnitsChipCounts({ ...base, noContract }).then((next) => {
-      if (!controller.signal.aborted) setCounts(next)
     })
-    if (!noContract)
-      fetchRentalUnitsChipCounts({ ...base, noContract: true }).then((next) => {
-        if (!controller.signal.aborted) setNoContractCounts(next)
+      .then((next) => {
+        if (controller.signal.aborted) return
+        setSummary({ key, ...next })
+        setSummaryFailed(null)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSummaryFailed(key)
       })
     return () => controller.abort()
-  }, [canView, list.filters, list.search, noContract, reloadKey])
+  }, [canView, list.filters, list.search, reloadKey])
+  const summaryError = summaryFailed === summaryKey
+  const shown = summaryError ? null : summary
+  const counts = shown
+    ? noContract
+      ? shown.noContract
+      : shown.all
+    : NO_RENTAL_UNITS_CHIP_COUNTS
+  const noContractCount = shown ? shown.noContract[chip] : null
+  // The numbers of THIS search, filters and write (not the previous ones).
+  const fresh = summary?.key === summaryKey ? summary : null
+
+  // --- The pager's total: the chosen chip's number under the toggle. While
+  // the numbers load the pager waits (the rows show at once); if their read
+  // failed, the chip's exact count is read on its own, so the pages still
+  // work. Never a stale or made-up total.
+  const totalKey = [summaryKey, chip, noContract].join('|')
+  const [fallbackTotal, setFallbackTotal] = useState<{
+    key: string
+    total: number
+  } | null>(null)
+  useEffect(() => {
+    if (!canView || !summaryError) return
+    const controller = new AbortController()
+    countRentalUnits({
+      search: list.search,
+      filters: list.filters,
+      chip,
+      noContract,
+      signal: controller.signal,
+    })
+      .then((count) => {
+        if (!controller.signal.aborted)
+          setFallbackTotal({ key: totalKey, total: count })
+      })
+      .catch(() => undefined)
+    return () => controller.abort()
+    // The key carries the search, the filters, the write, the chip and the
+    // toggle.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canView, summaryError, totalKey])
+  const freshTotal = fresh
+    ? (noContract ? fresh.noContract : fresh.all)[chip]
+    : null
+  const total: number | null =
+    freshTotal ??
+    (summaryError && fallbackTotal?.key === totalKey
+      ? fallbackTotal.total
+      : null)
 
   // --- The typed values.
   const draftEntries = Object.entries(drafts)
@@ -360,11 +421,12 @@ function UnitsView({
         direction: list.direction,
         page: 1,
         pageSize: SELECT_ALL_LIMIT,
+        count: true,
       })
       const linkable = all.filter(isLinkableUnit)
       setSelection(new Map(linkable.map((row) => [row.card_id, cardFor(row)])))
       setSelectedRows(new Map(linkable.map((row) => [row.card_id, row])))
-      if (count > all.length)
+      if ((count ?? 0) > all.length)
         toast({
           title: t('rentalUnitsSelectAllCapped').replace(
             '{count}',
@@ -478,7 +540,7 @@ function UnitsView({
           </>
         }
         pager={
-          !loadError && total > 0 ? (
+          !loadError && total !== null && total > 0 ? (
             <DataListPagination
               page={list.page}
               pageSize={list.pageSize}
@@ -492,7 +554,7 @@ function UnitsView({
         counts={counts}
         onChip={setChip}
         noContract={noContract}
-        noContractCount={(noContract ? counts : noContractCounts)[chip]}
+        noContractCount={noContractCount}
         onNoContract={setNoContract}
         canManage={canManage}
         canApprove={canApprove}
