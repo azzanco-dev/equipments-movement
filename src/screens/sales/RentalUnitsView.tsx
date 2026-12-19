@@ -113,8 +113,9 @@ function UnitsView({
   const canView = can('sales.view')
   const canManage = can('sales.manage')
   const canApprove = can('sales.approve')
-  // RLS hides every row from a reader without `purchasing.view` (the
-  // supplier side): said once the permissions are read, never while loading.
+  // RLS hides every supplier unit from a reader without `purchasing.view`
+  // (the supplier side); the Al-Azani cards (0252) still show. Said once
+  // the permissions are read, never while loading.
   const noPurchasing = status === 'ready' && !can('purchasing.view')
   const toast = useToast()
   const pathname = usePathname()

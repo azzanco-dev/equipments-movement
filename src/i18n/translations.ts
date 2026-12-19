@@ -215,9 +215,9 @@ export const translations = {
     rentalUnitsUnsaved: 'غير محفوظ: {prices}',
     rentalUnitsSavedToast: 'حُفظ ايجار العميل: {units}',
     rentalUnitsLoadError: 'تعذر تحميل المعدات، حاول مرة اخرى.',
-    rentalUnitsEmpty: 'لا توجد معدات على اوامر شراء الموردين بعد.',
+    rentalUnitsEmpty: 'لا توجد كروت معدات بعد.',
     rentalUnitsNoPurchasingView:
-      'سعر المورد يحتاج صلاحية عرض المشتريات، فلا تظهر لك معدات هنا. اطلبها من مدير النظام.',
+      'معدات الموردين تحتاج صلاحية عرض المشتريات، فتظهر لك هنا معدات العزاني فقط. اطلبها من مدير النظام.',
     // end rental-contracts-units
     // rental-contracts-link (2026-12-06)
     rentalLinkModeNew: 'عقد تاجير جديد',
@@ -5364,9 +5364,9 @@ export const translations = {
     rentalUnitsUnsaved: 'Unsaved: {prices}',
     rentalUnitsSavedToast: 'Client rent saved: {units}',
     rentalUnitsLoadError: 'Could not load the units. Try again.',
-    rentalUnitsEmpty: 'No units on supplier purchase orders yet.',
+    rentalUnitsEmpty: 'No equipment cards yet.',
     rentalUnitsNoPurchasingView:
-      'The supplier price needs the purchasing view permission, so no units show here. Ask the system admin for it.',
+      'Supplier units need the purchasing view permission, so only Al-Azani units show here. Ask the system admin for it.',
     // end rental-contracts-units
     // rental-contracts-link (2026-12-06)
     rentalLinkModeNew: 'New rental contract',

@@ -1,5 +1,5 @@
 -- 0257: rental_units_chip_counts — the chips of «عقود التاجير» › «حسب المعدات»
--- in ONE read (speed only).
+-- in ONE read, the Al-Azani cards included.
 --
 -- Owner 2026-12-19: «ابدا في بطء حسب المعدات». The side session's review of
 -- 2026-12-17 (side note db-requests-review-2026-12-17.md) measured that half
@@ -13,13 +13,23 @@
 --
 -- The function returns ONE row: the five chips (all_count, no_client_price,
 -- no_supplier_price, pending, approved) then the same five with
--- has_client_po = false (no_contract_*). Each number is EXACTLY the count the
--- screen sent before (src/lib/rentalContracts.ts rentalUnitsConditions, and
+-- has_client_po = false (no_contract_*). Each number is EXACTLY the separate
+-- count of the screen under the same conditions, which the screen still
+-- sends when the URL holds another filter shape
+-- (src/lib/rentalContracts.ts rentalUnitsConditions, and
 -- src/lib/salesData.ts rentalUnitsQuery):
---   * the base condition: supplier_line_id IS NOT NULL;
---   * the chips: no_client_price = draft, supplier price set, no effective
---     client price; no_supplier_price = draft, no supplier price; pending =
---     draft, both prices set; approved = pricing_status 'approved';
+--   * the base condition: a supplier PO line OR an Al-Azani card
+--     (equipment_ownership_status = 'alazani'). Owner 2026-12-19, «ايوه
+--     مفروض تظهر في العقود عشان يقدر يسوي لها مباشرة»: since 0252 an
+--     Al-Azani card is made at the entry with NO supplier line, and sales
+--     links it to a rental contract and approves it from this list;
+--   * the chips (an Al-Azani card has no supplier price to wait for: 0252
+--     approves it on its client price alone): no_client_price = draft, the
+--     supplier price set or an Al-Azani card, no effective client price;
+--     no_supplier_price = draft, no supplier price, NOT an Al-Azani card
+--     (IS DISTINCT FROM, so a unit without an owner class still counts);
+--     pending = draft, the supplier price set or an Al-Azani card, an
+--     effective client price; approved = pricing_status 'approved';
 --   * the toggle: has_client_po = false (a NULL is not false, as PostgREST's
 --     eq.false);
 --   * the search, as buildSearchFilter (src/lib/search.ts) builds it from
@@ -59,7 +69,11 @@
 --      owner class alone and two together; «مالك اخر» with one supplier and
 --      with the «no value» option (NULL element); one company; one company and
 --      one project; an empty array (zeros); and the toggle numbers against
---      has_client_po = false.
+--      has_client_po = false. The Al-Azani rows: «العزاني» alone counts its
+--      cards with and without a supplier line, no_supplier_price is 0 under
+--      it, and all_count = no_client_price + no_supplier_price + pending +
+--      approved for every argument set (draft and approved are the only
+--      pricing states).
 --   2. A user without sales.view and purchasing.view (claims of a foreman):
 --      one row of zeros, no error.
 --   3. anon cannot execute it (permission denied).
@@ -93,17 +107,17 @@ SECURITY INVOKER
 AS $$
   SELECT
     (count(*))::integer,
-    (count(*) FILTER (WHERE c.pricing_status = 'draft' AND c.supplier_price IS NOT NULL AND c.effective_client_price IS NULL))::integer,
-    (count(*) FILTER (WHERE c.pricing_status = 'draft' AND c.supplier_price IS NULL))::integer,
-    (count(*) FILTER (WHERE c.pricing_status = 'draft' AND c.supplier_price IS NOT NULL AND c.effective_client_price IS NOT NULL))::integer,
+    (count(*) FILTER (WHERE c.pricing_status = 'draft' AND (c.supplier_price IS NOT NULL OR c.equipment_ownership_status = 'alazani') AND c.effective_client_price IS NULL))::integer,
+    (count(*) FILTER (WHERE c.pricing_status = 'draft' AND c.supplier_price IS NULL AND c.equipment_ownership_status IS DISTINCT FROM 'alazani'))::integer,
+    (count(*) FILTER (WHERE c.pricing_status = 'draft' AND (c.supplier_price IS NOT NULL OR c.equipment_ownership_status = 'alazani') AND c.effective_client_price IS NOT NULL))::integer,
     (count(*) FILTER (WHERE c.pricing_status = 'approved'))::integer,
     (count(*) FILTER (WHERE c.has_client_po = false))::integer,
-    (count(*) FILTER (WHERE c.has_client_po = false AND c.pricing_status = 'draft' AND c.supplier_price IS NOT NULL AND c.effective_client_price IS NULL))::integer,
-    (count(*) FILTER (WHERE c.has_client_po = false AND c.pricing_status = 'draft' AND c.supplier_price IS NULL))::integer,
-    (count(*) FILTER (WHERE c.has_client_po = false AND c.pricing_status = 'draft' AND c.supplier_price IS NOT NULL AND c.effective_client_price IS NOT NULL))::integer,
+    (count(*) FILTER (WHERE c.has_client_po = false AND c.pricing_status = 'draft' AND (c.supplier_price IS NOT NULL OR c.equipment_ownership_status = 'alazani') AND c.effective_client_price IS NULL))::integer,
+    (count(*) FILTER (WHERE c.has_client_po = false AND c.pricing_status = 'draft' AND c.supplier_price IS NULL AND c.equipment_ownership_status IS DISTINCT FROM 'alazani'))::integer,
+    (count(*) FILTER (WHERE c.has_client_po = false AND c.pricing_status = 'draft' AND (c.supplier_price IS NOT NULL OR c.equipment_ownership_status = 'alazani') AND c.effective_client_price IS NOT NULL))::integer,
     (count(*) FILTER (WHERE c.has_client_po = false AND c.pricing_status = 'approved'))::integer
   FROM public.sales_equipment_cards c
-  WHERE c.supplier_line_id IS NOT NULL
+  WHERE (c.supplier_line_id IS NOT NULL OR c.equipment_ownership_status = 'alazani')
     AND (
       p_search IS NULL
       OR c.equipment_code ILIKE '%' || p_search || '%'
@@ -137,7 +151,7 @@ AS $$
 $$;
 
 COMMENT ON FUNCTION public.rental_units_chip_counts(text, text, text[], uuid[], uuid[], uuid[]) IS
-  '0257: ONE row for the chips of «عقود التاجير» › «حسب المعدات» over sales_equipment_cards (supplier_line_id IS NOT NULL): all_count, no_client_price (draft, supplier price set, no effective client price), no_supplier_price (draft, no supplier price), pending (draft, both prices set), approved (pricing_status approved), then the same five with has_client_po = false (no_contract_*, the toggle «بدون عقد تاجير»), under the page''s search (p_search: the sanitised term, ILIKE ''%term%'' on equipment_code, equipment_chassis_number, supplier_po_number, client_po_number, client_po_internal_number, contractor_equipment_code; p_plate_digits: the compact digits of a digits-only term on equipment_plate_digits) and its four «in» filters (NULL = none; a NULL element = the «no value» option, the column IS NULL). Each number equals the separate exact count the screen sent before. Speed only. No SET clause on purpose (0247). SECURITY INVOKER: the view''s gate and RLS.';
+  '0257: ONE row for the chips of «عقود التاجير» › «حسب المعدات» over sales_equipment_cards with a supplier PO line or of an Al-Azani unit (equipment_ownership_status alazani: since 0252 its card is made at the entry with no supplier line, and it is approved on its client price alone): all_count, no_client_price (draft, the supplier price set or an Al-Azani card, no effective client price), no_supplier_price (draft, no supplier price, not an Al-Azani card), pending (draft, the supplier price set or an Al-Azani card, an effective client price), approved (pricing_status approved), then the same five with has_client_po = false (no_contract_*, the toggle «بدون عقد تاجير»), under the page''s search (p_search: the sanitised term, ILIKE ''%term%'' on equipment_code, equipment_chassis_number, supplier_po_number, client_po_number, client_po_internal_number, contractor_equipment_code; p_plate_digits: the compact digits of a digits-only term on equipment_plate_digits) and its four «in» filters (NULL = none; a NULL element = the «no value» option, the column IS NULL). Each number equals the separate exact count of the screen under the same conditions (src/lib/rentalContracts.ts rentalUnitsConditions). No SET clause on purpose (0247). SECURITY INVOKER: the view''s gate and RLS.';
 
 REVOKE ALL ON FUNCTION public.rental_units_chip_counts(text, text, text[], uuid[], uuid[], uuid[]) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.rental_units_chip_counts(text, text, text[], uuid[], uuid[], uuid[]) TO authenticated;

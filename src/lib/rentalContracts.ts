@@ -226,28 +226,67 @@ export function withRentalUnitsNoContract(search: string, on: boolean): string {
   return query.toString()
 }
 
-/** One server-side condition over `sales_equipment_cards`. */
-export type RentalUnitsCondition =
+/** One test on one column of `sales_equipment_cards`. */
+export type RentalUnitsTest =
   | { column: string; test: 'null' }
   | { column: string; test: 'not_null' }
   | { column: string; test: 'eq'; value: string | boolean }
+  | { column: string; test: 'neq'; value: string }
 
-/** Every row of «حسب المعدات» has a supplier PO line. */
+/** One server-side condition over `sales_equipment_cards`: a test, or
+ *  `any` = at least one of its tests (a PostgREST `or=(…)`). */
+export type RentalUnitsCondition =
+  RentalUnitsTest | { test: 'any'; of: readonly RentalUnitsTest[] }
+
+/** 0252: an Al-Azani card (made at the entry, no supplier PO line). */
+const ALAZANI: RentalUnitsTest = {
+  column: 'equipment_ownership_status',
+  test: 'eq',
+  value: 'alazani',
+}
+
+/** A supplier price, or an Al-Azani card, which needs none (0252). */
+const SUPPLIER_PRICE_OR_ALAZANI: RentalUnitsCondition = {
+  test: 'any',
+  of: [{ column: 'supplier_price', test: 'not_null' }, ALAZANI],
+}
+
+/** Not an Al-Azani card (a unit with no owner class included). */
+const NOT_ALAZANI: RentalUnitsCondition = {
+  test: 'any',
+  of: [
+    { column: 'equipment_ownership_status', test: 'null' },
+    { column: 'equipment_ownership_status', test: 'neq', value: 'alazani' },
+  ],
+}
+
+/**
+ * Every row of «حسب المعدات» has a supplier PO line, or is an Al-Azani card
+ * (0252, owner 2026-12-19: «ايوه مفروض تظهر في العقود عشان يقدر يسوي لها
+ * مباشرة»): that card is made at the entry with no supplier PO.
+ */
 export const RENTAL_UNITS_BASE_CONDITIONS: readonly RentalUnitsCondition[] = [
-  { column: 'supplier_line_id', test: 'not_null' },
+  {
+    test: 'any',
+    of: [{ column: 'supplier_line_id', test: 'not_null' }, ALAZANI],
+  },
 ]
 
 /**
  * The conditions of «حسب المعدات» for one chip and the toggle, the base one
- * first:
+ * first. An Al-Azani card has no supplier price to wait for: it is approved
+ * on its client price alone (`approve_equipment_card_pricing`, 0252).
  *
- * - «ناقص ايجار العميل»: draft, the supplier price set, no effective client
- *   price;
- * - «ناقص سعر المورد»: draft, no supplier price;
- * - «بانتظار اعتماد الاسعار»: draft, both prices set;
+ * - «ناقص ايجار العميل»: draft, the supplier price set or an Al-Azani card,
+ *   no effective client price;
+ * - «ناقص سعر المورد»: draft, no supplier price, not an Al-Azani card;
+ * - «بانتظار اعتماد الاسعار»: draft, the supplier price set or an Al-Azani
+ *   card, an effective client price;
  * - «الاسعار معتمدة»: approved;
  * - the toggle «بدون عقد تاجير»: no OPEN contract (`has_client_po = false`),
  *   combined with any chip.
+ *
+ * Migration 0257 (`rental_units_chip_counts`) counts the same conditions.
  */
 export function rentalUnitsConditions(
   chip: RentalUnitsChip,
@@ -260,19 +299,21 @@ export function rentalUnitsConditions(
     value: 'draft',
   }
   if (chip === 'no_client_price')
-    conditions.push(
-      draft,
-      { column: 'supplier_price', test: 'not_null' },
-      { column: 'effective_client_price', test: 'null' },
-    )
+    conditions.push(draft, SUPPLIER_PRICE_OR_ALAZANI, {
+      column: 'effective_client_price',
+      test: 'null',
+    })
   else if (chip === 'no_supplier_price')
-    conditions.push(draft, { column: 'supplier_price', test: 'null' })
-  else if (chip === 'pending')
     conditions.push(
       draft,
-      { column: 'supplier_price', test: 'not_null' },
-      { column: 'effective_client_price', test: 'not_null' },
+      { column: 'supplier_price', test: 'null' },
+      NOT_ALAZANI,
     )
+  else if (chip === 'pending')
+    conditions.push(draft, SUPPLIER_PRICE_OR_ALAZANI, {
+      column: 'effective_client_price',
+      test: 'not_null',
+    })
   else if (chip === 'approved')
     conditions.push({ column: 'pricing_status', test: 'eq', value: 'approved' })
   if (noContract)
@@ -280,23 +321,39 @@ export function rentalUnitsConditions(
   return conditions
 }
 
+/** One test as a PostgREST logic-tree item (`col.not.is.null`, …). The
+ *  values are fixed words of this file, never user input. */
+function rentalUnitsTestFilter(test: RentalUnitsTest): string {
+  if (test.test === 'null') return `${test.column}.is.null`
+  if (test.test === 'not_null') return `${test.column}.not.is.null`
+  if (test.test === 'neq') return `${test.column}.neq.${test.value}`
+  return `${test.column}.eq.${String(test.value)}`
+}
+
 type ConditionQuery = {
   is: (column: string, value: null) => ConditionQuery
   not: (column: string, operator: 'is', value: null) => ConditionQuery
   eq: (column: string, value: string | boolean) => ConditionQuery
+  neq: (column: string, value: string) => ConditionQuery
+  or: (filters: string) => ConditionQuery
 }
 
 /** Applies the conditions to a PostgREST query; typed loosely (as
- *  `applyListFilters`) so the pure tests can pass a recorder. */
+ *  `applyListFilters`) so the pure tests can pass a recorder. An `any`
+ *  condition is one more `or=(…)`, ANDed with the search's own. */
 export function applyRentalUnitsConditions<T>(
   source: T,
   conditions: readonly RentalUnitsCondition[],
 ): T {
   let query = source as unknown as ConditionQuery
   for (const condition of conditions) {
-    if (condition.test === 'null') query = query.is(condition.column, null)
+    if (condition.test === 'any')
+      query = query.or(condition.of.map(rentalUnitsTestFilter).join(','))
+    else if (condition.test === 'null') query = query.is(condition.column, null)
     else if (condition.test === 'not_null')
       query = query.not(condition.column, 'is', null)
+    else if (condition.test === 'neq')
+      query = query.neq(condition.column, condition.value)
     else query = query.eq(condition.column, condition.value)
   }
   return query as unknown as T
@@ -339,6 +396,14 @@ export interface RentalUnitPricing {
   equipment_ownership_status?: string | null
 }
 
+/** 0252: an Al-Azani card — no supplier line, price, margin or PO of its
+ *  own on «حسب المعدات»; its unit comes from the rental contract. */
+export function isAlazaniUnit(row: {
+  equipment_ownership_status?: string | null
+}): boolean {
+  return row.equipment_ownership_status === 'alazani'
+}
+
 const toNumber = (value: number | string | null | undefined): number | null => {
   if (value === null || value === undefined || value === '') return null
   const amount = typeof value === 'string' ? Number(value) : value
@@ -346,7 +411,9 @@ const toNumber = (value: number | string | null | undefined): number | null => {
 }
 
 /** The four states of the badge, on the EFFECTIVE client price (the rule
- *  of `cardPriceState`, which `/operations/cards` keeps on its own). */
+ *  of `cardPriceState`, which `/operations/cards` keeps on its own). An
+ *  Al-Azani card (0252) has no supplier side: never «ناقص سعر المورد», as
+ *  the chips of `rentalUnitsConditions`. */
 export function rentalUnitPriceState(
   row: Pick<
     RentalUnitPricing,
@@ -354,11 +421,12 @@ export function rentalUnitPriceState(
     | 'supplier_line_id'
     | 'supplier_price'
     | 'effective_client_price'
+    | 'equipment_ownership_status'
   >,
 ): CardPriceState {
   return cardPriceState({
     pricing_status: row.pricing_status,
-    supplier_line_id: row.supplier_line_id,
+    supplier_line_id: isAlazaniUnit(row) ? null : row.supplier_line_id,
     supplier_price: row.supplier_price,
     card_client_price: row.effective_client_price,
   })
@@ -434,7 +502,7 @@ export function rentalUnitApprovalBlocker(
   // 0252 (owner 2026-12-16): an Al-Azani card is approved on its client
   // price alone — no supplier line, price or unit to check, and its unit is
   // the rental contract's (approve_equipment_card_pricing skips them too).
-  if (row.equipment_ownership_status === 'alazani') return null
+  if (isAlazaniUnit(row)) return null
   if (!row.supplier_line_id) return 'cardPricingBlockedNoSupplierLine'
   if (toNumber(row.supplier_price) === null)
     return 'cardPricingBlockedNoSupplierPrice'
@@ -1019,7 +1087,7 @@ export function linkableCardOf(
       stored !== null && storedUnit && !sameUnit
         ? { price: stored, unit: storedUnit }
         : null,
-    alazani: row.equipment_ownership_status === 'alazani',
+    alazani: isAlazaniUnit(row),
   }
 }
 

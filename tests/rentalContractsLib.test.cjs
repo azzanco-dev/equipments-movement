@@ -204,27 +204,48 @@ test('the chips: five in order, their words and the URL key', () => {
   assert.equal(lib.withRentalUnitsNoContract('unocontract=1&uq=x', false), 'uq=x')
 })
 
-test('the chips are server conditions, always on a supplier line; the toggle combines', () => {
-  const base = { column: 'supplier_line_id', test: 'not_null' }
+test('the chips are server conditions, on a supplier line or an Al-Azani card; the toggle combines', () => {
+  const alazani = {
+    column: 'equipment_ownership_status',
+    test: 'eq',
+    value: 'alazani',
+  }
+  const base = {
+    test: 'any',
+    of: [{ column: 'supplier_line_id', test: 'not_null' }, alazani],
+  }
   const draft = { column: 'pricing_status', test: 'eq', value: 'draft' }
+  const supplierPriceOrAlazani = {
+    test: 'any',
+    of: [{ column: 'supplier_price', test: 'not_null' }, alazani],
+  }
+  const notAlazani = {
+    test: 'any',
+    of: [
+      { column: 'equipment_ownership_status', test: 'null' },
+      { column: 'equipment_ownership_status', test: 'neq', value: 'alazani' },
+    ],
+  }
   const c = (chip, noContract = false) =>
     plain(lib.rentalUnitsConditions(chip, noContract))
+  assert.deepEqual(plain(lib.RENTAL_UNITS_BASE_CONDITIONS), [base])
   assert.deepEqual(c('all'), [base])
   assert.deepEqual(c('no_client_price'), [
     base,
     draft,
-    { column: 'supplier_price', test: 'not_null' },
+    supplierPriceOrAlazani,
     { column: 'effective_client_price', test: 'null' },
   ])
   assert.deepEqual(c('no_supplier_price'), [
     base,
     draft,
     { column: 'supplier_price', test: 'null' },
+    notAlazani,
   ])
   assert.deepEqual(c('pending'), [
     base,
     draft,
-    { column: 'supplier_price', test: 'not_null' },
+    supplierPriceOrAlazani,
     { column: 'effective_client_price', test: 'not_null' },
   ])
   assert.deepEqual(c('approved'), [
@@ -234,23 +255,33 @@ test('the chips are server conditions, always on a supplier line; the toggle com
   const toggle = { column: 'has_client_po', test: 'eq', value: false }
   for (const chip of lib.RENTAL_UNITS_CHIPS)
     assert.deepEqual(c(chip, true), [...c(chip), toggle], chip)
-  // Applied to a recorder as PostgREST calls.
+  // Applied to a recorder as PostgREST calls; an `any` is one `or=(…)`.
   const calls = []
   const recorder = {
     is: (...args) => (calls.push(['is', ...args]), recorder),
     not: (...args) => (calls.push(['not', ...args]), recorder),
     eq: (...args) => (calls.push(['eq', ...args]), recorder),
+    neq: (...args) => (calls.push(['neq', ...args]), recorder),
+    or: (...args) => (calls.push(['or', ...args]), recorder),
   }
   lib.applyRentalUnitsConditions(
     recorder,
     lib.rentalUnitsConditions('no_client_price', true),
   )
+  lib.applyRentalUnitsConditions(
+    recorder,
+    lib.rentalUnitsConditions('no_supplier_price', false),
+  )
   assert.deepEqual(plain(calls), [
-    ['not', 'supplier_line_id', 'is', null],
+    ['or', 'supplier_line_id.not.is.null,equipment_ownership_status.eq.alazani'],
     ['eq', 'pricing_status', 'draft'],
-    ['not', 'supplier_price', 'is', null],
+    ['or', 'supplier_price.not.is.null,equipment_ownership_status.eq.alazani'],
     ['is', 'effective_client_price', null],
     ['eq', 'has_client_po', false],
+    ['or', 'supplier_line_id.not.is.null,equipment_ownership_status.eq.alazani'],
+    ['eq', 'pricing_status', 'draft'],
+    ['is', 'supplier_price', null],
+    ['or', 'equipment_ownership_status.is.null,equipment_ownership_status.neq.alazani'],
   ])
   // The data side uses them for the rows and for one head-only count per chip.
   assert.match(

@@ -48,6 +48,7 @@ import {
   RENTAL_UNITS_CHIPS,
   RENTAL_UNITS_CHIP_LABEL_KEYS,
   RENTAL_UNITS_CHIP_TONE,
+  isAlazaniUnit,
   isLegacyUnitMismatch,
   isLinkableUnit,
   rentValueMode,
@@ -649,6 +650,9 @@ function RentalUnitCard({
   const changed = isRentValueChanged(row, draft)
   const invalid = isRentValueInvalid(draft)
   const code = row.equipment_code ?? '—'
+  // 0252: an Al-Azani card has no supplier side here — no supplier price,
+  // margin or supplier PO; its rent value and contract stay.
+  const alazani = isAlazaniUnit(row)
 
   const { company, project } = companyProjectNames(lang, row)
   const place = [company, project].filter(Boolean).join(' · ') || null
@@ -663,7 +667,10 @@ function RentalUnitCard({
   // The margin: live from a typed value, else the view's.
   let margin: number | null
   let pct: number | null
-  if (changed) {
+  if (alazani) {
+    margin = null
+    pct = null
+  } else if (changed) {
     const typed = invalid ? null : parseCardPrice(draft ?? '')
     margin = cardMargin(
       typed,
@@ -806,9 +813,9 @@ function RentalUnitCard({
       exitAt={row.exit_at}
       notes={notes}
       supplierName={supplierName}
-      owned={status === 'alazani'}
+      owned={alazani}
       supplierPo={
-        row.supplier_po_number
+        row.supplier_po_number && !alazani
           ? {
               number: row.supplier_po_number,
               href: row.supplier_po_id
@@ -880,26 +887,43 @@ function RentalUnitCard({
             )}
           >
             <MoneyCell label={t('opsCardsRentValue')}>{rentValue}</MoneyCell>
-            <MoneyCell label={t('cardPriceSupplier')}>
-              {row.supplier_price !== null ? (
-                <>
-                  <SalePrice
-                    value={row.supplier_price}
-                    className="text-[13px] font-medium lg:text-sm lg:font-normal"
-                  />
-                  <UnitLine unit={row.supplier_rate_unit} />
-                </>
-              ) : row.supplier_line_id ? (
-                <span className="text-[13px] text-warning lg:text-sm">
-                  {t('cardMonthNeedsPrice')}
-                </span>
-              ) : (
-                <Dash />
-              )}
-            </MoneyCell>
-            <MoneyCell label={t('equipmentCardMargin')}>
-              <MarginAmount margin={margin} pct={pct} />
-            </MoneyCell>
+            {alazani ? (
+              // The two columns stay empty from lg, so the rent value lines
+              // up with the other cards' («سعر المورد» and «الهامش» heads).
+              <>
+                <div
+                  aria-hidden="true"
+                  className="hidden lg:block lg:min-w-0 lg:flex-1"
+                />
+                <div
+                  aria-hidden="true"
+                  className="hidden lg:block lg:min-w-0 lg:flex-1"
+                />
+              </>
+            ) : (
+              <>
+                <MoneyCell label={t('cardPriceSupplier')}>
+                  {row.supplier_price !== null ? (
+                    <>
+                      <SalePrice
+                        value={row.supplier_price}
+                        className="text-[13px] font-medium lg:text-sm lg:font-normal"
+                      />
+                      <UnitLine unit={row.supplier_rate_unit} />
+                    </>
+                  ) : row.supplier_line_id ? (
+                    <span className="text-[13px] text-warning lg:text-sm">
+                      {t('cardMonthNeedsPrice')}
+                    </span>
+                  ) : (
+                    <Dash />
+                  )}
+                </MoneyCell>
+                <MoneyCell label={t('equipmentCardMargin')}>
+                  <MarginAmount margin={margin} pct={pct} />
+                </MoneyCell>
+              </>
+            )}
           </div>
           {/* The status column: on a phone the badge sits beside the code
               (the card's `badge`), so only the action stays here. */}

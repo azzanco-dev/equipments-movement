@@ -1666,8 +1666,9 @@ export const installmentDuesListConfig: DataListConfig = {
 
 /**
  * «عقود التاجير» › «حسب المعدات» (stage 2 of the rental cycle, 2026-12-06):
- * every card on a supplier PO line over `sales_equipment_cards` (the page
- * always adds `supplier_line_id IS NOT NULL` and its chip / toggle,
+ * every card on a supplier PO line, and every Al-Azani card (0252, made at
+ * the entry with no supplier PO), over `sales_equipment_cards` (the page
+ * always adds that base condition and its chip / toggle,
  * `src/lib/rentalContracts.ts`) with the EFFECTIVE client price of 0223, the
  * supplier price, the margin and the pricing approval. Search adds the
  * rental contract's reference number; the owner filter as the purchasing
