@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { Check, Info, MessageSquareText, Pencil, Send, Truck } from 'lucide-react'
 import { usePermissions } from '@/auth/PermissionsContext'
@@ -60,6 +60,7 @@ import {
   saveForemanHours,
 } from '@/lib/foremanHoursData'
 import { displayCompanyNumber } from '@/lib/companyNumber'
+import { caretAtEdge, caretEdgeFor, gridMove, isGridKey } from '@/lib/hoursGridNav'
 import { localizedName } from '@/lib/localizedName'
 import { HOURS_NOTE_MAX, slotVisitMarks } from '@/lib/operationsHours'
 import { currentSaudiMonthKey, shiftMonth, type MonthKey } from '@/lib/sales'
@@ -67,6 +68,58 @@ import { saudiDateKey } from '@/lib/saudiTime'
 
 const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/
 const ALL = 'all'
+
+/**
+ * Arrows between the figure fields (owner 2026-12-19, «خلي التنقل بين الحقول
+ * بالاسهم, يمين يسار فوق تحت»). One handler on the list that holds the
+ * fields (the cards of a phone, the table), reading the cells from the
+ * `data-hours-row` / `data-hours-col` of the inputs: Up / Down go to the same
+ * figure of the previous / next open row, Right / Left to the neighbour on
+ * that side in the same row (the page's direction decides which column that
+ * is). A horizontal arrow keeps moving the caret until it is at the edge of
+ * the text, and a vertical one never changes the number. A locked or busy
+ * field is passed over; the note (a popover, not a field) is not in the grid.
+ */
+function onHoursGridKeyDown(event: KeyboardEvent<HTMLElement>) {
+  const input = event.target
+  if (!(input instanceof HTMLInputElement) || input.dataset.hoursRow === undefined) return
+  if (!isGridKey(event.key)) return
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.nativeEvent.isComposing) return
+  const grid = event.currentTarget
+  const cells = new Map<string, HTMLInputElement>()
+  let rowCount = 0
+  let colCount = 0
+  grid.querySelectorAll<HTMLInputElement>('input[data-hours-row]').forEach((el) => {
+    const row = Number(el.dataset.hoursRow)
+    const col = Number(el.dataset.hoursCol)
+    cells.set(`${row}:${col}`, el)
+    rowCount = Math.max(rowCount, row + 1)
+    colCount = Math.max(colCount, col + 1)
+  })
+  const key = event.key
+  if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    const edge = caretEdgeFor(key, getComputedStyle(input).direction === 'rtl')
+    const caret = { start: input.selectionStart, end: input.selectionEnd, length: input.value.length }
+    if (!caretAtEdge(caret, edge)) return
+  }
+  const target = gridMove({
+    from: { row: Number(input.dataset.hoursRow), col: Number(input.dataset.hoursCol) },
+    key,
+    rowCount,
+    colCount,
+    rtl: getComputedStyle(grid).direction === 'rtl',
+    isEnabled: ({ row, col }) => {
+      const el = cells.get(`${row}:${col}`)
+      return Boolean(el && !el.disabled && !el.readOnly)
+    },
+  })
+  // Up / Down never reach the number, even at the first or last row.
+  if (key === 'ArrowUp' || key === 'ArrowDown' || target) event.preventDefault()
+  const next = target && cells.get(`${target.row}:${target.col}`)
+  if (!next) return
+  next.focus()
+  next.select()
+}
 
 /**
  * «ساعات التشغيل» of the foreman (migration 0251; the approved Figma section
@@ -334,11 +387,12 @@ function ForemanHours() {
       ) : (
         <>
           {/* Phone: one card per unit. */}
-          <div className="flex flex-col gap-3 xl:hidden">
-            {rows.map((row) => (
+          <div className="flex flex-col gap-3 xl:hidden" onKeyDown={onHoursGridKeyDown}>
+            {rows.map((row, index) => (
               <ForemanUnitCard
                 key={row.card_id}
                 row={row}
+                index={index}
                 month={month}
                 draft={drafts[row.card_id] ?? foremanInitialDraft(row)}
                 onDraft={(patch) => setDraft(row.card_id, patch)}
@@ -368,9 +422,11 @@ function ForemanHours() {
         </>
       )}
 
-      {/* The send bar: fixed at the bottom on a phone, a card below the list
-          from md. */}
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-bg p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:static md:rounded-xl md:border md:p-4 md:shadow-card">
+      {/* The send bar floats (owner 2026-12-19, «خلي زر الحفظ يكون float مو
+          شرط تحت اخر شي»): fixed to the bottom of a phone, a card sticking to
+          the bottom of the window from md, in view while the page scrolls and
+          resting under the last row at the end (nothing is covered). */}
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-bg p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:sticky md:bottom-3 md:rounded-xl md:border md:p-4 md:shadow-card">
         {saveError && <p role="alert" className="mb-2 text-sm text-danger">{saveError}</p>}
         <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
           <p className="text-sm text-muted">
@@ -465,15 +521,22 @@ function FigureInput({
   label,
   disabled,
   invalid,
+  row,
+  col,
 }: {
   value: string
   onChange: (value: string) => void
   label: string
   disabled: boolean
   invalid: boolean
+  /** The cell in the arrow-key grid: the unit's index, 0 basic / 1 extra. */
+  row: number
+  col: number
 }) {
   return (
     <Input
+      data-hours-row={row}
+      data-hours-col={col}
       inputMode="decimal"
       dir="ltr"
       aria-label={label}
@@ -588,12 +651,14 @@ function rowInvalid(row: ForemanHoursRow, draft: ForemanDraft): { basic: boolean
 
 function ForemanUnitCard({
   row,
+  index,
   month,
   draft,
   onDraft,
   busy,
 }: {
   row: ForemanHoursRow
+  index: number
   month: MonthKey
   draft: ForemanDraft
   onDraft: (patch: Partial<ForemanDraft>) => void
@@ -638,6 +703,8 @@ function ForemanUnitCard({
             label={`${t('opsHubHeadBasic')} ${row.equipment_code}`}
             disabled={locked || busy}
             invalid={bad.basic}
+            row={index}
+            col={0}
           />
           <span className="text-xs text-muted">{facts.unitWord}</span>
         </label>
@@ -649,6 +716,8 @@ function ForemanUnitCard({
             label={`${t('opsHubHeadExtra')} ${row.equipment_code}`}
             disabled={locked || busy}
             invalid={bad.extra}
+            row={index}
+            col={1}
           />
           <span className="text-xs text-muted">{facts.unitWord}</span>
         </label>
@@ -677,7 +746,7 @@ function ForemanUnitsTable({
   const { t } = useI18n()
   const head = 'px-2 py-2 text-start align-bottom text-xs font-medium text-muted'
   return (
-    <table className="w-full table-fixed text-[13px]">
+    <table className="w-full table-fixed text-[13px]" onKeyDown={onHoursGridKeyDown}>
       {/* From xl. The columns share the table's width by percentages that
           sum to 100 (owner 2026-12-17, «فيه مساحة بعد عمود الملاحظة مساحة
           زايدة»: a fixed-width table gave all the spare room to the note):
@@ -709,10 +778,11 @@ function ForemanUnitsTable({
         </tr>
       </thead>
       <tbody>
-        {rows.map((row) => (
+        {rows.map((row, index) => (
           <ForemanUnitRow
             key={row.card_id}
             row={row}
+            index={index}
             month={month}
             draft={drafts[row.card_id] ?? foremanInitialDraft(row)}
             onDraft={(patch) => onDraft(row.card_id, patch)}
@@ -726,12 +796,14 @@ function ForemanUnitsTable({
 
 function ForemanUnitRow({
   row,
+  index,
   month,
   draft,
   onDraft,
   busy,
 }: {
   row: ForemanHoursRow
+  index: number
   month: MonthKey
   draft: ForemanDraft
   onDraft: (patch: Partial<ForemanDraft>) => void
@@ -747,7 +819,7 @@ function ForemanUnitRow({
   const companyNumber = displayCompanyNumber(row.contractor_equipment_code)
   const hasPlate = Boolean(row.equipment_plate_number?.trim() || row.equipment_chassis_number?.trim())
   // The input, the unit word under it (the column stays 90 px).
-  const figure = (key: 'basic' | 'extra', label: TranslationKey) => (
+  const figure = (key: 'basic' | 'extra', label: TranslationKey, col: number) => (
     <div className="flex flex-col items-start gap-0.5">
       <div className="w-[60px]">
         <FigureInput
@@ -756,6 +828,8 @@ function ForemanUnitRow({
           label={`${t(label)} ${row.equipment_code}`}
           disabled={locked || busy}
           invalid={bad[key]}
+          row={index}
+          col={col}
         />
       </div>
       <span className="text-xs text-muted">{facts.unitWord}</span>
@@ -800,8 +874,8 @@ function ForemanUnitRow({
         {facts.entered && <p>{facts.entered}</p>}
         {facts.exited && <p>{facts.exited}</p>}
       </td>
-      <td className={cell}>{figure('basic', 'opsHubHeadBasic')}</td>
-      <td className={cell}>{figure('extra', 'opsHubHeadExtra')}</td>
+      <td className={cell}>{figure('basic', 'opsHubHeadBasic', 0)}</td>
+      <td className={cell}>{figure('extra', 'opsHubHeadExtra', 1)}</td>
       <td className={cell}>
         <NoteControl row={row} draft={draft} onDraft={onDraft} disabled={locked || busy} />
       </td>
