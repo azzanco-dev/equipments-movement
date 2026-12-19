@@ -4,7 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 // Migration 0260 (owner 2026-12-19, his «قرارك» column in
-// split-visits-remaining.xlsx): seven more split visits join one card. Static
+// split-visits-remaining.xlsx): six more split visits join one card. Static
 // checks on the migration text, no database.
 
 const FILE = path.join(
@@ -17,7 +17,7 @@ const FILE = path.join(
 const SQL = fs.readFileSync(FILE, 'utf8')
 const CODE = SQL.replace(/--[^\n]*/g, '')
 
-test('0260 merges exactly the seven units he chose, with their POs', () => {
+test('0260 merges exactly the six units he chose, with their POs', () => {
   const rows = [...CODE.matchAll(/ARRAY\['([^']+)',\s*'([0-9-]+)',\s*'([0-9-]+)',\s*(NULL|'[^']+')\]/g)].map(
     (m) => [m[1], m[2], m[3], m[4] === 'NULL' ? null : m[4].slice(1, -1)],
   )
@@ -28,10 +28,9 @@ test('0260 merges exactly the seven units he chose, with their POs', () => {
     ['F090', '2026-10-31', '2026-01-19', 'PO-2026120613'],
     ['F101', '2026-10-15', '2026-06-10', 'PO-2026120616'],
     ['U254', '2026-10-15', '2026-08-13', 'PO-2026120661'],
-    ['A301', '2026-10-13', '2026-10-14', 'DRAFT-0606'],
   ])
   // Left on his word.
-  for (const left of ['F071', 'U207', 'U180', 'A217', 'F102', 'TK-DT-33']) {
+  for (const left of ['F071', 'U207', 'U180', 'A217', 'F102', 'TK-DT-33', 'A301']) {
     assert.ok(!CODE.includes(`'${left}'`), `${left} stays as it is`)
   }
 })
@@ -62,7 +61,7 @@ test('0260 locks, keeps the history and records every deleted PO', () => {
   assert.match(CODE, /'merged_into_card_id', v_target/)
   assert.match(CODE, /'visit_joined'/)
   assert.match(CODE, /'via', 'merge_0260'/)
-  // The kept card's first visit is its earliest (A301 joins the later card).
+  // The kept card's first visit stays its earliest.
   assert.match(CODE, /UPDATE public\.equipment_cards c SET entry_log_id = v_first/)
 })
 
@@ -71,7 +70,7 @@ test('0260 keeps «اخر تعديل» and insists on the expected counts', () =
   assert.match(SQL, /ALTER TABLE public\.equipment_cards ENABLE TRIGGER equipment_cards_updated_at;\s*$/)
   assert.match(
     CODE,
-    /cardinality\(v_done\) <> 7 OR cardinality\(v_pos\) <> 6 OR v_contract_lines <> 1/,
+    /cardinality\(v_done\) <> 6 OR cardinality\(v_pos\) <> 5 OR v_contract_lines <> 1/,
   )
   assert.match(CODE, /RAISE NOTICE '0260: none of the expected units exist here/)
 })

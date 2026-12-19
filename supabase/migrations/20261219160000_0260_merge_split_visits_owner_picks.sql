@@ -3,7 +3,7 @@
 -- ===========================================================================
 -- Owner 2026-12-19: after 0258 he was sent the 20 split visits left
 -- (split-visits-remaining.xlsx) and wrote his decision per unit in the column
--- «قرارك». Merged here, seven units:
+-- «قرارك». Merged here, six units:
 --   «ادمج» — TK-EX-11: the return visit of 2026-11-08 has no card; it joins
 --     the card of its 2026-05-20 visit (PO-2026120306). It was out 16 days
 --     (the workshop), longer than group «ا»'s 8.
@@ -19,15 +19,11 @@
 --     PO20251103011, which already holds its kept card at the same price and
 --     unit; that second contract line is deleted with it (recorded in the
 --     visit_joined event).
---   «ادمج الي لها نفس ترقيم الشركة» — A301: of its three Boulevard visits,
---     2026-10-13 and 2026-10-14 carry the same company number R3037 (the
---     2026-02-24 visit has R2866 and stays alone). The 2026-10-14 card holds
---     everything (the contract PO20240101476, November's hours, a sales
---     invoice line, DRAFT-0018); the 2026-10-13 card holds nothing but an
---     unpriced DRAFT-0606. So the 2026-10-13 visit joins the 2026-10-14 card
---     (the LATER one), which then takes it as its first visit (entry_log_id,
---     as 0252's entry_exit_logs_alazani_card_moved keeps it), and DRAFT-0606
---     goes the same way as above.
+--   A301 («ادمج الي لها نفس ترقيم الشركة») is NOT in this file: its
+--     2026-10-13 visit (R3037) was entered under another company («شركة
+--     واجهة المباني للمقاولات»), left the next day and re-entered two
+--     minutes later under «شركة المباني مقاولون عامون»; merging across two
+--     companies waits for his word (found in the rolled-back rehearsal).
 -- Left as they are on his word («اتركها»): F071, U207, U180 and the units
 -- whose return card already has hours, a contract or invoices.
 --
@@ -48,11 +44,11 @@
 --      supplier_po_deletions (deleted_by NULL, deleted_by_name «دمج الزيارات
 --      0260», merged_into_card_id in the line).
 --   4. A visit with no card gets its link inserted.
---   5. The kept card's first visit is its earliest (A301 only changes).
+--   5. The kept card's first visit stays its earliest (checked and kept).
 --   6. A card event visit_joined {entry_log_id, via: merge_0260,
 --      from_card_id?, contract_line_removed?} on the kept card.
 -- «اخر تعديل» does not move: equipment_cards_updated_at is disabled around
--- the block. Exactly 7 visits, 6 POs and 1 contract line, else it raises and
+-- the block. Exactly 6 visits, 5 POs and 1 contract line, else it raises and
 -- rolls back; a database without these units skips with a NOTICE.
 -- ===========================================================================
 
@@ -68,8 +64,7 @@ DECLARE
     ARRAY['A290',     '2026-11-07', '2026-01-09', 'PO-2026110008'],
     ARRAY['F090',     '2026-10-31', '2026-01-19', 'PO-2026120613'],
     ARRAY['F101',     '2026-10-15', '2026-06-10', 'PO-2026120616'],
-    ARRAY['U254',     '2026-10-15', '2026-08-13', 'PO-2026120661'],
-    ARRAY['A301',     '2026-10-13', '2026-10-14', 'DRAFT-0606']
+    ARRAY['U254',     '2026-10-15', '2026-08-13', 'PO-2026120661']
   ];
   i integer;
   v_code text;
@@ -96,7 +91,7 @@ DECLARE
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM public.equipment e
-    WHERE e.code IN ('TK-EX-11', 'A103', 'A290', 'F090', 'F101', 'U254', 'A301')
+    WHERE e.code IN ('TK-EX-11', 'A103', 'A290', 'F090', 'F101', 'U254')
   ) THEN
     RAISE NOTICE '0260: none of the expected units exist here, nothing merged';
     RETURN;
@@ -309,8 +304,8 @@ BEGIN
     v_done := v_done || (v_code || ' ' || v_plan[i][2]);
   END LOOP;
 
-  IF cardinality(v_done) <> 7 OR cardinality(v_pos) <> 6 OR v_contract_lines <> 1 THEN
-    RAISE EXCEPTION '0260: expected 7 visits, 6 POs and 1 contract line, found % (%), % (%) and %',
+  IF cardinality(v_done) <> 6 OR cardinality(v_pos) <> 5 OR v_contract_lines <> 1 THEN
+    RAISE EXCEPTION '0260: expected 6 visits, 5 POs and 1 contract line, found % (%), % (%) and %',
       cardinality(v_done), array_to_string(v_done, ', '),
       cardinality(v_pos), array_to_string(v_pos, ', '), v_contract_lines;
   END IF;
