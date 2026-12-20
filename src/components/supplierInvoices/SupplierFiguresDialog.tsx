@@ -8,7 +8,6 @@ import {
   Button,
   Dialog,
   Field,
-  DescriptionList,
   Input,
   Notice,
   Select,
@@ -436,15 +435,15 @@ export function SupplierFiguresDialog({
             {t(formError)}
           </Notice>
         )}
-        <DescriptionList
-          dense
-          items={[
+        {/* One line per fact, the label at the start and the value at the
+            end (owner 2026-12-20, «المعدة F107 / المورد xxxx»). */}
+        <dl className="flex flex-col divide-y divide-border rounded-lg border border-border px-3">
+          {[
             {
               key: 'unit',
               icon: <Truck size={16} aria-hidden="true" />,
               label: t('supplierFigUnit'),
-              value: row.equipment_code ?? '—',
-              dir: 'ltr',
+              value: <bdi dir="ltr">{row.equipment_code ?? '—'}</bdi>,
             },
             {
               key: 'supplier',
@@ -456,11 +455,21 @@ export function SupplierFiguresDialog({
               key: 'month',
               icon: <CalendarDays size={16} aria-hidden="true" />,
               label: t('supplierFigMonth'),
-              value: monthNumbers(row.month),
-              dir: 'ltr',
+              value: <bdi dir="ltr">{monthNumbers(row.month)}</bdi>,
             },
-          ]}
-        />
+          ].map((fact) => (
+            <div
+              key={fact.key}
+              className="flex items-center justify-between gap-3 py-2 text-sm"
+            >
+              <dt className="flex shrink-0 items-center gap-2 text-muted">
+                {fact.icon}
+                {fact.label}
+              </dt>
+              <dd className="min-w-0 text-end font-medium text-fg">{fact.value}</dd>
+            </div>
+          ))}
+        </dl>
 
         <div className="grid grid-cols-2 gap-3">
           <Field label={t(clientKey)} hint={t('supplierFigClientHint')}>

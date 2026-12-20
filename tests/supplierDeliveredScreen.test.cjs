@@ -148,7 +148,7 @@ test('«خيارات»: green once delivered, grey otherwise, the menu by the ro
   // then the undo.
   const menu = cell.slice(cell.indexOf('<DropdownMenuContent>'))
   const order = [
-    "t(days ? 'supplierFigTitleDays' : 'supplierFigTitle')",
+    "{t('edit')}",
     "{t('supplierWaitDeliver')}",
     '<DropdownMenuLabel>{deliveredText}</DropdownMenuLabel>',
     "t('supplierDelivBy').replace('{name}', by)",

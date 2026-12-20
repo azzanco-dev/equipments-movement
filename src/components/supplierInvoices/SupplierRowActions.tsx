@@ -32,7 +32,6 @@ export function SupplierRowActions({
   row,
   canManage,
   busy,
-  days,
   onEdit,
   onDeliver,
   onUndo,
@@ -41,7 +40,8 @@ export function SupplierRowActions({
   canManage: boolean
   /** A delivery write of this row is running. */
   busy: boolean
-  /** The month is counted in days: the dialog edits days. */
+  /** The month is counted in days (the item reads «تعديل» either way since
+   *  2026-12-20; kept for the callers). */
   days: boolean
   onEdit: (row: SupplierDuesRecordedRow) => void
   onDeliver: (row: SupplierDuesRecordedRow) => void
@@ -124,7 +124,9 @@ export function SupplierRowActions({
             icon={<Pencil size={15} />}
             onSelect={() => onEdit(row)}
           >
-            {t(days ? 'supplierFigTitleDays' : 'supplierFigTitle')}
+            {/* «تعديل» alone (owner 2026-12-20): the window edits the
+                supplier's figures and the month's rent. */}
+            {t('edit')}
           </DropdownMenuItem>
         )}
         {actions.deliver && (
