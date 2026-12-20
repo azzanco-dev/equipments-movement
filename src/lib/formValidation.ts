@@ -2062,20 +2062,34 @@ export const supplierFiguresFormSchema = z
 export const supplierMonthPriceFormSchema = z
   .object({
     price: z.string(),
+    additional_price: z.string(),
     reason: z.string(),
     note: z.string(),
     po_price: z.number().nullable(),
+    po_additional_amount: z.number().nullable(),
   })
   .superRefine((form, context) => {
     const issue = (path: string, message: TranslationKey) =>
       context.addIssue({ code: z.ZodIssueCode.custom, path: [path], message })
     if (form.note.trim().length > 500) issue('note', 'supplierPriceErrNoteTooLong')
     const price = parseMonthPrice(form.price)
-    if (price === null) return
-    if (Number.isNaN(price) || price <= 0 || price > SUPPLIER_MONTH_PRICE_MAX)
-      issue('price', 'supplierPriceErrNumber')
-    else if (form.po_price !== null && price >= form.po_price)
-      issue('price', 'supplierPriceErrNotLower')
+    // 0261 «ايجار الشهر للاضافي»: either may be typed alone; one reason.
+    const additional = parseMonthPrice(form.additional_price)
+    if (price === null && additional === null) return
+    if (price !== null) {
+      if (Number.isNaN(price) || price <= 0 || price > SUPPLIER_MONTH_PRICE_MAX)
+        issue('price', 'supplierPriceErrNumber')
+      else if (form.po_price !== null && price >= form.po_price)
+        issue('price', 'supplierPriceErrNotLower')
+    }
+    if (additional !== null) {
+      if (form.po_additional_amount === null)
+        issue('additional_price', 'supplierPriceErrAdditionalNoAmount')
+      else if (Number.isNaN(additional) || additional <= 0 || additional > SUPPLIER_MONTH_PRICE_MAX)
+        issue('additional_price', 'supplierPriceErrAdditionalNumber')
+      else if (additional >= form.po_additional_amount)
+        issue('additional_price', 'supplierPriceErrAdditionalNotLower')
+    }
     if (!(SUPPLIER_MONTH_PRICE_REASONS as readonly string[]).includes(form.reason))
       issue('reason', 'supplierPriceErrReasonRequired')
   })

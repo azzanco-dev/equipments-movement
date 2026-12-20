@@ -46,7 +46,10 @@ import {
   QuantityPhrase,
   SupplierQuantity,
 } from '@/components/supplierInvoices/SupplierQuantity'
-import { SupplierPrice } from '@/components/supplierInvoices/SupplierPrice'
+import {
+  SupplierMonthPriceWas,
+  SupplierPrice,
+} from '@/components/supplierInvoices/SupplierPrice'
 import { useSupplierPaymentFlow } from '@/components/supplierInvoices/SupplierInvoicePayment'
 import {
   SupplierInvoiceRowActions,
@@ -150,6 +153,7 @@ import {
   selectionActions,
   selectionSummary,
   shownMonthPrice,
+  shownMonthAdditionalPrice,
   SUPPLIER_INVOICE_NEW_PATH,
   SUPPLIER_PAYMENT_LABEL_KEYS,
   SUPPLIER_PAYMENT_TONE,
@@ -944,6 +948,7 @@ function SupplierDuesScreen({
     const supplierAdditional = figures?.supplierAdditional ?? 0
     const clientAdditional = figures?.clientAdditional ?? 0
     const note = row.operations_note?.trim()
+    const additionalWas = shownMonthAdditionalPrice(row)
     const savedAt = row.card_month_id
       ? recordedAt.get(row.card_month_id)
       : undefined
@@ -1037,6 +1042,9 @@ function SupplierDuesScreen({
             </span>
           </span>
         )}
+        {/* 0261: a lower «ايجار الشهر للاضافي» shows the same badge and the
+            PO line's additional amount struck under «الاضافي». */}
+        {additionalWas && <SupplierMonthPriceWas poPrice={additionalWas.poPrice} />}
       </span>
     )
   }

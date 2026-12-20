@@ -56,6 +56,13 @@ const DISCOUNT_KEYS: Readonly<Record<SupplierMonthPriceReason, TranslationKey>> 
   early_payment: 'supplierStmtEarlyDiscount',
   other: 'supplierStmtRentDiscount',
 }
+/** 0261: the discount row of «ايجار الشهر للاضافي». */
+const ADDITIONAL_DISCOUNT_KEYS: Readonly<Record<SupplierMonthPriceReason, TranslationKey>> = {
+  early_payment: 'supplierStmtEarlyDiscountAdditional',
+  other: 'supplierStmtRentDiscountAdditional',
+}
+const discountKey = (reason: SupplierMonthPriceReason, additional?: boolean) =>
+  (additional ? ADDITIONAL_DISCOUNT_KEYS : DISCOUNT_KEYS)[reason]
 
 const ar = (key: TranslationKey) => translations.ar[key]
 const en = (key: TranslationKey) => translations.en[key]
@@ -181,7 +188,7 @@ function VoucherTable({
                     <span
                       className={`text-[9px] leading-[13px] ${compact ? 'hidden' : 'block'}`}
                     >
-                      {ar(DISCOUNT_KEYS[row.discount])}
+                      {ar(discountKey(row.discount, row.additionalDiscount))}
                     </span>
                   ) : (
                     !compact &&
@@ -211,7 +218,7 @@ function VoucherTable({
                 <td className={cell}>
                   {compact ? (
                     <span className="block overflow-hidden text-ellipsis whitespace-nowrap">
-                      {row.discount ? ar(DISCOUNT_KEYS[row.discount]) : (row.project ?? '—')}
+                      {row.discount ? ar(discountKey(row.discount, row.additionalDiscount)) : (row.project ?? '—')}
                     </span>
                   ) : (
                     <>

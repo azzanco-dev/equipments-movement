@@ -32,6 +32,7 @@ import {
   formatPriceShort,
   hasAdditional,
   initialMonthPrice,
+  monthAdditionalPricePreview,
   monthPriceChanged,
   monthPricePreview,
   movedParts,
@@ -102,9 +103,11 @@ function monthNumbers(month: string): string {
  * every refusal token lands on its field or as a safe form message.
  *
  * Stage 2 of the screens (0244; `490:48031` / `490:48101` / `490:48199`):
- * under the figures, «ايجار هذا الشهر (اختياري)» — one month's supplier
- * price below the PO price, with «سبب التخفيض» and an optional note once a
- * price is typed, and the due it gives against the PO price's. Saved through
+ * under the figures, «ايجار الشهر (اختياري)» — one month's supplier price
+ * below the PO price — and, since 0261 (owner 2026-12-20, «بيصير حقلين»),
+ * «ايجار الشهر للاضافي (اختياري)» below the PO line's additional amount,
+ * shown only when the line has one; ONE «سبب التخفيض» and optional note for
+ * both once either is typed, and the due each gives against the PO's. Saved through
  * `set_card_month_supplier_price` after the figures (each part only when it
  * changed; emptying the field clears the month price). When the figures save
  * and the price is refused, the dialog stays open on the price's message and
@@ -261,16 +264,29 @@ export function SupplierFiguresDialog({
     setFormError(null)
   }
 
-  // The month price needs a priced PO line (0244 refuses the others).
+  // The month price needs a priced PO line (0244 refuses the others); the
+  // month additional price a line with an additional amount (0261).
   const poPrice = price.po_price
+  const poAdditional = price.po_additional_amount
   const priceUnit = row.supplier_rate_unit
-  const showPrice = poPrice !== null && priceUnit !== null
-  const poPriceText =
-    poPrice === null
+  const showBasicPrice = poPrice !== null && priceUnit !== null
+  const showAdditionalPrice = poAdditional !== null && priceUnit !== null
+  const showPrice = showBasicPrice || showAdditionalPrice
+  const perUnitText = (amount: number | null) =>
+    amount === null
       ? ''
-      : `${formatPriceShort(poPrice)}${priceUnit ? ` ${t(SUPPLIER_PO_PER_UNIT_KEYS[priceUnit])}` : ''}`
+      : `${formatPriceShort(amount)}${priceUnit ? ` ${t(SUPPLIER_PO_PER_UNIT_KEYS[priceUnit])}` : ''}`
+  const poPriceText = perUnitText(poPrice)
+  const poAdditionalText = perUnitText(poAdditional)
   const pricePreview = monthPricePreview(row, price, values.base)
-  const priceTyped = price.price.trim() !== ''
+  const additionalPreview = monthAdditionalPricePreview(row, price, values.additional)
+  const priceTyped =
+    price.price.trim() !== '' || price.additional_price.trim() !== ''
+  const previewText = (preview: { due: number; poDue: number; discount: number }) =>
+    t('supplierPricePreview')
+      .replace('{due}', formatAmount(preview.due))
+      .replace('{po}', formatAmount(preview.poDue))
+      .replace('{discount}', formatAmount(preview.discount))
 
   const close = (open: boolean) => {
     if (saving || open) return
@@ -333,7 +349,12 @@ export function SupplierFiguresDialog({
       focus(String(first))
       return
     }
-    const firstPrice = firstErrorField(foundPrice, ['price', 'reason', 'note'])
+    const firstPrice = firstErrorField(foundPrice, [
+      'price',
+      'additional_price',
+      'reason',
+      'note',
+    ])
     if (firstPrice) {
       focus(`month_${String(firstPrice)}`)
       return
@@ -396,7 +417,8 @@ export function SupplierFiguresDialog({
   const priceErrorText = (key: keyof SupplierMonthPriceFormValues) => {
     const found = priceErrors[key] as TranslationKey | undefined
     if (!found) return undefined
-    return t(found).replace('{price}', poPrice === null ? '' : formatPriceShort(poPrice))
+    const shown = key === 'additional_price' ? poAdditional : poPrice
+    return t(found).replace('{price}', shown === null ? '' : formatPriceShort(shown))
   }
   const optionalLabel = (key: TranslationKey) => (
     <>
@@ -540,35 +562,60 @@ export function SupplierFiguresDialog({
 
         {showPrice && (
           <div className="flex flex-col gap-3">
-            <div data-field="month_price">
-              <Field
-                label={optionalLabel('supplierPriceLabel')}
-                hint={
-                  pricePreview
-                    ? t('supplierPricePreview')
-                        .replace('{due}', formatAmount(pricePreview.due))
-                        .replace('{po}', formatAmount(pricePreview.poDue))
-                        .replace('{discount}', formatAmount(pricePreview.discount))
-                    : t('supplierPriceHint')
-                }
-                error={priceErrorText('price')}
-              >
-                {(control) => (
-                  <Input
-                    {...control}
-                    value={price.price}
-                    inputMode="decimal"
-                    dir="ltr"
-                    className="text-end tabular-nums"
-                    placeholder={t('supplierPricePlaceholder').replace(
-                      '{price}',
-                      poPriceText,
-                    )}
-                    onChange={(event) => setPriceValue('price', event.target.value)}
-                  />
-                )}
-              </Field>
-            </div>
+            {showBasicPrice && (
+              <div data-field="month_price">
+                <Field
+                  label={optionalLabel('supplierPriceLabel')}
+                  hint={pricePreview ? previewText(pricePreview) : t('supplierPriceHint')}
+                  error={priceErrorText('price')}
+                >
+                  {(control) => (
+                    <Input
+                      {...control}
+                      value={price.price}
+                      inputMode="decimal"
+                      dir="ltr"
+                      className="text-end tabular-nums"
+                      placeholder={t('supplierPricePlaceholder').replace(
+                        '{price}',
+                        poPriceText,
+                      )}
+                      onChange={(event) => setPriceValue('price', event.target.value)}
+                    />
+                  )}
+                </Field>
+              </div>
+            )}
+            {showAdditionalPrice && (
+              <div data-field="month_additional_price">
+                <Field
+                  label={optionalLabel('supplierPriceAdditionalLabel')}
+                  hint={
+                    additionalPreview
+                      ? previewText(additionalPreview)
+                      : t('supplierPriceAdditionalHint')
+                  }
+                  error={priceErrorText('additional_price')}
+                >
+                  {(control) => (
+                    <Input
+                      {...control}
+                      value={price.additional_price}
+                      inputMode="decimal"
+                      dir="ltr"
+                      className="text-end tabular-nums"
+                      placeholder={t('supplierPricePlaceholder').replace(
+                        '{price}',
+                        poAdditionalText,
+                      )}
+                      onChange={(event) =>
+                        setPriceValue('additional_price', event.target.value)
+                      }
+                    />
+                  )}
+                </Field>
+              </div>
+            )}
             {priceTyped && (
               <div className="grid grid-cols-2 gap-3">
                 <div data-field="month_reason">

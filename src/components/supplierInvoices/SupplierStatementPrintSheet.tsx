@@ -96,6 +96,15 @@ const DISCOUNT_KEYS: Readonly<Record<SupplierMonthPriceReason, TranslationKey>> 
   early_payment: 'supplierStmtEarlyDiscount',
   other: 'supplierStmtRentDiscount',
 }
+/** 0261: the discount row of «ايجار الشهر للاضافي», under the additional row. */
+const ADDITIONAL_DISCOUNT_KEYS: Readonly<Record<SupplierMonthPriceReason, TranslationKey>> = {
+  early_payment: 'supplierStmtEarlyDiscountAdditional',
+  other: 'supplierStmtRentDiscountAdditional',
+}
+const discountKey = (line: StatementLine): TranslationKey =>
+  (line.discountPart === 'additional' ? ADDITIONAL_DISCOUNT_KEYS : DISCOUNT_KEYS)[
+    line.discount ?? 'early_payment'
+  ]
 
 const ar = (key: TranslationKey) => translations.ar[key]
 const en = (key: TranslationKey) => translations.en[key]
@@ -244,10 +253,12 @@ function StatementTable({
                     // 0244: the month price's discount row (`491:48834`):
                     // the reason in both languages under the unit number.
                     <span className="flex flex-wrap items-center justify-center gap-x-1.5 text-[9px] leading-[13px]">
-                      <bdi>{ar(DISCOUNT_KEYS[line.discount])}</bdi>
+                      <bdi>
+                        {ar(discountKey(line))}
+                      </bdi>
                       <span aria-hidden="true" className="size-[3px] rounded-full bg-muted" />
                       <bdi dir="ltr" className="text-muted">
-                        {en(DISCOUNT_KEYS[line.discount])}
+                        {en(discountKey(line))}
                       </bdi>
                     </span>
                   ) : (line.type || identifier) && (

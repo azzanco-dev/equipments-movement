@@ -111,6 +111,10 @@ const VOUCHER_LINE_SELECT = [
   'month_price',
   'month_price_reason',
   'amount_basic_at_po_price',
+  // 0261 «ايجار الشهر للاضافي», frozen.
+  'po_additional_amount',
+  'month_additional_price',
+  'amount_additional_at_po_price',
   'equipment:equipment_id(type,plate_number,chassis_number)',
   'project:project_id(name_ar,name_en)',
   'company:company_id(name_ar)',

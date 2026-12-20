@@ -21,28 +21,32 @@ export function SupplierPrice({
   /** The PO price, only while a lower month price applies. */
   poPrice?: number | null
 }) {
-  const { t } = useI18n()
   return (
     <span className="inline-flex flex-col items-start gap-0.5">
       <span className="whitespace-nowrap">
         <Price value={price} unit={unit ?? undefined} />
       </span>
-      {poPrice !== null && (
-        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-          <Badge tone="info" size="sm">
-            {t('supplierMonthPriceBadge')}
-          </Badge>
-          <s aria-hidden="true" className="text-xs tabular-nums text-muted">
-            <bdi dir="ltr">{formatSupplierPoPrice(poPrice)}</bdi>
-          </s>
-          <span className="sr-only">
-            {t('supplierMonthPricePoWas').replace(
-              '{price}',
-              formatSupplierPoPrice(poPrice),
-            )}
-          </span>
-        </span>
-      )}
+      {poPrice !== null && <SupplierMonthPriceWas poPrice={poPrice} />}
+    </span>
+  )
+}
+
+/** The light blue «سعر الشهر» badge and the PO figure struck through (named
+ *  for screen readers): under the price of `SupplierPrice` and, since 0261,
+ *  under «الاضافي» when a lower month additional price applies. */
+export function SupplierMonthPriceWas({ poPrice }: { poPrice: number }) {
+  const { t } = useI18n()
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      <Badge tone="info" size="sm">
+        {t('supplierMonthPriceBadge')}
+      </Badge>
+      <s aria-hidden="true" className="text-xs tabular-nums text-muted">
+        <bdi dir="ltr">{formatSupplierPoPrice(poPrice)}</bdi>
+      </s>
+      <span className="sr-only">
+        {t('supplierMonthPricePoWas').replace('{price}', formatSupplierPoPrice(poPrice))}
+      </span>
     </span>
   )
 }

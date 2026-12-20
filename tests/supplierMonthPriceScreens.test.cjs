@@ -98,21 +98,27 @@ const discounted = (overrides = {}) =>
 // --- The dialog's rules -------------------------------------------------------------------
 
 test('the field starts from the stored month price, else empty on the PO price', () => {
+  // 0261 added the month additional price and the line's additional amount.
   assert.deepEqual(plain(lib.initialMonthPrice(row())), {
-    price: '', reason: '', note: '', po_price: 14500,
+    price: '', additional_price: '', reason: '', note: '', po_price: 14500, po_additional_amount: null,
   })
   assert.deepEqual(plain(lib.initialMonthPrice(discounted())), {
-    price: '13500', reason: 'early_payment', note: 'سداد خلال اسبوع', po_price: 14500,
+    price: '13500', additional_price: '', reason: 'early_payment', note: 'سداد خلال اسبوع',
+    po_price: 14500, po_additional_amount: null,
   })
 })
 
 test('the call: a price with its reason and trimmed note; empty clears with nothing else', () => {
-  const values = { price: '13,500', reason: 'early_payment', note: '  مبكر  ', po_price: 14500 }
+  const values = {
+    price: '13,500', additional_price: '', reason: 'early_payment', note: '  مبكر  ',
+    po_price: 14500, po_additional_amount: null,
+  }
+  // 0261: the five-argument writer.
   assert.deepEqual(plain(lib.supplierMonthPriceCall('m1', values)), {
-    p_month_id: 'm1', p_price: 13500, p_reason: 'early_payment', p_note: 'مبكر',
+    p_month_id: 'm1', p_price: 13500, p_additional_price: null, p_reason: 'early_payment', p_note: 'مبكر',
   })
   assert.deepEqual(plain(lib.supplierMonthPriceCall('m1', { ...values, price: ' ' })), {
-    p_month_id: 'm1', p_price: null, p_reason: null, p_note: null,
+    p_month_id: 'm1', p_price: null, p_additional_price: null, p_reason: null, p_note: null,
   })
   assert.equal(lib.supplierMonthPriceCall('m1', { ...values, reason: 'x' }).p_reason, null)
   assert.equal(lib.parseMonthPrice('١٣٥٠٠.٥'), 13500.5)
@@ -130,7 +136,9 @@ test('only a changed price is written', () => {
 })
 
 test('the line under the field is the drawing\'s: 12,461.54 instead of 13,384.62, discount 923.08', () => {
-  const values = { price: '13500', reason: '', note: '', po_price: 14500 }
+  const values = {
+    price: '13500', additional_price: '', reason: '', note: '', po_price: 14500, po_additional_amount: null,
+  }
   assert.deepEqual(plain(lib.monthPricePreview(row(), values, '')), {
     due: 12461.54, poDue: 13384.62, discount: 923.08,
   })
@@ -176,6 +184,10 @@ test('every refusal of set_card_month_supplier_price has a safe message; four la
       ['supplier_month_price_not_lower', 'price'],
       ['supplier_month_price_invalid', 'price'],
       ['invalid_note', 'note'],
+      // 0261 «ايجار الشهر للاضافي».
+      ['supplier_month_additional_not_lower', 'additional_price'],
+      ['supplier_month_additional_invalid', 'additional_price'],
+      ['supplier_month_additional_no_amount', 'additional_price'],
     ],
   )
   // The PO line guard's refusal is shown on the PO screen.
@@ -192,8 +204,8 @@ test('the form schema checks what the database checks', () => {
   assert.match(schema, /price <= 0 \|\| price > SUPPLIER_MONTH_PRICE_MAX\)\s+issue\('price', 'supplierPriceErrNumber'\)/)
   assert.match(schema, /price >= form\.po_price\)\s+issue\('price', 'supplierPriceErrNotLower'\)/)
   assert.match(schema, /issue\('reason', 'supplierPriceErrReasonRequired'\)/)
-  // Empty is the PO price: no reason asked.
-  assert.match(schema, /if \(price === null\) return/)
+  // Empty is the PO price: no reason asked (0261: both empty).
+  assert.match(schema, /if \(price === null && additional === null\) return/)
 })
 
 test('the dialog: the field after the figures, reason and note once typed, two writes at most', () => {
@@ -205,7 +217,9 @@ test('the dialog: the field after the figures, reason and note once typed, two w
   assert.match(dialog, /\{priceTyped && \(\s+<div className="grid grid-cols-2 gap-3">\s+<div data-field="month_reason">/)
   assert.match(dialog, /label=\{optionalLabel\('supplierPriceNote'\)\}/)
   // Only on a priced PO line.
-  assert.match(dialog, /const showPrice = poPrice !== null && priceUnit !== null/)
+  assert.match(dialog, /const showBasicPrice = poPrice !== null && priceUnit !== null/)
+  // 0261: either field shows the part.
+  assert.match(dialog, /const showPrice = showBasicPrice \|\| showAdditionalPrice/)
   // The figures first, then the price, each only when it changed.
   const submit = dialog.slice(dialog.indexOf('const submit'))
   assert.ok(submit.indexOf('setCardMonthSupplierFigures(') < submit.indexOf('setCardMonthSupplierPrice('))
@@ -301,7 +315,8 @@ test('the copy: both languages, the drawing\'s words, no hamza-alif', () => {
     assert.doesNotMatch(found[0], /[أإآ]/, key)
     assert.doesNotMatch(found[0], /(^|\s)تم(\s|$)|بنجاح|يرجى|حدث خط|لم يتم|اضغط|انقر/, key)
   }
-  assert.equal(ar.get('supplierPriceLabel'), 'ايجار هذا الشهر')
+  // 0261 (owner 2026-12-20): «ايجار هذا الشهر» became «ايجار الشهر».
+  assert.equal(ar.get('supplierPriceLabel'), 'ايجار الشهر')
   assert.equal(ar.get('supplierPriceHint'), 'لهذا الشهر فقط، واقل من سعر امر الشراء. الشهر القادم يرجع على امر الشراء')
   assert.equal(ar.get('supplierPricePlaceholder').replace('{price}', '14,500 / شهر'), 'حسب امر الشراء (14,500 / شهر)')
   assert.equal(

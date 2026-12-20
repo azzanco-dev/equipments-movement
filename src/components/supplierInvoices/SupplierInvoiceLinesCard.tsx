@@ -10,7 +10,10 @@ import {
   QuantityPhrase,
   SupplierQuantity,
 } from '@/components/supplierInvoices/SupplierQuantity'
-import { SupplierPrice } from '@/components/supplierInvoices/SupplierPrice'
+import {
+  SupplierMonthPriceWas,
+  SupplierPrice,
+} from '@/components/supplierInvoices/SupplierPrice'
 import { useI18n } from '@/i18n/I18nContext'
 import { localizedName } from '@/lib/localizedName'
 import { invoiceMonthShort } from '@/lib/salesInvoices'
@@ -131,6 +134,13 @@ export function SupplierInvoiceLinesCard({
                 <Price value={additional} unit={row.rate_unit ?? undefined} />
               </span>
             )}
+            {/* 0261: the frozen month additional price, the PO amount struck. */}
+            {additional !== null &&
+              lineQuantity(row).additional > 0 &&
+              toNumber(row.month_additional_price) !== null &&
+              toNumber(row.po_additional_amount) !== null && (
+                <SupplierMonthPriceWas poPrice={toNumber(row.po_additional_amount)!} />
+              )}
           </span>
         )
       },

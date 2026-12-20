@@ -56,6 +56,8 @@ export interface VoucherRow {
   company: string | null
   /** 0244: the negative row of a month price (no unit, quantity or price). */
   discount: SupplierMonthPriceReason | null
+  /** 0261: the discount row is the month additional price's. */
+  additionalDiscount?: boolean
   /** A day or week price: «الوحدة» is a day. */
   days: boolean
   quantity: number | null
@@ -125,8 +127,32 @@ export function voucherRows(lines: readonly VoucherLine[]): VoucherRow[] {
     } else push(line.id, basic, quantity.basic, toNumber(line.price))
 
     const extra = toNumber(line.amount_additional)
-    if (quantity.additional > 0 && extra !== null && extra !== 0)
-      push(`${line.id}:additional`, extra, quantity.additional, toNumber(line.additional_amount))
+    if (quantity.additional > 0 && extra !== null && extra !== 0) {
+      // 0261 «ايجار الشهر للاضافي»: the additional row at the PO line's
+      // amount, then its negative discount row, as the basic.
+      const monthAdditional = toNumber(line.month_additional_price)
+      const poAdditional = toNumber(line.po_additional_amount)
+      const extraAtPo = toNumber(line.amount_additional_at_po_price)
+      const extraDiscount =
+        monthAdditional !== null &&
+        poAdditional !== null &&
+        extraAtPo !== null &&
+        monthAdditional < poAdditional
+          ? round2(extraAtPo - extra)
+          : 0
+      if (extraDiscount > 0) {
+        push(`${line.id}:additional`, extraAtPo!, quantity.additional, poAdditional)
+        push(
+          `${line.id}:additional-discount`,
+          -extraDiscount,
+          null,
+          null,
+          line.month_price_reason === 'other' ? 'other' : 'early_payment',
+        )
+        rows[rows.length - 1].additionalDiscount = true
+      } else
+        push(`${line.id}:additional`, extra, quantity.additional, toNumber(line.additional_amount))
+    }
   }
   return rows
 }

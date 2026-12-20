@@ -132,6 +132,12 @@ const WAITING_SELECT = [
   'supplier_month_price_updated_by_name',
   'supplier_due_basic_at_po_price',
   'supplier_month_discount',
+  // 0261 «ايجار الشهر للاضافي»: both readers carry these names too.
+  'supplier_po_additional_amount',
+  'supplier_month_additional_price',
+  'supplier_month_additional_applied',
+  'supplier_due_additional_at_po_price',
+  'supplier_month_additional_discount',
 ].join(',')
 
 // --- «استحقاقات وفواتير الموردين», stage 3 (0245) ---------------------------------------
@@ -423,8 +429,9 @@ export async function fetchSupplierTransferCandidates(
 }
 
 /** Saves «ساعات المورد» of one unit-month. True when something changed. */
-/** «ايجار هذا الشهر» (0244): sets, changes or clears (NULL price) one
- *  month's lower supplier price; returns whether anything changed. */
+/** «ايجار الشهر» and «ايجار الشهر للاضافي» (0244 / 0261, the five-argument
+ *  writer): sets, changes or clears (both NULL) one month's lower supplier
+ *  price and additional price; returns whether anything changed. */
 export async function setCardMonthSupplierPrice(
   call: SupplierMonthPriceCall,
 ): Promise<RpcResult<boolean>> {
@@ -720,6 +727,11 @@ const LINE_SELECT = [
   'month_price',
   'month_price_reason',
   'amount_basic_at_po_price',
+  // 0261: the frozen PO additional amount, month additional price and the
+  // additional due at the PO amount.
+  'po_additional_amount',
+  'month_additional_price',
+  'amount_additional_at_po_price',
   'equipment:equipment_id(type,plate_number)',
   'project:project_id(name_ar,name_en)',
 ].join(',')

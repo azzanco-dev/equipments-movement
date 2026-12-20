@@ -191,6 +191,17 @@ export interface SupplierWaitingRow {
   supplier_month_price_updated_by_name?: string | null
   supplier_due_basic_at_po_price?: Amount
   supplier_month_discount?: Amount
+  /** 0261 «ايجار الشهر للاضافي» (both readers): the PO line's additional
+   *  amount (the invoice line's frozen one once on one), purchasing's month
+   *  additional price (NULL when none; its reason and note are the month
+   *  price's), whether the dues use it (`supplier_additional_amount` is then
+   *  the month additional price), the additional due at the PO amount and
+   *  the discount (that due minus `supplier_due_additional`). */
+  supplier_po_additional_amount?: Amount
+  supplier_month_additional_price?: Amount
+  supplier_month_additional_applied?: boolean | null
+  supplier_due_additional_at_po_price?: Amount
+  supplier_month_additional_discount?: Amount
   /** The SALES invoice the month is on (0236; owner 2026-12-13, «اضف عمود
    *  رقم فاتورة المبيعات»): read after the page from `sales_invoice_lines`,
    *  which `purchasing.view` reads too; absent until then. */
@@ -515,6 +526,9 @@ export interface StatementLine {
    *  (`491:48834`, «خصم سداد مبكر», or «خصم على الايجار» for «اخرى»); no
    *  unit, quantity or unit price. */
   discount: SupplierMonthPriceReason | null
+  /** 0261: a discount row of «ايجار الشهر للاضافي» (under the additional
+   *  row) rather than of the basic month price. */
+  discountPart?: 'additional'
   /** A day or week price: «الوحدة» is a day and the quantity is days. */
   days: boolean
   /** The supplier's figure («ساعات المورد», else the client's). */
@@ -615,16 +629,46 @@ export function statementOf(rows: readonly SupplierWaitingRow[]): Statement {
       )
     const extraQuantity = figures.supplierAdditional ?? 0
     const extraDue = toNumber(row.supplier_due_additional)
-    if (rowStatus(row) === 'ready' && extraQuantity > 0 && extraDue !== null)
-      lines.push(
-        line(
-          `${row.card_month_id}:additional`,
-          true,
-          extraQuantity,
-          toNumber(row.supplier_additional_amount),
-          extraDue,
-        ),
-      )
+    if (rowStatus(row) === 'ready' && extraQuantity > 0 && extraDue !== null) {
+      // 0261 «ايجار الشهر للاضافي»: as the basic — the additional row at the
+      // PO line's amount, then its numbered negative discount row.
+      const monthAdditional = shownMonthAdditionalPrice(row)
+      const extraDiscount = monthAdditional
+        ? toNumber(row.supplier_month_additional_discount)
+        : null
+      const extraPoDue = toNumber(row.supplier_due_additional_at_po_price)
+      if (monthAdditional && extraDiscount !== null && extraDiscount > 0 && extraPoDue !== null) {
+        lines.push(
+          line(
+            `${row.card_month_id}:additional`,
+            true,
+            extraQuantity,
+            monthAdditional.poPrice,
+            extraPoDue,
+          ),
+        )
+        lines.push(
+          line(
+            `${row.card_month_id}:additional-discount`,
+            true,
+            null,
+            null,
+            -extraDiscount,
+            row.supplier_month_price_reason === 'other' ? 'other' : 'early_payment',
+          ),
+        )
+        lines[lines.length - 1].discountPart = 'additional'
+      } else
+        lines.push(
+          line(
+            `${row.card_month_id}:additional`,
+            true,
+            extraQuantity,
+            toNumber(row.supplier_additional_amount),
+            extraDue,
+          ),
+        )
+    }
   }
   const sum = (pick: (line: StatementLine) => number) =>
     lines.reduce(
@@ -1105,7 +1149,7 @@ export const SUPPLIER_FIGURES_FIELD_RULES: readonly DatabaseFieldRule<SupplierFi
     { on: 'raised', match: 'invalid_note', field: 'note', key: 'supplierFigErrNoteTooLong' },
   ]
 
-// --- «ايجار هذا الشهر» (0244; the frames `490:48031` / `490:48101` / `490:48199`) ----------
+// --- «ايجار الشهر» and «ايجار الشهر للاضافي» (0244 / 0261; the frames `490:48031` / `490:48101` / `490:48199`) ----------
 
 /**
  * Owner 2026-12-13, «مرات الايجار الشهري للمورد يختلف في شهر من الشهور»,
@@ -1131,22 +1175,33 @@ export const SUPPLIER_MONTH_PRICE_MAX = 9999999999.99
 
 export interface SupplierMonthPriceFormValues {
   price: string
+  /** 0261 «ايجار الشهر للاضافي» (owner 2026-12-20): strictly below the PO
+   *  line's additional amount; shares the reason and the note. */
+  additional_price: string
   reason: string
   note: string
   /** The PO line's current price (the field compares with it). */
   po_price: number | null
+  /** The PO line's current additional amount (null = none: no field). */
+  po_additional_amount: number | null
 }
 
-/** The month price the row carries (prefilled), else empty. */
+/** The month prices the row carries (prefilled), else empty. */
 export function initialMonthPrice(
   row: SupplierWaitingRow,
 ): SupplierMonthPriceFormValues {
   const stored = toNumber(row.supplier_month_price)
+  const storedAdditional = toNumber(row.supplier_month_additional_price)
+  const any = stored !== null || storedAdditional !== null
   return {
     price: stored === null ? '' : String(stored),
-    reason: stored === null ? '' : (row.supplier_month_price_reason ?? ''),
-    note: stored === null ? '' : (row.supplier_month_price_note ?? ''),
+    additional_price: storedAdditional === null ? '' : String(storedAdditional),
+    reason: any ? (row.supplier_month_price_reason ?? '') : '',
+    note: any ? (row.supplier_month_price_note ?? '') : '',
     po_price: toNumber(row.supplier_po_price ?? row.supplier_price),
+    po_additional_amount: toNumber(
+      row.supplier_po_additional_amount ?? row.supplier_additional_amount,
+    ),
   }
 }
 
@@ -1168,10 +1223,12 @@ export function formatPriceShort(value: number): string {
   return new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(value)
 }
 
-/** The arguments of `set_card_month_supplier_price`: NULL price clears. */
+/** The arguments of the 0261 `set_card_month_supplier_price` (five): both
+ *  prices NULL clears; either may be sent alone. */
 export interface SupplierMonthPriceCall {
   p_month_id: string
   p_price: number | null
+  p_additional_price: number | null
   p_reason: SupplierMonthPriceReason | null
   p_note: string | null
 }
@@ -1181,10 +1238,13 @@ export function supplierMonthPriceCall(
   values: SupplierMonthPriceFormValues,
 ): SupplierMonthPriceCall {
   const price = parseMonthPrice(values.price)
-  const clearing = price === null
+  const additional = parseMonthPrice(values.additional_price)
+  const clearing = price === null && additional === null
   return {
     p_month_id: monthId,
-    p_price: clearing || Number.isNaN(price) ? null : price,
+    p_price: price === null || Number.isNaN(price) ? null : price,
+    p_additional_price:
+      additional === null || Number.isNaN(additional) ? null : additional,
     p_reason:
       !clearing &&
       (SUPPLIER_MONTH_PRICE_REASONS as readonly string[]).includes(values.reason)
@@ -1202,9 +1262,11 @@ export function monthPriceChanged(
 ): boolean {
   const a = supplierMonthPriceCall('', before)
   const b = supplierMonthPriceCall('', after)
+  const setting = b.p_price !== null || b.p_additional_price !== null
   return (
     a.p_price !== b.p_price ||
-    (b.p_price !== null && (a.p_reason !== b.p_reason || a.p_note !== b.p_note))
+    a.p_additional_price !== b.p_additional_price ||
+    (setting && (a.p_reason !== b.p_reason || a.p_note !== b.p_note))
   )
 }
 
@@ -1274,7 +1336,52 @@ export function shownMonthPrice(
   return { price, poPrice }
 }
 
-/** The refusals of `set_card_month_supplier_price` (0244) as safe messages. */
+/**
+ * 0261: the line under «ايجار الشهر للاضافي», as `monthPricePreview` — the
+ * additional due at the typed price and at the PO line's additional amount
+ * on the supplier's additional figure as typed in the same dialog (empty =
+ * the client's), plus what other units moved to it. Null while the price is
+ * not a valid lower one or there is no additional figure.
+ */
+export function monthAdditionalPricePreview(
+  row: SupplierWaitingRow,
+  values: SupplierMonthPriceFormValues,
+  typedAdditional: string,
+): { due: number; poDue: number; discount: number } | null {
+  const price = parseMonthPrice(values.additional_price)
+  const po = values.po_additional_amount
+  if (price === null || Number.isNaN(price) || price <= 0 || po === null || price >= po)
+    return null
+  const figures = rowFigures(row)
+  const typed = parseFigure(typedAdditional)
+  const own = typed === null || Number.isNaN(typed) ? figures.clientAdditional : typed
+  const quantity = round2((own ?? 0) + figures.receivedAdditional)
+  if (quantity <= 0) return null
+  const standardHours = toNumber(row.standard_hours)
+  const due = supplierDueAt(price, row.supplier_rate_unit, quantity, standardHours)
+  const poDue = supplierDueAt(po, row.supplier_rate_unit, quantity, standardHours)
+  if (due === null || poDue === null) return null
+  return { due, poDue, discount: round2(poDue - due) }
+}
+
+/** 0261: the month additional price a list shows (the amount the dues use
+ *  and the PO line's amount struck under it), only while one applies. */
+export function shownMonthAdditionalPrice(
+  row: Pick<
+    SupplierWaitingRow,
+    | 'supplier_month_additional_applied'
+    | 'supplier_additional_amount'
+    | 'supplier_po_additional_amount'
+  >,
+): { price: number; poPrice: number } | null {
+  if (!row.supplier_month_additional_applied) return null
+  const price = toNumber(row.supplier_additional_amount)
+  const poPrice = toNumber(row.supplier_po_additional_amount)
+  if (price === null || poPrice === null || price >= poPrice) return null
+  return { price, poPrice }
+}
+
+/** The refusals of `set_card_month_supplier_price` (0244 / 0261) as safe messages. */
 export const SUPPLIER_MONTH_PRICE_ERROR_MESSAGES: Readonly<
   Record<string, TranslationKey>
 > = {
@@ -1290,6 +1397,10 @@ export const SUPPLIER_MONTH_PRICE_ERROR_MESSAGES: Readonly<
   supplier_month_price_reason_required: 'supplierPriceErrReasonRequired',
   supplier_month_price_reason_invalid: 'supplierPriceErrReasonRequired',
   invalid_note: 'supplierPriceErrNoteTooLong',
+  // 0261 «ايجار الشهر للاضافي».
+  supplier_month_additional_invalid: 'supplierPriceErrAdditionalNumber',
+  supplier_month_additional_not_lower: 'supplierPriceErrAdditionalNotLower',
+  supplier_month_additional_no_amount: 'supplierPriceErrAdditionalNoAmount',
 }
 
 const PRICE_TOKENS_LONGEST_FIRST = Object.entries(
@@ -1315,6 +1426,9 @@ export const SUPPLIER_MONTH_PRICE_FIELD_RULES: readonly DatabaseFieldRule<Suppli
     { on: 'raised', match: 'supplier_month_price_not_lower', field: 'price', key: 'supplierPriceErrNotLower' },
     { on: 'raised', match: 'supplier_month_price_invalid', field: 'price', key: 'supplierPriceErrNumber' },
     { on: 'raised', match: 'invalid_note', field: 'note', key: 'supplierPriceErrNoteTooLong' },
+    { on: 'raised', match: 'supplier_month_additional_not_lower', field: 'additional_price', key: 'supplierPriceErrAdditionalNotLower' },
+    { on: 'raised', match: 'supplier_month_additional_invalid', field: 'additional_price', key: 'supplierPriceErrAdditionalNumber' },
+    { on: 'raised', match: 'supplier_month_additional_no_amount', field: 'additional_price', key: 'supplierPriceErrAdditionalNoAmount' },
   ]
 
 // =======================================================================================
@@ -1741,6 +1855,12 @@ export interface SupplierInvoiceLine {
   month_price?: Amount
   month_price_reason?: SupplierMonthPriceReason | null
   amount_basic_at_po_price?: Amount
+  /** 0261, frozen likewise: the PO line's additional amount, «ايجار الشهر
+   *  للاضافي» (NULL without one; its reason is `month_price_reason`) and the
+   *  additional due at the PO amount. NULL on lines added before 0261. */
+  po_additional_amount?: Amount
+  month_additional_price?: Amount
+  amount_additional_at_po_price?: Amount
   equipment: { type: string | null; plate_number: string | null } | null
   project: { name_ar: string | null; name_en: string | null } | null
 }
