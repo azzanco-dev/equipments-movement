@@ -19,6 +19,14 @@ import { isValidFigure, normalisedNote, noteTooLong } from '@/lib/operationsHour
 /** The four states the foreman reads (`foreman_status` of 0251). */
 export type ForemanStatus = 'pending' | 'returned' | 'review' | 'approved'
 
+/** The column sort of `foreman_hours_units` (migration 0262, owner 2026-12-20,
+ *  «فنبغى فرز للاعمدة»: the company's timesheets list the units by «ترقيم
+ *  الشركة», so that is the default). Sorted on the server, naturally. */
+export type ForemanSort = 'company_number' | 'code' | 'plate' | 'state'
+export const FOREMAN_SORTS: readonly ForemanSort[] = ['company_number', 'code', 'plate', 'state']
+export const FOREMAN_DEFAULT_SORT: ForemanSort = 'company_number'
+export type ForemanSortDirection = 'asc' | 'desc'
+
 export const FOREMAN_STATUSES: readonly ForemanStatus[] = [
   'pending',
   'returned',

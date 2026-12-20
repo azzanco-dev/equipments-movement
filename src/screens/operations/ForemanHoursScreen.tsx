@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { Check, Info, MessageSquareText, Pencil, RotateCcw, Truck } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, ChevronsUpDown, Info, MessageSquareText, Pencil, RotateCcw, Truck } from 'lucide-react'
 import { usePermissions } from '@/auth/PermissionsContext'
 import { HoursMonthBar } from '@/components/operations/hours/HoursMonthBar'
 import { presetMonthKeys } from '@/components/sales/CardMonthPicker'
 import { CompanyNumberChip, PlateOrChassis } from '@/components/sales/UnitIdentityCell'
 import { DataListPagination } from '@/components/data-list/DataListPagination'
+import { SortMenu } from '@/components/data-list/SortMenu'
 import { useListRequest } from '@/components/data-list/useListRequest'
 import {
   Badge,
@@ -32,7 +33,9 @@ import {
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
 import {
+  FOREMAN_DEFAULT_SORT,
   FOREMAN_HOURS_PAGE_SIZE,
+  FOREMAN_SORTS,
   FOREMAN_STATUSES,
   FOREMAN_STATUS_LABEL,
   FOREMAN_STATUS_TONE,
@@ -52,6 +55,8 @@ import {
   type ForemanHoursOption,
   type ForemanHoursRow,
   type ForemanSaveItem,
+  type ForemanSort,
+  type ForemanSortDirection,
   type ForemanStatus,
 } from '@/lib/foremanHours'
 import {
@@ -148,6 +153,14 @@ type RowSave =
   | { kind: 'saved'; at: number }
   | { kind: 'failed'; message: string; reload: boolean }
 
+/** The sort fields' labels: the columns' own heads. */
+const FOREMAN_SORT_LABEL: Record<ForemanSort, TranslationKey> = {
+  company_number: 'contractorEquipmentCode',
+  code: 'foremanHoursColUnit',
+  plate: 'eqListColPlate',
+  state: 'foremanHoursColStatus',
+}
+
 /** How long «حُفظت» stays before it fades. */
 const SAVED_MARK_MS = 4000
 
@@ -170,6 +183,13 @@ function ForemanHours() {
   const status: ForemanStatus | null = FOREMAN_STATUSES.includes(statusParam as ForemanStatus)
     ? (statusParam as ForemanStatus)
     : null
+  // The column sort (owner 2026-12-20, «فنبغى فرز للاعمدة»): «ترقيم الشركة»
+  // ascending by default, as the company's timesheets list the units.
+  const sortParam = params.get('sort')
+  const sort: ForemanSort = FOREMAN_SORTS.includes(sortParam as ForemanSort)
+    ? (sortParam as ForemanSort)
+    : FOREMAN_DEFAULT_SORT
+  const direction: ForemanSortDirection = params.get('dir') === 'desc' ? 'desc' : 'asc'
   const page = Math.max(1, Number(params.get('page')) || 1)
   const pageSizeParam = Number(params.get('size'))
   const pageSize = pageSizeParam > 0 ? pageSizeParam : FOREMAN_HOURS_PAGE_SIZE
@@ -246,7 +266,7 @@ function ForemanHours() {
       try {
         const filter = { month, companyId, projectId, search }
         const [pageRows, chipCounts] = await Promise.all([
-          fetchForemanHoursUnits({ ...filter, status, page, pageSize }, signal),
+          fetchForemanHoursUnits({ ...filter, status, page, pageSize, sort, direction }, signal),
           fetchForemanHoursCounts(filter, signal),
         ])
         if (signal.aborted) return
@@ -266,7 +286,7 @@ function ForemanHours() {
         setState('error')
       }
     },
-    [allowed, month, companyId, projectId, search, status, page, pageSize, startRows],
+    [allowed, month, companyId, projectId, search, status, page, pageSize, sort, direction, startRows],
   )
   useEffect(() => {
     load()
@@ -439,6 +459,14 @@ function ForemanHours() {
     return () => window.removeEventListener('beforeunload', warn)
   }, [unsettled])
 
+  const setSort = (nextSort: ForemanSort, nextDirection: ForemanSortDirection) =>
+    setParams({
+      sort: nextSort === FOREMAN_DEFAULT_SORT ? null : nextSort,
+      dir: nextDirection === 'asc' ? null : nextDirection,
+      page: null,
+    })
+  const sortFields = FOREMAN_SORTS.map((key) => ({ key, label: t(FOREMAN_SORT_LABEL[key]) }))
+
   const selectMonth = (next: MonthKey) =>
     setParams({ month: next, company: null, project: null, page: null })
   const chips: (ForemanStatus | typeof ALL)[] = [ALL, 'pending', 'returned', 'review', 'approved']
@@ -497,6 +525,12 @@ function ForemanHours() {
             ]}
           />
         </div>
+        <SortMenu
+          fields={sortFields}
+          sort={sort}
+          direction={direction}
+          onSort={(field, next) => setSort(field as ForemanSort, next)}
+        />
       </div>
       <Tabs
         value={status ?? ALL}
@@ -575,6 +609,9 @@ function ForemanHours() {
               onCommit={(cardId) => void saveRow(cardId)}
               saves={saves}
               onRetry={(cardId) => void retryRow(cardId)}
+              sort={sort}
+              direction={direction}
+              onSort={setSort}
             />
           </Card>
           <DataListPagination
@@ -981,6 +1018,9 @@ function ForemanUnitsTable({
   onCommit,
   saves,
   onRetry,
+  sort,
+  direction,
+  onSort,
 }: {
   rows: ForemanHoursRow[]
   month: MonthKey
@@ -989,9 +1029,43 @@ function ForemanUnitsTable({
   onCommit: (cardId: string) => void
   saves: Record<string, RowSave>
   onRetry: (cardId: string) => void
+  sort: ForemanSort
+  direction: ForemanSortDirection
+  onSort: (sort: ForemanSort, direction: ForemanSortDirection) => void
 }) {
   const { t } = useI18n()
   const head = 'px-2 py-2 text-start align-bottom text-xs font-medium text-muted'
+  // A sortable head, as the shared DataTable draws it: the label and
+  // ChevronsUpDown, or the arrow of the active direction; a press on the
+  // active column turns its direction.
+  const sortHead = (key: ForemanSort) => {
+    const active = sort === key
+    const nextAscending = !active || direction === 'desc'
+    const label = t(FOREMAN_SORT_LABEL[key])
+    const Icon = !active ? ChevronsUpDown : direction === 'asc' ? ArrowUp : ArrowDown
+    return (
+      <th
+        scope="col"
+        aria-sort={active ? (direction === 'asc' ? 'ascending' : 'descending') : 'none'}
+        className={cn('p-0 text-start align-bottom text-xs font-medium', active ? 'text-fg' : 'text-muted')}
+      >
+        <button
+          type="button"
+          onClick={() => onSort(key, nextAscending ? 'asc' : 'desc')}
+          aria-label={`${label}: ${t(nextAscending ? 'sortAscending' : 'sortDescending')}`}
+          title={t(nextAscending ? 'sortAscending' : 'sortDescending')}
+          className="group/sort inline-flex w-full items-center gap-1.5 px-2 py-2 text-start transition-colors hover:bg-surface-hover hover:text-fg"
+        >
+          <span>{label}</span>
+          <Icon
+            size={13}
+            aria-hidden="true"
+            className={cn('shrink-0', active ? 'text-fg' : 'text-muted opacity-70 group-hover/sort:opacity-100')}
+          />
+        </button>
+      </th>
+    )
+  }
   return (
     <table className="w-full table-fixed text-[13px]" onKeyDown={onHoursGridKeyDown}>
       {/* From xl. The columns share the table's width by percentages that
@@ -1012,16 +1086,16 @@ function ForemanUnitsTable({
       </colgroup>
       <thead className="bg-surface">
         <tr className="border-b border-border">
-          <th className={head}>{t('foremanHoursColUnit')}</th>
+          {sortHead('code')}
           {/* Owner 2026-12-17: «اضف عمود لترقيم الشركة», «وعمود للوحة او الشاصي». */}
-          <th className={head}>{t('contractorEquipmentCode')}</th>
-          <th className={head}>{t('eqListColPlate')}</th>
+          {sortHead('company_number')}
+          {sortHead('plate')}
           <th className={head}>{t('foremanHoursColProject')}</th>
           <th className={head}>{t('foremanHoursColDates')}</th>
           <th className={head}>{t('opsHubHeadBasic')}</th>
           <th className={head}>{t('opsHubHeadExtra')}</th>
           <th className={head}>{t('foremanHoursColNote')}</th>
-          <th className={head}>{t('foremanHoursColStatus')}</th>
+          {sortHead('state')}
         </tr>
       </thead>
       <tbody>

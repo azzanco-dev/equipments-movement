@@ -5,6 +5,8 @@ import type {
   ForemanHoursOption,
   ForemanHoursRow,
   ForemanSaveItem,
+  ForemanSort,
+  ForemanSortDirection,
   ForemanStatus,
 } from '@/lib/foremanHours'
 import { foremanCountsOf } from '@/lib/foremanHours'
@@ -44,6 +46,8 @@ export async function fetchForemanHoursUnits(
     status: ForemanStatus | null
     page: number
     pageSize: number
+    sort: ForemanSort
+    direction: ForemanSortDirection
   },
   signal?: AbortSignal,
 ): Promise<{ rows: ForemanHoursRow[]; total: number }> {
@@ -55,6 +59,8 @@ export async function fetchForemanHoursUnits(
     p_status: input.status,
     p_limit: input.pageSize,
     p_offset: Math.max(0, input.page - 1) * input.pageSize,
+    p_sort: input.sort,
+    p_direction: input.direction,
   })
   if (signal) request = request.abortSignal(signal)
   const rows = unwrapRows<ForemanHoursRow>(await request)

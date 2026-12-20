@@ -188,7 +188,8 @@ test('each unit shows «ترقيم الشركة» and its plate or chassis (owne
   // The desktop table (owner «اضف عمود لترقيم الشركة», «وعمود للوحة او
   // الشاصي»): two columns of their own after the unit, a dash when empty;
   // the table from xl, the cards below it.
-  assert.match(screen, /\{t\('foremanHoursColUnit'\)\}<\/th>\s+\{\/\*[^*]*\*\/\}\s+<th className=\{head\}>\{t\('contractorEquipmentCode'\)\}<\/th>\s+<th className=\{head\}>\{t\('eqListColPlate'\)\}<\/th>/)
+  // Since 0262 (owner 2026-12-20, «فرز للاعمدة») the three heads sort.
+  assert.match(screen, /\{sortHead\('code'\)\}\s+\{\/\*[^*]*\*\/\}\s+\{sortHead\('company_number'\)\}\s+\{sortHead\('plate'\)\}/)
   assert.match(screen, /const companyNumber = displayCompanyNumber\(row\.contractor_equipment_code\)/)
   assert.equal((screen.match(/<div className="text-muted">—<\/div>/g) ?? []).length >= 2, true)
   assert.match(screen, /className="flex flex-col gap-3 xl:hidden"/)
