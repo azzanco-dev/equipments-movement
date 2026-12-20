@@ -164,6 +164,7 @@ import {
 } from '@/lib/supplierInvoices'
 import {
   countSupplierDues,
+  fetchCardMonthsRecordedAt,
   fetchStatementSupplier,
   fetchSupplierDuesByMonthIds,
   fetchSupplierDuesExportPage,
@@ -478,6 +479,31 @@ function SupplierDuesScreen({
     list.pageSize,
     reloadKey,
   ])
+
+  // --- «تاريخ تقييد الساعات» (owner 2026-12-20): when each shown hours
+  // record was first saved, read once per page of rows. A failed read only
+  // drops the tooltip; the hours still show.
+  const [recordedAt, setRecordedAt] = useState<Map<string, string>>(
+    () => new Map(),
+  )
+  useEffect(() => {
+    const ids = rows.flatMap((row) =>
+      row.card_month_id ? [row.card_month_id] : [],
+    )
+    if (ids.length === 0) {
+      setRecordedAt(new Map())
+      return
+    }
+    const controller = new AbortController()
+    fetchCardMonthsRecordedAt(ids, controller.signal)
+      .then((found) => {
+        if (!controller.signal.aborted) setRecordedAt(found)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setRecordedAt(new Map())
+      })
+    return () => controller.abort()
+  }, [rows])
 
   // --- The pager's total: the summary's count of the open tab and chip
   // under the same month, filters and search. While the summary loads the
@@ -918,6 +944,9 @@ function SupplierDuesScreen({
     const supplierAdditional = figures?.supplierAdditional ?? 0
     const clientAdditional = figures?.clientAdditional ?? 0
     const note = row.operations_note?.trim()
+    const savedAt = row.card_month_id
+      ? recordedAt.get(row.card_month_id)
+      : undefined
     return (
       <span className="flex flex-col items-start gap-0.5 whitespace-normal text-start">
         {/* The hours and the additional, then in a fixed order: the
@@ -925,9 +954,26 @@ function SupplierDuesScreen({
             lives in the row's «خيارات» since 2026-12-15). */}
         <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5">
           {figures ? (
-            <span className="whitespace-nowrap">
-              <SupplierQuantity value={figures.supplier} days={figures.days} />
-            </span>
+            // Bold, with the day the hours were recorded on hover (owner
+            // 2026-12-20, «خلي الساعات bold واذا سويت hover عليها تعطيني tip
+            // بتاريخ تقييد الساعة»).
+            <Tooltip
+              content={
+                savedAt
+                  ? t('supplierDuesHoursRecordedOn').replace(
+                      '{date}',
+                      formatDate(savedAt),
+                    )
+                  : null
+              }
+            >
+              <span
+                className="whitespace-nowrap font-bold"
+                tabIndex={savedAt ? 0 : undefined}
+              >
+                <SupplierQuantity value={figures.supplier} days={figures.days} />
+              </span>
+            </Tooltip>
           ) : (
             <span className="text-muted">—</span>
           )}

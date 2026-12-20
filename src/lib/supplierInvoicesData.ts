@@ -312,6 +312,35 @@ export async function fetchSupplierDuesSummary(
 }
 
 /**
+ * When each hours record was first saved («تاريخ تقييد الساعات», owner
+ * 2026-12-20: the tooltip on the hours of «فواتير الموردين»), by record id,
+ * a hundred ids per read. `equipment_card_months` is readable with
+ * `purchasing.view` (0172), so no reader changes. Throws on a failed read;
+ * the page then shows the hours without the tooltip.
+ */
+export async function fetchCardMonthsRecordedAt(
+  ids: readonly string[],
+  signal?: AbortSignal,
+): Promise<Map<string, string>> {
+  const recordedAt = new Map<string, string>()
+  for (let from = 0; from < ids.length; from += 100) {
+    let query = supabase
+      .from('equipment_card_months')
+      .select('id, created_at')
+      .in('id', ids.slice(from, from + 100))
+    if (signal) query = query.abortSignal(signal)
+    const rows = unwrapRows<{ id: string; created_at: string }>(
+      (await query) as unknown as {
+        data: { id: string; created_at: string }[] | null
+        error: unknown
+      },
+    )
+    for (const row of rows) recordedAt.set(row.id, row.created_at)
+  }
+  return recordedAt
+}
+
+/**
  * Unit-months of the month read again by their record ids, a hundred at a
  * time, in the list's default order: «تحديد الكل»'s fresh figures are not
  * needed here, but «طباعة مستخلص» and «المحدد فقط» need them. Only rows

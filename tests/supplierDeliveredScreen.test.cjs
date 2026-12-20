@@ -282,7 +282,8 @@ test('«بانتظار الفوترة» fits the content width: the frame\'s sha
   assert.match(columns, /<span className="flex flex-col whitespace-normal text-start">\s+<UnitIdentityCell/)
   assert.match(columns, /<PoPill\s+className="mt-0\.5 whitespace-nowrap"/)
   assert.match(columns, /<span className="whitespace-nowrap font-semibold">\s+<Price value=\{row\.due_amount\} \/>/)
-  assert.match(hours, /<span className="whitespace-nowrap">\s+<SupplierQuantity/)
+  // Bold since 2026-12-20 (the recorded-date tooltip wraps it).
+  assert.match(hours, /<span\s+className="whitespace-nowrap font-bold"[^>]*>\s+<SupplierQuantity/)
   assert.match(hours, /<SupplierPrice\s+price=\{row\.supplier_price\}/)
   assert.match(
     read('src', 'components', 'supplierInvoices', 'SupplierPrice.tsx'),
