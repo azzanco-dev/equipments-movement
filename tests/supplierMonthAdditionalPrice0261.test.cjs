@@ -298,7 +298,6 @@ test('the statement: the additional row at the PO amount, then its discount row'
     ['m1:additional', true, null, 260],
     ['m1:additional-discount', true, 'other', -60],
   ])
-  assert.equal(statement.lines[2].discountPart, 'additional')
   assert.equal(statement.subtotal, 13584.62)
 })
 
@@ -323,7 +322,12 @@ test('the errors land on the field; the dialog, the screen and the sheets show i
   for (const column of ['po_additional_amount', 'month_additional_price', 'amount_additional_at_po_price'])
     assert.match(data, new RegExp(`'${column}',`), column)
   const sheet = read('src', 'components', 'supplierInvoices', 'SupplierStatementPrintSheet.tsx')
-  assert.match(sheet, /line\.discountPart === 'additional' \? ADDITIONAL_DISCOUNT_KEYS : DISCOUNT_KEYS/)
+  // «لاتضيف شي لسطر الخصم» (owner 2026-12-20): one wording for both.
+  assert.match(sheet, /\{ar\(DISCOUNT_KEYS\[line\.discount\]\)\}/)
+  assert.doesNotMatch(sheet, /ADDITIONAL_DISCOUNT_KEYS/)
+  const exportLib = read('src', 'lib', 'supplierInvoicesExport.ts')
+  assert.match(exportLib, /header: t\('supplierExportAdditionalPrice'\)/)
+  assert.match(exportLib, /row\.supplier_month_additional_applied\s+\? amount\(row\.supplier_additional_amount\)/)
 })
 
 test('the copy: both languages, the owner\'s words, no hamza-alif', () => {
@@ -331,8 +335,8 @@ test('the copy: both languages, the owner\'s words, no hamza-alif', () => {
   const keys = [
     'supplierPriceLabel', 'supplierPriceAdditionalLabel', 'supplierPriceAdditionalHint',
     'supplierPriceErrAdditionalNumber', 'supplierPriceErrAdditionalNotLower',
-    'supplierPriceErrAdditionalNoAmount', 'supplierStmtEarlyDiscountAdditional',
-    'supplierStmtRentDiscountAdditional',
+    'supplierPriceErrAdditionalNoAmount', 'supplierExportAdditionalPrice',
+    'supplierExportMonthAdditionalPrice',
   ]
   const values = (key) =>
     [...source.matchAll(new RegExp(`^    ${key}: '((?:[^'\\\\]|\\\\.)*)',$`, 'gm'))].map((m) => m[1])

@@ -526,9 +526,6 @@ export interface StatementLine {
    *  (`491:48834`, «خصم سداد مبكر», or «خصم على الايجار» for «اخرى»); no
    *  unit, quantity or unit price. */
   discount: SupplierMonthPriceReason | null
-  /** 0261: a discount row of «ايجار الشهر للاضافي» (under the additional
-   *  row) rather than of the basic month price. */
-  discountPart?: 'additional'
   /** A day or week price: «الوحدة» is a day and the quantity is days. */
   days: boolean
   /** The supplier's figure («ساعات المورد», else the client's). */
@@ -631,7 +628,8 @@ export function statementOf(rows: readonly SupplierWaitingRow[]): Statement {
     const extraDue = toNumber(row.supplier_due_additional)
     if (rowStatus(row) === 'ready' && extraQuantity > 0 && extraDue !== null) {
       // 0261 «ايجار الشهر للاضافي»: as the basic — the additional row at the
-      // PO line's amount, then its numbered negative discount row.
+      // PO line's amount, then its numbered negative discount row, worded as
+      // the basic one (owner 2026-12-20, «لاتضيف شي لسطر الخصم»).
       const monthAdditional = shownMonthAdditionalPrice(row)
       const extraDiscount = monthAdditional
         ? toNumber(row.supplier_month_additional_discount)
@@ -657,7 +655,6 @@ export function statementOf(rows: readonly SupplierWaitingRow[]): Statement {
             row.supplier_month_price_reason === 'other' ? 'other' : 'early_payment',
           ),
         )
-        lines[lines.length - 1].discountPart = 'additional'
       } else
         lines.push(
           line(

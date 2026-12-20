@@ -4049,8 +4049,6 @@ export const translations = {
     supplierMonthPricePoWas: 'سعر امر الشراء {price}',
     supplierStmtEarlyDiscount: 'خصم سداد مبكر',
     supplierStmtRentDiscount: 'خصم على الايجار',
-    supplierStmtEarlyDiscountAdditional: 'خصم سداد مبكر على الاضافي',
-    supplierStmtRentDiscountAdditional: 'خصم على ايجار الاضافي',
     // «مستخلص السداد» (0250)
     supplierVoucherPrint: 'طباعة مستخلص السداد',
     sheetShareWhatsapp: 'مشاركة عبر الواتس',
@@ -4073,6 +4071,8 @@ export const translations = {
     supplierVoucherAmountPaid: 'المبلغ المسدد',
     supplierVoucherInvoiceHeading: 'فاتورة المورد',
     supplierExportMonthPrice: 'سعر الشهر',
+    supplierExportAdditionalPrice: 'ايجار الاضافي',
+    supplierExportMonthAdditionalPrice: 'ايجار الشهر للاضافي',
     supplierPoErrorMonthPriceConflict: 'المعدة لها سعر شهر اقل من سعر امر الشراء في شهر ما انفوتر. شيل سعر الشهر من استحقاقات الموردين اول، او خل السعر اعلى منه وبنفس الوحدة.',
     // end supplier invoices (0239)
     // installments (0203)
@@ -9264,8 +9264,6 @@ export const translations = {
     supplierMonthPricePoWas: 'Purchase order price {price}',
     supplierStmtEarlyDiscount: 'Early payment discount',
     supplierStmtRentDiscount: 'Rent discount',
-    supplierStmtEarlyDiscountAdditional: 'Early payment discount on the additional',
-    supplierStmtRentDiscountAdditional: 'Additional rent discount',
     // «مستخلص السداد» (0250)
     supplierVoucherPrint: 'Print payment voucher',
     sheetShareWhatsapp: 'Share on WhatsApp',
@@ -9288,6 +9286,8 @@ export const translations = {
     supplierVoucherAmountPaid: 'Amount paid',
     supplierVoucherInvoiceHeading: 'Supplier invoice',
     supplierExportMonthPrice: 'Month price',
+    supplierExportAdditionalPrice: 'Additional rent',
+    supplierExportMonthAdditionalPrice: 'Month additional rent',
     supplierPoErrorMonthPriceConflict: 'The unit has a month price below this purchase order price in a month not yet invoiced. Clear the month price in supplier dues first, or keep the price above it in the same unit.',
     // end supplier invoices (0239)
     // installments (0203)

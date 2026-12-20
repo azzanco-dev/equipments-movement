@@ -161,6 +161,28 @@ function unitColumns<T extends SupplierDuesRow>(
         row.supplier_month_price_applied ? amount(row.supplier_price) : null,
     },
     {
+      // «ايجار الاضافي» (owner 2026-12-20, «اضف ايجار الاضافي لاكسل»): the
+      // PO line's additional amount (the frozen one once invoiced).
+      key: 'additional_price',
+      group: due,
+      header: t('supplierExportAdditionalPrice'),
+      width: 14,
+      value: (row) =>
+        amount(row.supplier_po_additional_amount ?? row.supplier_additional_amount),
+    },
+    {
+      // «ايجار الشهر للاضافي» (0261): the month's lower additional rent the
+      // dues use, empty when the month follows its PO.
+      key: 'month_additional_price',
+      group: due,
+      header: t('supplierExportMonthAdditionalPrice'),
+      width: 14,
+      value: (row) =>
+        row.supplier_month_additional_applied
+          ? amount(row.supplier_additional_amount)
+          : null,
+    },
+    {
       key: 'rate_unit',
       group: due,
       header: t('supplierExportRateUnit'),

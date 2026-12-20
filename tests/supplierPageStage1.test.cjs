@@ -93,7 +93,8 @@ test('the export columns follow the drawing, less the ones whose data comes late
   const invoiced = lib.slice(lib.indexOf('export function supplierInvoicedExportColumns'))
   assert.deepEqual(keysOf(unit), [
     'equipment_code', 'plate', 'type', 'supplier', 'client', 'project', 'po_number', 'month',
-    'hours', 'additional', 'price', 'month_price', 'rate_unit', 'due',
+    'hours', 'additional', 'price', 'month_price', 'additional_price', 'month_additional_price',
+    'rate_unit', 'due',
   ])
   // Stage 3 (0245): «ملاحظة التشغيل» joins «المتابعة» (`510:67131`).
   assert.deepEqual(keysOf(follow), ['sales_invoice', 'delivered_at', 'operations_note'])
@@ -103,10 +104,11 @@ test('the export columns follow the drawing, less the ones whose data comes late
     'invoice_number', 'invoice_date', 'invoice_subtotal', 'invoice_vat', 'invoice_total', 'invoice_supplier_amount',
     'payment_status', 'paid_on', 'hold_note',
   ])
-  // 18 and 26 columns (stage 2 of the screens adds «سعر الشهر»); the basic
-  // ones are the drawing's.
-  assert.equal(keysOf(unit).length + keysOf(follow).length + keysOf(waiting).length, 18)
-  assert.equal(keysOf(unit).length + keysOf(follow).length + keysOf(invoiced).length, 26)
+  // 20 and 28 columns (stage 2 of the screens adds «سعر الشهر»; 0261 «ايجار
+  // الاضافي» and «ايجار الشهر للاضافي», owner 2026-12-20); the basic ones
+  // are the drawing's.
+  assert.equal(keysOf(unit).length + keysOf(follow).length + keysOf(waiting).length, 20)
+  assert.equal(keysOf(unit).length + keysOf(follow).length + keysOf(invoiced).length, 28)
   const mandatory = [...lib.matchAll(/key: '(\w+)',\s+mandatory: true,/g)].map((m) => m[1])
   assert.deepEqual(mandatory, ['equipment_code', 'supplier', 'month', 'due', 'invoice_number'])
   // The payment group has no list of hold reasons (a note only, owner
