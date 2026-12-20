@@ -22,6 +22,8 @@ const COMPARE_FIELDS = [
   'model',
   'manufacture_year',
   'chassis_number',
+  'serial_number',
+  'saso_registration_number',
   'registration_type',
   'last_maintenance_date',
   'registration_expiry',
@@ -76,7 +78,7 @@ export function EquipmentExcelUpdate({
           .select(
             // wave 20: the derived state (computed fields, migration 0125)
             // is written as a read-only column; the upload ignores it.
-            'id,code,type,plate_number,ownership_status,project_id,lessor_id,brand,model,manufacture_year,chassis_number,registration_type,qr_value,last_maintenance_date,registration_expiry,insurance_expiry,is_active,status,master_data_complete,numbering_status,created_at,updated_at,equipment_state,equipment_is_new,project:projects(id,name_ar,name_en),lessor:lessors(id,name)',
+            'id,code,type,plate_number,ownership_status,project_id,lessor_id,brand,model,manufacture_year,chassis_number,serial_number,saso_registration_number,registration_type,qr_value,last_maintenance_date,registration_expiry,insurance_expiry,is_active,status,master_data_complete,numbering_status,created_at,updated_at,equipment_state,equipment_is_new,project:projects(id,name_ar,name_en),lessor:lessors(id,name)',
           )
           .order('code')
           .range(from, from + 499)
@@ -108,7 +110,7 @@ export function EquipmentExcelUpdate({
         const { data, error: fetchError } = await supabase
           .from('equipment')
           .select(
-            'id,code,type,plate_number,ownership_status,project_id,lessor_id,brand,model,manufacture_year,chassis_number,registration_type,qr_value,last_maintenance_date,registration_expiry,insurance_expiry,is_active,status,master_data_complete,numbering_status,created_at,updated_at',
+            'id,code,type,plate_number,ownership_status,project_id,lessor_id,brand,model,manufacture_year,chassis_number,serial_number,saso_registration_number,registration_type,qr_value,last_maintenance_date,registration_expiry,insurance_expiry,is_active,status,master_data_complete,numbering_status,created_at,updated_at',
           )
           .in('id', ids.slice(index, index + 100))
         if (fetchError) throw fetchError
@@ -187,6 +189,11 @@ export function EquipmentExcelUpdate({
           next._errors.push(t('projectNotFound'))
         if (row.lessor_name && !next.lessor_id)
           next._errors.push(t('lessorNotFound'))
+        // 0264: a sheet without the column keeps the stored value.
+        if (next.serial_number === undefined)
+          next.serial_number = current.serial_number ?? null
+        if (next.saso_registration_number === undefined)
+          next.saso_registration_number = current.saso_registration_number ?? null
         const changed: string[] = COMPARE_FIELDS.filter(
           (field) => comparable(next[field]) !== comparable(current[field]),
         )
@@ -247,6 +254,9 @@ export function EquipmentExcelUpdate({
           model: row.model ?? '',
           manufacture_year: row.manufacture_year?.toString() ?? '',
           chassis_number: row.chassis_number ?? '',
+          // 0264: the stored value when the sheet had no such column.
+          serial_number: row.serial_number ?? '',
+          saso_registration_number: row.saso_registration_number ?? '',
           registration_type: row.registration_type ?? '',
           last_maintenance_date: row.last_maintenance_date ?? '',
           registration_expiry: row.registration_expiry ?? '',

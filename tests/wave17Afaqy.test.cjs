@@ -1009,7 +1009,8 @@ test('the location card is admin-only and never asks for other roles', () => {
     'form',
     'EquipmentFormCards.tsx',
   )
-  assert.match(cards, /\{tracker && \(\s+<Field/)
+  // 2026-12-20: the whole «التتبع» card follows the gate.
+  assert.match(cards, /\{tracker && \(\s+<Card className=\{SECTION\}>/)
   const hook = read('src', 'components', 'equipment', 'form', 'useTrackerLink.ts')
   assert.match(hook, /if \(!enabled\) return/)
   // Only a CHANGED selection is sent, once the stored link was read.

@@ -337,6 +337,19 @@ function EquipmentDetailInner({
       value: equipment.manufacture_year?.toString(),
       ltr: true,
     },
+    // 0264 (owner 2026-12-20): two optional numbers of the unit.
+    {
+      key: 'serialNumber',
+      label: t('serialNumber'),
+      value: equipment.serial_number,
+      ltr: true,
+    },
+    {
+      key: 'sasoRegistrationNumber',
+      label: t('sasoRegistrationNumber'),
+      value: equipment.saso_registration_number,
+      ltr: true,
+    },
     {
       key: 'registrationType',
       label: t('registrationType'),

@@ -30,6 +30,9 @@ export const EQUIPMENT_AUDIT_FIELDS: readonly {
   { key: 'brand', label: 'brand' },
   { key: 'model', label: 'model' },
   { key: 'manufacture_year', label: 'manufactureYear' },
+  // 0264 (owner 2026-12-20)
+  { key: 'serial_number', label: 'serialNumber' },
+  { key: 'saso_registration_number', label: 'sasoRegistrationNumber' },
   { key: 'registration_type', label: 'registrationType' },
   { key: 'registration_expiry', label: 'registrationExpiry' },
   { key: 'insurance_expiry', label: 'insuranceExpiry' },

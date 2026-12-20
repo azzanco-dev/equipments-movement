@@ -456,10 +456,18 @@ export const EQUIPMENT_ASSET_STATUSES = [
   'rental_ended',
 ] as const
 
+/** The longest «الرقم التسلسلي» / «رقم التسجيل - ساسو» (migration 0264). */
+export const EQUIPMENT_EXTRA_NUMBER_MAX = 60
+
 /**
- * Equipment add/edit: code, type and QR value are `NOT NULL`; a numbered unit
- * needs its plate; the optional manufacture year is a sensible year; the asset
- * status is active or sold.
+ * Equipment add/edit: code and type are `NOT NULL`; «التعريف» (owner
+ * 2026-12-20) is «رقم لوحة» (`numbered`: the plate is required, the chassis
+ * optional) or «رقم الهيكل» (`unnumbered`: the chassis is required, migration
+ * 0265); the optional manufacture year is a sensible year; the serial and
+ * SASO numbers fit their column (0264); the asset status is active, sold or
+ * «منتهية». The QR value is hidden on the pages since 2026-12-20 («مبدئيا
+ * شيل حقل QR»): a new unit gets a generated one, an edit keeps its own, so it
+ * is not a field the user can fix and is not checked here.
  */
 export const equipmentFormSchema = z
   .object({
@@ -467,12 +475,20 @@ export const equipmentFormSchema = z
     type: selected('equipmentTypeRequired'),
     numbering_status: z.string(),
     plate_number: z.string(),
+    chassis_number: z.string().optional(),
     manufacture_year: year(
       MANUFACTURE_YEAR_MIN,
       MANUFACTURE_YEAR_MAX,
       'manufactureYearInvalid',
     ),
-    qr_value: requiredText('qrValueRequired'),
+    serial_number: optionalText({
+      max: EQUIPMENT_EXTRA_NUMBER_MAX,
+      lengthKey: 'equipmentNumberTooLong',
+    }).optional(),
+    saso_registration_number: optionalText({
+      max: EQUIPMENT_EXTRA_NUMBER_MAX,
+      lengthKey: 'equipmentNumberTooLong',
+    }).optional(),
     // wave 20 (migration 0125): the asset status is active or sold only. The
     // retired manual operational status is not a field of this schema.
     status: z
@@ -495,7 +511,16 @@ export const equipmentFormSchema = z
         path: ['status'],
         message: 'equipmentRentalEndedExternalOnly',
       })
-    if (form.numbering_status !== 'numbered') return
+    if (form.numbering_status !== 'numbered') {
+      // 0265: «رقم الهيكل» needs the chassis number.
+      if (!(form.chassis_number ?? '').trim())
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['chassis_number'],
+          message: 'chassisNumberRequired',
+        })
+      return
+    }
     const result = plate().safeParse(form.plate_number)
     if (!result.success)
       context.addIssue({

@@ -11,6 +11,9 @@ interface PlateNumberInputProps {
   invalid?: boolean
   'aria-describedby'?: string
   'aria-required'?: boolean
+  /** Hides the «الارقام مطلوبة، والاحرف اختيارية» line (the equipment form,
+   *  owner 2026-12-20 «شيل الاوصاف اللي تحت الحقول»). */
+  hideHint?: boolean
 }
 
 interface PlateParts {
@@ -87,6 +90,7 @@ export function PlateNumberInput({
   invalid,
   'aria-describedby': describedBy,
   'aria-required': ariaRequired,
+  hideHint = false,
 }: PlateNumberInputProps) {
   const { t } = useI18n()
   const [parts, setParts] = useState<PlateParts>(() => parsePlate(value))
@@ -183,7 +187,9 @@ export function PlateNumberInput({
           </div>
         </div>
       </div>
-      <p className="text-xs text-muted">{t('plateInputHint')}</p>
+      {!hideHint && (
+        <p className="text-xs text-muted">{t('plateInputHint')}</p>
+      )}
     </div>
   )
 }

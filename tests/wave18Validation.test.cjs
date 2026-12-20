@@ -206,6 +206,7 @@ test('equipment form schema: plate only when numbered, sensible year', () => {
         ...base,
         numbering_status: 'unnumbered',
         plate_number: '',
+        chassis_number: 'LZXG50K12345',
         manufacture_year: '2019',
       }),
     ),

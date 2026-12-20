@@ -40,6 +40,10 @@ export interface EquipmentFormValues {
   model: string
   manufacture_year: string
   chassis_number: string
+  /** «الرقم التسلسلي» (migration 0264). */
+  serial_number: string
+  /** «رقم التسجيل - ساسو» (migration 0264). */
+  saso_registration_number: string
   registration_type: string
   qr_value: string
   last_maintenance_date: string
@@ -60,6 +64,8 @@ export const EMPTY_EQUIPMENT_FORM: EquipmentFormValues = {
   model: '',
   manufacture_year: '',
   chassis_number: '',
+  serial_number: '',
+  saso_registration_number: '',
   // 0218: every unit is «اشغال عامة» unless picked otherwise
   registration_type: 'heavy_equipment',
   qr_value: '',
@@ -82,7 +88,12 @@ export function equipmentFormValues(equipment: Equipment): EquipmentFormValues {
     code: equipment.code,
     type: equipment.type,
     plate_number: equipment.plate_number ?? '',
-    numbering_status: equipment.numbering_status ?? 'numbered',
+    // «التعريف»: a unit that carries a plate is «رقم لوحة» whatever its
+    // stored numbering (some quick-created units hold a plate under
+    // 'unnumbered'); saving them as «رقم الهيكل» would drop the plate.
+    numbering_status: equipment.plate_number
+      ? 'numbered'
+      : (equipment.numbering_status ?? 'numbered'),
     status: equipment.status ?? 'active',
     ownership_status: equipment.ownership_status,
     project_id: equipment.project_id ?? '',
@@ -91,6 +102,8 @@ export function equipmentFormValues(equipment: Equipment): EquipmentFormValues {
     model: equipment.model ?? '',
     manufacture_year: equipment.manufacture_year?.toString() ?? '',
     chassis_number: equipment.chassis_number ?? '',
+    serial_number: equipment.serial_number ?? '',
+    saso_registration_number: equipment.saso_registration_number ?? '',
     registration_type: equipment.registration_type ?? 'heavy_equipment',
     qr_value: equipment.qr_value,
     last_maintenance_date: equipment.last_maintenance_date ?? '',
@@ -135,21 +148,23 @@ export const EQUIPMENT_FIELD_ORDER = [
   'code',
   'type',
   'numbering_status',
+  'chassis_number',
   'plate_number',
   'manufacture_year',
+  'serial_number',
+  'saso_registration_number',
   'status',
   'project_id',
   'lessor_id',
-  'qr_value',
 ] as const
 
 export { MANUFACTURE_YEAR_MAX, MANUFACTURE_YEAR_MIN }
 
 /**
- * Per-field messages for the rules the form already enforced: the plate of a
- * numbered record, plus the code, type, and QR value the form marks required
- * and the database stores `NOT NULL`. The optional manufacture year, when
- * filled in, must be a four-digit year in the range the Excel import accepts.
+ * Per-field messages: the code and type (`NOT NULL`), the plate of a «رقم
+ * لوحة» unit, the chassis of a «رقم الهيكل» unit (0265), the optional
+ * manufacture year in the range the Excel import accepts, and the length of
+ * the serial and SASO numbers (0264).
  */
 export function validateEquipmentForm(
   form: EquipmentFormValues,
@@ -223,6 +238,26 @@ export const EQUIPMENT_DATABASE_RULES: readonly DatabaseFieldRule<EquipmentFormV
       match: 'invalid_plate_number',
       field: 'plate_number',
       key: 'plateNumberInvalid',
+    },
+    // 0265: «رقم الهيكل» needs the chassis number.
+    {
+      on: 'raised',
+      match: 'equipment_chassis_required',
+      field: 'chassis_number',
+      key: 'chassisNumberRequired',
+    },
+    // 0264: the serial and SASO numbers fit 60 characters.
+    {
+      on: 'check',
+      match: 'equipment_serial_number_check',
+      field: 'serial_number',
+      key: 'equipmentNumberTooLong',
+    },
+    {
+      on: 'check',
+      match: 'equipment_saso_registration_number_check',
+      field: 'saso_registration_number',
+      key: 'equipmentNumberTooLong',
     },
     // 0163: «منتهية» is for supplier units only, and never while inside.
     {
@@ -416,7 +451,9 @@ export function buildEquipmentPayload(form: EquipmentFormValues) {
     manufacture_year: form.manufacture_year
       ? parseInt(form.manufacture_year)
       : null,
-    chassis_number: form.chassis_number || null,
+    chassis_number: form.chassis_number.trim() || null,
+    serial_number: form.serial_number.trim() || null,
+    saso_registration_number: form.saso_registration_number.trim() || null,
     registration_type: (form.registration_type ||
       null) as RegistrationType | null,
     qr_value: form.qr_value,

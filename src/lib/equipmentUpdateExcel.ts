@@ -123,6 +123,8 @@ export function downloadEquipmentUpdateWorkbook(
     [t('model')]: item.model ?? '',
     [t('manufactureYear')]: item.manufacture_year ?? '',
     [t('chassisNumber')]: item.chassis_number ?? '',
+    [t('serialNumber')]: item.serial_number ?? '',
+    [t('sasoRegistrationNumber')]: item.saso_registration_number ?? '',
     [t('registrationType')]: item.registration_type
       ? t(
           item.registration_type === 'private_transport'
@@ -144,7 +146,7 @@ export function downloadEquipmentUpdateWorkbook(
   dataSheet['!cols'] = [
     { hidden: true },
     { hidden: true },
-    ...Array.from({ length: 16 }, () => ({ wch: 20 })),
+    ...Array.from({ length: 18 }, () => ({ wch: 20 })),
   ]
   const instructions = XLSX.utils.aoa_to_sheet([
     [t('equipmentUpdateInstructions')],

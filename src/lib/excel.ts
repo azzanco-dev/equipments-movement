@@ -51,6 +51,11 @@ export interface EquipmentImportRow {
   model: string | null
   manufacture_year: number | null
   chassis_number: string | null
+  /** «الرقم التسلسلي» / «رقم التسجيل - ساسو» (migration 0264); undefined
+   *  when the sheet has no such column (a file made before 0264), so the
+   *  Excel update keeps the stored value instead of clearing it. */
+  serial_number?: string | null
+  saso_registration_number?: string | null
   registration_type: RegistrationType | null
   project_name: string | null
   lessor_name: string | null
@@ -76,6 +81,28 @@ const LEGACY_OPERATIONAL_STATUS_HEADERS = new Set([
   'الحالة_التشغيلية',
   'operational_status',
 ])
+
+/**
+ * The headers the equipment sheets used before the renames of 2026-12-20
+ * (owner: «الماركة تصير الشركة المصنعة, الموديل يصير الطراز, الشاصي خليه
+ * الهيكل»), normalized like every header, plus the raw column keys: a file
+ * prepared with the old headers still imports.
+ */
+const LEGACY_FIELD_HEADERS: Readonly<Record<string, string>> = {
+  البراند: 'brand',
+  الماركة: 'brand',
+  brand: 'brand',
+  الموديل: 'model',
+  model: 'model',
+  رقم_الشاصي: 'chassis_number',
+  الشاصي: 'chassis_number',
+  chassis_number: 'chassis_number',
+  serial_number: 'serial_number',
+  saso_registration_number: 'saso_registration_number',
+}
+
+/** The largest serial / SASO number the column accepts (0264). */
+const EXTRA_NUMBER_MAX = 60
 
 const OWN_STATUS_MAP: Record<string, OwnershipStatus> = {
   alazani: 'alazani',
@@ -177,6 +204,9 @@ export function parseEquipmentExcel(
       keyMap['manufacture_year'] = k
     else if (nk === normalizeKey(t('chassisNumber')))
       keyMap['chassis_number'] = k
+    else if (nk === normalizeKey(t('serialNumber'))) keyMap['serial_number'] = k
+    else if (nk === normalizeKey(t('sasoRegistrationNumber')))
+      keyMap['saso_registration_number'] = k
     else if (nk === normalizeKey(t('registrationType')))
       keyMap['registration_type'] = k
     else if (nk === normalizeKey(t('project'))) keyMap['project_name'] = k
@@ -187,6 +217,8 @@ export function parseEquipmentExcel(
       keyMap['registration_expiry'] = k
     else if (nk === normalizeKey(t('insuranceExpiry')))
       keyMap['insurance_expiry'] = k
+    else if (LEGACY_FIELD_HEADERS[nk] && !keyMap[LEGACY_FIELD_HEADERS[nk]])
+      keyMap[LEGACY_FIELD_HEADERS[nk]] = k
   }
 
   return json.map((row, idx) => {
@@ -225,6 +257,15 @@ export function parseEquipmentExcel(
     if (year !== null && (isNaN(year) || year < 1900 || year > 2100))
       errors.push(columnError(t, 'manufactureYear', 'importColumnInvalid'))
 
+    const serialNumber = get('serial_number') || null
+    if (serialNumber && serialNumber.length > EXTRA_NUMBER_MAX)
+      errors.push(columnError(t, 'serialNumber', 'importColumnInvalid'))
+    const sasoNumber = get('saso_registration_number') || null
+    if (sasoNumber && sasoNumber.length > EXTRA_NUMBER_MAX)
+      errors.push(
+        columnError(t, 'sasoRegistrationNumber', 'importColumnInvalid'),
+      )
+
     const rawPlateNumber = get('plate_number')
     const plateNumber = rawPlateNumber
       ? normalizePlateNumber(rawPlateNumber)
@@ -241,6 +282,10 @@ export function parseEquipmentExcel(
       model: get('model') || null,
       manufacture_year: year,
       chassis_number: get('chassis_number') || null,
+      serial_number: keyMap['serial_number'] ? serialNumber : undefined,
+      saso_registration_number: keyMap['saso_registration_number']
+        ? sasoNumber
+        : undefined,
       registration_type: regType,
       project_name: get('project_name') || null,
       lessor_name: get('lessor_name') || null,
@@ -267,6 +312,8 @@ export function downloadEquipmentTemplate(t: (key: TranslationKey) => string) {
       [t('model')]: 'QY50K',
       [t('manufactureYear')]: 2022,
       [t('chassisNumber')]: 'LZXG50K12345',
+      [t('serialNumber')]: '',
+      [t('sasoRegistrationNumber')]: '',
       [t('registrationType')]: t('heavyEquipment'),
       [t('project')]: '',
       [t('lessor')]: '',
@@ -284,6 +331,8 @@ export function downloadEquipmentTemplate(t: (key: TranslationKey) => string) {
     { wch: 12 },
     { wch: 12 },
     { wch: 10 },
+    { wch: 18 },
+    { wch: 18 },
     { wch: 18 },
     { wch: 15 },
     { wch: 15 },

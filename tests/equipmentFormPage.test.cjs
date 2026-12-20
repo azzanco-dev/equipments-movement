@@ -199,6 +199,49 @@ test('the page copy exists in both languages, Arabic without hamza alif', () => 
     [...block.matchAll(/^\s*(\w+):/gm)].map((match) => match[1]).sort()
   assert.deepEqual(keys(blocks[0]), keys(blocks[1]))
   assert.doesNotMatch(blocks[0], HAMZA_ALIF)
-  assert.match(blocks[0], /eqFormTypeHint: 'تصنيف النوع يحدد بعض المستندات \(رافعات\)'/)
-  assert.match(blocks[0], /eqFormRegistrationHint: 'نقل عام يطلب بطاقة التشغيل'/)
+  // 2026-12-20 (owner): «التعريف» is «رقم لوحة» / «رقم الهيكل», the card
+  // «التسجيل والتتبع» is «التتبع», and the field descriptions are gone.
+  assert.match(blocks[0], /eqFormIdentification: 'التعريف'/)
+  assert.match(blocks[0], /eqFormHasPlate: 'رقم لوحة'/)
+  assert.match(blocks[0], /eqFormNoPlate: 'رقم الهيكل'/)
+  assert.match(blocks[0], /eqFormBrand: 'الشركة المصنعة'/)
+  assert.match(blocks[0], /eqFormTrackingTitle: 'التتبع'/)
+  for (const gone of [
+    'eqFormTypeHint',
+    'eqFormCodeHint',
+    'eqFormIdentityDesc',
+    'eqFormRegistrationHint',
+    'eqFormRegistrationTitle',
+  ])
+    assert.doesNotMatch(source, new RegExp(`\\b${gone}\\b`), gone)
+})
+
+test('the form of 2026-12-20: no «اختياري», no descriptions, QR hidden, «التتبع» only with its gate', () => {
+  const cards = read('src', 'components', 'equipment', 'form', 'EquipmentFormCards.tsx')
+  // «شيل كلمة اختياري من الحقول, الي لها * يعني الزامي»
+  assert.doesNotMatch(cards, /t\('optional'\)/)
+  assert.doesNotMatch(cards, /<Optional/)
+  // «شيل الاوصاف اللي تحت الحقول»: only the locked code, the status and an
+  // Afaqy link that is not set up keep a line under the field.
+  const hints = [...cards.matchAll(/hint=\{([^}]*(?:\}[^}]*)?)\}/g)].map((m) => m[1])
+  assert.equal(hints.length, 3, hints.join(' | '))
+  assert.match(cards, /hint=\{codeLocked \? t\('equipmentCodeChangeNotAllowed'\) : undefined\}/)
+  assert.match(cards, /hint=\{statusHint\}/)
+  assert.doesNotMatch(cards, /description=\{t\(/)
+  assert.match(cards, /<PlateNumberInput\s+\{\.\.\.control\}\s+hideHint/)
+  // «مبدئيا شيل حقل QR»: no field; the column keeps its value.
+  assert.doesNotMatch(cards, /name="qr_value"/)
+  assert.doesNotMatch(cards, /'qr_value'/)
+  // «رقم الهيكل»: the chassis is required, the plate only for «رقم لوحة».
+  assert.match(cards, /required=\{form\.numbering_status === 'unnumbered'\}/)
+  // «التسجيل خليه في المواصفات»: the registration type and the two numbers
+  // of 0264 are in the specs card, before the ownership card.
+  const specs = cards.indexOf("t('eqFormSpecsTitle')")
+  const ownership = cards.indexOf("t('eqFormOwnershipTitle')")
+  for (const name of ['registration_type', 'serial_number', 'saso_registration_number']) {
+    const at = cards.indexOf(`name="${name}"`)
+    assert.ok(at > specs && at < ownership, name)
+  }
+  // «التتبع»: the Afaqy unit only, and no card without its gate.
+  assert.match(cards, /\{tracker && \(\s+<Card className=\{SECTION\}>\s+<SectionHeader as="h2" title=\{t\('eqFormTrackingTitle'\)\} \/>/)
 })

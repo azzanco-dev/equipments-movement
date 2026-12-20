@@ -58,7 +58,7 @@ test('the brands list: unique in any case, searched, RLS, the foreign key', () =
   assert.match(SQL, /RAISE EXCEPTION '0218: a unit''s brand is not in the list'/)
 })
 
-test('the form: a brand select with «اضافة براند جديد», no empty registration', () => {
+test('the form: a brand select with «اضافة شركة مصنعة جديدة», no empty registration', () => {
   const cards = read('src/components/equipment/form/EquipmentFormCards.tsx')
   assert.match(cards, /loadOptions=\{loadEquipmentBrandOptions\}/)
   assert.match(cards, /createLabel=\{t\('eqBrandAddNew'\)\}\s+alwaysShowCreate/)
@@ -75,7 +75,9 @@ test('the form: a brand select with «اضافة براند جديد», no empty
   assert.match(form, /registration_type: 'heavy_equipment',/)
   const tr = read('src/i18n/translations.ts')
   assert.match(tr, /heavyEquipment: 'اشغال عامة'/)
-  assert.match(tr, /eqBrandAddNew: '\+ اضافة براند جديد'/)
+  // 2026-12-20 (owner «الماركة تصير الشركة المصنعة»): the label changed,
+  // the list and the column did not.
+  assert.match(tr, /eqBrandAddNew: '\+ اضافة شركة مصنعة جديدة'/)
   for (const line of tr.slice(tr.indexOf('// equipment-brands (0218)'), tr.indexOf('// equipment-brands — end')).split('\n'))
     assert.doesNotMatch(line, /[أإآ]/, line)
   const excel = read('src/lib/excel.ts')

@@ -149,7 +149,7 @@ export const driversListConfig: DataListConfig = {
 export const equipmentListConfig: DataListConfig = {
   id: 'equipment',
   searchPlaceholder: {
-    ar: 'البحث بالكود او اللوحة او الشاصي او النوع',
+    ar: 'البحث بالكود او اللوحة او الهيكل او النوع',
     en: 'Search by code, plate, chassis or type',
   },
   searchFields: [...EQUIPMENT_SEARCH_FIELDS],
@@ -370,7 +370,7 @@ export const lessorsListConfig: DataListConfig = {
  * (EM-116); `tests/search-normalisation.test.cjs` keeps the two in step.
  */
 const movementSearchPlaceholder = {
-  ar: 'البحث بالمعدة (كود او نوع او لوحة او شاصي) او السائق او ترقيم الشركة او الشركة او المشروع',
+  ar: 'البحث بالمعدة (كود او نوع او لوحة او هيكل) او السائق او ترقيم الشركة او الشركة او المشروع',
   en: 'Search by equipment (code, type, plate or chassis), driver, company number, company or project',
 }
 const movementSearchFields = [
@@ -782,7 +782,7 @@ export const activityListConfig: DataListConfig = {
 export const poUnitsListConfig: DataListConfig = {
   id: 'poUnits',
   searchPlaceholder: {
-    ar: 'البحث برقم المعدة او النوع او اللوحة او الشاصي او رقم PO',
+    ar: 'البحث برقم المعدة او النوع او اللوحة او الهيكل او رقم PO',
     en: 'Search by unit, type, plate, chassis or PO number',
   },
   searchFields: [
@@ -1040,7 +1040,7 @@ export const supplierPosListConfig: DataListConfig = {
 export const siteUnitsListConfig: DataListConfig = {
   id: 'siteUnits',
   searchPlaceholder: {
-    ar: 'البحث برقم المعدة او النوع او اللوحة او الشاصي او ترقيم الشركة',
+    ar: 'البحث برقم المعدة او النوع او اللوحة او الهيكل او ترقيم الشركة',
     en: 'Search by unit, type, plate, chassis or company number',
   },
   // Owner 2026-10-25: the supplier and the foreman are filters, not search.
@@ -1173,7 +1173,7 @@ export const siteUnitsListConfig: DataListConfig = {
 export const equipmentCardsListConfig: DataListConfig = {
   id: 'equipmentCards',
   searchPlaceholder: {
-    ar: 'البحث برقم المعدة او ترقيم الشركة او النوع او اللوحة او الشاصي او رقم PO او العقد',
+    ar: 'البحث برقم المعدة او ترقيم الشركة او النوع او اللوحة او الهيكل او رقم PO او العقد',
     en: 'Search by unit, company number, type, plate, chassis, PO or contract',
   },
   // 0227: «ترقيم الشركة» and the contract's internal number (`RC…`) too.
@@ -1264,7 +1264,7 @@ export const equipmentCardsListConfig: DataListConfig = {
 export const cardMonthsListConfig: DataListConfig = {
   id: 'cardMonths',
   searchPlaceholder: {
-    ar: 'البحث برقم المعدة او اللوحة او الشاصي',
+    ar: 'البحث برقم المعدة او اللوحة او الهيكل',
     en: 'Search by unit, plate or chassis',
   },
   searchFields: [
@@ -1678,7 +1678,7 @@ export const installmentDuesListConfig: DataListConfig = {
 export const rentalUnitsListConfig: DataListConfig = {
   id: 'rentalUnits',
   searchPlaceholder: {
-    ar: 'البحث برقم المعدة او ترقيم الشركة او اللوحة او الشاصي او رقم PO المورد او رقم العقد',
+    ar: 'البحث برقم المعدة او ترقيم الشركة او اللوحة او الهيكل او رقم PO المورد او رقم العقد',
     en: 'Search by unit, company number, plate, chassis, supplier PO or contract number',
   },
   // 0227: «ترقيم الشركة» and the contract's internal number (`RC…`) too;

@@ -209,7 +209,7 @@ export const VISIT_SEARCH_FIELDS = [
 export const visitsListConfig: DataListConfig = {
   id: 'visits',
   searchPlaceholder: {
-    ar: 'البحث بالمعدة (كود او نوع او لوحة او شاصي) او ترقيم الشركة او السائق',
+    ar: 'البحث بالمعدة (كود او نوع او لوحة او هيكل) او ترقيم الشركة او السائق',
     en: 'Search by equipment (code, type, plate or chassis), company number or driver',
   },
   searchFields: [...VISIT_SEARCH_FIELDS],

@@ -122,23 +122,105 @@ test('a numbered equipment needs at least one digit in the plate', () => {
     form.validateEquipmentForm({ ...complete(), plate_number: '1234-ABJ' }),
     {},
   )
+  // «رقم الهيكل» (owner 2026-12-20, migration 0265): the chassis number is
+  // required, the plate is not asked for.
   assertErrors(
     form.validateEquipmentForm({
       ...complete(),
       numbering_status: 'unnumbered',
       plate_number: '',
     }),
+    { chassis_number: 'chassisNumberRequired' },
+  )
+  assertErrors(
+    form.validateEquipmentForm({
+      ...complete(),
+      numbering_status: 'unnumbered',
+      plate_number: '',
+      chassis_number: '  LZXG50K12345 ',
+    }),
+    {},
+  )
+  // «رقم لوحة»: the chassis stays optional.
+  assertErrors(
+    form.validateEquipmentForm({
+      ...complete(),
+      plate_number: '1234-ABJ',
+      chassis_number: '',
+    }),
     {},
   )
 })
 
-test('the required code, type, and QR value each get their own message', () => {
+test('the required code and type each get their own message; the hidden QR value is not checked', () => {
+  // 2026-12-20 («مبدئيا شيل حقل QR»): the QR field is hidden, so it carries
+  // no message the user could act on.
   assertErrors(form.validateEquipmentForm(base()), {
     code: 'equipmentCodeRequired',
     type: 'equipmentTypeRequired',
     plate_number: 'plateRequired',
-    qr_value: 'qrValueRequired',
   })
+})
+
+test('the serial and SASO numbers are optional and fit 60 characters (0264)', () => {
+  assertErrors(
+    form.validateEquipmentForm({
+      ...complete(),
+      plate_number: '1234-ABJ',
+      serial_number: 'S'.repeat(61),
+      saso_registration_number: 'R'.repeat(61),
+    }),
+    {
+      serial_number: 'equipmentNumberTooLong',
+      saso_registration_number: 'equipmentNumberTooLong',
+    },
+  )
+  const payload = form.buildEquipmentPayload({
+    ...complete(),
+    plate_number: '1234-ABJ',
+    serial_number: ' SN-1 ',
+    saso_registration_number: '',
+  })
+  assert.equal(payload.serial_number, 'SN-1')
+  assert.equal(payload.saso_registration_number, null)
+  assertErrors(
+    form.equipmentSaveFieldErrors({
+      code: '23514',
+      message: 'equipment_chassis_required',
+    }),
+    { chassis_number: 'chassisNumberRequired' },
+  )
+  assertErrors(
+    form.equipmentSaveFieldErrors({
+      code: '23514',
+      message:
+        'new row for relation "equipment" violates check constraint "equipment_serial_number_check"',
+    }),
+    { serial_number: 'equipmentNumberTooLong' },
+  )
+})
+
+test('a unit that carries a plate opens as «رقم لوحة» whatever its stored numbering', () => {
+  const values = form.equipmentFormValues({
+    code: 'U001',
+    type: 'BOOM TRUCK',
+    plate_number: '1234-ABJ',
+    numbering_status: 'unnumbered',
+    ownership_status: 'external_supplier',
+    qr_value: 'EQ-1',
+  })
+  assert.equal(values.numbering_status, 'numbered')
+  assert.equal(
+    form.equipmentFormValues({
+      code: 'U002',
+      type: 'BOOM TRUCK',
+      plate_number: null,
+      numbering_status: 'unnumbered',
+      ownership_status: 'external_supplier',
+      qr_value: 'EQ-2',
+    }).numbering_status,
+    'unnumbered',
+  )
 })
 
 test('a duplicate code, QR value, or plate is attributed to that field', () => {

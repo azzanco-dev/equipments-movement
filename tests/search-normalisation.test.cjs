@@ -279,7 +279,8 @@ const CONCEPTS = {
   code: { ar: 'كود', en: 'code' },
   type: { ar: 'نوع', en: 'type' },
   plate: { ar: 'لوحة', en: 'plate' },
-  chassis: { ar: 'شاصي', en: 'chassis' },
+  // 2026-12-20 (owner «الشاصي خليه الهيكل»)
+  chassis: { ar: 'هيكل', en: 'chassis' },
   driver: { ar: 'السائق', en: 'driver' },
   companyNumber: { ar: 'ترقيم الشركة', en: 'company number' },
   company: { ar: 'الشركة', en: 'company' },

@@ -66,7 +66,8 @@ test('the visits lists select and search the chassis', () => {
   assert.match(list, /'equipment_plate_number',[\s\S]*'equipment_chassis_number',/)
   assert.match(s, /equipment_chassis_number\?: string \| null/)
   // The placeholder names it, in both languages, with a plain alif.
-  assert.match(s, /او لوحة او شاصي/)
+  // 2026-12-20 (owner «الشاصي خليه الهيكل»)
+  assert.match(s, /او لوحة او هيكل/)
   assert.match(s, /plate or chassis/)
 })
 

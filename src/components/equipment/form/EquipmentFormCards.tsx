@@ -36,12 +36,12 @@ import {
   loadEquipmentTypeOptions,
   loadLessorOptions,
 } from '@/lib/equipmentFormData'
-import {
-  isOwnedEquipment,
-  usesExternalSupplier,
-} from '@/lib/equipmentOwnership'
+import { usesExternalSupplier } from '@/lib/equipmentOwnership'
 import { CODE_CHANGE_REASON_MAX } from '@/lib/equipmentCodeHistory'
-import type { FieldErrors } from '@/lib/formValidation'
+import {
+  EQUIPMENT_EXTRA_NUMBER_MAX,
+  type FieldErrors,
+} from '@/lib/formValidation'
 import type { EquipmentStatus, OwnershipStatus } from '@/lib/types'
 import type { useTrackerLink } from './useTrackerLink'
 import { AddBrandDialog } from './AddBrandDialog'
@@ -82,23 +82,22 @@ export interface EquipmentFormCardsProps {
   tracker: ReturnType<typeof useTrackerLink> | null
 }
 
-function Optional({ text }: { text: string }) {
-  const { t } = useI18n()
-  return (
-    <>
-      {text}{' '}
-      <span className="font-normal text-muted">({t('optional')})</span>
-    </>
-  )
-}
-
 /**
- * The four cards of the equipment add / edit pages (approved in Figma
- * 2026-11-28): الهوية, المواصفات, الملكية والحالة, التسجيل والتتبع. Every
- * rule of the former EquipmentFormDialog stays: the code prefix suggests the
- * owner, a non-supplier owner clears the supplier, «منتهية» only for
- * «مالك اخر», the plate only for a unit with a plate, the code locked without
+ * The cards of the equipment add / edit pages (approved in Figma 2026-11-28,
+ * changed on the owner's word 2026-12-20): الهوية, المواصفات, الملكية
+ * والحالة, التتبع. Every rule of the former EquipmentFormDialog stays: the
+ * code prefix suggests the owner, a non-supplier owner clears the supplier,
+ * «منتهية» only for «مالك اخر», the code locked without
  * `equipment.change_code` and its change carrying a reason.
+ *
+ * 2026-12-20 (owner): no «اختياري» on a label (a * marks a required field,
+ * the rest are optional), no description under a field («شيل الاوصاف اللي
+ * تحت الحقول»; kept: why the code is locked, what «منتهية» / «مباعة» do, and
+ * an Afaqy link that is not set up), «التعريف» is «رقم لوحة» (the plate
+ * required, the chassis optional) or «رقم الهيكل» (the chassis required),
+ * the registration type and the two numbers of 0264 sit in «المواصفات»,
+ * the QR value is hidden («مبدئيا شيل حقل QR»: a new unit gets a generated
+ * one), and «التتبع» holds the Afaqy unit only (no card without its gate).
  */
 export function EquipmentFormCards({
   form,
@@ -106,7 +105,6 @@ export function EquipmentFormCards({
   errors,
   clearErrors,
   changed,
-  isEdit,
   storedCode,
   codeLocked,
   codeChanged,
@@ -166,23 +164,13 @@ export function EquipmentFormCards({
   return (
     <>
       <Card className={SECTION}>
-        <SectionHeader
-          as="h2"
-          title={t('eqFormIdentityTitle')}
-          description={t('eqFormIdentityDesc')}
-        />
+        <SectionHeader as="h2" title={t('eqFormIdentityTitle')} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field
             label={label('code', t('eqFormCode'))}
             name="code"
             required
-            hint={
-              codeLocked
-                ? t('equipmentCodeChangeNotAllowed')
-                : isEdit
-                  ? undefined
-                  : t('eqFormCodeHint')
-            }
+            hint={codeLocked ? t('equipmentCodeChangeNotAllowed') : undefined}
             error={errorOf('code')}
           >
             {(control) => (
@@ -201,7 +189,6 @@ export function EquipmentFormCards({
             label={label('type', t('equipmentType'))}
             name="type"
             required
-            hint={t('eqFormTypeHint')}
             error={errorOf('type')}
           >
             {(control) => (
@@ -237,7 +224,6 @@ export function EquipmentFormCards({
               <Field
                 label={label(CODE_REASON_FIELD, t('eqFormCodeReason'))}
                 name="code_change_reason"
-                hint={t('codeChangeReasonHint')}
               >
                 {(control) => (
                   <Input
@@ -252,18 +238,19 @@ export function EquipmentFormCards({
               </Field>
             </div>
           )}
+          {/* «التعريف» beside the chassis, the plate on its own row under
+              them for «رقم لوحة» (owner 2026-12-20). */}
           <Field
             label={label('numbering_status', t('eqFormIdentification'))}
             name="numbering_status"
             required
-            className="sm:col-span-2"
           >
             {(control) => (
               <RadioGroup
                 {...control}
                 value={form.numbering_status}
                 onValueChange={(value) => {
-                  clearErrors('plate_number')
+                  clearErrors('plate_number', 'chassis_number')
                   setForm((current) =>
                     value === 'unnumbered'
                       ? {
@@ -281,30 +268,11 @@ export function EquipmentFormCards({
               </RadioGroup>
             )}
           </Field>
-          {form.numbering_status === 'numbered' && (
-            <Field
-              label={label('plate_number', t('plateNumber'))}
-              name="plate_number"
-              required
-              error={errorOf('plate_number')}
-            >
-              {(control) => (
-                <div className={has('plate_number') ? CHANGED_RING : undefined}>
-                  <PlateNumberInput
-                    {...control}
-                    value={form.plate_number}
-                    onChange={(value) => set('plate_number', value)}
-                  />
-                </div>
-              )}
-            </Field>
-          )}
           <Field
-            label={label(
-              'chassis_number',
-              <Optional text={t('chassisNumber')} />,
-            )}
+            label={label('chassis_number', t('chassisNumber'))}
             name="chassis_number"
+            required={form.numbering_status === 'unnumbered'}
+            error={errorOf('chassis_number')}
           >
             {(control) => (
               <Input
@@ -317,6 +285,25 @@ export function EquipmentFormCards({
               />
             )}
           </Field>
+          {form.numbering_status === 'numbered' && (
+            <Field
+              label={label('plate_number', t('plateNumber'))}
+              name="plate_number"
+              required
+              error={errorOf('plate_number')}
+            >
+              {(control) => (
+                <div className={has('plate_number') ? CHANGED_RING : undefined}>
+                  <PlateNumberInput
+                    {...control}
+                    hideHint
+                    value={form.plate_number}
+                    onChange={(value) => set('plate_number', value)}
+                  />
+                </div>
+              )}
+            </Field>
+          )}
         </div>
       </Card>
 
@@ -376,6 +363,61 @@ export function EquipmentFormCards({
               />
             )}
           </Field>
+          <Field
+            label={label('serial_number', t('serialNumber'))}
+            name="serial_number"
+            error={errorOf('serial_number')}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                dir="ltr"
+                className={tint('serial_number')}
+                maxLength={EQUIPMENT_EXTRA_NUMBER_MAX}
+                value={form.serial_number}
+                onChange={(event) => set('serial_number', event.target.value)}
+              />
+            )}
+          </Field>
+          <Field
+            label={label(
+              'saso_registration_number',
+              t('sasoRegistrationNumber'),
+            )}
+            name="saso_registration_number"
+            error={errorOf('saso_registration_number')}
+          >
+            {(control) => (
+              <Input
+                {...control}
+                dir="ltr"
+                className={tint('saso_registration_number')}
+                maxLength={EQUIPMENT_EXTRA_NUMBER_MAX}
+                value={form.saso_registration_number}
+                onChange={(event) =>
+                  set('saso_registration_number', event.target.value)
+                }
+              />
+            )}
+          </Field>
+          <Field
+            label={label('registration_type', t('registrationType'))}
+            name="registration_type"
+          >
+            {(control) => (
+              <Select
+                {...control}
+                className={tint('registration_type')}
+                value={form.registration_type || DEFAULT_REGISTRATION_TYPE}
+                onValueChange={(value) => set('registration_type', value)}
+                options={[
+                  { value: 'private_transport', label: t('privateTransport') },
+                  { value: 'public_transport', label: t('publicTransport') },
+                  { value: 'heavy_equipment', label: t('heavyEquipment') },
+                ]}
+              />
+            )}
+          </Field>
         </div>
       </Card>
 
@@ -386,7 +428,6 @@ export function EquipmentFormCards({
             label={label('ownership_status', t('ownershipStatus'))}
             name="ownership_status"
             required
-            hint={t(isOwnedEquipment(form.ownership_status) ? 'owned' : 'rented')}
           >
             {(control) => (
               <Select
@@ -441,7 +482,7 @@ export function EquipmentFormCards({
           </Field>
           {usesExternalSupplier(form.ownership_status) && (
             <Field
-              label={label('lessor_id', <Optional text={t('eqFormSupplier')} />)}
+              label={label('lessor_id', t('eqFormSupplier'))}
               name="lessor_id"
               error={errorOf('lessor_id')}
               className="sm:col-span-2"
@@ -465,78 +506,37 @@ export function EquipmentFormCards({
         </div>
       </Card>
 
-      <Card className={SECTION}>
-        <SectionHeader as="h2" title={t('eqFormRegistrationTitle')} />
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      {tracker && (
+        <Card className={SECTION}>
+          <SectionHeader as="h2" title={t('eqFormTrackingTitle')} />
           <Field
-            label={label('registration_type', t('registrationType'))}
-            name="registration_type"
-            hint={t('eqFormRegistrationHint')}
+            label={label(TRACKER_FIELD, t('eqFormTracker'))}
+            name="tracker_unit_id"
+            hint={
+              tracker.notConfigured ? t('afaqyStatusNotConfigured') : undefined
+            }
+            error={
+              tracker.error ??
+              (tracker.link.state === 'error'
+                ? t('afaqyTrackerLoadError')
+                : undefined)
+            }
           >
             {(control) => (
-              <Select
+              <AsyncSearchSelect
                 {...control}
-                className={tint('registration_type')}
-                value={form.registration_type || DEFAULT_REGISTRATION_TYPE}
-                onValueChange={(value) => set('registration_type', value)}
-                options={[
-                  { value: 'private_transport', label: t('privateTransport') },
-                  { value: 'public_transport', label: t('publicTransport') },
-                  { value: 'heavy_equipment', label: t('heavyEquipment') },
-                ]}
+                className={cn(has(TRACKER_FIELD) && CHANGED_RING)}
+                value={tracker.unitId}
+                selectedOption={tracker.option}
+                disabled={tracker.link.state !== 'ready'}
+                onChange={tracker.select}
+                loadOptions={tracker.loadUnits}
+                placeholder={t('afaqyNoUnit')}
               />
             )}
           </Field>
-          <Field
-            label={label('qr_value', t('qrValue'))}
-            name="qr_value"
-            required
-            error={errorOf('qr_value')}
-          >
-            {(control) => (
-              <Input
-                {...control}
-                dir="ltr"
-                className={tint('qr_value')}
-                placeholder={t('qrValuePlaceholder')}
-                value={form.qr_value}
-                onChange={(event) => set('qr_value', event.target.value)}
-              />
-            )}
-          </Field>
-          {tracker && (
-            <Field
-              label={label(TRACKER_FIELD, <Optional text={t('eqFormTracker')} />)}
-              name="tracker_unit_id"
-              hint={
-                tracker.notConfigured
-                  ? t('afaqyStatusNotConfigured')
-                  : t('afaqyTrackerUnitHint')
-              }
-              error={
-                tracker.error ??
-                (tracker.link.state === 'error'
-                  ? t('afaqyTrackerLoadError')
-                  : undefined)
-              }
-              className="sm:col-span-2"
-            >
-              {(control) => (
-                <AsyncSearchSelect
-                  {...control}
-                  className={cn(has(TRACKER_FIELD) && CHANGED_RING)}
-                  value={tracker.unitId}
-                  selectedOption={tracker.option}
-                  disabled={tracker.link.state !== 'ready'}
-                  onChange={tracker.select}
-                  loadOptions={tracker.loadUnits}
-                  placeholder={t('afaqyNoUnit')}
-                />
-              )}
-            </Field>
-          )}
-        </div>
-      </Card>
+        </Card>
+      )}
 
       <AddBrandDialog
         open={brandDialog !== null}

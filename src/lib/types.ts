@@ -132,6 +132,10 @@ export interface Equipment {
   model: string | null
   manufacture_year: number | null
   chassis_number: string | null
+  /** «الرقم التسلسلي» and «رقم التسجيل - ساسو» (migration 0264); optional
+   *  so a row read by a select list without them keeps compiling. */
+  serial_number?: string | null
+  saso_registration_number?: string | null
   registration_type: RegistrationType | null
   qr_value: string
   last_maintenance_date: string | null

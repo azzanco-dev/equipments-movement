@@ -386,9 +386,10 @@ test('no later migration redefines the 0134 objects', () => {
       `${file} redefines the audit policy after 0134; carry the scope clause over and update this test`,
     )
     // 0163 re-creates update_equipment_from_excel from its 0134 body with
-    // the per-row code-change check carried over.
+    // the per-row code-change check carried over; 0264 re-creates it from
+    // 0163 (the two new columns) with the same check.
     const carriesExcel =
-      /_0163_/.test(file) &&
+      /_0163_|_0264_/.test(file) &&
       /AND NOT public\.has_permission\('equipment\.change_code'\)/.test(text)
     assert.doesNotMatch(
       text,

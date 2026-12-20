@@ -252,6 +252,8 @@ export function EquipmentImportDialog({
       model: row.model,
       manufacture_year: row.manufacture_year,
       chassis_number: row.chassis_number,
+      serial_number: row.serial_number,
+      saso_registration_number: row.saso_registration_number,
       registration_type: row.registration_type,
       qr_value: genQrValue(),
       last_maintenance_date: row.last_maintenance_date,
