@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { Check, Info, MessageSquareText, Pencil, Send, Truck } from 'lucide-react'
+import { Check, Info, MessageSquareText, Pencil, RotateCcw, Truck } from 'lucide-react'
 import { usePermissions } from '@/auth/PermissionsContext'
 import { HoursMonthBar } from '@/components/operations/hours/HoursMonthBar'
 import { presetMonthKeys } from '@/components/sales/CardMonthPicker'
@@ -22,13 +22,12 @@ import {
   SearchInput,
   Select,
   Skeleton,
+  Spinner,
   Tabs,
   TabsList,
   TabsTrigger,
   Textarea,
-  ToastProvider,
   cn,
-  useToast,
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
@@ -37,14 +36,16 @@ import {
   FOREMAN_STATUSES,
   FOREMAN_STATUS_LABEL,
   FOREMAN_STATUS_TONE,
+  foremanAutosaveItem,
   foremanDraftProblem,
+  foremanErrorNeedsReload,
   foremanFilterLists,
   foremanHoursErrorMessage,
   foremanInitialDraft,
-  foremanRowDirty,
+  foremanRowChanged,
   foremanRowLocked,
+  foremanRowMonthKey,
   foremanSalesChangedFrom,
-  foremanSaveItem,
   foremanTakesDays,
   type ForemanDraft,
   type ForemanHoursCounts,
@@ -56,6 +57,7 @@ import {
 import {
   fetchForemanHoursCounts,
   fetchForemanHoursOptions,
+  fetchForemanHoursRow,
   fetchForemanHoursUnits,
   saveForemanHours,
 } from '@/lib/foremanHoursData'
@@ -77,7 +79,7 @@ const ALL = 'all'
  * figure of the previous / next open row, Right / Left to the neighbour on
  * that side in the same row (the page's direction decides which column that
  * is). A horizontal arrow keeps moving the caret until it is at the edge of
- * the text, and a vertical one never changes the number. A locked or busy
+ * the text, and a vertical one never changes the number. A locked
  * field is passed over; the note (a popover, not a field) is not in the grid.
  */
 function onHoursGridKeyDown(event: KeyboardEvent<HTMLElement>) {
@@ -127,25 +129,32 @@ function onHoursGridKeyDown(event: KeyboardEvent<HTMLElement>) {
  * projects assigned to him in ONE list — the month, a search, the company and
  * project filters (his assigned ones only), the state chips with their
  * counts, the basic and the additional figure of each unit (always open,
- * hours or days by its price unit), a note, and one «ارسال للمراجعة» that
- * saves and sends. Cards on a phone, a table from `md`. No price and no due.
- * A month sales returned shows its reason (a «!» before the badge on the
- * table, inside the card on a phone); an approved month is closed. Gated by
- * hours.foreman_entry (fail closed); the database checks every rule again.
+ * hours or days by its price unit) and a note. A row is saved and sent for
+ * review when he LEAVES one of its fields (owner 2026-12-20, «يحفظ لما يطلع
+ * من الخانة اعتمدها»; it replaced the floating «ارسال للمراجعة» bar), with
+ * its own saving / saved / failed mark at its end. Cards below `xl`, a table
+ * from `xl`. No price and no due. A month sales returned shows its reason (a
+ * «!» before the badge on the table, inside the card on a phone); an
+ * approved month is closed. Gated by hours.foreman_entry (fail closed); the
+ * database checks every rule again.
  */
 export function ForemanHoursScreen() {
-  return (
-    <ToastProvider>
-      <ForemanHours />
-    </ToastProvider>
-  )
+  return <ForemanHours />
 }
+
+/** The save mark of one row. */
+type RowSave =
+  | { kind: 'saving' }
+  | { kind: 'saved'; at: number }
+  | { kind: 'failed'; message: string; reload: boolean }
+
+/** How long «حُفظت» stays before it fades. */
+const SAVED_MARK_MS = 4000
 
 function ForemanHours() {
   const { t, lang } = useI18n()
   const { can } = usePermissions()
   const allowed = can('hours.foreman_entry')
-  const toast = useToast()
   const pathname = usePathname()
   const params = useSearchParams()
 
@@ -212,12 +221,28 @@ function ForemanHours() {
   const [counts, setCounts] = useState<ForemanHoursCounts | null>(null)
   const [state, setState] = useState<'loading' | 'error' | 'ready'>('loading')
   const [drafts, setDrafts] = useState<Record<string, ForemanDraft>>({})
+  const [saves, setSaves] = useState<Record<string, RowSave>>({})
+  // The saves run from blur handlers and finish later: they read the rows and
+  // the drafts through refs, written together with the state.
+  const rowsRef = useRef<ForemanHoursRow[]>([])
+  const draftsRef = useRef<Record<string, ForemanDraft>>({})
+  const inFlight = useRef(new Set<string>())
+  const again = useRef(new Set<string>())
+  const stale = useRef(new Set<string>())
+  const putRows = (next: ForemanHoursRow[]) => {
+    rowsRef.current = next
+    setRows(next)
+  }
+  const putDrafts = (next: Record<string, ForemanDraft>) => {
+    draftsRef.current = next
+    setDrafts(next)
+  }
   const startRows = useListRequest()
   const load = useCallback(
-    async (quiet = false) => {
+    async () => {
       const signal = startRows()
       if (!allowed) return
-      if (!quiet) setState('loading')
+      setState('loading')
       try {
         const filter = { month, companyId, projectId, search }
         const [pageRows, chipCounts] = await Promise.all([
@@ -225,10 +250,16 @@ function ForemanHours() {
           fetchForemanHoursCounts(filter, signal),
         ])
         if (signal.aborted) return
+        rowsRef.current = pageRows.rows
         setRows(pageRows.rows)
         setTotal(pageRows.total)
         setCounts(chipCounts)
-        setDrafts(Object.fromEntries(pageRows.rows.map((row) => [row.card_id, foremanInitialDraft(row)])))
+        draftsRef.current = Object.fromEntries(pageRows.rows.map((row) => [row.card_id, foremanInitialDraft(row)]))
+        setDrafts(draftsRef.current)
+        // A save still running keeps its mark; every other mark starts over.
+        setSaves((current) =>
+          Object.fromEntries(Object.entries(current).filter(([cardId]) => inFlight.current.has(cardId))),
+        )
         setState('ready')
       } catch {
         if (signal.aborted) return
@@ -241,40 +272,172 @@ function ForemanHours() {
     load()
   }, [load])
 
-  const setDraft = (cardId: string, patch: Partial<ForemanDraft>) =>
-    setDrafts((current) => ({ ...current, [cardId]: { ...current[cardId], ...patch } }))
+  // The chips' counts read again after a save (not the whole list), for the
+  // filter the page shows when the read returns.
+  const filterRef = useRef({ month, companyId, projectId, search })
+  useEffect(() => {
+    filterRef.current = { month, companyId, projectId, search }
+  }, [month, companyId, projectId, search])
+  const refreshCounts = () => {
+    const filter = filterRef.current
+    fetchForemanHoursCounts(filter)
+      .then((next) => {
+        if (filterRef.current === filter) setCounts(next)
+      })
+      .catch(() => {})
+  }
 
-  const items = useMemo(
-    () =>
-      rows
-        .map((row) => (drafts[row.card_id] ? foremanSaveItem(row, drafts[row.card_id]) : null))
-        .filter((item): item is ForemanSaveItem => item !== null),
-    [rows, drafts],
-  )
-  const invalid = rows.some(
-    (row) =>
-      drafts[row.card_id] &&
-      foremanRowDirty(row, drafts[row.card_id]) &&
-      foremanDraftProblem(row, drafts[row.card_id]) !== null &&
-      foremanDraftProblem(row, drafts[row.card_id]) !== 'basic_required',
-  )
+  const setSave = (cardId: string, next: RowSave | null) =>
+    setSaves((current) => {
+      const copy = { ...current }
+      if (next) copy[cardId] = next
+      else delete copy[cardId]
+      return copy
+    })
 
-  const [saving, setSaving] = useState(false)
-  const [saveError, setSaveError] = useState<string | null>(null)
-  const send = async () => {
-    if (!items.length || saving) return
-    setSaving(true)
-    setSaveError(null)
-    const result = await saveForemanHours(month, items)
-    setSaving(false)
-    if (result.error) {
-      const { key, code } = foremanHoursErrorMessage(result.error)
-      setSaveError(t(key).replace('{code}', code ?? ''))
+  const setDraft = (cardId: string, patch: Partial<ForemanDraft>) => {
+    const row = rowsRef.current.find((r) => r.card_id === cardId)
+    const before = draftsRef.current[cardId] ?? (row ? foremanInitialDraft(row) : { basic: '', extra: '', note: '' })
+    putDrafts({ ...draftsRef.current, [cardId]: { ...before, ...patch } })
+    // «حُفظت» no longer speaks for a row typed again.
+    setSaves((current) => (current[cardId]?.kind === 'saved' ? omit(current, cardId) : current))
+  }
+
+  /** Puts a row read again in place of the old one (the same card and month). */
+  const replaceRow = (fresh: ForemanHoursRow) =>
+    putRows(
+      rowsRef.current.map((r) => (r.card_id === fresh.card_id && r.month === fresh.month ? fresh : r)),
+    )
+
+  /**
+   * The autosave of ONE row (owner 2026-12-20, «يحفظ لما يطلع من الخانة
+   * اعتمدها»), called when the foreman leaves one of its fields (blur: Tab,
+   * a press elsewhere, an arrow moving out), on Enter, and on the note's
+   * «تم». It saves only a changed, valid row, as one item of the writer. One
+   * save at a time per row: a leave during a save queues ONE more, run after
+   * the first returns with the `updated_at` it read again, so the page never
+   * trips its own `card_month_changed`. Different rows save side by side.
+   */
+  const saveRow = async (cardId: string): Promise<void> => {
+    if (inFlight.current.has(cardId)) {
+      again.current.add(cardId)
       return
     }
-    toast({ tone: 'success', title: t('foremanHoursSent').replace('{count}', String(result.data ?? items.length)) })
-    load(true)
+    let row = rowsRef.current.find((r) => r.card_id === cardId)
+    const typed = draftsRef.current[cardId]
+    if (!row || !typed) return
+    if (!foremanAutosaveItem(row, typed)) {
+      // Typed back to what is saved: a failure no longer applies.
+      if (!foremanRowChanged(row, typed))
+        setSaves((current) => (current[cardId]?.kind === 'failed' ? omit(current, cardId) : current))
+      return
+    }
+    inFlight.current.add(cardId)
+    setSave(cardId, { kind: 'saving' })
+    // A save whose row could not be read again reads it first now.
+    if (stale.current.has(cardId)) {
+      const fresh = await fetchForemanHoursRow(row).catch(() => null)
+      if (fresh) {
+        stale.current.delete(cardId)
+        replaceRow(fresh)
+        row = fresh
+      }
+    }
+    const draft = draftsRef.current[cardId]
+    const item = draft ? foremanAutosaveItem(row, draft) : null
+    if (!item) {
+      inFlight.current.delete(cardId)
+      again.current.delete(cardId)
+      setSave(cardId, null)
+      return
+    }
+    const result = await saveForemanHours(foremanRowMonthKey(row), [item]).catch(() => ({
+      data: null,
+      error: { message: '' },
+    }))
+    if (result.error) {
+      inFlight.current.delete(cardId)
+      again.current.delete(cardId)
+      const { key, code } = foremanHoursErrorMessage(result.error)
+      setSave(cardId, {
+        kind: 'failed',
+        message: t(key).replace('{code}', code ?? row.equipment_code),
+        reload: foremanErrorNeedsReload(key),
+      })
+      return
+    }
+    const fresh = await fetchForemanHoursRow(row).catch(() => null)
+    if (fresh) {
+      replaceRow(fresh)
+      // The figures he typed become the saved ones as the database wrote
+      // them, unless he typed again meanwhile (that change saves next).
+      if (draftsRef.current[cardId] === draft)
+        putDrafts({ ...draftsRef.current, [cardId]: foremanInitialDraft(fresh) })
+    } else {
+      // Saved, but not read again: shown under review from what was sent,
+      // and read again before its next save.
+      stale.current.add(cardId)
+      replaceRow(savedLocally(row, item))
+    }
+    inFlight.current.delete(cardId)
+    const at = Date.now()
+    setSave(cardId, { kind: 'saved', at })
+    // «حُفظت» fades after a moment (calm, never a toast).
+    window.setTimeout(
+      () =>
+        setSaves((current) => {
+          const mark = current[cardId]
+          return mark?.kind === 'saved' && mark.at === at ? omit(current, cardId) : current
+        }),
+      SAVED_MARK_MS,
+    )
+    refreshCounts()
+    if (again.current.delete(cardId)) void saveRow(cardId)
   }
+
+  /** The retry of a failed row: a refusal a new try cannot pass (changed,
+   *  approved, not his) reads the row again and shows it as it is now;
+   *  any other failure saves again. */
+  const retryRow = async (cardId: string) => {
+    const failed = saves[cardId]
+    if (failed?.kind !== 'failed') return
+    if (!failed.reload) {
+      void saveRow(cardId)
+      return
+    }
+    const row = rowsRef.current.find((r) => r.card_id === cardId)
+    if (!row) return
+    setSave(cardId, { kind: 'saving' })
+    let fresh: ForemanHoursRow | null
+    try {
+      fresh = await fetchForemanHoursRow(row)
+    } catch {
+      setSave(cardId, { kind: 'failed', message: t('foremanHoursRowReloadError'), reload: true })
+      return
+    }
+    stale.current.delete(cardId)
+    if (fresh) {
+      replaceRow(fresh)
+      putDrafts({ ...draftsRef.current, [cardId]: foremanInitialDraft(fresh) })
+    } else {
+      // No longer his: the row leaves the list.
+      putRows(rowsRef.current.filter((r) => r.card_id !== cardId))
+    }
+    setSave(cardId, null)
+    refreshCounts()
+  }
+
+  // Leaving the page while a row is saving or failed warns first.
+  const unsettled = Object.values(saves).some((s) => s.kind !== 'saved')
+  useEffect(() => {
+    if (!unsettled) return
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [unsettled])
 
   const selectMonth = (next: MonthKey) =>
     setParams({ month: next, company: null, project: null, page: null })
@@ -293,7 +456,7 @@ function ForemanHours() {
   const noUnitsAtAll = state === 'ready' && counts?.total === 0 && !search && !companyId && !projectId
 
   return (
-    <div className="flex flex-col gap-4 pb-28 md:pb-0">
+    <div className="flex flex-col gap-4">
       <PageHeader title={t('operationsTabHours')} description={t('foremanHoursDescription')} />
       <HoursMonthBar
         month={month}
@@ -396,18 +559,22 @@ function ForemanHours() {
                 month={month}
                 draft={drafts[row.card_id] ?? foremanInitialDraft(row)}
                 onDraft={(patch) => setDraft(row.card_id, patch)}
-                busy={saving}
+                onCommit={() => void saveRow(row.card_id)}
+                save={saves[row.card_id] ?? null}
+                onRetry={() => void retryRow(row.card_id)}
               />
             ))}
           </div>
-          {/* From md: the table. */}
+          {/* From xl: the table. */}
           <Card padded={false} className="hidden overflow-hidden xl:block">
             <ForemanUnitsTable
               rows={rows}
               month={month}
               drafts={drafts}
               onDraft={setDraft}
-              busy={saving}
+              onCommit={(cardId) => void saveRow(cardId)}
+              saves={saves}
+              onRetry={(cardId) => void retryRow(cardId)}
             />
           </Card>
           <DataListPagination
@@ -421,33 +588,30 @@ function ForemanHours() {
           />
         </>
       )}
-
-      {/* The send bar floats (owner 2026-12-19, «خلي زر الحفظ يكون float مو
-          شرط تحت اخر شي»): fixed to the bottom of a phone, a card sticking to
-          the bottom of the window from md, in view while the page scrolls and
-          resting under the last row at the end (nothing is covered). */}
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-bg p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:sticky md:bottom-3 md:rounded-xl md:border md:p-4 md:shadow-card">
-        {saveError && <p role="alert" className="mb-2 text-sm text-danger">{saveError}</p>}
-        <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-          <p className="text-sm text-muted">
-            {t('foremanHoursReadyToSend')}{' '}
-            <span className="font-semibold tabular-nums text-fg">{items.length}</span>
-          </p>
-          <Button
-            variant="primary"
-            className="h-11 w-full md:h-9 md:w-auto"
-            disabled={!items.length || invalid || saving}
-            loading={saving}
-            onClick={send}
-          >
-            <Send size={15} aria-hidden="true" />
-            {t('foremanHoursSend').replace('{count}', String(items.length))}
-          </Button>
-        </div>
-        {invalid && <p className="mt-2 text-xs text-danger">{t('foremanHoursFixFigures')}</p>}
-      </div>
     </div>
   )
+}
+
+/** The record without one key. */
+function omit<T>(record: Record<string, T>, key: string): Record<string, T> {
+  const copy = { ...record }
+  delete copy[key]
+  return copy
+}
+
+/** A saved row shown from what was sent, when it could not be read again:
+ *  under review, its return cleared, the figures as sent. */
+function savedLocally(row: ForemanHoursRow, item: ForemanSaveItem): ForemanHoursRow {
+  return {
+    ...row,
+    foreman_status: 'review',
+    return_reason: null,
+    hours: item.hours,
+    days: item.days,
+    additional_hours: item.additional_hours,
+    additional_days: item.additional_days,
+    note: item.note,
+  }
 }
 
 const CHIP_ACTIVE: Record<string, string> = {
@@ -518,6 +682,7 @@ function ReturnReasonMark({ reason, code }: { reason: string; code: string }) {
 function FigureInput({
   value,
   onChange,
+  onCommit,
   label,
   disabled,
   invalid,
@@ -526,6 +691,9 @@ function FigureInput({
 }: {
   value: string
   onChange: (value: string) => void
+  /** Leaving the field (blur: Tab, a press elsewhere, an arrow moving out)
+   *  or Enter saves the row when it changed (owner 2026-12-20). */
+  onCommit: () => void
   label: string
   disabled: boolean
   invalid: boolean
@@ -538,6 +706,7 @@ function FigureInput({
       data-hours-row={row}
       data-hours-col={col}
       inputMode="decimal"
+      enterKeyHint="done"
       dir="ltr"
       aria-label={label}
       value={value}
@@ -545,8 +714,58 @@ function FigureInput({
       disabled={disabled}
       invalid={invalid}
       onChange={(event) => onChange(event.target.value)}
+      onBlur={onCommit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+          event.preventDefault()
+          onCommit()
+        }
+      }}
       className="text-start tabular-nums"
     />
+  )
+}
+
+/** The save mark at the end of a row: saving, «حُفظت» (fades), or the
+ *  failure with its message and a small retry. Never a page-level failure. */
+function RowSaveStatus({
+  save,
+  code,
+  onRetry,
+}: {
+  save: RowSave | null
+  code: string
+  onRetry: () => void
+}) {
+  const { t } = useI18n()
+  if (!save) return null
+  if (save.kind === 'saving')
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs text-muted">
+        <Spinner size="sm" label={t('foremanHoursRowSaving')} />
+        {t('foremanHoursRowSaving')}
+      </span>
+    )
+  if (save.kind === 'saved')
+    return (
+      <span role="status" className="inline-flex items-center gap-1 text-xs text-success">
+        <Check size={13} aria-hidden="true" />
+        {t('foremanHoursRowSaved')}
+      </span>
+    )
+  return (
+    <div role="alert" className="flex flex-col items-start gap-1">
+      <p className="text-xs text-danger">{save.message}</p>
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={onRetry}
+        aria-label={t(save.reload ? 'foremanHoursRowReloadOf' : 'foremanHoursRowRetryOf').replace('{code}', code)}
+      >
+        <RotateCcw size={13} aria-hidden="true" />
+        {t(save.reload ? 'foremanHoursRowReload' : 'retry')}
+      </Button>
+    </div>
   )
 }
 
@@ -554,11 +773,14 @@ function NoteControl({
   row,
   draft,
   onDraft,
+  onCommit,
   disabled,
 }: {
   row: ForemanHoursRow
   draft: ForemanDraft
   onDraft: (patch: Partial<ForemanDraft>) => void
+  /** «تم» saves the row when the note changed (owner 2026-12-20). */
+  onCommit: () => void
   disabled: boolean
 }) {
   const { t } = useI18n()
@@ -617,6 +839,7 @@ function NoteControl({
             onClick={() => {
               onDraft({ note: text })
               setOpen(false)
+              onCommit()
             }}
           >
             {t('opsHubNoteDone')}
@@ -639,12 +862,24 @@ function SalesChangedLine({ row }: { row: ForemanHoursRow }) {
   )
 }
 
+/** The fields a changed row marks; a marked row is not saved. The basic
+ *  figure is required once an extra is typed or a saved basic is cleared. */
 function rowInvalid(row: ForemanHoursRow, draft: ForemanDraft): { basic: boolean; extra: boolean } {
-  const problem = foremanRowDirty(row, draft) ? foremanDraftProblem(row, draft) : null
+  const problem = foremanRowChanged(row, draft) ? foremanDraftProblem(row, draft) : null
+  const basicMissing =
+    problem === 'basic_required' && (draft.extra.trim() !== '' || foremanInitialDraft(row).basic !== '')
   return {
-    basic: problem === 'invalid_figure' || (problem === 'basic_required' && draft.extra.trim() !== ''),
+    basic: problem === 'invalid_figure' || basicMissing,
     extra: problem === 'invalid_figure',
   }
+}
+
+/** What a row needs from the page to save itself. */
+interface RowSaveProps {
+  onDraft: (patch: Partial<ForemanDraft>) => void
+  onCommit: () => void
+  save: RowSave | null
+  onRetry: () => void
 }
 
 // --- The phone card ------------------------------------------------------------
@@ -655,15 +890,15 @@ function ForemanUnitCard({
   month,
   draft,
   onDraft,
-  busy,
+  onCommit,
+  save,
+  onRetry,
 }: {
   row: ForemanHoursRow
   index: number
   month: MonthKey
   draft: ForemanDraft
-  onDraft: (patch: Partial<ForemanDraft>) => void
-  busy: boolean
-}) {
+} & RowSaveProps) {
   const { t } = useI18n()
   const facts = useRowFacts(row, month)
   const locked = foremanRowLocked(row)
@@ -700,8 +935,9 @@ function ForemanUnitCard({
           <FigureInput
             value={draft.basic}
             onChange={(basic) => onDraft({ basic })}
+            onCommit={onCommit}
             label={`${t('opsHubHeadBasic')} ${row.equipment_code}`}
-            disabled={locked || busy}
+            disabled={locked}
             invalid={bad.basic}
             row={index}
             col={0}
@@ -713,8 +949,9 @@ function ForemanUnitCard({
           <FigureInput
             value={draft.extra}
             onChange={(extra) => onDraft({ extra })}
+            onCommit={onCommit}
             label={`${t('opsHubHeadExtra')} ${row.equipment_code}`}
-            disabled={locked || busy}
+            disabled={locked}
             invalid={bad.extra}
             row={index}
             col={1}
@@ -722,26 +959,36 @@ function ForemanUnitCard({
           <span className="text-xs text-muted">{facts.unitWord}</span>
         </label>
       </div>
-      <NoteControl row={row} draft={draft} onDraft={onDraft} disabled={locked || busy} />
+      <NoteControl row={row} draft={draft} onDraft={onDraft} onCommit={onCommit} disabled={locked} />
       <SalesChangedLine row={row} />
+      {/* The row's save mark, at the card's end. */}
+      {save && (
+        <div className="flex justify-end">
+          <RowSaveStatus save={save} code={row.equipment_code} onRetry={onRetry} />
+        </div>
+      )}
     </Card>
   )
 }
 
-// --- The table (from md) ---------------------------------------------------------------
+// --- The table (from xl) ---------------------------------------------------------------
 
 function ForemanUnitsTable({
   rows,
   month,
   drafts,
   onDraft,
-  busy,
+  onCommit,
+  saves,
+  onRetry,
 }: {
   rows: ForemanHoursRow[]
   month: MonthKey
   drafts: Record<string, ForemanDraft>
   onDraft: (cardId: string, patch: Partial<ForemanDraft>) => void
-  busy: boolean
+  onCommit: (cardId: string) => void
+  saves: Record<string, RowSave>
+  onRetry: (cardId: string) => void
 }) {
   const { t } = useI18n()
   const head = 'px-2 py-2 text-start align-bottom text-xs font-medium text-muted'
@@ -786,7 +1033,9 @@ function ForemanUnitsTable({
             month={month}
             draft={drafts[row.card_id] ?? foremanInitialDraft(row)}
             onDraft={(patch) => onDraft(row.card_id, patch)}
-            busy={busy}
+            onCommit={() => onCommit(row.card_id)}
+            save={saves[row.card_id] ?? null}
+            onRetry={() => onRetry(row.card_id)}
           />
         ))}
       </tbody>
@@ -800,15 +1049,15 @@ function ForemanUnitRow({
   month,
   draft,
   onDraft,
-  busy,
+  onCommit,
+  save,
+  onRetry,
 }: {
   row: ForemanHoursRow
   index: number
   month: MonthKey
   draft: ForemanDraft
-  onDraft: (patch: Partial<ForemanDraft>) => void
-  busy: boolean
-}) {
+} & RowSaveProps) {
   const { t } = useI18n()
   const facts = useRowFacts(row, month)
   const locked = foremanRowLocked(row)
@@ -825,8 +1074,9 @@ function ForemanUnitRow({
         <FigureInput
           value={draft[key]}
           onChange={(value) => onDraft({ [key]: value })}
+          onCommit={onCommit}
           label={`${t(label)} ${row.equipment_code}`}
-          disabled={locked || busy}
+          disabled={locked}
           invalid={bad[key]}
           row={index}
           col={col}
@@ -877,7 +1127,7 @@ function ForemanUnitRow({
       <td className={cell}>{figure('basic', 'opsHubHeadBasic', 0)}</td>
       <td className={cell}>{figure('extra', 'opsHubHeadExtra', 1)}</td>
       <td className={cell}>
-        <NoteControl row={row} draft={draft} onDraft={onDraft} disabled={locked || busy} />
+        <NoteControl row={row} draft={draft} onDraft={onDraft} onCommit={onCommit} disabled={locked} />
       </td>
       <td className={cell}>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -889,6 +1139,12 @@ function ForemanUnitRow({
         <div className="mt-1">
           <SalesChangedLine row={row} />
         </div>
+        {/* The row's save mark, at the row's end. */}
+        {save && (
+          <div className="mt-1">
+            <RowSaveStatus save={save} code={row.equipment_code} onRetry={onRetry} />
+          </div>
+        )}
       </td>
     </tr>
   )

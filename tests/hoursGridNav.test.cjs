@@ -91,7 +91,7 @@ test('a horizontal arrow leaves only from the edge, a part selected keeps it', (
   assert.ok(caretAtEdge(at(0, 0, 0), 'end'))
 })
 
-test('the screen wires the grid and floats the send bar', () => {
+test('the screen wires the grid', () => {
   const screen = read('src/screens/operations/ForemanHoursScreen.tsx')
   assert.match(screen, /from '@\/lib\/hoursGridNav'/)
   // The cards and the table both carry the handler, every figure its cell.
@@ -103,8 +103,6 @@ test('the screen wires the grid and floats the send bar', () => {
   assert.match(screen, /next\.select\(\)/)
   // The note's editor (a portal inside the list) is not a grid field.
   assert.match(screen, /input\.dataset\.hoursRow === undefined/)
-  // The send bar: fixed on a phone, sticky at the bottom from md, never static.
-  assert.match(screen, /fixed inset-x-0 bottom-0[^"]*md:sticky md:bottom-3/)
-  assert.doesNotMatch(screen, /md:static/)
-  assert.match(screen, /safe-area-inset-bottom/)
+  // The floating send bar is gone since 2026-12-20 (the row saves when the
+  // foreman leaves its field): tests/foremanHoursAutosave.test.cjs.
 })

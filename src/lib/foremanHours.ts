@@ -7,8 +7,10 @@ import { isValidFigure, normalisedNote, noteTooLong } from '@/lib/operationsHour
  * approved Figma section «2ب · ساعات التشغيل للفورمان»): every unit of the
  * projects assigned to the foreman in one list, ONE figure per unit and
  * month by its price unit, the basic and the additional always open (his
- * «يظهر له الاساسي والاضافي لانه ممكن الPO ماوصل لسى»), a note, and one
- * «ارسال للمراجعة» that saves and sends. No price and no due anywhere.
+ * «يظهر له الاساسي والاضافي لانه ممكن الPO ماوصل لسى»), a note, and a row
+ * saved and sent for review when he leaves one of its fields (owner
+ * 2026-12-20, «يحفظ لما يطلع من الخانة اعتمدها»; it replaced the
+ * «ارسال للمراجعة» button). No price and no due anywhere.
  * Sales' word is final (his «الاولى»): an approved month is closed to him.
  * This file is pure (no runtime imports beyond pure helpers) so the node
  * tests can load it.
@@ -196,6 +198,40 @@ export function foremanSaveItem(row: ForemanHoursRow, draft: ForemanDraft): Fore
     expected_updated_at: row.updated_at,
   }
 }
+
+/** Whether the row differs from what was last saved: the autosave's test
+ *  (owner 2026-12-20, «يحفظ لما يطلع من الخانة اعتمدها»). Leaving a field
+ *  without a change saves nothing, a returned month included. Never an
+ *  approved month. */
+export function foremanRowChanged(row: ForemanHoursRow, draft: ForemanDraft): boolean {
+  if (foremanRowLocked(row)) return false
+  const start = foremanInitialDraft(row)
+  return (
+    draft.basic.trim() !== start.basic ||
+    draft.extra.trim() !== start.extra ||
+    (normalisedNote(draft.note) ?? '') !== (normalisedNote(start.note) ?? '')
+  )
+}
+
+/** The ONE item a row saves when the foreman leaves one of its fields: a
+ *  changed and valid row only; null otherwise (nothing changed, or a figure
+ *  the page marks). */
+export function foremanAutosaveItem(row: ForemanHoursRow, draft: ForemanDraft): ForemanSaveItem | null {
+  return foremanRowChanged(row, draft) ? foremanSaveItem(row, draft) : null
+}
+
+/** The month key (YYYY-MM) of a row's month date. */
+export const foremanRowMonthKey = (row: Pick<ForemanHoursRow, 'month'>): string => row.month.slice(0, 7)
+
+/** Refusals a new try cannot pass until the row is read again: its retry
+ *  re-reads the row instead of saving again. */
+export const FOREMAN_RELOAD_ERRORS: readonly TranslationKey[] = [
+  'foremanHoursErrChanged',
+  'foremanHoursErrApproved',
+  'foremanHoursErrNotAssigned',
+]
+
+export const foremanErrorNeedsReload = (key: TranslationKey): boolean => FOREMAN_RELOAD_ERRORS.includes(key)
 
 /** «عدلتها المبيعات من 240»: the basic figure the foreman sent, when the
  *  month is approved with another figure; null otherwise. */

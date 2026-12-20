@@ -61,6 +61,27 @@ export async function fetchForemanHoursUnits(
   return { rows, total: rows.length ? Number(rows[0].total_count) : 0 }
 }
 
+/** One row read again after its save (the autosave, owner 2026-12-20):
+ *  `foreman_hours_units` narrowed to the row's month, company, project and
+ *  code, then the row picked by its card (a code search also matches longer
+ *  codes). Null when the row is no longer his; throws on a failed query. */
+export async function fetchForemanHoursRow(
+  row: Pick<ForemanHoursRow, 'card_id' | 'month' | 'company_id' | 'project_id' | 'equipment_code'>,
+): Promise<ForemanHoursRow | null> {
+  const rows = unwrapRows<ForemanHoursRow>(
+    await supabase.rpc('foreman_hours_units', {
+      p_month: monthStartOf(row.month.slice(0, 7)),
+      p_company_id: row.company_id,
+      p_project_id: row.project_id,
+      p_search: row.equipment_code,
+      p_status: null,
+      p_limit: 500,
+      p_offset: 0,
+    }),
+  )
+  return rows.find((candidate) => candidate.card_id === row.card_id) ?? null
+}
+
 /** `foreman_hours_counts`: the chips' counts for the same filter. */
 export async function fetchForemanHoursCounts(
   input: { month: MonthKey; companyId: string | null; projectId: string | null; search: string },
@@ -86,7 +107,8 @@ export async function fetchForemanHoursOptions(
   return unwrapRows<ForemanHoursOption>(await request)
 }
 
-/** `foreman_record_card_months`: «ارسال للمراجعة», one transaction. */
+/** `foreman_record_card_months`: one transaction; the page sends one row at
+ *  a time when the foreman leaves its field. */
 export async function saveForemanHours(
   month: MonthKey,
   items: readonly ForemanSaveItem[],
