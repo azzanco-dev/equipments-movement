@@ -105,8 +105,11 @@ test('the file sorts last after 0237, LF only, forward only, ends with its guard
     // 0262: the foremen's hours read their own entries, the units sort
     // (the foreman functions only, neither function of this file).
     '20261220120000_0262_foreman_hours_own_entries.sql',
+    // 0263: the foremen's hours back to the assignments (the foreman
+    // functions only, neither function of this file).
+    '20261220140000_0263_foreman_hours_back_to_assignments.sql',
   ]
-  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0262 sort after 0238')
+  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0263 sort after 0238')
   assert.ok(!SQL.includes('\r'))
   assert.match(SQL.trimEnd(), /END;\n\$\$;\n\nNOTIFY pgrst, 'reload schema';$/)
   assert.match(CODE, /DO \$\$[\s\S]*RAISE EXCEPTION '0238:/)

@@ -157,8 +157,14 @@ test('the units: the natural order, blanks last, the stable tie-break', () => {
   assert.match(fn(CODE, 'foreman_hours_slots'), /WHEN 'returned' THEN 1\s*WHEN 'pending' THEN 2\s*WHEN 'review' THEN 3\s*ELSE 4/)
 })
 
-test('foreman_card_allowed: dropped, and no later migration calls it', () => {
-  const files = fs.readdirSync(DIR).filter((f) => f.endsWith('.sql') && f > '20261216150000_0252_alazani_card_rule.sql' && f !== FILE)
+// 0263 (owner «رجعها بالاسناد», the same day) re-creates it and calls it
+// again: tests/foremanHoursBackToAssignments0263.test.cjs.
+const BACK_0263 = '20261220140000_0263_foreman_hours_back_to_assignments.sql'
+
+test('foreman_card_allowed: dropped, and no later migration calls it (but 0263, which brings it back)', () => {
+  const files = fs
+    .readdirSync(DIR)
+    .filter((f) => f.endsWith('.sql') && f > '20261216150000_0252_alazani_card_rule.sql' && f !== FILE && f !== BACK_0263)
   for (const f of files) assert.ok(!strip(read(f)).includes('foreman_card_allowed('), f)
   assert.equal((CODE.match(/foreman_card_allowed\(/g) || []).length, 1, 'only the DROP')
 })

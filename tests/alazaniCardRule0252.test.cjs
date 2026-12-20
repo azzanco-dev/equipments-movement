@@ -82,6 +82,7 @@ test('the file: its own version after 0251, LF only, the closing guard and NOTIF
     '20261219160000_0260_merge_split_visits_owner_picks.sql',
     '20261220100000_0261_supplier_month_additional_price.sql',
     '20261220120000_0262_foreman_hours_own_entries.sql',
+    '20261220140000_0263_foreman_hours_back_to_assignments.sql',
   ]
   for (const f of files.filter((x) => x !== FILE && !LATER_USERS.includes(x))) {
     assert.ok(!read(f).includes('equipment_card_visits'), f)
