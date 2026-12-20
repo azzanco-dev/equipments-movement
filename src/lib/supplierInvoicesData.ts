@@ -637,9 +637,12 @@ export async function countSupplierDues(
   request: SupplierDuesRequest,
   signal?: AbortSignal,
 ): Promise<number> {
-  let query = duesQuery(request, { count: 'exact', head: true }).select(
-    'row_id',
-  )
+  // A POST with one row and the exact count, never `head: true`: a head-only
+  // RPC is a HEAD request whose arguments go in the URL, where supabase-js
+  // writes a null filter as the text «null» (p_lessor_ids=null is not a
+  // uuid[]), so PostgREST answered 400 and the dialog read «تعذر حساب عدد
+  // السجلات» (owner 2026-12-20).
+  let query = duesQuery(request, { count: 'exact' }).select('row_id').limit(1)
   if (signal) query = query.abortSignal(signal)
   const { error, count } = await query
   if (error) throw error

@@ -133,7 +133,7 @@ test('the export reads the tab under its search and filters, and throws on any f
   const block = data.slice(data.indexOf('// --- The Excel export'), data.indexOf('// --- The supplier filter of the dialog'))
   // The page's own reader (0245): the tab, the chip, the order; the delivery
   // mark and the sales invoice come with the row, so no second read.
-  assert.match(block, /duesQuery\(request, \{ count: 'exact', head: true \}\)/)
+  assert.match(block, /duesQuery\(request, \{ count: 'exact' \}\)\.select\('row_id'\)\.limit\(1\)/)
   // The export's pages keep their exact count (collectAllPages stops on it).
   assert.match(block, /fetchSupplierDuesPage\(\s+\{ \.\.\.request, page, pageSize \},\s+undefined,\s+\{ count: true \},\s+\)/)
   assert.match(block, /return \{ rows: result\.rows, total: result\.count \?\? 0 \}/)
