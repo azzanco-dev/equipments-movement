@@ -19,9 +19,10 @@ import { PhotoFormatsLine } from './PhotoFormatsLine'
 /**
  * «رفع صور» (approved in Figma 2026-11-29): drop or pick several photos, each
  * listed with its size and state; a file the bucket would refuse (type, more
- * than 5 MB) is marked before anything goes up; «رفع N صور» sends the ready
+ * than 10 MB, 0272) is marked before anything goes up; «رفع N صور» sends the ready
  * ones one by one and keeps a failed one listed with its reason. The
- * maximum count is enforced but not written (owner 2026-11-29).
+ * maximum count is enforced but not written (owner 2026-11-29). Since 0272
+ * it sends unnamed photos («صور اخرى», at most 5); a slot uploads on its own.
  */
 interface Picked {
   key: string

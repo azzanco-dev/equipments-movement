@@ -168,3 +168,54 @@ test('the translations of the slots: his eight names, no alif with hamza or madd
   assert.ok(tr.includes("eqPhotoSizeLimit: 'الحد 10 ميقا للصورة'"))
   assert.ok(tr.includes("eqPhotoErrTooLarge: 'اكبر من 10 ميقا'"))
 })
+
+// ------------------------------------------------------------------ screen
+test('the tab: the slots in order with «N من 8», «صور اخرى» with the upload, no maximum written', () => {
+  const tab = read('src/components/equipmentPhotos/EquipmentPhotosTab.tsx')
+  assert.match(tab, /splitEquipmentPhotos\(photos\)/)
+  assert.match(tab, /EQUIPMENT_PHOTO_KINDS\.map\(\(kind\) => \{/)
+  assert.match(tab, /t\('eqPhotoSlotsCount'\)\.replace\('\{count\}', String\(filled\)\)/)
+  assert.match(tab, /t\('eqPhotoCount'\)\.replace\('\{count\}', String\(others\.length\)\)/)
+  assert.match(tab, /const left = photosLeft\(others\.length\)/)
+  assert.doesNotMatch(tab, /من 5|eqPhotoOthersCount/)
+  // the cover by hand only while no front photo exists, in the menu and the viewer
+  assert.equal((tab.match(/!(photo|current)\.is_cover && !hasFront/g) || []).length, 2)
+  // naming on «صور اخرى», replacing on a slot
+  assert.match(tab, /canManage && !photo\.photo_kind && \(\s+<DropdownMenuItem icon=\{<Tag/)
+  assert.match(tab, /canManage && photo\.photo_kind && \(\s+<DropdownMenuItem\s+icon=\{<RefreshCw/)
+  // the notice only for a unit whose photos are all unnamed
+  assert.match(tab, /const allOld = photos\.length > 0 && filled === 0/)
+  assert.match(tab, /canManage && allOld && \(\s+<Notice tone="info"/)
+})
+
+test('the picker opens in the press itself; a failure stays in the slot', () => {
+  const tab = read('src/components/equipmentPhotos/EquipmentPhotosTab.tsx')
+  assert.match(tab, /picker\.current\.click\(\)/)
+  // the replace confirmation opens the picker from its own button, not after an await
+  const replace = tab.slice(tab.indexOf("{t('eqPhotoReplacePick')}") - 400, tab.indexOf("{t('eqPhotoReplacePick')}"))
+  assert.match(replace, /openPicker\(\{ mode: 'replace', photo: replacing \}\)/)
+  assert.doesNotMatch(replace, /await/)
+  assert.match(tab, /setTile\(key, \{ status: 'error', messageKey \}\)/)
+  assert.match(tab, /uploadEquipmentPhoto\(equipmentId, file, target\.kind\)/)
+  assert.match(tab, /replaceEquipmentPhoto\(equipmentId, target\.photo, file\)/)
+})
+
+test('the tile: the photo whole, an in-slot upload and error state, light tokens only', () => {
+  const tile = read('src/components/equipmentPhotos/PhotoTile.tsx')
+  assert.match(tile, /object-contain/)
+  assert.doesNotMatch(tile, /object-cover/)
+  assert.match(tile, /<Spinner size="md" \/>/)
+  assert.match(tile, /role="alert"/)
+  assert.match(tile, /t\('eqPhotoSlotPickAgain'\)/)
+  assert.match(tile, /var\(--danger-soft\)/)
+  for (const file of ['PhotoTile.tsx', 'EquipmentPhotosTab.tsx', 'NamePhotoDialog.tsx']) {
+    const src = read(`src/components/equipmentPhotos/${file}`)
+    assert.doesNotMatch(src, /\b(bg|text|border)-(gray|red|green|amber|emerald|slate|blue)-\d|#[0-9a-f]{6}\b/i, file)
+  }
+})
+
+test('the naming dialog: his names, a taken slot disabled with «فيها صورة»', () => {
+  const dialog = read('src/components/equipmentPhotos/NamePhotoDialog.tsx')
+  assert.match(dialog, /EQUIPMENT_PHOTO_KINDS\.map\(\(value\) => \(\{/)
+  assert.match(dialog, /description: taken\.has\(value\) \? t\('eqPhotoNameTaken'\) : undefined,\s+disabled: taken\.has\(value\),/)
+})

@@ -1,52 +1,65 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { Check, Download, ImageIcon, Plus, RefreshCw, Tag, Trash2 } from 'lucide-react'
 import {
-  Check,
-  Download,
-  ImageIcon,
-  MoreHorizontal,
-  Plus,
-  Trash2,
-} from 'lucide-react'
-import {
-  Badge,
   Button,
   Card,
-  DropdownMenu,
-  DropdownMenuContent,
+  Dialog,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
   ErrorState,
-  IconButton,
   Lightbox,
+  Notice,
   Skeleton,
   useConfirm,
   useToast,
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
+import type { TranslationKey } from '@/i18n/translations'
 import { formatDate } from '@/lib/dateFormat'
 import { saudiDateKey } from '@/lib/saudiTime'
-import { photosLeft } from '@/lib/equipmentPhotos'
+import {
+  EQUIPMENT_PHOTO_ACCEPT,
+  EQUIPMENT_PHOTO_KINDS,
+  EQUIPMENT_PHOTO_KIND_LABEL,
+  photosLeft,
+  splitEquipmentPhotos,
+  type EquipmentPhotoKind,
+} from '@/lib/equipmentPhotos'
 import {
   deleteEquipmentPhoto,
   equipmentPhotoDownloadUrl,
   equipmentPhotoMessageKey,
+  replaceEquipmentPhoto,
   setEquipmentPhotoCover,
+  setEquipmentPhotoKind,
+  uploadEquipmentPhoto,
   type EquipmentPhotoView,
 } from '@/lib/equipmentPhotosData'
 import type { UnitPhotosRead } from './useEquipmentPhotos'
 import { UploadEquipmentPhotosDialog } from './UploadEquipmentPhotosDialog'
 import { PhotoFormatsLine } from './PhotoFormatsLine'
+import { NamePhotoDialog } from './NamePhotoDialog'
+import { PhotoTile, type TileWork } from './PhotoTile'
+
+const GRID = 'grid grid-cols-2 gap-4 max-sm:gap-3 lg:grid-cols-4'
+const IDLE: TileWork = { status: 'idle' }
+
+/** What the hidden file picker was opened for. */
+type Pick = { mode: 'add'; kind: EquipmentPhotoKind } | { mode: 'replace'; photo: EquipmentPhotoView }
 
 /**
- * «الصور» of the unit page (migration 0219, approved in Figma 2026-11-29):
- * a card with «N من 10 صور», «رفع صور», the photos three a row (the cover
- * first with «الرئيسية»), the date under each (no uploader's name, owner
- * 2026-11-29), «...» with
- * «اجعلها الصورة الرئيسية», «تنزيل», «حذف الصورة», a dashed «اضف صورة» tile
- * while the unit takes more, and the large viewer on a click.
+ * «الصور» of the unit page (0219; named slots since 0272, drawn in Figma and
+ * approved 2026-12-21): «الصور الاساسية» — eight named slots, one photo each,
+ * none required, «N من 8» — then «صور اخرى» («N صور»; at most 5, enforced but
+ * not written, owner 2026-11-29; «رفع صور» and the dashed «اضف صورة»). An empty slot opens the picker for itself and shows the
+ * upload inside it; a filled slot replaces through a confirmation (the old
+ * photo goes only after the new one is in). A photo of «صور اخرى» is named
+ * through «تسمية الصورة». The front photo is the main one (the database keeps
+ * it so), so «اجعلها الصورة الرئيسية» is offered only while no front photo
+ * exists. A unit whose photos are all unnamed shows a notice. The date under
+ * each photo, no uploader's name (owner 2026-11-29); the large viewer on a click.
  */
 export function EquipmentPhotosTab({
   equipmentId,
@@ -67,15 +80,76 @@ export function EquipmentPhotosTab({
   const [uploadOpen, setUploadOpen] = useState(false)
   const [viewer, setViewer] = useState<number | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  const [work, setWork] = useState<Partial<Record<string, TileWork>>>({})
+  const [replacing, setReplacing] = useState<EquipmentPhotoView | null>(null)
+  const [naming, setNaming] = useState<EquipmentPhotoView | null>(null)
+  const [namingSaving, setNamingSaving] = useState(false)
+  const picker = useRef<HTMLInputElement>(null)
+  const pick = useRef<Pick | null>(null)
 
-  const photos = read.status === 'ready' ? read.photos : []
-  const left = photosLeft(photos.length)
-  // The viewer shows the photos that have a link (all of them normally).
-  const shown = photos.filter((photo) => photo.url)
+  const photos = useMemo(() => (read.status === 'ready' ? read.photos : []), [read])
+  const { slots, others } = useMemo(() => splitEquipmentPhotos(photos), [photos])
+  const filled = EQUIPMENT_PHOTO_KINDS.filter((kind) => slots[kind]).length
+  const hasFront = slots.front !== null
+  const left = photosLeft(others.length)
+  const allOld = photos.length > 0 && filled === 0
+  const taken = useMemo(
+    () => new Set(EQUIPMENT_PHOTO_KINDS.filter((kind) => slots[kind])),
+    [slots],
+  )
+  const kindLabel = (kind: EquipmentPhotoKind) => t(EQUIPMENT_PHOTO_KIND_LABEL[kind])
+
+  // The viewer walks the slots in order, then «صور اخرى»; only photos with a link.
+  const shown = useMemo(
+    () =>
+      [
+        ...EQUIPMENT_PHOTO_KINDS.map((kind) => slots[kind]).filter(
+          (photo): photo is EquipmentPhotoView => photo !== null,
+        ),
+        ...others,
+      ].filter((photo) => photo.url),
+    [slots, others],
+  )
   const current = viewer !== null ? (shown[viewer] ?? null) : null
+  const open = (photo: EquipmentPhotoView) => setViewer(Math.max(shown.indexOf(photo), 0))
 
   const fail = (error: unknown) =>
     toast({ title: t(equipmentPhotoMessageKey(error)), tone: 'danger' })
+  const setTile = (key: string, next: TileWork) =>
+    setWork((now) => ({ ...now, [key]: next }))
+
+  /** Opens the picker in the press itself, so a phone opens it too. */
+  const openPicker = (next: Pick) => {
+    pick.current = next
+    if (picker.current) {
+      picker.current.value = ''
+      picker.current.click()
+    }
+  }
+
+  const onPicked = async (file: File | undefined) => {
+    const target = pick.current
+    pick.current = null
+    if (!file || !target) return
+    const key = target.mode === 'add' ? target.kind : (target.photo.photo_kind ?? target.photo.id)
+    setTile(key, { status: 'uploading' })
+    try {
+      if (target.mode === 'add') {
+        await uploadEquipmentPhoto(equipmentId, file, target.kind)
+        toast({ title: t('eqPhotoSlotUploadedToast'), tone: 'success' })
+      } else {
+        await replaceEquipmentPhoto(equipmentId, target.photo, file)
+        toast({ title: t('eqPhotoReplacedToast'), tone: 'success' })
+      }
+      setTile(key, IDLE)
+      onChanged()
+    } catch (error) {
+      const messageKey: TranslationKey = equipmentPhotoMessageKey(error)
+      setTile(key, { status: 'error', messageKey })
+      // The slot may have changed under us (a photo gone or one put in).
+      if (messageKey === 'eqPhotoErrGone' || messageKey === 'eqPhotoErrKindTaken') onChanged()
+    }
+  }
 
   const makeCover = async (photo: EquipmentPhotoView) => {
     setBusy(photo.id)
@@ -119,12 +193,82 @@ export function EquipmentPhotosTab({
     }
   }
 
+  const saveName = async (kind: EquipmentPhotoKind) => {
+    if (!naming) return
+    setNamingSaving(true)
+    try {
+      await setEquipmentPhotoKind(naming.id, kind)
+      toast({
+        title: t('eqPhotoNamedToast').replace('{name}', kindLabel(kind)),
+        tone: 'success',
+      })
+      setNaming(null)
+      onChanged()
+    } catch (error) {
+      fail(error)
+      if (equipmentPhotoMessageKey(error) === 'eqPhotoErrKindTaken') onChanged()
+    } finally {
+      setNamingSaving(false)
+    }
+  }
+
+  const menu = (photo: EquipmentPhotoView) => (
+    <>
+      {canManage && photo.photo_kind && (
+        <DropdownMenuItem
+          icon={<RefreshCw size={15} />}
+          onSelect={() => setReplacing(photo)}
+        >
+          {t('eqPhotoReplace')}
+        </DropdownMenuItem>
+      )}
+      {canManage && !photo.photo_kind && (
+        <DropdownMenuItem icon={<Tag size={15} />} onSelect={() => setNaming(photo)}>
+          {t('eqPhotoName')}
+        </DropdownMenuItem>
+      )}
+      {canManage && !photo.is_cover && !hasFront && (
+        <DropdownMenuItem icon={<Check size={15} />} onSelect={() => void makeCover(photo)}>
+          {t('eqPhotoMakeCover')}
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuItem icon={<Download size={15} />} onSelect={() => void download(photo)}>
+        {t('eqPhotoDownload')}
+      </DropdownMenuItem>
+      {canManage && (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            tone="danger"
+            icon={<Trash2 size={15} />}
+            onSelect={() => void remove(photo)}
+          >
+            {t('eqPhotoDelete')}
+          </DropdownMenuItem>
+        </>
+      )}
+    </>
+  )
+
+  const tileWork = (key: string, photoId?: string): TileWork =>
+    photoId && busy === photoId ? { status: 'uploading' } : (work[key] ?? IDLE)
+
+  const sectionHead = (title: string, count: string, action?: ReactNode) => (
+    <div className="flex items-center justify-between gap-3">
+      <div className="flex items-baseline gap-2">
+        <h3 className="text-sm font-semibold">{title}</h3>
+        <span className="text-xs text-muted">{count}</span>
+      </div>
+      {action}
+    </div>
+  )
+
   let body
   if (read.status === 'loading')
     body = (
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {[0, 1, 2].map((index) => (
-          <Skeleton key={index} className="aspect-[16/11] w-full rounded-lg" />
+      <div className={GRID}>
+        {[0, 1, 2, 3].map((index) => (
+          <Skeleton key={index} className="aspect-[4/3] w-full rounded-lg" />
         ))}
       </div>
     )
@@ -132,140 +276,120 @@ export function EquipmentPhotosTab({
     body = <ErrorState description={t('eqPhotoErrLoad')} onRetry={onChanged} />
   else
     body = (
-      <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {photos.map((photo) => {
-          return (
-            <li key={photo.id} className="min-w-0 space-y-1.5">
-              <div className="relative">
+      <div className="space-y-6">
+        {canManage && allOld && (
+          <Notice tone="info" size="compact">
+            {t('eqPhotoOldNotice')}
+          </Notice>
+        )}
+        <section className="space-y-3">
+          {sectionHead(
+            t('eqPhotoSlotsTitle'),
+            t('eqPhotoSlotsCount').replace('{count}', String(filled)),
+          )}
+          <ul className={GRID}>
+            {EQUIPMENT_PHOTO_KINDS.map((kind) => {
+              const photo = slots[kind]
+              const key = kind
+              return (
+                <li key={kind}>
+                  <PhotoTile
+                    photo={photo}
+                    label={kindLabel(kind)}
+                    work={tileWork(key, photo?.id)}
+                    canManage={canManage}
+                    menu={photo ? menu(photo) : null}
+                    onOpen={() => photo && open(photo)}
+                    onPick={
+                      canManage
+                        ? () => openPicker(photo ? { mode: 'replace', photo } : { mode: 'add', kind })
+                        : undefined
+                    }
+                    onDismissError={() => setTile(key, IDLE)}
+                  />
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+        <section className="space-y-3 border-t pt-5">
+          {sectionHead(
+            t('eqPhotoOthersTitle'),
+            t('eqPhotoCount').replace('{count}', String(others.length)),
+            canManage && (
+              <Button
+                size="sm"
+                variant="primary"
+                icon={<Plus size={14} aria-hidden="true" />}
+                disabled={left === 0}
+                title={left === 0 ? t('eqPhotoErrLimit') : undefined}
+                onClick={() => setUploadOpen(true)}
+              >
+                {t('eqPhotoUploadTitle')}
+              </Button>
+            ),
+          )}
+          <ul className={GRID}>
+            {others.map((photo) => (
+              <li key={photo.id}>
+                <PhotoTile
+                  photo={photo}
+                  label={null}
+                  work={tileWork(photo.id, photo.id)}
+                  canManage={canManage}
+                  menu={menu(photo)}
+                  onOpen={() => open(photo)}
+                  onDismissError={() => setTile(photo.id, IDLE)}
+                />
+              </li>
+            ))}
+            {canManage && left > 0 && (
+              <li>
                 <button
                   type="button"
-                  onClick={() => setViewer(Math.max(shown.indexOf(photo), 0))}
-                  className="block aspect-[16/11] w-full overflow-hidden rounded-lg bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  aria-label={t('eqPhotoOpen')}
+                  onClick={() => setUploadOpen(true)}
+                  className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed text-muted transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  {photo.url ? (
-                    <img
-                      src={photo.url}
-                      alt={photo.file_name}
-                      loading="lazy"
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <span className="flex h-full items-center justify-center text-muted">
-                      <ImageIcon size={28} aria-hidden="true" />
-                    </span>
-                  )}
+                  <ImageIcon size={22} aria-hidden="true" />
+                  <span className="text-[13px] font-medium">{t('eqPhotoAdd')}</span>
                 </button>
-                <div className="absolute inset-x-2 top-2 flex items-start justify-between gap-2">
-                  {photo.is_cover ? (
-                    <Badge tone="success" size="sm">
-                      {t('eqPhotoCover')}
-                    </Badge>
-                  ) : (
-                    <span />
-                  )}
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <IconButton
-                        size="sm"
-                        variant="outline"
-                        label={t('eqPhotoMore')}
-                        icon={<MoreHorizontal size={15} />}
-                        disabled={busy === photo.id}
-                        className="bg-bg"
-                      />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent>
-                      {canManage && !photo.is_cover && (
-                        <DropdownMenuItem
-                          icon={<Check size={15} />}
-                          onSelect={() => void makeCover(photo)}
-                        >
-                          {t('eqPhotoMakeCover')}
-                        </DropdownMenuItem>
-                      )}
-                      <DropdownMenuItem
-                        icon={<Download size={15} />}
-                        onSelect={() => void download(photo)}
-                      >
-                        {t('eqPhotoDownload')}
-                      </DropdownMenuItem>
-                      {canManage && (
-                        <>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem
-                            tone="danger"
-                            icon={<Trash2 size={15} />}
-                            onSelect={() => void remove(photo)}
-                          >
-                            {t('eqPhotoDelete')}
-                          </DropdownMenuItem>
-                        </>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              </div>
-              <p className="text-[11px] text-muted">
-                <bdi dir="ltr">{formatDate(saudiDateKey(photo.created_at))}</bdi>
-              </p>
-            </li>
-          )
-        })}
-        {canManage && left > 0 && (
-          <li>
-            <button
-              type="button"
-              onClick={() => setUploadOpen(true)}
-              className="flex aspect-[16/11] w-full flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed text-muted transition-colors hover:bg-surface-hover"
-            >
-              <ImageIcon size={24} aria-hidden="true" />
-              <span className="text-[13px] font-medium">{t('eqPhotoAdd')}</span>
-            </button>
-          </li>
-        )}
-        {photos.length === 0 && !canManage && (
-          <li className="col-span-full py-8 text-center text-sm text-muted">
-            {t('eqPhotoNone')}
-          </li>
-        )}
-      </ul>
+              </li>
+            )}
+            {others.length === 0 && !canManage && (
+              <li className="col-span-full py-6 text-center text-sm text-muted">
+                {t('eqPhotoNone')}
+              </li>
+            )}
+          </ul>
+        </section>
+      </div>
     )
 
   return (
     <Card className="min-w-0 space-y-4 p-5 max-sm:p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-semibold">{t('eqUnitTabPhotos')}</h2>
-          <p className="text-xs text-muted">
-            {t('eqPhotoCount').replace('{count}', String(photos.length))}
-          </p>
-        </div>
-        {canManage && (
-          <Button
-            size="sm"
-            variant="primary"
-            icon={<Plus size={14} aria-hidden="true" />}
-            disabled={left === 0 || read.status !== 'ready'}
-            title={left === 0 ? t('eqPhotoErrLimit') : undefined}
-            onClick={() => setUploadOpen(true)}
-          >
-            {t('eqPhotoUploadTitle')}
-          </Button>
-        )}
-      </div>
+      <h2 className="text-sm font-semibold">{t('eqUnitTabPhotos')}</h2>
       {body}
       <PhotoFormatsLine />
 
+      <input
+        ref={picker}
+        type="file"
+        accept={EQUIPMENT_PHOTO_ACCEPT}
+        className="hidden"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(event) => void onPicked(event.target.files?.[0])}
+      />
+
       <Lightbox
         open={viewer !== null}
-        onOpenChange={(open) => {
-          if (!open) setViewer(null)
+        onOpenChange={(next) => {
+          if (!next) setViewer(null)
         }}
         items={shown.map((photo) => ({
           id: photo.id,
           src: photo.url as string,
-          alt: photo.file_name,
+          alt: photo.photo_kind ? kindLabel(photo.photo_kind) : photo.file_name,
         }))}
         index={viewer ?? 0}
         onIndexChange={setViewer}
@@ -273,10 +397,13 @@ export function EquipmentPhotosTab({
           current && (
             <>
               <span className="text-xs">
+                {current.photo_kind && (
+                  <span className="me-2 font-medium">{kindLabel(current.photo_kind)}</span>
+                )}
                 <bdi dir="ltr">{formatDate(saudiDateKey(current.created_at))}</bdi>
               </span>
               <span className="flex flex-wrap gap-2">
-                {canManage && !current.is_cover && (
+                {canManage && !current.is_cover && !hasFront && (
                   <Button
                     size="sm"
                     icon={<Check size={14} aria-hidden="true" />}
@@ -322,6 +449,45 @@ export function EquipmentPhotosTab({
           })
           onChanged()
         }}
+      />
+      <Dialog
+        open={replacing !== null}
+        onOpenChange={(next) => {
+          if (!next) setReplacing(null)
+        }}
+        size="sm"
+        title={
+          replacing?.photo_kind
+            ? t('eqPhotoReplaceTitle').replace('{name}', kindLabel(replacing.photo_kind))
+            : t('eqPhotoReplace')
+        }
+        description={t('eqPhotoReplaceDesc')}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setReplacing(null)}>
+              {t('cancel')}
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                // The picker opens in this press (a phone refuses it later).
+                if (replacing) openPicker({ mode: 'replace', photo: replacing })
+                setReplacing(null)
+              }}
+            >
+              {t('eqPhotoReplacePick')}
+            </Button>
+          </>
+        }
+      />
+      <NamePhotoDialog
+        open={naming !== null}
+        onOpenChange={(next) => {
+          if (!next) setNaming(null)
+        }}
+        taken={taken}
+        saving={namingSaving}
+        onSave={(kind) => void saveName(kind)}
       />
       {confirmDialog}
     </Card>
