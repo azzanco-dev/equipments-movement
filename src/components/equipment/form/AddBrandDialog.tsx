@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react'
 import { Button, Dialog, Field, Input } from '@/components/ui'
+import { LTR_VALUE_ALIGN } from './ltrValue'
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
 import {
@@ -98,6 +99,9 @@ function AddBrandForm({ onOpenChange, initialName, onCreated }: AddBrandDialogPr
               {...control}
               ref={inputRef}
               dir="ltr"
+              // the brand reads left to right, aligned like the Arabic
+              // fields in the Arabic page (owner 2026-12-21)
+              className={LTR_VALUE_ALIGN}
               autoFocus
               value={name}
               maxLength={EQUIPMENT_BRAND_NAME_MAX}

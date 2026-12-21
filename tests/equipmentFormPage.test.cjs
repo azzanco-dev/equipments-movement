@@ -286,3 +286,23 @@ test('the form of 2026-12-21: «التعريف» as two cards, the plate like th
   assert.match(source, /eqFormHasPlateHint: 'المعدة لها لوحة مرورية'/)
   assert.match(source, /eqFormNoPlateHint: 'بدون لوحة، تتعرف برقم الهيكل'/)
 })
+
+test('the LTR fields keep their direction and align right in the Arabic page (owner 2026-12-21)', () => {
+  // «خلي الحقول من يمين ليسار, لانها اغلبها ارقام او حروف انقليزية»: the
+  // value stays dir="ltr" (no bidi reordering of «123-ABC/45»), only the
+  // alignment follows the page through the rtl: variant.
+  const helper = read('src', 'components', 'equipment', 'form', 'ltrValue.ts')
+  assert.match(helper, /export const LTR_VALUE_ALIGN = 'rtl:text-right'/)
+  const cards = read('src', 'components', 'equipment', 'form', 'EquipmentFormCards.tsx')
+  for (const field of ['code', 'chassis_number', 'serial_number', 'saso_registration_number']) {
+    assert.match(
+      cards,
+      new RegExp(`dir="ltr"\\s+className=\\{cn\\(tint\\('${field}'\\), LTR_VALUE_ALIGN\\)\\}`),
+      field,
+    )
+  }
+  assert.equal((cards.match(/dir="ltr"/g) ?? []).length, 4)
+  assert.equal((cards.match(/LTR_VALUE_ALIGN\)/g) ?? []).length, 4)
+  const dialog = read('src', 'components', 'equipment', 'form', 'AddBrandDialog.tsx')
+  assert.match(dialog, /dir="ltr"[\s\S]{0,200}?className=\{LTR_VALUE_ALIGN\}/)
+})

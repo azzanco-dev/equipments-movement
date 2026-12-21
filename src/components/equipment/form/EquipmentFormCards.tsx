@@ -49,6 +49,7 @@ import {
 import type { EquipmentStatus, OwnershipStatus } from '@/lib/types'
 import type { useTrackerLink } from './useTrackerLink'
 import { AddBrandDialog } from './AddBrandDialog'
+import { LTR_VALUE_ALIGN } from './ltrValue'
 
 /** The selector's trigger has no tint of its own: a ring marks it changed. */
 /** A unit is «اشغال عامة» unless picked otherwise (0218, owner «وخل كل
@@ -188,7 +189,7 @@ export function EquipmentFormCards({
               <Input
                 {...control}
                 dir="ltr"
-                className={tint('code')}
+                className={cn(tint('code'), LTR_VALUE_ALIGN)}
                 placeholder={t('equipmentCodePlaceholder')}
                 value={form.code}
                 readOnly={codeLocked}
@@ -322,7 +323,7 @@ export function EquipmentFormCards({
               <Input
                 {...control}
                 dir="ltr"
-                className={tint('chassis_number')}
+                className={cn(tint('chassis_number'), LTR_VALUE_ALIGN)}
                 placeholder={t('chassisNumberPlaceholder')}
                 value={form.chassis_number}
                 onChange={(event) => set('chassis_number', event.target.value)}
@@ -493,7 +494,7 @@ export function EquipmentFormCards({
               <Input
                 {...control}
                 dir="ltr"
-                className={tint('serial_number')}
+                className={cn(tint('serial_number'), LTR_VALUE_ALIGN)}
                 maxLength={EQUIPMENT_EXTRA_NUMBER_MAX}
                 value={form.serial_number}
                 onChange={(event) => set('serial_number', event.target.value)}
@@ -512,7 +513,7 @@ export function EquipmentFormCards({
               <Input
                 {...control}
                 dir="ltr"
-                className={tint('saso_registration_number')}
+                className={cn(tint('saso_registration_number'), LTR_VALUE_ALIGN)}
                 maxLength={EQUIPMENT_EXTRA_NUMBER_MAX}
                 value={form.saso_registration_number}
                 onChange={(event) =>
