@@ -2,22 +2,57 @@ import type { TranslationKey } from '@/i18n/translations'
 
 /**
  * Equipment photos («صور المعدات», migration 0219, owner 2026-11-29): shown
- * and uploaded on the unit's page only. Pure rules and labels; the reads and
- * writes are in `equipmentPhotosData.ts`.
+ * and uploaded on the unit's page only. Since 0272 (owner 2026-12-21) a unit
+ * has eight named slots, one photo each and none required, beside at most
+ * five unnamed photos («صور اخرى»); the front photo is the main one. Pure
+ * rules and labels; the reads and writes are in `equipmentPhotosData.ts`.
  */
 
 export const EQUIPMENT_PHOTOS_BUCKET = 'equipment-photos'
 export const EQUIPMENT_PHOTOS_MANAGE = 'equipment.photos.manage'
-/** At most 10 photos a unit (the database refuses the 11th). */
-export const EQUIPMENT_PHOTO_LIMIT = 10
-/** 5 MB a photo, the bucket's own limit (0220, owner 2026-11-29). */
-export const EQUIPMENT_PHOTO_MAX_BYTES = 5 * 1024 * 1024
+/** At most 5 unnamed photos a unit («صور اخرى», 0272; the named slots are
+ *  outside it; the database refuses the 6th). */
+export const EQUIPMENT_PHOTO_LIMIT = 5
+/** 10 MB a photo, the bucket's own limit (0272, owner 2026-12-21; 0220 had 5). */
+export const EQUIPMENT_PHOTO_MAX_BYTES = 10 * 1024 * 1024
 export const EQUIPMENT_PHOTO_MIMES = ['image/jpeg', 'image/png', 'image/webp'] as const
 export type EquipmentPhotoMime = (typeof EQUIPMENT_PHOTO_MIMES)[number]
 export const EQUIPMENT_PHOTO_ACCEPT = EQUIPMENT_PHOTO_MIMES.join(',')
 
 export const EQUIPMENT_PHOTO_SELECT =
-  'id,equipment_id,storage_path,file_name,mime_type,size_bytes,is_cover,uploaded_by,created_at'
+  'id,equipment_id,storage_path,file_name,mime_type,size_bytes,is_cover,photo_kind,uploaded_by,created_at'
+
+/** The eight named slots in the owner's order (0272): «صورة من جهة اليمين,
+ *  واليسار وامام وخلف, وصورة اللوحة المعدنية (بليته), وصورة لرقم الهيكل,
+ *  وصورة للطبلون, وصورة لعداد ساعات التشغيل». */
+export const EQUIPMENT_PHOTO_KINDS = [
+  'right',
+  'left',
+  'front',
+  'back',
+  'plate',
+  'chassis',
+  'dashboard',
+  'hour_meter',
+] as const
+export type EquipmentPhotoKind = (typeof EQUIPMENT_PHOTO_KINDS)[number]
+/** The main photo's slot («من الامام الاساسية»). */
+export const EQUIPMENT_FRONT_KIND: EquipmentPhotoKind = 'front'
+
+export const EQUIPMENT_PHOTO_KIND_LABEL: Readonly<Record<EquipmentPhotoKind, TranslationKey>> = {
+  right: 'eqPhotoKindRight',
+  left: 'eqPhotoKindLeft',
+  front: 'eqPhotoKindFront',
+  back: 'eqPhotoKindBack',
+  plate: 'eqPhotoKindPlate',
+  chassis: 'eqPhotoKindChassis',
+  dashboard: 'eqPhotoKindDashboard',
+  hour_meter: 'eqPhotoKindHourMeter',
+}
+
+export function isEquipmentPhotoKind(value: unknown): value is EquipmentPhotoKind {
+  return (EQUIPMENT_PHOTO_KINDS as readonly unknown[]).includes(value)
+}
 
 export interface EquipmentPhoto {
   id: string
@@ -27,6 +62,8 @@ export interface EquipmentPhoto {
   mime_type: EquipmentPhotoMime
   size_bytes: number
   is_cover: boolean
+  /** The named slot (0272), or null for «صور اخرى». */
+  photo_kind: EquipmentPhotoKind | null
   uploaded_by: string | null
   created_at: string
 }
@@ -73,14 +110,37 @@ export function sortEquipmentPhotos<T extends Pick<EquipmentPhoto, 'is_cover' | 
   )
 }
 
-/** How many more photos the unit takes. */
+/** How many more unnamed photos the unit takes («صور اخرى»). */
 export function photosLeft(count: number): number {
   return Math.max(EQUIPMENT_PHOTO_LIMIT - count, 0)
+}
+
+/** The photos by slot and the unnamed ones (the cover first, then the
+ *  newest, as `sortEquipmentPhotos`). A kind the screen does not know is
+ *  shown with the unnamed photos rather than lost. */
+export function splitEquipmentPhotos<T extends Pick<EquipmentPhoto, 'photo_kind' | 'is_cover' | 'created_at' | 'id'>>(
+  photos: readonly T[],
+): { slots: Record<EquipmentPhotoKind, T | null>; others: T[] } {
+  const slots = Object.fromEntries(EQUIPMENT_PHOTO_KINDS.map((kind) => [kind, null])) as Record<
+    EquipmentPhotoKind,
+    T | null
+  >
+  const others: T[] = []
+  for (const photo of sortEquipmentPhotos(photos)) {
+    const kind = photo.photo_kind
+    if (isEquipmentPhotoKind(kind) && !slots[kind]) slots[kind] = photo
+    else others.push(photo)
+  }
+  return { slots, others }
 }
 
 /** The 0219 tokens and the Storage refusals → a message key. */
 const TOKEN_KEYS: readonly (readonly [string, TranslationKey])[] = [
   ['equipment_photo_limit', 'eqPhotoErrLimit'],
+  ['equipment_photo_kind_taken', 'eqPhotoErrKindTaken'],
+  ['equipment_photos_one_kind', 'eqPhotoErrKindTaken'],
+  ['equipment_photo_cover_front', 'eqPhotoErrCoverFront'],
+  ['invalid_photo_kind', 'eqPhotoErrSave'],
   ['equipment_photo_path_invalid', 'eqPhotoErrSave'],
   ['equipment_photo_identity_locked', 'eqPhotoErrSave'],
   ['equipment_photos_manage_required', 'eqPhotoErrNotAllowed'],

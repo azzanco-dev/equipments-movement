@@ -57,10 +57,8 @@ test('the screens: a «الصور» tab on the unit page, the cover in the unit 
   assert.match(data, /\.from\('equipment'\)\s*\.select\('code'\)/)
   assert.match(data, /createSignedUrls\(/)
   assert.match(data, /await removeObject\(path\)/)
-  const lib = read('src/lib/equipmentPhotos.ts')
-  assert.match(lib, /export const EQUIPMENT_PHOTO_LIMIT = 10/)
-  // 5 MB a photo (0220, owner 2026-11-29)
-  assert.match(lib, /EQUIPMENT_PHOTO_MAX_BYTES = 5 \* 1024 \* 1024/)
+  // The limits moved with 0272 (5 unnamed photos, 10 MB a photo); see
+  // tests/equipmentPhotoSlots0272.test.cjs.
   const sql0220 = read('supabase/migrations/20261129160000_0220_equipment_photos_5mb.sql')
   assert.match(sql0220, /SET file_size_limit = 5242880/)
   assert.match(sql0220, /CHECK \(size_bytes > 0 AND size_bytes <= 5242880\)/)
