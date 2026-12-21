@@ -5,7 +5,7 @@ Current state. The rules for every task are in `AGENTS.md`. A new decision is wr
 ## Summary
 
 - A page that reads a CLIENT's equipment timesheet (a scanned PDF of any number of pages, or a photo of the table: one row per unit, a column per day, a printed total) and turns it into an Excel file. Nothing is read from or written to the database; the file is built in the browser and downloaded.
-- Page `/timesheet-extract`, sidebar section «التشغيل» under «العمليات والتشغيل». Key `timesheets.extract` (migration 0266, written 2026-12-21, NOT applied). Route `POST /api/timesheet-extract/ocr`.
+- Page `/timesheet-extract`, sidebar section «التشغيل» under «العمليات والتشغيل». Key `timesheets.extract` (migration 0266, applied on production 2026-12-21 after a rolled-back rehearsal; the page and the route are deployed with c092504). Route `POST /api/timesheet-extract/ocr`.
 - English name: "Timesheet extraction".
 
 ## Owner rules in force (2026-12-21)
@@ -56,6 +56,6 @@ Current state. The rules for every task are in `AGENTS.md`. A new decision is wr
 
 ## Rollout
 
-1. Apply 0266 (`npx supabase db push --linked`).
-2. Deploy the page and the route (the route needs `MISTRAL_API_KEY` on the server, the variable the identity extraction already reads; `MISTRAL_OCR_MODEL` is optional).
-3. The owner grants `timesheets.extract` to the roles he chooses on «الادوار والصلاحيات».
+1. Done 2026-12-21: 0266 applied alone on the owner's «طبقها» (checked after: the key exists in group `operations`, `admin_only` false, granted to no role).
+2. Done: the page and the route deployed with c092504 (the route needs `MISTRAL_API_KEY` on the server, the variable the identity extraction already reads; `MISTRAL_OCR_MODEL` is optional).
+3. Waiting on the owner: he grants `timesheets.extract` to the roles he chooses on «الادوار والصلاحيات»; until then nobody sees the page.
