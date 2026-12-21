@@ -1,14 +1,12 @@
 'use client'
 
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
-import { Info } from 'lucide-react'
+import { Info, RectangleEllipsis, ScanBarcode } from 'lucide-react'
 import {
   Card,
   Field,
   Input,
   Notice,
-  RadioGroup,
-  RadioGroupItem,
   SectionHeader,
   Select,
   cn,
@@ -18,6 +16,10 @@ import {
   type AsyncSearchSelectOption,
 } from '@/components/AsyncSearchSelect'
 import { PlateNumberInput } from '@/components/PlateNumberInput'
+import {
+  RadioCard,
+  RadioCardGroup,
+} from '@/components/data-list/ExportFileTypeCards'
 import {
   CHANGED_CONTROL_CLASS,
   ChangedLabel,
@@ -238,36 +240,69 @@ export function EquipmentFormCards({
               </Field>
             </div>
           )}
-          {/* «التعريف» beside the chassis, the plate on its own row under
-              them for «رقم لوحة» (owner 2026-12-20). */}
-          <Field
-            label={label('numbering_status', t('eqFormIdentification'))}
-            name="numbering_status"
-            required
-          >
-            {(control) => (
-              <RadioGroup
-                {...control}
-                value={form.numbering_status}
-                onValueChange={(value) => {
-                  clearErrors('plate_number', 'chassis_number')
-                  setForm((current) =>
-                    value === 'unnumbered'
-                      ? {
-                          ...current,
-                          numbering_status: 'unnumbered',
-                          plate_number: '',
-                        }
-                      : { ...current, numbering_status: 'numbered' },
-                  )
-                }}
-                className="!flex-row !gap-6"
-              >
-                <RadioGroupItem value="numbered" label={t('eqFormHasPlate')} />
-                <RadioGroupItem value="unnumbered" label={t('eqFormNoPlate')} />
-              </RadioGroup>
-            )}
-          </Field>
+          {/* «التعريف» as two selectable cards on its own row, then the plate
+              (like the Saudi one) beside the chassis (owner 2026-12-21,
+              option «ا» drawn in Figma); «رقم الهيكل» hides the plate. */}
+          <div className="sm:col-span-2">
+            <Field
+              label={label('numbering_status', t('eqFormIdentification'))}
+              name="numbering_status"
+              required
+            >
+              {(control) => (
+                <RadioCardGroup
+                  {...control}
+                  aria-label={t('eqFormIdentification')}
+                  value={form.numbering_status}
+                  onValueChange={(value) => {
+                    clearErrors('plate_number', 'chassis_number')
+                    setForm((current) =>
+                      value === 'unnumbered'
+                        ? {
+                            ...current,
+                            numbering_status: 'unnumbered',
+                            plate_number: '',
+                          }
+                        : { ...current, numbering_status: 'numbered' },
+                    )
+                  }}
+                >
+                  <RadioCard
+                    value="numbered"
+                    icon={<RectangleEllipsis size={16} />}
+                    title={t('eqFormHasPlate')}
+                    hint={t('eqFormHasPlateHint')}
+                  />
+                  <RadioCard
+                    value="unnumbered"
+                    icon={<ScanBarcode size={16} />}
+                    title={t('eqFormNoPlate')}
+                    hint={t('eqFormNoPlateHint')}
+                  />
+                </RadioCardGroup>
+              )}
+            </Field>
+          </div>
+          {form.numbering_status === 'numbered' && (
+            <Field
+              label={label('plate_number', t('plateNumber'))}
+              name="plate_number"
+              required
+              error={errorOf('plate_number')}
+            >
+              {(control) => (
+                <div className={has('plate_number') ? CHANGED_RING : undefined}>
+                  <PlateNumberInput
+                    {...control}
+                    hideHint
+                    look="real"
+                    value={form.plate_number}
+                    onChange={(value) => set('plate_number', value)}
+                  />
+                </div>
+              )}
+            </Field>
+          )}
           <Field
             label={label('chassis_number', t('chassisNumber'))}
             name="chassis_number"
@@ -285,25 +320,6 @@ export function EquipmentFormCards({
               />
             )}
           </Field>
-          {form.numbering_status === 'numbered' && (
-            <Field
-              label={label('plate_number', t('plateNumber'))}
-              name="plate_number"
-              required
-              error={errorOf('plate_number')}
-            >
-              {(control) => (
-                <div className={has('plate_number') ? CHANGED_RING : undefined}>
-                  <PlateNumberInput
-                    {...control}
-                    hideHint
-                    value={form.plate_number}
-                    onChange={(value) => set('plate_number', value)}
-                  />
-                </div>
-              )}
-            </Field>
-          )}
         </div>
       </Card>
 

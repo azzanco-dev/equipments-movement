@@ -223,7 +223,11 @@ test('the form of 2026-12-20: no «اختياري», no descriptions, QR hidden,
   assert.doesNotMatch(cards, /<Optional/)
   // «شيل الاوصاف اللي تحت الحقول»: only the locked code, the status and an
   // Afaqy link that is not set up keep a line under the field.
-  const hints = [...cards.matchAll(/hint=\{([^}]*(?:\}[^}]*)?)\}/g)].map((m) => m[1])
+  // (The two «التعريف» cards of 2026-12-21 carry their one line as a card
+  // hint, not a field description.)
+  const hints = [...cards.matchAll(/hint=\{([^}]*(?:\}[^}]*)?)\}/g)]
+    .map((m) => m[1])
+    .filter((h) => !/eqForm(?:Has|No)PlateHint/.test(h))
   assert.equal(hints.length, 3, hints.join(' | '))
   assert.match(cards, /hint=\{codeLocked \? t\('equipmentCodeChangeNotAllowed'\) : undefined\}/)
   assert.match(cards, /hint=\{statusHint\}/)
@@ -244,4 +248,31 @@ test('the form of 2026-12-20: no «اختياري», no descriptions, QR hidden,
   }
   // «التتبع»: the Afaqy unit only, and no card without its gate.
   assert.match(cards, /\{tracker && \(\s+<Card className=\{SECTION\}>\s+<SectionHeader as="h2" title=\{t\('eqFormTrackingTitle'\)\} \/>/)
+})
+
+test('the form of 2026-12-21: «التعريف» as two cards, the plate like the real one beside the chassis', () => {
+  const cards = read('src', 'components', 'equipment', 'form', 'EquipmentFormCards.tsx')
+  // Option «ا» drawn in Figma: the two selectable cards (icon + one line)
+  // on their own row, the plate (look="real") then the chassis.
+  assert.match(cards, /<RadioCardGroup[\s\S]*?value="numbered"[\s\S]*?eqFormHasPlateHint[\s\S]*?value="unnumbered"[\s\S]*?eqFormNoPlateHint[\s\S]*?<\/RadioCardGroup>/)
+  assert.match(cards, /RectangleEllipsis/)
+  assert.match(cards, /ScanBarcode/)
+  assert.doesNotMatch(cards, /RadioGroupItem/)
+  assert.match(cards, /<PlateNumberInput\s+\{\.\.\.control\}\s+hideHint\s+look="real"/)
+  const plate = cards.indexOf('name="plate_number"')
+  const chassis = cards.indexOf('name="chassis_number"')
+  assert.ok(plate > cards.indexOf('<RadioCardGroup') && plate < chassis)
+
+  // The shared plate input: the real look is opt-in, so the quick
+  // «معدة جديدة» of the movement form keeps the older look for now.
+  const input = read('src', 'components', 'PlateNumberInput.tsx')
+  assert.match(input, /look = 'classic'/)
+  assert.match(input, /if \(look === 'real'\)/)
+  const quick = read('src', 'components', 'movement', 'QuickEquipmentForm.tsx')
+  assert.match(quick, /<PlateNumberInput/)
+  assert.doesNotMatch(quick, /look="real"/)
+
+  const source = read('src', 'i18n', 'translations.ts')
+  assert.match(source, /eqFormHasPlateHint: 'المعدة لها لوحة مرورية'/)
+  assert.match(source, /eqFormNoPlateHint: 'بدون لوحة، تتعرف برقم الهيكل'/)
 })

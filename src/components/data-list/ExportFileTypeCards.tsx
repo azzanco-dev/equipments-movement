@@ -59,14 +59,26 @@ export interface RadioCardGroupProps {
   onValueChange: (value: string) => void
   disabled?: boolean
   'aria-labelledby'?: string
+  /** For a group inside a `Field` (the equipment form's «التعريف»). */
+  'aria-label'?: string
+  id?: string
+  'aria-describedby'?: string
+  'aria-required'?: boolean
+  /** Set by `Field`; given to screen readers as aria-invalid. */
+  invalid?: boolean
   children: ReactNode
 }
 
 /** The group holding the cards: two columns from `sm`, stacked on a phone. */
-export function RadioCardGroup({ children, ...props }: RadioCardGroupProps) {
+export function RadioCardGroup({
+  children,
+  invalid,
+  ...props
+}: RadioCardGroupProps) {
   return (
     <RadixRadioGroup.Root
       className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+      aria-invalid={invalid || undefined}
       {...props}
     >
       {children}

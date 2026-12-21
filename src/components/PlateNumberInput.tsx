@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { normalizePlateNumber } from '@/lib/plate'
 import { useI18n } from '@/i18n/I18nContext'
 
@@ -14,6 +14,12 @@ interface PlateNumberInputProps {
   /** Hides the «الارقام مطلوبة، والاحرف اختيارية» line (the equipment form,
    *  owner 2026-12-20 «شيل الاوصاف اللي تحت الحقول»). */
   hideHint?: boolean
+  /** `real` (the equipment form, owner 2026-12-21, option «ا» drawn in Figma):
+   *  a plate like the Saudi one — the «السعودية KSA» strip at the start, the
+   *  letters then the digits, each with its Arabic shown above the English
+   *  that is typed. `classic` (the default) is the older look, kept by the
+   *  quick «معدة جديدة» of the movement form until the owner says otherwise. */
+  look?: 'classic' | 'real'
 }
 
 interface PlateParts {
@@ -91,6 +97,7 @@ export function PlateNumberInput({
   'aria-describedby': describedBy,
   'aria-required': ariaRequired,
   hideHint = false,
+  look = 'classic',
 }: PlateNumberInputProps) {
   const { t } = useI18n()
   const [parts, setParts] = useState<PlateParts>(() => parsePlate(value))
@@ -105,6 +112,92 @@ export function PlateNumberInput({
     const nextParts = { ...parts, [key]: nextValue }
     setParts(nextParts)
     onChange(getNormalizedValue(nextParts))
+  }
+
+  if (look === 'real') {
+    const lettersArabic = arabicLetters(parts.englishLetters)
+    const numbersArabic = arabicNumbers(parts.englishNumbers)
+    const half = (
+      arabic: string,
+      arabicPlaceholder: string,
+      input: ReactNode,
+      divider: boolean,
+    ) => (
+      <div className={`flex min-w-0 flex-1 flex-col ${divider ? 'border-e' : ''}`}>
+        <div
+          aria-hidden="true"
+          className={`flex h-[34px] items-center justify-center border-b text-lg font-medium ${arabic ? '' : 'text-placeholder'}`}
+          dir="rtl"
+        >
+          {arabic || arabicPlaceholder}
+        </div>
+        <div className="flex h-[38px] items-center px-2">{input}</div>
+      </div>
+    )
+    const realCell =
+      'w-full min-w-0 bg-transparent text-center !text-xl font-semibold leading-none outline-none placeholder:!text-xl placeholder:font-semibold placeholder:text-placeholder'
+    return (
+      <div className="space-y-2">
+        <div
+          className={`flex overflow-hidden rounded-lg border-[1.5px] bg-bg ${invalid ? 'border-danger' : 'border-fg'}`}
+          role="group"
+          aria-invalid={invalid || undefined}
+        >
+          <div
+            aria-hidden="true"
+            className="flex w-[42px] shrink-0 flex-col items-center justify-center gap-1 border-e bg-surface text-fg"
+          >
+            <span className="text-[9px] font-bold leading-none">السعودية</span>
+            <span className="flex flex-col items-center text-[10px] font-semibold leading-[12px]">
+              <span>K</span>
+              <span>S</span>
+              <span>A</span>
+            </span>
+            <span className="h-[5px] w-[5px] rounded-full bg-fg" />
+          </div>
+          {half(
+            lettersArabic,
+            'ح ب ا',
+            <input
+              id={id}
+              aria-describedby={describedBy}
+              aria-required={ariaRequired}
+              aria-invalid={invalid || undefined}
+              aria-label="English plate letters"
+              dir="ltr"
+              value={parts.englishLetters}
+              onChange={(e) =>
+                updatePart('englishLetters', cleanLetters(e.target.value))
+              }
+              placeholder="ABJ"
+              // Latin letters only, so the spacing never touches Arabic text.
+              className={`${realCell} tracking-[0.3em]`}
+              inputMode="text"
+            />,
+            true,
+          )}
+          {half(
+            numbersArabic,
+            '١٢٣٤',
+            <input
+              aria-label="English plate numbers"
+              dir="ltr"
+              value={parts.englishNumbers}
+              onChange={(e) =>
+                updatePart('englishNumbers', cleanNumbers(e.target.value))
+              }
+              placeholder="1234"
+              className={realCell}
+              inputMode="numeric"
+            />,
+            false,
+          )}
+        </div>
+        {!hideHint && (
+          <p className="text-xs text-muted">{t('plateInputHint')}</p>
+        )}
+      </div>
+    )
   }
 
   const cellClass =
