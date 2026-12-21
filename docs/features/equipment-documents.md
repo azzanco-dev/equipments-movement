@@ -5,7 +5,7 @@ Current state on 2026-12-06, from the owner's decisions of 2026-11-22 to 2026-11
 ## Summary
 
 - Live: 0216 to 0221 applied, screens pushed. Every screen was approved in Figma first; a change of look follows the same order.
-- The form change of 2026-12-20 and its look of 2026-12-21 (below) are committed on `main-home`, NOT pushed (the owner waits to push them together); 0264 and 0265 are written, NOT applied. Order: apply 0264, deploy the screens, then apply 0265.
+- The form change of 2026-12-20 and its look of 2026-12-21 (below) are LIVE since 2026-12-21 (owner «وخلاص ارفع تعديلات المعدات»): 0264 rehearsed rolled back and applied, `main-home` = `main` pushed at `80a1b3f`, then, once Vercel reported the deploy finished, 0265 rehearsed rolled back (an unchanged update passes, adding a chassis passes, removing one and a complete insert without one are refused; 17 complete «رقم الهيكل» units held no chassis that day) and applied; nothing seen signed in.
 
 ## Owner rules in force
 
