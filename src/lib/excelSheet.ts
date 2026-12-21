@@ -191,6 +191,8 @@ export interface ExportCellStyle {
     horizontal: 'left' | 'center' | 'right'
     vertical: 'center'
     indent?: number
+    /** 0266: a long head wraps inside its cell. */
+    wrapText?: boolean
   }
   border: Record<
     'top' | 'bottom' | 'left' | 'right',
@@ -260,6 +262,35 @@ export function exportToneStyle(tone: ExportCellTone): ExportCellStyle {
     border: thinBorder(),
     fill: { patternType: 'solid', fgColor: { rgb: colors.fill } },
   }
+}
+
+// ============ FREE-FORM SHEETS ============
+//
+// 0266 («استخراج كروت الساعات»): a sheet laid out cell by cell — a title
+// line, formulas, merged cells — written by `exportStyledSheetsToExcel`. The
+// cells carry the same style objects as the exports above.
+
+/** One cell: a value, or a formula with its computed value; a style. */
+export interface StyledCell {
+  value: string | number | null
+  /** A formula without the leading `=`; `value` is its computed result. */
+  formula?: string
+  style?: ExportCellStyle
+  /** A number format, e.g. `0` or `0.##`. */
+  numberFormat?: string
+}
+
+export interface StyledSheet {
+  name: string
+  /** Row-major; a `null` cell is left empty. */
+  rows: (StyledCell | null)[][]
+  /** Column widths in characters. */
+  widths: number[]
+  /** Row heights in points, by row index (missing = Excel's default). */
+  heights?: (number | undefined)[]
+  /** Merged ranges, zero-based and inclusive. */
+  merges?: { r0: number; c0: number; r1: number; c1: number }[]
+  rtl?: boolean
 }
 
 /** A column's width in characters, with room for the indent. */

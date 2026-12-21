@@ -47,6 +47,8 @@ const ROUTE_KEYS = {
   // Audit run-1 hardening (2026-10-18): the admin correction and delete of a
   // movement decide by the key their database functions re-check.
   'app/api/movements/[id]/route.ts': 'movements.edit_delete',
+  // 0266 (owner 2026-12-21): one tile of a timesheet to the OCR.
+  'app/api/timesheet-extract/ocr/route.ts': 'timesheets.extract',
 }
 
 /** Routes that may still decide by the admin role, by design. */
@@ -242,6 +244,13 @@ test('the route keys are catalogue keys that 0130 did not retire', () => {
     ),
   ].map((m) => m[1])
   assert.deepEqual(retired, ['map.view'])
+  // 0266 (2026-12-21): a later key, added by its own migration.
+  const later = read(
+    'supabase',
+    'migrations',
+    files.find((f) => f.includes('_0266_')),
+  )
+  for (const m of later.matchAll(/\) VALUES \(\s+'([\w.]+)', '\w+',/g)) keys.add(m[1])
   for (const key of [...Object.values(ROUTE_KEYS), 'users.manage']) {
     assert.ok(keys.has(key), `${key} is in the catalogue`)
     assert.ok(!retired.includes(key), `${key} is not retired`)

@@ -100,7 +100,9 @@ test('the section «التشغيل» sits between «البيانات» and «ا�
   assert.deepEqual(plain(group), {
     key: 'operations',
     labelKey: 'navGroupOperations',
-    items: ['operations'],
+    // 0266 (owner 2026-12-21, «تحت العمليات والتشغيل»): «استخراج كروت
+    // الساعات», a page of its own on its own key.
+    items: ['operations', 'timesheet-extract'],
   })
   // Since 2026-12-06 (owner «خليها صفحتين, الكروت والساعات, كلها تحت
   // العمليات والتشغيل») a tree of listed pages under the parent; 2026-12-07
@@ -280,7 +282,9 @@ function settingsOnlyByExtracting(permissions) {
 test('the entry sits right after `sales`, and no landing page changes', () => {
   const keys = nav.NAV_ENTRIES.map((item) => item.key)
   assert.equal(keys[keys.indexOf('sales') + 1], 'operations')
-  assert.equal(keys[keys.indexOf('operations') + 1], 'drivers')
+  // 0266: «استخراج كروت الساعات» follows it in the same section.
+  assert.equal(keys[keys.indexOf('operations') + 1], 'timesheet-extract')
+  assert.equal(keys[keys.indexOf('timesheet-extract') + 1], 'drivers')
   const WITHOUT = nav.NAV_ENTRIES.filter((item) => item.key !== 'operations')
 
   // The permission sets: the six roles as they are, the six without their

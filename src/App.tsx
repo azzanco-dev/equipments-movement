@@ -49,6 +49,7 @@ import {
   CalendarClock,
   Clock,
   Gauge,
+  ScanLine,
 } from 'lucide-react'
 import { FirstLoginPasswordDialog } from '@/components/FirstLoginPasswordDialog'
 import { RouteFallback } from '@/components/RouteFallback'
@@ -271,6 +272,14 @@ const ForemanHoursScreen = dynamic(
     ),
   { loading: listLoading },
 )
+// 0266: «استخراج كروت الساعات» (/timesheet-extract).
+const TimesheetExtractScreen = dynamic(
+  () =>
+    import('@/screens/operations/TimesheetExtractScreen').then(
+      (module) => module.TimesheetExtractScreen,
+    ),
+  { loading: screenLoading },
+)
 const EquipmentCardDetail = dynamic(
   () =>
     import('@/screens/sales/EquipmentCardDetail').then(
@@ -464,6 +473,11 @@ const NAV_PRESENTATION: Record<
   // Owner 2026-12-12 («غير ايقونة تخطيط القلب حق العمليات»): a gauge, not
   // the heartbeat line.
   operations: { label: 'navOperations', icon: <Gauge size={18} /> },
+  // 0266: a sheet being scanned.
+  'timesheet-extract': {
+    label: 'timesheetExtractTitle',
+    icon: <ScanLine size={18} />,
+  },
   // «الفواتير» (2026-12-13): a stack of documents, the invoices of both
   // sides (the sales already have the single receipt).
   invoices: { label: 'navInvoices', icon: <FileStack size={18} /> },
@@ -998,6 +1012,7 @@ function AppContent() {
             )}
             {page === 'operations/hours' && <OperationsHoursScreen />}
             {page === 'hours' && <ForemanHoursScreen />}
+            {page === 'timesheet-extract' && <TimesheetExtractScreen />}
             {page === 'sales/timesheets' && (
               <CardMonthsBatchScreen
                 onOpenCard={(id) => router.push(`/sales/cards/${id}`)}

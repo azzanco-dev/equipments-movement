@@ -691,6 +691,8 @@ test('the landing is the first passing section in menu order', () => {
     // «العمليات والتشغيل» (2026-12-05) is on sales.view too and sits after
     // `sales`, so its key lands there as well: never a landing itself.
     'sales/invoices',
+    // 0266 (2026-12-21): «استخراج كروت الساعات» on timesheets.extract.
+    'timesheet-extract',
     'drivers',
     // «المستخدمون» is a hidden entry since 2026-12-05 (skipped above): its
     // key lands on the Settings hub, checked below.

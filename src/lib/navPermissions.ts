@@ -44,6 +44,8 @@ export type NavItemKey =
   | 'invoices'
   // 0251: «ساعات التشغيل» of the foremen (/hours).
   | 'hours'
+  // 0266: «استخراج كروت الساعات» (/timesheet-extract), under «التشغيل».
+  | 'timesheet-extract'
   | 'drivers'
   | 'users'
   | 'activity'
@@ -234,6 +236,11 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
       { key: 'operations/hours', requires: [{ key: 'sales.view' }] },
     ],
   },
+  // 0266 (owner 2026-12-21, «خليه صفحة لحاله, تحت العمليات والتشغيل, ويكون
+  // له صلاحية انا اسندها»): a page of its own in «التشغيل», on its own key.
+  // The page reads and writes nothing in the database; its route checks the
+  // key again with the caller's token.
+  { key: 'timesheet-extract', requires: [{ key: 'timesheets.extract' }] },
   { key: 'drivers', requires: [{ key: 'drivers.read' }] },
   // Owner 2026-12-05 («والمستخدمون داخل صفحة الاعدادات»): «المستخدمون» left
   // the sidebar for a card of the Settings hub, like «سجل النشاط»; /users and
@@ -712,6 +719,7 @@ const ADMIN_SHELL_PAGES: readonly RoutePage[] = [
   'operations/cards',
   'operations/contracts',
   'operations/hours',
+  'timesheet-extract',
   'invoices',
   'installments',
   'installments/new',

@@ -114,8 +114,10 @@ test('the file sorts last after 0237, LF only, forward only, ends with its guard
     // 0265: the chassis rule of a «رقم الهيكل» unit (one equipment trigger,
     // neither function of this file).
     '20261220160000_0265_equipment_chassis_required.sql',
+    // 0266: the key of «استخراج كروت الساعات» (a catalogue row only).
+    '20261221100000_0266_timesheet_extract_permission.sql',
   ]
-  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0265 sort after 0238')
+  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0266 sort after 0238')
   assert.ok(!SQL.includes('\r'))
   assert.match(SQL.trimEnd(), /END;\n\$\$;\n\nNOTIFY pgrst, 'reload schema';$/)
   assert.match(CODE, /DO \$\$[\s\S]*RAISE EXCEPTION '0238:/)

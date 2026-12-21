@@ -278,7 +278,16 @@ test('PDF.js: a dependency loaded only by pdfFirstPage, through a dynamic import
   walk(path.join(ROOT, 'src'))
   walk(path.join(ROOT, 'app'))
   const users = files.filter((f) => /pdfjs-dist/.test(fs.readFileSync(f, 'utf8')))
-  assert.deepEqual(users.map((f) => path.relative(ROOT, f).replace(/\\/g, '/')), ['src/lib/pdfFirstPage.ts'])
+  // 0266 (2026-12-21): «استخراج كروت الساعات» renders a timesheet's pages
+  // with it too, through the same dynamic import and worker.
+  assert.deepEqual(users.map((f) => path.relative(ROOT, f).replace(/\\/g, '/')), [
+    'src/lib/pdfFirstPage.ts',
+    'src/lib/timesheetExtractRun.ts',
+  ])
+  const timesheet = fs.readFileSync(path.join(ROOT, 'src', 'lib', 'timesheetExtractRun.ts'), 'utf8')
+  assert.match(timesheet, /await import\('pdfjs-dist\/legacy\/build\/pdf\.mjs'\)/)
+  assert.match(timesheet, /new URL\(\s*'pdfjs-dist\/legacy\/build\/pdf\.worker\.min\.mjs',\s*import\.meta\.url,?\s*\)/)
+  assert.ok(!/^import .*pdfjs-dist/m.test(timesheet))
 })
 
 test('the sheet: the header, the parties, the table, then the picture beside the totals box; no footer, no payment, no signatures', () => {

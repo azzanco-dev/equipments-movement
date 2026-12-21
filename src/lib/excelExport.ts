@@ -30,6 +30,7 @@ import {
   type ExportCellTone,
   type ExportRowsOptions,
   type ExportSheetSpec,
+  type StyledSheet,
 } from '@/lib/excelSheet'
 
 /** Excel rejects a sheet name longer than 31 characters or containing []:*?/\ */
@@ -180,6 +181,58 @@ export function exportRowsToExcel<T>(
 ) {
   const workbook = buildExportWorkbook(sheetName, columns, rows, options)
   XLSX.writeFile(workbook, withXlsxSuffix(options.fileName))
+}
+
+/**
+ * 0266: the workbook of free-form sheets (`StyledSheet`), before it is
+ * written; exposed so tests can inspect it. A formula cell carries its
+ * computed value too, so the file shows the numbers before Excel
+ * recalculates.
+ */
+export function buildStyledWorkbook(sheets: readonly StyledSheet[]): XLSX.WorkBook {
+  const workbook = XLSX.utils.book_new()
+  const used = new Set<string>()
+  sheets.forEach((spec, index) => {
+    const sheet: XLSX.WorkSheet = {}
+    let lastColumn = 0
+    spec.rows.forEach((row, r) => {
+      row.forEach((cell, c) => {
+        if (!cell) return
+        lastColumn = Math.max(lastColumn, c)
+        const address = XLSX.utils.encode_cell({ r, c })
+        const out: XLSX.CellObject =
+          typeof cell.value === 'number'
+            ? { t: 'n', v: cell.value }
+            : { t: 's', v: cell.value ?? '' }
+        if (cell.formula) out.f = cell.formula
+        if (cell.numberFormat) out.z = cell.numberFormat
+        if (cell.style) out.s = cell.style
+        sheet[address] = out
+      })
+    })
+    sheet['!ref'] = `A1:${excelColumnLetter(Math.max(lastColumn, spec.widths.length - 1))}${Math.max(1, spec.rows.length)}`
+    sheet['!cols'] = spec.widths.map((wch) => ({ wch }))
+    if (spec.heights)
+      sheet['!rows'] = spec.heights.map((hpt) => (hpt ? { hpt } : {}))
+    if (spec.merges?.length)
+      sheet['!merges'] = spec.merges.map(({ r0, c0, r1, c1 }) => ({
+        s: { r: r0, c: c0 },
+        e: { r: r1, c: c1 },
+      }))
+    let name = safeSheetName(spec.name)
+    if (used.has(name)) name = `${name.slice(0, 28)} ${index + 1}`
+    used.add(name)
+    XLSX.utils.book_append_sheet(workbook, sheet, name)
+  })
+  workbook.Workbook = { Views: sheets.map((spec) => ({ RTL: Boolean(spec.rtl) })) }
+  return workbook
+}
+
+export function exportStyledSheetsToExcel(
+  sheets: readonly StyledSheet[],
+  fileName: string,
+) {
+  XLSX.writeFile(buildStyledWorkbook(sheets), withXlsxSuffix(fileName))
 }
 
 /** A file with several sheets (the visits export with its day columns). */

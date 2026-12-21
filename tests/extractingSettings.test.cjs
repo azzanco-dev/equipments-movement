@@ -55,7 +55,8 @@ test('the page is the Settings sub-page settings/extracting, gated on extracting
   // The hub opens for its holders too; it is no sidebar entry of its own.
   const settings = nav.NAV_ENTRIES.find((entry) => entry.key === 'settings')
   assert.ok(settings.requires.some((gate) => gate.key === 'extracting.view'))
-  assert.ok(!nav.NAV_ENTRIES.some((entry) => /extract/.test(entry.key)))
+  // (`timesheet-extract`, 0266, is another page: «استخراج كروت الساعات».)
+  assert.ok(!nav.NAV_ENTRIES.some((entry) => /extracting/.test(entry.key)))
   assert.equal(nav.navKeyOfPage('settings/extracting'), 'settings')
   // A user without the key never opens it.
   const none = nav.planShell(ready([['home.admin', 'all']]))

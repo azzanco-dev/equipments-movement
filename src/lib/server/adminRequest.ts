@@ -25,11 +25,14 @@ export type AdminRequestResult =
  *   settings.integrations    Afaqy units and sync, the WhatsApp gateway state
  *   equipment.location.view  the «الموقع الحالي» card (Afaqy position)
  *   movements.edit_delete    the admin correction and delete of a movement
+ *   timesheets.extract       «استخراج كروت الساعات»: one tile to Mistral OCR
+ *                            (migration 0266)
  */
 export type ServerPermissionKey =
   | 'settings.integrations'
   | 'equipment.location.view'
   | 'movements.edit_delete'
+  | 'timesheets.extract'
 
 function authenticatedClient(accessToken: string): SupabaseClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
