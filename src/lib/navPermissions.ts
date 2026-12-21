@@ -44,8 +44,6 @@ export type NavItemKey =
   | 'invoices'
   // 0251: «ساعات التشغيل» of the foremen (/hours).
   | 'hours'
-  // 0266: «استخراج كروت الساعات» (/timesheet-extract), under «التشغيل».
-  | 'timesheet-extract'
   | 'drivers'
   | 'users'
   | 'activity'
@@ -71,6 +69,10 @@ export type NavChildKey =
   | 'operations/cards'
   | 'operations/contracts'
   | 'operations/hours'
+  // 0266: «استخراج كروت الساعات», a page of «العمليات والتشغيل» since
+  // 2026-12-21; like «الشركات» it keeps its own top-level URL
+  // /timesheet-extract (a child key is its path).
+  | 'timesheet-extract'
 
 /** One permission key, optionally limited to some of its scopes. */
 export interface NavGate {
@@ -225,22 +227,29 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // cards. The readers of the cards, so sales.view and no new key. It sits
   // right AFTER `sales` on purpose: whoever passes it passes `sales` first,
   // so it is never the first open section and no landing page changes.
+  // 0266 (owner 2026-12-21, «خليه صفحة لحاله, تحت العمليات والتشغيل, ويكون
+  // له صلاحية انا اسندها»): «استخراج كروت الساعات», on its own key; the page
+  // reads and writes nothing in the database and its route checks the key
+  // again with the caller's token. It was an item of its own after this
+  // entry for a day; since 2026-12-21 (owner «واستخراج كروت الساعات خليه تحت
+  // بند العمليات والتشغيل») it is the LAST page of this parent, which passes
+  // on either key: a holder of timesheets.extract alone sees the parent with
+  // that one page and lands on it, a sales.view reader without it does not
+  // see it. No landing changed: the entry keeps its place, so whoever
+  // passes it on sales.view passes `sales` first, and a holder of the new
+  // key alone lands on the page as before.
   {
     key: 'operations',
-    requires: [{ key: 'sales.view' }],
+    requires: [{ key: 'sales.view' }, { key: 'timesheets.extract' }],
     children: [
       { key: 'operations/cards', requires: [{ key: 'sales.view' }] },
       // 2026-12-07: «عقود التاجير», between the cards and the hours (the
       // order of the rental cycle).
       { key: 'operations/contracts', requires: [{ key: 'sales.view' }] },
       { key: 'operations/hours', requires: [{ key: 'sales.view' }] },
+      { key: 'timesheet-extract', requires: [{ key: 'timesheets.extract' }] },
     ],
   },
-  // 0266 (owner 2026-12-21, «خليه صفحة لحاله, تحت العمليات والتشغيل, ويكون
-  // له صلاحية انا اسندها»): a page of its own in «التشغيل», on its own key.
-  // The page reads and writes nothing in the database; its route checks the
-  // key again with the caller's token.
-  { key: 'timesheet-extract', requires: [{ key: 'timesheets.extract' }] },
   { key: 'drivers', requires: [{ key: 'drivers.read' }] },
   // Owner 2026-12-05 («والمستخدمون داخل صفحة الاعدادات»): «المستخدمون» left
   // the sidebar for a card of the Settings hub, like «سجل النشاط»; /users and
@@ -608,6 +617,8 @@ export function routePageOf(segments: readonly string[]): RoutePage {
   // top-level URLs.
   if (first === 'clients' || first === 'companies') return 'companies'
   if (first === 'projects') return 'projects'
+  // 0266: a page of «العمليات والتشغيل» at its own top-level URL.
+  if (first === 'timesheet-extract') return 'timesheet-extract'
   return TOP_LEVEL_PAGES.has(first) ? (first as NavItemKey) : 'dashboard'
 }
 
@@ -621,6 +632,8 @@ export function navKeyOfPage(page: RoutePage): NavItemKey {
   // «الشركات» and «المشاريع» are the pages of «العملاء»; the users pages hang
   // under «الاعدادات» (their hub card).
   if (page === 'companies' || page === 'projects') return 'clients'
+  // 2026-12-21: «استخراج كروت الساعات» is a page of «العمليات والتشغيل».
+  if (page === 'timesheet-extract') return 'operations'
   // 2026-12-13: the two invoice lists, their new-invoice and invoice pages
   // hang under «الفواتير».
   if (page.startsWith('sales/invoices') || page.startsWith('purchasing/invoices'))

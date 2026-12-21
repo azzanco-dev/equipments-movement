@@ -136,6 +136,8 @@ test('the sidebar: «عقود التاجير» under «العمليات والت
       ['operations/cards', false],
       ['operations/contracts', false],
       ['operations/hours', false],
+      // 2026-12-21: «استخراج كروت الساعات» (0266) last, on its own key.
+      ['timesheet-extract', false],
     ],
   )
   const entry = nav.NAV_ENTRIES.find((item) => item.key === 'sales')

@@ -49,7 +49,6 @@ import {
   CalendarClock,
   Clock,
   Gauge,
-  ScanLine,
 } from 'lucide-react'
 import { FirstLoginPasswordDialog } from '@/components/FirstLoginPasswordDialog'
 import { RouteFallback } from '@/components/RouteFallback'
@@ -473,11 +472,6 @@ const NAV_PRESENTATION: Record<
   // Owner 2026-12-12 («غير ايقونة تخطيط القلب حق العمليات»): a gauge, not
   // the heartbeat line.
   operations: { label: 'navOperations', icon: <Gauge size={18} /> },
-  // 0266: a sheet being scanned.
-  'timesheet-extract': {
-    label: 'timesheetExtractTitle',
-    icon: <ScanLine size={18} />,
-  },
   // «الفواتير» (2026-12-13): a stack of documents, the invoices of both
   // sides (the sales already have the single receipt).
   invoices: { label: 'navInvoices', icon: <FileStack size={18} /> },
@@ -502,6 +496,8 @@ const NAV_CHILD_LABELS: Record<NavChildKey, TranslationKey> = {
   'operations/cards': 'operationsTabCards',
   'operations/contracts': 'clientPos',
   'operations/hours': 'operationsTabHours',
+  // 0266: a page of «العمليات والتشغيل» since 2026-12-21.
+  'timesheet-extract': 'timesheetExtractTitle',
 }
 
 /**

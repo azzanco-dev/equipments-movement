@@ -100,22 +100,25 @@ test('the section «التشغيل» sits between «البيانات» and «ا�
   assert.deepEqual(plain(group), {
     key: 'operations',
     labelKey: 'navGroupOperations',
-    // 0266 (owner 2026-12-21, «تحت العمليات والتشغيل»): «استخراج كروت
-    // الساعات», a page of its own on its own key.
-    items: ['operations', 'timesheet-extract'],
+    // 0266 «استخراج كروت الساعات» was an item after it for a day; since
+    // 2026-12-21 (owner «خليه تحت بند العمليات والتشغيل») a page of the tree.
+    items: ['operations'],
   })
   // Since 2026-12-06 (owner «خليها صفحتين, الكروت والساعات, كلها تحت
   // العمليات والتشغيل») a tree of listed pages under the parent; 2026-12-07
   // (owner «خل عقود التاجير تحت العمليات والتشغيل») «عقود التاجير» between
-  // the two.
+  // the two; 2026-12-21 (owner «واستخراج كروت الساعات خليه تحت بند
+  // العمليات والتشغيل») «استخراج كروت الساعات» last, on its own key, which
+  // opens the parent too.
   const entry = nav.NAV_ENTRIES.find((item) => item.key === 'operations')
   assert.deepEqual(plain(entry), {
     key: 'operations',
-    requires: [{ key: 'sales.view' }],
+    requires: [{ key: 'sales.view' }, { key: 'timesheets.extract' }],
     children: [
       { key: 'operations/cards', requires: [{ key: 'sales.view' }] },
       { key: 'operations/contracts', requires: [{ key: 'sales.view' }] },
       { key: 'operations/hours', requires: [{ key: 'sales.view' }] },
+      { key: 'timesheet-extract', requires: [{ key: 'timesheets.extract' }] },
     ],
   })
   // Its label and icon; the icon is used by no other sidebar entry.
@@ -131,6 +134,7 @@ test('the section «التشغيل» sits between «البيانات» and «ا�
   assert.match(app, /'operations\/cards': 'operationsTabCards',/)
   assert.match(app, /'operations\/contracts': 'clientPos',/)
   assert.match(app, /'operations\/hours': 'operationsTabHours',/)
+  assert.match(app, /'timesheet-extract': 'timesheetExtractTitle',/)
 })
 
 test('the menu of a sales.view reader: «العمليات والتشغيل» listed, «كروت المعدات» gone from «المبيعات»', () => {
@@ -198,7 +202,13 @@ test('/operations/cards and /operations/hours; /operations and /sales/cards open
   // The old hidden screens are untouched.
   assert.equal(nav.routePageOf(['sales', 'timesheets']), 'sales/timesheets')
   assert.equal(nav.routePageOf(['sales', 'months']), 'sales/months')
-  assert.deepEqual(plain(nav.pageGate('operations')), [{ key: 'sales.view' }])
+  // The parent passes on timesheets.extract too since 2026-12-21 (its page
+  // «استخراج كروت الساعات»); no URL routes to the parent itself, and
+  // /operations opens the cards, still on sales.view alone.
+  assert.deepEqual(plain(nav.pageGate('operations')), [
+    { key: 'sales.view' },
+    { key: 'timesheets.extract' },
+  ])
   for (const page of [
     'operations/cards',
     'operations/contracts',
@@ -282,10 +292,15 @@ function settingsOnlyByExtracting(permissions) {
 test('the entry sits right after `sales`, and no landing page changes', () => {
   const keys = nav.NAV_ENTRIES.map((item) => item.key)
   assert.equal(keys[keys.indexOf('sales') + 1], 'operations')
-  // 0266: «استخراج كروت الساعات» follows it in the same section.
-  assert.equal(keys[keys.indexOf('operations') + 1], 'timesheet-extract')
-  assert.equal(keys[keys.indexOf('timesheet-extract') + 1], 'drivers')
-  const WITHOUT = nav.NAV_ENTRIES.filter((item) => item.key !== 'operations')
+  assert.equal(keys[keys.indexOf('operations') + 1], 'drivers')
+  // The menu without «العمليات والتشغيل»: its pages on sales.view gone,
+  // «استخراج كروت الساعات» (0266) as the plain item it was in its place
+  // until 2026-12-21, so its move under the parent is checked too.
+  const WITHOUT = nav.NAV_ENTRIES.flatMap((item) =>
+    item.key === 'operations'
+      ? [{ key: 'timesheet-extract', requires: [{ key: 'timesheets.extract' }] }]
+      : [item],
+  )
 
   // The permission sets: the six roles as they are, the six without their
   // home (so a section decides), every single key any gate names in each of

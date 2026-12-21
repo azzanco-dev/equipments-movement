@@ -690,15 +690,22 @@ test('the landing is the first passing section in menu order', () => {
     'sales/invoices',
     // «العمليات والتشغيل» (2026-12-05) is on sales.view too and sits after
     // `sales`, so its key lands there as well: never a landing itself.
+    // 0266 «استخراج كروت الساعات» is its last page since 2026-12-21 (its
+    // own key's landing is checked below).
     'sales/invoices',
-    // 0266 (2026-12-21): «استخراج كروت الساعات» on timesheets.extract.
-    'timesheet-extract',
     'drivers',
     // «المستخدمون» is a hidden entry since 2026-12-05 (skipped above): its
     // key lands on the Settings hub, checked below.
     // Listed since 2026-11-24 (owner «اضف ادارة الاقساط للسايدبار»).
     'installments',
     'settings',
+  ])
+  // timesheets.extract alone: «العمليات والتشغيل» opens with that one page,
+  // and the user lands on it, as when it was an item of its own.
+  const extractOnly = ready([['timesheets.extract', 'all']])
+  assert.equal(nav.planShell(extractOnly).landing, 'timesheet-extract')
+  assert.deepEqual(menu(extractOnly), [
+    { key: 'operations', children: ['timesheet-extract'] },
   ])
   // users.manage alone: the Settings hub, whose first card is «المستخدمون»
   // (the `settings` entry passes on users.manage); the page still opens.

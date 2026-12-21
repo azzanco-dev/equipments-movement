@@ -27,13 +27,9 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     labelKey: 'navGroupData',
     items: ['equipment', 'clients', 'lessors', 'drivers'],
   },
-  // One plain item, no tree: the page «العمليات والتشغيل» with its tabs;
-  // since 2026-12-21 «استخراج كروت الساعات» after it (its own page, 0266).
-  {
-    key: 'operations',
-    labelKey: 'navGroupOperations',
-    items: ['operations', 'timesheet-extract'],
-  },
+  // One item: the parent «العمليات والتشغيل» and its pages (NAV_ENTRIES);
+  // «استخراج كروت الساعات» (0266) is one of them since 2026-12-21.
+  { key: 'operations', labelKey: 'navGroupOperations', items: ['operations'] },
   {
     key: 'finance',
     labelKey: 'navGroupFinance',

@@ -403,21 +403,66 @@ test('the key: catalogue row in «التشغيل», granted to no role', () => {
   assert.doesNotMatch(sql, /[أإآ]/)
 })
 
-test('the page: its own sidebar entry under «التشغيل», gated by the key', () => {
+test('the page: a page of «العمليات والتشغيل», gated by the key', () => {
   const nav = loadLib('navPermissions')
-  const entry = nav.NAV_ENTRIES.find((item) => item.key === 'timesheet-extract')
-  assert.deepEqual(plain(entry.requires), [{ key: 'timesheets.extract' }])
+  // 2026-12-21 (owner «واستخراج كروت الساعات خليه تحت بند العمليات
+  // والتشغيل»): the last child of that parent, at its own URL.
+  assert.equal(nav.NAV_ENTRIES.find((item) => item.key === 'timesheet-extract'), undefined)
+  const parent = nav.NAV_ENTRIES.find((item) => item.key === 'operations')
+  assert.deepEqual(plain(parent.requires), [{ key: 'sales.view' }, { key: 'timesheets.extract' }])
+  assert.deepEqual(plain(parent.children.at(-1)), {
+    key: 'timesheet-extract',
+    requires: [{ key: 'timesheets.extract' }],
+  })
   assert.deepEqual(plain(nav.pageGate('timesheet-extract')), [{ key: 'timesheets.extract' }])
   assert.equal(nav.routePageOf(['timesheet-extract']), 'timesheet-extract')
-  assert.equal(nav.navKeyOfPage('timesheet-extract'), 'timesheet-extract')
+  assert.equal(nav.navKeyOfPage('timesheet-extract'), 'operations')
   assert.ok(nav.SHELL_PAGES.admin.includes('timesheet-extract'))
   const groups = loadLib('navGroups')
   const operations = groups.NAV_GROUPS.find((group) => group.key === 'operations')
-  assert.deepEqual(plain(operations.items), ['operations', 'timesheet-extract'])
+  assert.deepEqual(plain(operations.items), ['operations'])
+
+  // Who sees it: the menu and the router agree for the three kinds of user.
+  const ready = (pairs) => ({ status: 'ready', permissions: new Map(pairs) })
+  const opsMenu = (state) => {
+    const plan = nav.planShell(state)
+    const item = nav
+      .visibleNavItems(state, plan.pages)
+      .find((entry) => entry.key === 'operations')
+    return { item: item && plain(item), plan }
+  }
+  // Both keys: the four pages, the extraction last.
+  const both = opsMenu(ready([['sales.view', 'all'], ['timesheets.extract', 'all']]))
+  assert.deepEqual(both.item.children, [
+    'operations/cards',
+    'operations/contracts',
+    'operations/hours',
+    'timesheet-extract',
+  ])
+  assert.ok(both.plan.pages.has('timesheet-extract'))
+  // Only the new key: the parent with that one page; it is the landing.
+  const only = opsMenu(ready([['timesheets.extract', 'all']]))
+  assert.deepEqual(only.item, { key: 'operations', children: ['timesheet-extract'] })
+  assert.equal(only.plan.landing, 'timesheet-extract')
+  assert.ok(only.plan.pages.has('timesheet-extract'))
+  assert.ok(!only.plan.pages.has('operations/cards'))
+  // Only the operations key: the three pages, no extraction, not routable.
+  const ops = opsMenu(ready([['sales.view', 'all']]))
+  assert.deepEqual(ops.item.children, [
+    'operations/cards',
+    'operations/contracts',
+    'operations/hours',
+  ])
+  assert.ok(!ops.plan.pages.has('timesheet-extract'))
+
   const app = read('src', 'App.tsx')
   assert.match(app, /page === 'timesheet-extract' && <TimesheetExtractScreen \/>/)
-  assert.match(app, /'timesheet-extract': \{\s*label: 'timesheetExtractTitle'/)
-  assert.match(read('src', 'lib', 'pageTitle.ts'), /'timesheet-extract': \{ kind: 'top', name: 'timesheetExtractTitle' \}/)
+  assert.match(app, /'timesheet-extract': 'timesheetExtractTitle',/)
+  assert.doesNotMatch(app, /ScanLine/)
+  assert.match(
+    read('src', 'lib', 'pageTitle.ts'),
+    /'timesheet-extract': \{\s*kind: 'sub',\s*name: 'timesheetExtractTitle',\s*section: 'navOperations',/,
+  )
   const screen = read('src', 'screens', 'operations', 'TimesheetExtractScreen.tsx')
   assert.match(screen, /if \(!can\('timesheets\.extract'\)\)/)
 })

@@ -55,8 +55,13 @@ const PAGE_TITLES: Readonly<
     name: 'operationsTabHours',
     section: 'navOperations',
   },
-  // 0266: «استخراج كروت الساعات», a page of its own under «التشغيل».
-  'timesheet-extract': { kind: 'top', name: 'timesheetExtractTitle' },
+  // 0266: «استخراج كروت الساعات · العمليات والتشغيل» (a page of that
+  // parent since 2026-12-21; «… · حركة المعدات» for a day before).
+  'timesheet-extract': {
+    kind: 'sub',
+    name: 'timesheetExtractTitle',
+    section: 'navOperations',
+  },
   drivers: { kind: 'top', name: 'drivers' },
   // 2026-12-05: a page of the Settings hub, «المستخدمون · الاعدادات».
   users: { kind: 'sub', name: 'users', section: 'settings' },
