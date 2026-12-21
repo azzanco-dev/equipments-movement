@@ -36,7 +36,7 @@ Current state on 2026-12-06, from the owner's decisions of 2026-11-22 to 2026-11
 
 ### List, form, unit page
 
-- The list (2026-11-26 / 28): light colours only («الالوان الفاتحة مطلب»); from 1360 px the row is NOT a link (text selectable), a black button at its end opens it; no copy buttons («لالا شيله»), no icon in the code square.
+- The list (2026-11-26 / 28): light colours only («الالوان الفاتحة مطلب»); from 1360 px the row is NOT a link (text selectable), a black button at its end opens it; no copy buttons («لالا شيله»), no icon in the code square. A long state («في الورشة · خارج الخدمة», the English labels) wraps to two lines inside its column, never over the owner beside it (owner 2026-12-21, a screenshot of the overlap; `STATE_WRAP` in `EquipmentListRows.tsx`, the state column 1fr).
 - Documents cell: a dotted ring, one piece per NEEDED document, and «N منتهي» only («الحالة الوحيدة المهمة هي منتهي»).
 - Filters beside the search, not in a dialog, without labels; «الحالة التشغيلية» empty means all; asset status defaults to «نشطة».
 - Add / edit pages (2026-11-28) have no project and no expiry / last-maintenance fields: «المكان يجي من الحركات، والتواريخ من المستندات». The columns `registration_expiry`, `insurance_expiry`, `last_maintenance_date` stay, still in the Excel import; the unit page shows them only where filled.

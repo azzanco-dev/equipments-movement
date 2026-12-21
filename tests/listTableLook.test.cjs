@@ -34,7 +34,17 @@ test('the secondary facts are muted lines under the identity', () => {
   assert.match(equipment, /\{row\.type\}/)
   assert.match(
     equipment,
-    /<EquipmentStateBadge\s+size="sm"\s+state=\{row\.equipment_state\}\s+assetStatus=\{row\.status\}\s*\/>/,
+    /<EquipmentStateBadge\s+size="sm"\s+state=\{row\.equipment_state\}\s+assetStatus=\{row\.status\}\s+className=\{className\}\s*\/>/,
+  )
+  // A long state wraps inside its column of the full row, never over the
+  // owner beside it (owner 2026-12-21, a screenshot of the overlap).
+  assert.match(
+    equipment,
+    /const STATE_WRAP = 'max-w-full !shrink !whitespace-normal'/,
+  )
+  assert.match(
+    equipment,
+    /<span className="min-w-0">\s*<StateCell row=\{row\} wrap \/>/,
   )
   assert.doesNotMatch(equipment, /` - \$\{row\.lessor\.name\}`/)
 

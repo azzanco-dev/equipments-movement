@@ -126,10 +126,15 @@ function TypeLine({
   )
 }
 
-function StateCell({ row }: { row: Equipment }) {
+/** A long state («في الورشة · خارج الخدمة», the English labels) wraps inside
+ *  its column instead of running over the owner beside it. */
+const STATE_WRAP = 'max-w-full !shrink !whitespace-normal'
+
+function StateCell({ row, wrap }: { row: Equipment; wrap?: boolean }) {
   const { t } = useI18n()
+  const className = wrap ? STATE_WRAP : undefined
   return row.status === 'sold' ? (
-    <Badge tone="neutral" size="sm">
+    <Badge tone="neutral" size="sm" className={className}>
       {t('equipmentStatusSold')}
     </Badge>
   ) : (
@@ -137,6 +142,7 @@ function StateCell({ row }: { row: Equipment }) {
       size="sm"
       state={row.equipment_state}
       assetStatus={row.status}
+      className={className}
     />
   )
 }
@@ -241,8 +247,8 @@ function rowCols(withDocs: boolean) {
   return cn(
     'grid items-center gap-4 px-4',
     withDocs
-      ? 'grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,0.7fr)_28px]'
-      : 'grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.4fr)_minmax(0,0.7fr)_28px]',
+      ? 'grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,0.7fr)_28px]'
+      : 'grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,0.7fr)_28px]',
   )
 }
 
@@ -293,8 +299,8 @@ function UnitRow({
         <span className="min-w-0">
           <Plate row={row} />
         </span>
-        <span>
-          <StateCell row={row} />
+        <span className="min-w-0">
+          <StateCell row={row} wrap />
         </span>
         <OwnerCell row={row} className="text-[13px]" />
         {docs && (
