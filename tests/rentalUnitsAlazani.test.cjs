@@ -96,15 +96,16 @@ const ROWS = [
   card({ supplier_price: null, equipment_ownership_status: null }), // no owner class too
   card({}), // supplier card, client price missing
   card({ effective_client_price: 1500, has_client_po: true }),
-  // Not in the list: no supplier line and not Al-Azani.
+  // 0267: a supplier card made at the entry, before its PO (no supplier
+  // line, not Al-Azani) is in the list too, waiting for its supplier price.
   card({ supplier_line_id: null, supplier_price: null }),
   card({ supplier_line_id: null, supplier_price: null, equipment_ownership_status: null }),
 ]
 
-test('the list holds every supplier-line card and every Al-Azani card, nothing else', () => {
-  assert.equal(count(ROWS, 'all'), 8)
+test('the list holds every card (0267), an Al-Azani card never waits for a supplier price', () => {
+  assert.equal(count(ROWS, 'all'), 10)
   assert.equal(count(ROWS, 'no_client_price'), 3)
-  assert.equal(count(ROWS, 'no_supplier_price'), 2)
+  assert.equal(count(ROWS, 'no_supplier_price'), 4)
   assert.equal(count(ROWS, 'pending'), 2)
   assert.equal(count(ROWS, 'approved'), 1)
   // The four chips split «الكل» exactly, with or without the toggle.
@@ -171,8 +172,10 @@ const sqlOf = (t) => {
     : `c.${t.column} = '${t.value}'`
 }
 
-test('0259: the WHERE is the base condition and every FILTER is a chip of the screen', () => {
-  const base = lib.RENTAL_UNITS_BASE_CONDITIONS.map(sqlOf).join(' AND ')
+test('0259: the WHERE is its base condition and every FILTER is a chip of the screen', () => {
+  // 0259's base («a supplier line or an Al-Azani card»); since 0267 the
+  // screen has none (tests/supplierCardAtEntry0267.test.cjs).
+  const base = "(c.supplier_line_id IS NOT NULL OR c.equipment_ownership_status = 'alazani')"
   assert.ok(SQL.includes(`FROM public.sales_equipment_cards c WHERE ${base} AND`), base)
   const n = lib.RENTAL_UNITS_BASE_CONDITIONS.length
   for (const chip of ['no_client_price', 'no_supplier_price', 'pending', 'approved'])

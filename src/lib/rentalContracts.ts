@@ -261,16 +261,14 @@ const NOT_ALAZANI: RentalUnitsCondition = {
 }
 
 /**
- * Every row of «حسب المعدات» has a supplier PO line, or is an Al-Azani card
- * (0252, owner 2026-12-19: «ايوه مفروض تظهر في العقود عشان يقدر يسوي لها
- * مباشرة»): that card is made at the entry with no supplier PO.
+ * «حسب المعدات» lists EVERY card: since 0267 (owner 2026-12-21) a supplier
+ * unit's card opens at its project entry, before purchasing's PO, so sales
+ * can type its rent and link it to a contract from the entry (it waits in
+ * «ناقص سعر المورد» until the PO). Before it the list read «a supplier PO
+ * line or an Al-Azani card» (0252 / 0259: the Al-Azani card is made at the
+ * entry with no supplier PO).
  */
-export const RENTAL_UNITS_BASE_CONDITIONS: readonly RentalUnitsCondition[] = [
-  {
-    test: 'any',
-    of: [{ column: 'supplier_line_id', test: 'not_null' }, ALAZANI],
-  },
-]
+export const RENTAL_UNITS_BASE_CONDITIONS: readonly RentalUnitsCondition[] = []
 
 /**
  * The conditions of «حسب المعدات» for one chip and the toggle, the base one
@@ -286,8 +284,8 @@ export const RENTAL_UNITS_BASE_CONDITIONS: readonly RentalUnitsCondition[] = [
  * - the toggle «بدون عقد تاجير»: no OPEN contract (`has_client_po = false`),
  *   combined with any chip.
  *
- * Migration 0259 (`rental_units_chip_counts`, replacing 0257's) counts the
- * same conditions.
+ * Migration 0267 (`rental_units_chip_counts`, replacing 0259's, which
+ * replaced 0257's) counts the same conditions.
  */
 export function rentalUnitsConditions(
   chip: RentalUnitsChip,

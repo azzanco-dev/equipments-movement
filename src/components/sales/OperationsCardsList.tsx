@@ -256,6 +256,11 @@ function CardMoney({ row }: { row: OperationsCardRow }) {
             <Badge tone="warning" size="sm">
               {t('cardMonthNeedsPrice')}
             </Badge>
+          ) : row.equipment_ownership_status !== 'alazani' ? (
+            // 0267: a supplier card opens at the entry, before its PO.
+            <Badge tone="warning" size="sm">
+              {t('equipmentCardNoSupplierPo')}
+            </Badge>
           ) : (
             <Dash />
           )}

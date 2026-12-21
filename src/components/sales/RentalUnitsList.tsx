@@ -916,7 +916,11 @@ function RentalUnitCard({
                       {t('cardMonthNeedsPrice')}
                     </span>
                   ) : (
-                    <Dash />
+                    // 0267: a supplier card opens at the entry, before its
+                    // PO (an Al-Azani card never reaches this branch).
+                    <span className="text-[13px] text-warning lg:text-sm">
+                      {t('equipmentCardNoSupplierPo')}
+                    </span>
                   )}
                 </MoneyCell>
                 <MoneyCell label={t('equipmentCardMargin')}>

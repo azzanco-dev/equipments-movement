@@ -232,6 +232,13 @@ test('no later migration re-creates the 0194 objects', () => {
       String.raw`FUNCTION public\.guard_movement_with_po\(`,
       String.raw`VIEW public\.purchasing_site_visits\b`,
     ],
+    // 0267 (a supplier card opens at the entry): add_supplier_po_equipment
+    // also finds the visit's card through equipment_card_visits;
+    // tests/supplierCardAtEntry0267.test.cjs checks it is the 0252 body plus
+    // that.
+    '20261221120000_0267_supplier_card_at_entry.sql': [
+      String.raw`FUNCTION public\.add_supplier_po_equipment\(`,
+    ],
   }
   for (const f of later) {
     const text = read(f)

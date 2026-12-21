@@ -204,15 +204,11 @@ test('the chips: five in order, their words and the URL key', () => {
   assert.equal(lib.withRentalUnitsNoContract('unocontract=1&uq=x', false), 'uq=x')
 })
 
-test('the chips are server conditions, on a supplier line or an Al-Azani card; the toggle combines', () => {
+test('the chips are server conditions over every card (0267); the toggle combines', () => {
   const alazani = {
     column: 'equipment_ownership_status',
     test: 'eq',
     value: 'alazani',
-  }
-  const base = {
-    test: 'any',
-    of: [{ column: 'supplier_line_id', test: 'not_null' }, alazani],
   }
   const draft = { column: 'pricing_status', test: 'eq', value: 'draft' }
   const supplierPriceOrAlazani = {
@@ -228,28 +224,26 @@ test('the chips are server conditions, on a supplier line or an Al-Azani card; t
   }
   const c = (chip, noContract = false) =>
     plain(lib.rentalUnitsConditions(chip, noContract))
-  assert.deepEqual(plain(lib.RENTAL_UNITS_BASE_CONDITIONS), [base])
-  assert.deepEqual(c('all'), [base])
+  // 0267: no base condition — a supplier card opens at the entry, before its
+  // PO, and is listed from then (0259: a supplier line or an Al-Azani card).
+  assert.deepEqual(plain(lib.RENTAL_UNITS_BASE_CONDITIONS), [])
+  assert.deepEqual(c('all'), [])
   assert.deepEqual(c('no_client_price'), [
-    base,
     draft,
     supplierPriceOrAlazani,
     { column: 'effective_client_price', test: 'null' },
   ])
   assert.deepEqual(c('no_supplier_price'), [
-    base,
     draft,
     { column: 'supplier_price', test: 'null' },
     notAlazani,
   ])
   assert.deepEqual(c('pending'), [
-    base,
     draft,
     supplierPriceOrAlazani,
     { column: 'effective_client_price', test: 'not_null' },
   ])
   assert.deepEqual(c('approved'), [
-    base,
     { column: 'pricing_status', test: 'eq', value: 'approved' },
   ])
   const toggle = { column: 'has_client_po', test: 'eq', value: false }
@@ -273,12 +267,10 @@ test('the chips are server conditions, on a supplier line or an Al-Azani card; t
     lib.rentalUnitsConditions('no_supplier_price', false),
   )
   assert.deepEqual(plain(calls), [
-    ['or', 'supplier_line_id.not.is.null,equipment_ownership_status.eq.alazani'],
     ['eq', 'pricing_status', 'draft'],
     ['or', 'supplier_price.not.is.null,equipment_ownership_status.eq.alazani'],
     ['is', 'effective_client_price', null],
     ['eq', 'has_client_po', false],
-    ['or', 'supplier_line_id.not.is.null,equipment_ownership_status.eq.alazani'],
     ['eq', 'pricing_status', 'draft'],
     ['is', 'supplier_price', null],
     ['or', 'equipment_ownership_status.is.null,equipment_ownership_status.neq.alazani'],
