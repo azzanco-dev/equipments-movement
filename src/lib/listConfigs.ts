@@ -1456,9 +1456,10 @@ const SUPPLIER_DUES_FILTER_FIELDS: DataListConfig['filterFields'] = [
   },
 ]
 
+// 0271 adds the type (owner 2026-12-21, «اضف نوع المعدة لبحث فواتير الموردين»).
 const SUPPLIER_DUES_SEARCH_PLACEHOLDER: DataListConfig['searchPlaceholder'] = {
-  ar: 'ابحث برقم المعدة او اللوحة او ترقيم الشركة',
-  en: 'Search by unit, plate or company number',
+  ar: 'ابحث برقم المعدة او نوعها او اللوحة او ترقيم الشركة',
+  en: 'Search by unit, type, plate or company number',
 }
 
 /** «بانتظار الفوترة»: by the unit's number (the drawing's sort button); every

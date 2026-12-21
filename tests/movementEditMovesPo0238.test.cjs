@@ -127,8 +127,11 @@ test('the file sorts last after 0237, LF only, forward only, ends with its guard
     // 0270: the timesheet extraction key granted to the admin role (one
     // role_permissions row).
     '20261221170000_0270_timesheet_extract_admin_grant.sql',
+    // 0271: the supplier dues search covers the unit's type (two readers of
+    // the supplier invoices page, neither function of this file).
+    '20261221180000_0271_supplier_dues_search_type.sql',
   ]
-  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0270 sort after 0238')
+  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0271 sort after 0238')
   assert.ok(!SQL.includes('\r'))
   assert.match(SQL.trimEnd(), /END;\n\$\$;\n\nNOTIFY pgrst, 'reload schema';$/)
   assert.match(CODE, /DO \$\$[\s\S]*RAISE EXCEPTION '0238:/)
