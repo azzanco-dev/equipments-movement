@@ -122,6 +122,7 @@ export function PlateNumberInput({
       arabicPlaceholder: string,
       input: ReactNode,
       divider: boolean,
+      spaced = false,
     ) => (
       <div className={`flex min-w-0 flex-1 flex-col ${divider ? 'border-e' : ''}`}>
         <div
@@ -129,7 +130,21 @@ export function PlateNumberInput({
           className={`flex h-[34px] items-center justify-center border-b text-lg font-medium ${arabic ? '' : 'text-placeholder'}`}
           dir="rtl"
         >
-          {arabic || arabicPlaceholder}
+          {spaced ? (
+            // The digits read apart as on a real plate (owner 2026-12-21,
+            // «حط letter spacing في الارقام العربية»), as far apart as the
+            // English digits under them. Digits never join, so spacing them
+            // is safe; but Chrome ignores letter-spacing on Arabic-script
+            // runs, so each digit is its own box with a gap instead of a
+            // `tracking-*` class.
+            <span dir="ltr" className="inline-flex gap-[0.3em]">
+              {[...(arabic || arabicPlaceholder)].map((digit, index) => (
+                <span key={index}>{digit}</span>
+              ))}
+            </span>
+          ) : (
+            arabic || arabicPlaceholder
+          )}
         </div>
         <div className="flex h-[38px] items-center px-2">{input}</div>
       </div>
@@ -171,7 +186,7 @@ export function PlateNumberInput({
               }
               placeholder="ABJ"
               // Latin letters only, so the spacing never touches Arabic text.
-              className={`${realCell} tracking-[0.3em]`}
+              className={`${realCell} ps-[0.3em] tracking-[0.3em]`}
               inputMode="text"
             />,
             true,
@@ -187,10 +202,12 @@ export function PlateNumberInput({
                 updatePart('englishNumbers', cleanNumbers(e.target.value))
               }
               placeholder="1234"
-              className={realCell}
+              // Spaced like the Arabic digits above it.
+              className={`${realCell} ps-[0.3em] tracking-[0.3em]`}
               inputMode="numeric"
             />,
             false,
+            true,
           )}
         </div>
         {!hideHint && (

@@ -268,6 +268,11 @@ test('the form of 2026-12-21: «التعريف» as two cards, the plate like th
   const input = read('src', 'components', 'PlateNumberInput.tsx')
   assert.match(input, /look = 'classic'/)
   assert.match(input, /if \(look === 'real'\)/)
+  // «حط letter spacing في الارقام العربية»: the digits only (they never
+  // join), on both lines so they sit over each other; the Arabic letters
+  // are already apart (spaces), never tracked.
+  assert.equal((input.match(/ps-\[0\.3em\] tracking-\[0\.3em\]/g) || []).length, 2)
+  assert.match(input, /spaced \? \(\s*\/\/[\s\S]*?<span dir="ltr" className="inline-flex gap-\[0\.3em\]">/)
   const quick = read('src', 'components', 'movement', 'QuickEquipmentForm.tsx')
   assert.match(quick, /<PlateNumberInput/)
   assert.doesNotMatch(quick, /look="real"/)
