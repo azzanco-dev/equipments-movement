@@ -6,7 +6,7 @@ Current state on 2026-12-06, from the owner's decisions of 2026-11-22 to 2026-11
 
 - Live: 0216 to 0221 applied, screens pushed. Every screen was approved in Figma first; a change of look follows the same order.
 - The form change of 2026-12-20 and its look of 2026-12-21 (below) are LIVE since 2026-12-21 (owner «وخلاص ارفع تعديلات المعدات»): 0264 rehearsed rolled back and applied, `main-home` = `main` pushed at `80a1b3f`, then, once Vercel reported the deploy finished, 0265 rehearsed rolled back (an unchanged update passes, adding a chassis passes, removing one and a complete insert without one are refused; 17 complete «رقم الهيكل» units held no chassis that day) and applied; nothing seen signed in.
-- The second manufacturer and model of 2026-12-21 (below, migration 0269) are committed, NOT applied and NOT pushed: 0269 is purely additive and is applied before the push.
+- The second manufacturer and model of 2026-12-21 (below, migration 0269) are LIVE since 2026-12-21 (owner «طيب» to «اجرب 0269 … واطبقها وارفع»): 0269 rehearsed rolled back (864 equipment rows unchanged, none with a value; a test update wrote the list's spelling and one audit row; an unknown brand refused with 23503; a blank model stored NULL; a renamed brand followed; a brand in use refused the delete; history local = remote, lint clean) and applied, then `3882714` and `6d6b514` pushed (`main` = `main-home` at `6d6b514`); nothing seen signed in. The right alignment of the left-to-right fields (`c630208`, below) is committed and NOT pushed.
 
 ## Owner rules in force
 
