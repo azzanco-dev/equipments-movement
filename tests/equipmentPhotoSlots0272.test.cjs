@@ -162,9 +162,12 @@ test('the data layer: replace swaps rows before the old file goes; a slot upload
 test('the translations of the slots: his eight names, no alif with hamza or madda', () => {
   const tr = read('src/i18n/translations.ts')
   const ar = tr.slice(tr.indexOf('// named photo slots (0272'), tr.indexOf('// equipment-photos — end'))
-  for (const name of ['من اليمين', 'من اليسار', 'من الامام', 'من الخلف', 'اللوحة المعدنية (بليته)', 'رقم الهيكل', 'الطبلون', 'عداد ساعات التشغيل'])
+  // the four directions as the word alone (owner 2026-12-21, «كلمة اليسار»)
+  for (const name of ['اليمين', 'اليسار', 'الامام', 'الخلف', 'اللوحة المعدنية (بليته)', 'رقم الهيكل', 'الطبلون', 'عداد ساعات التشغيل'])
     assert.ok(ar.includes(`'${name}'`), name)
   for (const line of ar.split('\n')) assert.doesNotMatch(line, /[أإآ]|يرجى|بنجاح/, line)
+  assert.doesNotMatch(ar, /'من (اليمين|اليسار|الامام|الخلف)'/)
+  assert.ok(ar.includes("eqPhotoErrCoverFront: 'صورة «الامام» هي الرئيسية.'"))
   assert.ok(tr.includes("eqPhotoSizeLimit: 'الحد 10 ميقا للصورة'"))
   assert.ok(tr.includes("eqPhotoErrTooLarge: 'اكبر من 10 ميقا'"))
 })
@@ -203,6 +206,8 @@ test('the picker opens in the press itself; a failure stays in the slot', () => 
 test('the tile: the photo whole, an in-slot upload and error state, light tokens only', () => {
   const tile = read('src/components/equipmentPhotos/PhotoTile.tsx')
   assert.match(tile, /object-contain/)
+  // room for the tail of a final letter inside the clipped label
+  assert.match(tile, /className="truncate pe-1 text-\[13px\] font-medium"/)
   assert.doesNotMatch(tile, /object-cover/)
   assert.match(tile, /<Spinner size="md" \/>/)
   assert.match(tile, /role="alert"/)

@@ -36,7 +36,7 @@ export const EQUIPMENT_PHOTO_KINDS = [
   'hour_meter',
 ] as const
 export type EquipmentPhotoKind = (typeof EQUIPMENT_PHOTO_KINDS)[number]
-/** The main photo's slot («من الامام الاساسية»). */
+/** The main photo's slot («الامام», his «من الامام الاساسية»). */
 export const EQUIPMENT_FRONT_KIND: EquipmentPhotoKind = 'front'
 
 export const EQUIPMENT_PHOTO_KIND_LABEL: Readonly<Record<EquipmentPhotoKind, TranslationKey>> = {

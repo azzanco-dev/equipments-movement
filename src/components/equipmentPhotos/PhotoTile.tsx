@@ -166,7 +166,9 @@ export function PhotoTile({
       </div>
       {(label || photo) && (
         <div className="flex min-w-0 items-baseline justify-between gap-2 max-sm:flex-col max-sm:items-start max-sm:gap-0">
-          {label && <span className="truncate text-[13px] font-medium">{label}</span>}
+          {/* pe-1: the tail of a final «ر» or «م» hangs past the word's box in
+              RTL; without room `truncate` clipped it (owner 2026-12-21). */}
+          {label && <span className="truncate pe-1 text-[13px] font-medium">{label}</span>}
           {photo && (
             <span className="shrink-0 text-[11px] text-muted">
               <bdi dir="ltr">{formatDate(saudiDateKey(photo.created_at))}</bdi>
