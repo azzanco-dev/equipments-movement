@@ -95,9 +95,17 @@ test('the form: the question, the two fields on «لا», the NULLs on «نعم�
   assert.ok(question > cards.indexOf("name=\"manufacture_year\""))
   assert.ok(question < cards.indexOf('name="serial_number"'))
   assert.match(cards, /<RadioGroupItem value="yes" label=\{t\('yes'\)\} \/>\s+<RadioGroupItem value="no" label=\{t\('no'\)\} \/>/)
-  assert.match(cards, /\{twoMakers && \(/)
-  assert.match(cards, /t\(twoMakers \? 'eqFormVehicleBrand' : 'eqFormBrand'\)/)
-  assert.match(cards, /t\(twoMakers \? 'eqFormVehicleModel' : 'model'\)/)
+  // owner 2026-12-21, second word: the labels above never change, the two
+  // fields slide open and shut (the sidebar tree's way) at the full width
+  assert.match(cards, /label=\{label\('brand', t\('eqFormBrand'\)\)\}/)
+  assert.match(cards, /label=\{label\('model', t\('model'\)\)\}/)
+  assert.doesNotMatch(cards, /eqFormVehicle/)
+  assert.match(
+    cards,
+    /data-mounted-fields\s+aria-hidden=\{!twoMakers\}[\s\S]*?'grid transition-\[grid-template-rows,opacity,visibility\] duration-200 ease-out motion-reduce:transition-none'[\s\S]*?\? 'visible grid-rows-\[1fr\] opacity-100'\s+: 'invisible grid-rows-\[0fr\] opacity-0'/,
+  )
+  assert.match(cards, /<div className="-mx-1 min-h-0 overflow-hidden px-1">\s+<div className="grid grid-cols-1 gap-4 pb-1 pt-4 sm:grid-cols-2">/)
+  assert.match(cards, /\{\/\* 0269[\s\S]*?\*\/\}\s+<div className="sm:col-span-3">/)
   assert.match(cards, /loadOptions=\{loadEquipmentBrandOptions\}[\s\S]*?setBrandDialog\(\{ name: query, field: 'mounted_brand' \}\)/)
   assert.match(cards, /onCreated=\{\(name\) => set\(brandDialog\?\.field \?\? 'brand', name\)\}/)
   // the quick «معدة جديدة» of the movement form is untouched
@@ -107,7 +115,9 @@ test('the form: the question, the two fields on «لا», the NULLs on «نعم�
 
 test('the unit page and the Excel export carry the pair; the upload does not read it', () => {
   const detail = read('src', 'screens', 'EquipmentDetail.tsx')
-  assert.match(detail, /const twoMakers = Boolean\(equipment\.mounted_brand \|\| equipment\.mounted_model\)/)
+  assert.match(detail, /\{ key: 'brand', label: t\('brand'\), value: equipment\.brand \},/)
+  assert.match(detail, /\{ key: 'model', label: t\('model'\), value: equipment\.model \},/)
+  assert.doesNotMatch(detail, /twoMakers|eqFormVehicle/)
   assert.match(detail, /\.\.\.\(equipment\.mounted_brand\s+\?/)
   assert.match(detail, /\.\.\.\(equipment\.mounted_model\s+\?/)
 
@@ -122,12 +132,10 @@ test('the unit page and the Excel export carry the pair; the upload does not rea
   assert.doesNotMatch(excel, /mounted_/)
 })
 
-test('the five strings, Arabic without hamza forms, English beside them', () => {
+test('the three strings, Arabic without hamza forms, English beside them', () => {
   const tr = read('src', 'i18n', 'translations.ts')
   const ar = {
-    eqFormSameMaker: 'هل الشركة المصنعة للمركبة هي نفسها للمعدة؟',
-    eqFormVehicleBrand: 'الشركة المصنعة للمركبة',
-    eqFormVehicleModel: 'طراز المركبة',
+    eqFormSameMaker: 'هل تتطابق ماركة المركبة مع ماركة المعدة؟',
     eqFormMountedBrand: 'الشركة المصنعة للمعدة',
     eqFormMountedModel: 'طراز المعدة',
   }
@@ -136,6 +144,7 @@ test('the five strings, Arabic without hamza forms, English beside them', () => 
     assert.doesNotMatch(text, /[أإآ]/)
     assert.equal((tr.match(new RegExp(`^    ${key}:`, 'gm')) ?? []).length, 2, key)
   }
+  assert.doesNotMatch(tr, /eqFormVehicle/)
   const audit = read('src', 'lib', 'activityFields.ts')
   assert.match(audit, /\{ key: 'mounted_brand', label: 'eqFormMountedBrand' \},/)
   assert.match(audit, /\{ key: 'mounted_model', label: 'eqFormMountedModel' \},/)

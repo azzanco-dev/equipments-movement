@@ -126,8 +126,8 @@ export function EquipmentFormCards({
     name: string
     field: 'brand' | 'mounted_brand'
   } | null>(null)
-  /** 0269: «لا» opens the equipment's own maker and model, and the two
-   *  fields above then name the vehicle. */
+  /** 0269: «لا» opens the equipment's own maker and model under the
+   *  question; the two fields above keep their names. */
   const twoMakers = form.same_maker === 'no'
   const tint = (field: string) => (has(field) ? CHANGED_CONTROL_CLASS : undefined)
   const label = (field: string, text: ReactNode) => (
@@ -338,10 +338,7 @@ export function EquipmentFormCards({
           {/* The brand is one of the list (0218, owner «عشان ماتتكرر
               الاسماء»); the list's last row adds a new one in a dialog. */}
           <Field
-            label={label(
-              'brand',
-              t(twoMakers ? 'eqFormVehicleBrand' : 'eqFormBrand'),
-            )}
+            label={label('brand', t('eqFormBrand'))}
             name="brand"
             error={errorOf('brand')}
           >
@@ -364,13 +361,7 @@ export function EquipmentFormCards({
               />
             )}
           </Field>
-          <Field
-            label={label(
-              'model',
-              t(twoMakers ? 'eqFormVehicleModel' : 'model'),
-            )}
-            name="model"
-          >
+          <Field label={label('model', t('model'))} name="model">
             {(control) => (
               <Input
                 {...control}
@@ -402,8 +393,9 @@ export function EquipmentFormCards({
           {/* 0269 (owner 2026-12-21, «لاتخليها الزامية»): a crane on a truck
               may come from another maker than the truck. Not stored: «لا»
               when either equipment field has a value; on «نعم» the two are
-              saved empty. Both optional. */}
-          <div className="space-y-4 sm:col-span-3">
+              saved empty. Both optional. The question and the two fields
+              take the card's whole width (owner «خليهم ياخذون كامل العرض»). */}
+          <div className="sm:col-span-3">
             <Field
               label={label('same_maker', t('eqFormSameMaker'))}
               name="same_maker"
@@ -423,55 +415,74 @@ export function EquipmentFormCards({
                 </RadioGroup>
               )}
             </Field>
-            {twoMakers && (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <Field
-                  label={label('mounted_brand', t('eqFormMountedBrand'))}
-                  name="mounted_brand"
-                  error={errorOf('mounted_brand')}
-                >
-                  {(control) => (
-                    <AsyncSearchSelect
-                      {...control}
-                      className={has('mounted_brand') ? CHANGED_RING : undefined}
-                      value={form.mounted_brand}
-                      selectedOption={
-                        form.mounted_brand
-                          ? {
-                              value: form.mounted_brand,
-                              label: form.mounted_brand,
-                            }
-                          : null
-                      }
-                      onChange={(value) => set('mounted_brand', value)}
-                      loadOptions={loadEquipmentBrandOptions}
-                      placeholder={t('eqBrandSelect')}
-                      createLabel={t('eqBrandAddNew')}
-                      alwaysShowCreate
-                      onCreate={(query) =>
-                        setBrandDialog({ name: query, field: 'mounted_brand' })
-                      }
-                    />
-                  )}
-                </Field>
-                <Field
-                  label={label('mounted_model', t('eqFormMountedModel'))}
-                  name="mounted_model"
-                >
-                  {(control) => (
-                    <Input
-                      {...control}
-                      className={tint('mounted_model')}
-                      placeholder={t('modelPlaceholder')}
-                      value={form.mounted_model}
-                      onChange={(event) =>
-                        set('mounted_model', event.target.value)
-                      }
-                    />
-                  )}
-                </Field>
+            {/* Slides open and shut (owner «اضف انيميشن لظهور واختفاء
+                الحقول»), the sidebar tree's way in Layout.tsx: always
+                rendered, the rows go from 0fr to 1fr with the opacity;
+                `invisible` keeps the closed fields out of the tab order and
+                from screen readers and flips only after they have closed. A
+                value typed before closing stays in the form and is saved
+                empty on «نعم» (buildEquipmentPayload). The 1 px margin around
+                the clipped box keeps the focus ring whole. */}
+            <div
+              data-mounted-fields
+              aria-hidden={!twoMakers}
+              className={cn(
+                'grid transition-[grid-template-rows,opacity,visibility] duration-200 ease-out motion-reduce:transition-none',
+                twoMakers
+                  ? 'visible grid-rows-[1fr] opacity-100'
+                  : 'invisible grid-rows-[0fr] opacity-0',
+              )}
+            >
+              <div className="-mx-1 min-h-0 overflow-hidden px-1">
+                <div className="grid grid-cols-1 gap-4 pb-1 pt-4 sm:grid-cols-2">
+                  <Field
+                    label={label('mounted_brand', t('eqFormMountedBrand'))}
+                    name="mounted_brand"
+                    error={errorOf('mounted_brand')}
+                  >
+                    {(control) => (
+                      <AsyncSearchSelect
+                        {...control}
+                        className={has('mounted_brand') ? CHANGED_RING : undefined}
+                        value={form.mounted_brand}
+                        selectedOption={
+                          form.mounted_brand
+                            ? {
+                                value: form.mounted_brand,
+                                label: form.mounted_brand,
+                              }
+                            : null
+                        }
+                        onChange={(value) => set('mounted_brand', value)}
+                        loadOptions={loadEquipmentBrandOptions}
+                        placeholder={t('eqBrandSelect')}
+                        createLabel={t('eqBrandAddNew')}
+                        alwaysShowCreate
+                        onCreate={(query) =>
+                          setBrandDialog({ name: query, field: 'mounted_brand' })
+                        }
+                      />
+                    )}
+                  </Field>
+                  <Field
+                    label={label('mounted_model', t('eqFormMountedModel'))}
+                    name="mounted_model"
+                  >
+                    {(control) => (
+                      <Input
+                        {...control}
+                        className={tint('mounted_model')}
+                        placeholder={t('modelPlaceholder')}
+                        value={form.mounted_model}
+                        onChange={(event) =>
+                          set('mounted_model', event.target.value)
+                        }
+                      />
+                    )}
+                  </Field>
+                </div>
               </div>
-            )}
+            </div>
           </div>
           <Field
             label={label('serial_number', t('serialNumber'))}

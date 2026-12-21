@@ -322,7 +322,6 @@ function EquipmentDetailInner({
       ? documentsAttentionCount(documents.rows)
       : 0
 
-  const twoMakers = Boolean(equipment.mounted_brand || equipment.mounted_model)
   const facts: UnitFact[] = [
     {
       key: 'chassis',
@@ -330,19 +329,10 @@ function EquipmentDetailInner({
       value: equipment.chassis_number,
       ltr: true,
     },
-    // 0269 (owner 2026-12-21): when the equipment's maker differs from the
-    // vehicle's, the unit's brand / model name the vehicle and the equipment's
-    // own pair follows them; a unit without them reads as before.
-    {
-      key: 'brand',
-      label: t(twoMakers ? 'eqFormVehicleBrand' : 'brand'),
-      value: equipment.brand,
-    },
-    {
-      key: 'model',
-      label: t(twoMakers ? 'eqFormVehicleModel' : 'model'),
-      value: equipment.model,
-    },
+    { key: 'brand', label: t('brand'), value: equipment.brand },
+    { key: 'model', label: t('model'), value: equipment.model },
+    // 0269 (owner 2026-12-21): the equipment's own maker and model, only when
+    // set; «الشركة المصنعة» / «الطراز» above keep their names.
     ...(equipment.mounted_brand
       ? [
           {
