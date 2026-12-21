@@ -12,12 +12,12 @@ Current state. The rules for every task are in `AGENTS.md`. A new decision is wr
 
 - The output is Excel for now («مبدئيا خليه يسويها اكسل»).
 - The reading is Mistral OCR with the server's key (`MISTRAL_API_KEY`, `MISTRAL_OCR_MODEL`, the same pair as the identity extraction), after a trial on two of his sheets («ابدا بتجربة الدقة على Mistral», then «ابني الزر»).
-- A page of its own in the sidebar under «العمليات والتشغيل», on a key he assigns himself («خليه صفحة لحاله, تحت العمليات والتشغيل, ويكون له صلاحية انا اسندها»). 0266 grants it to NO role, the admin included: nobody sees the page until he grants it on «الادوار والصلاحيات».
+- A page of its own in the sidebar under «العمليات والتشغيل», on a key he assigns himself («خليه صفحة لحاله, تحت العمليات والتشغيل, ويكون له صلاحية انا اسندها»). 0266 grants it to NO role. The admin role cannot be given a key on «الادوار والصلاحيات» (it is the locked system role, its permissions page is read-only), so migration 0270 grants it to the admin role (owner «ليش ماقدر اعطيها للادمن؟», then «اضفها وطبق»); every other role gets it from him on that page.
 - Built straight from approved shared components, no Figma drawing (owner "Build it directly").
 
 ## The key and the page
 
-- `timesheets.extract`, group `operations`, «التشغيل: استخراج كروت الساعات» / "Operations: timesheet extraction", unscoped, no prerequisite, `enforced_in = 'interface'`, sort 1180 (`supabase/migrations/20261221100000_0266_timesheet_extract_permission.sql`).
+- `timesheets.extract`, group `operations`, «التشغيل: استخراج كروت الساعات» / "Operations: timesheet extraction", unscoped, no prerequisite, `enforced_in = 'interface'`, sort 1180 (`supabase/migrations/20261221100000_0266_timesheet_extract_permission.sql`). Held by the admin role since 0270 (`20261221170000_0270_timesheet_extract_admin_grant.sql`, one row in `role_permissions`, no scope; `tests/timesheetExtractAdminGrant0270.test.cjs`).
 - `NAV_ENTRIES` entry `timesheet-extract` right after `operations`, in the group `operations` of `navGroups.ts`; `ADMIN_SHELL_PAGES`; tab title `timesheetExtractTitle`; icon `ScanLine`. The screen (`src/screens/operations/TimesheetExtractScreen.tsx`) also checks `can('timesheets.extract')` and shows an empty state without it.
 - Screen states: choose files (PDF / PNG / JPEG / WEBP, several at once, up to 20 pages, 40 MB a file) → reading with a progress bar (tiles read of all, cancel) → result: four `StatCard`s (pages, rows read, rows whose days equal the printed total, rows that differ) and notices that NAME each row that differs («R0044i: مجموع الايام 266 والمطبوع 261»), each row not read whole, each row without a printed total, and each page without a ruled grid. A failure shows its cause with «اعادة المحاولة» (only the failed tiles are read again). A partial result is never shown as complete: its download button is «تنزيل المقروء فقط» and the file says so in its note line.
 
@@ -58,4 +58,4 @@ Current state. The rules for every task are in `AGENTS.md`. A new decision is wr
 
 1. Done 2026-12-21: 0266 applied alone on the owner's «طبقها» (checked after: the key exists in group `operations`, `admin_only` false, granted to no role).
 2. Done: the page and the route deployed with c092504 (the route needs `MISTRAL_API_KEY` on the server, the variable the identity extraction already reads; `MISTRAL_OCR_MODEL` is optional).
-3. Waiting on the owner: he grants `timesheets.extract` to the roles he chooses on «الادوار والصلاحيات»; until then nobody sees the page.
+3. 0270 gives the key to the admin role (the one role the page cannot edit); the other roles wait for him to grant it on «الادوار والصلاحيات».
