@@ -436,6 +436,21 @@ test('the route: the key with the caller token, an image of bounded size, no con
     assert.doesNotMatch(read(...file.split('/')), /MISTRAL/)
 })
 
+test('the page says nothing of how it reads (owner 2026-12-21)', () => {
+  const screen = read('src', 'screens', 'operations', 'TimesheetExtractScreen.tsx')
+  assert.match(screen, /<PageHeader title=\{t\('timesheetExtractTitle'\)\} \/>/)
+  assert.doesNotMatch(screen, /description=/)
+  assert.doesNotMatch(screen, /failedTiles|timesheetExtractStatPages/)
+  assert.match(screen, /t\('timesheetExtractReading'\)\.replace\('\{percent\}'/)
+  const source = read('src', 'i18n', 'translations.ts')
+  for (const gone of ['Description', 'Preparing', 'ReadingHint', 'StatPages', 'ErrTileRejected'])
+    assert.ok(!source.includes(`timesheetExtract${gone}:`), gone)
+  // No piece of the sheet in what the page shows (the Excel note keeps its own words).
+  const shown = [...source.matchAll(/^ {4}(timesheetExtract(?!Sheet|Col|RowTotal)\w+):\s*\n?\s*'((?:[^'\\]|\\.)*)'/gm)]
+  assert.ok(shown.length > 40)
+  for (const [, key, text] of shown) assert.doesNotMatch(text, /قطع|piece|tile/i, key)
+})
+
 test('translations: Arabic and English together, no hamza in the new Arabic', () => {
   const source = read('src', 'i18n', 'translations.ts')
   const keys = [...source.matchAll(/^ {4}(timesheetExtract\w+):/gm)].map((match) => match[1])

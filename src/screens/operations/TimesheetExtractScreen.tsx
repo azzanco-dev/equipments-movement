@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type DragEvent } from 'react'
-import { Download, FileSpreadsheet, RotateCcw, ScanLine, Upload } from 'lucide-react'
+import { Download, FileSpreadsheet, RotateCcw, Upload } from 'lucide-react'
 import { usePermissions } from '@/auth/PermissionsContext'
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
@@ -11,7 +11,6 @@ import {
   EmptyState,
   Notice,
   PageHeader,
-  Spinner,
   StatCard,
   cn,
 } from '@/components/ui'
@@ -31,6 +30,10 @@ import type {
  * printed total, and an incomplete reading says so and offers a retry of the
  * tiles that failed. Gated by `timesheets.extract` (fail closed); the route
  * checks the key again. Nothing is written to the database.
+ *
+ * Owner 2026-12-21 («فيه تفاصيل مالها داعي … مثل تقسيم الصفحة والتفاصيل الي
+ * فوق»): the page says nothing of how it reads — no description, no pieces,
+ * no page count; one percentage while it works.
  */
 export function TimesheetExtractScreen() {
   const { t } = useI18n()
@@ -69,8 +72,8 @@ const ERROR_KEYS: Record<ExtractErrorCode, TranslationKey> = {
   ocr_invalid_response: 'timesheetExtractErrService',
   network: 'timesheetExtractErrService',
   failed: 'timesheetExtractErrService',
-  ocr_image_rejected: 'timesheetExtractErrTileRejected',
-  image_too_large: 'timesheetExtractErrTileRejected',
+  ocr_image_rejected: 'timesheetExtractErrNoTable',
+  image_too_large: 'timesheetExtractErrNoTable',
   no_table: 'timesheetExtractErrNoTable',
 }
 
@@ -194,10 +197,7 @@ function TimesheetExtract() {
 
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader
-        title={t('timesheetExtractTitle')}
-        description={t('timesheetExtractDescription')}
-      />
+      <PageHeader title={t('timesheetExtractTitle')} />
 
       {phase.kind === 'idle' && (
         <Card>
@@ -243,15 +243,11 @@ function TimesheetExtract() {
         </p>
       )}
 
-      {phase.kind === 'preparing' && (
-        <Card className="flex items-center gap-3">
-          <Spinner size="sm" />
-          <span className="text-sm">{t('timesheetExtractPreparing')}</span>
-        </Card>
-      )}
-
-      {phase.kind === 'reading' && (
-        <ReadingCard progress={phase.progress} onCancel={cancel} />
+      {(phase.kind === 'preparing' || phase.kind === 'reading') && (
+        <ReadingCard
+          progress={phase.kind === 'reading' ? phase.progress : { done: 0, total: 1 }}
+          onCancel={cancel}
+        />
       )}
 
       {phase.kind === 'failed' && (
@@ -301,11 +297,8 @@ function ReadingCard({
   return (
     <Card className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
-        <ScanLine size={20} aria-hidden="true" className="text-muted" />
         <span className="flex-1 text-sm font-medium">
-          {t('timesheetExtractReading')
-            .replace('{done}', String(progress.done))
-            .replace('{total}', String(total))}
+          {t('timesheetExtractReading').replace('{percent}', String(percent))}
         </span>
         <Button size="sm" variant="ghost" onClick={onCancel}>
           {t('cancel')}
@@ -315,8 +308,8 @@ function ReadingCard({
         className="h-2 overflow-hidden rounded-full bg-bg"
         role="progressbar"
         aria-valuemin={0}
-        aria-valuemax={total}
-        aria-valuenow={progress.done}
+        aria-valuemax={100}
+        aria-valuenow={percent}
         aria-label={t('timesheetExtractProgressLabel')}
       >
         <div
@@ -324,7 +317,6 @@ function ReadingCard({
           style={{ width: `${percent}%` }}
         />
       </div>
-      <p className="text-xs text-muted">{t('timesheetExtractReadingHint')}</p>
     </Card>
   )
 }
@@ -357,7 +349,6 @@ function ResultView({
   const mismatched = rows.filter((row) => row.status === 'mismatch')
   const unread = rows.filter((row) => row.status === 'unread')
   const noTotal = rows.filter((row) => row.status === 'no_total' || row.status === 'no_days')
-  const failedTiles = result.pages.reduce((sum, page) => sum + page.failedTiles, 0)
   const firstError = result.pages.find((page) => page.error)?.error ?? 'failed'
   const unruled = result.pages.filter((page) => !page.ruled)
   const format = (value: number) => String(Math.round(value * 100) / 100)
@@ -374,14 +365,11 @@ function ResultView({
             </Button>
           }
         >
-          {t('timesheetExtractIncompleteBody')
-            .replace('{count}', String(failedTiles))
-            .replace('{reason}', errorText(firstError))}
+          {t('timesheetExtractIncompleteBody').replace('{reason}', errorText(firstError))}
         </Notice>
       )}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label={t('timesheetExtractStatPages')} value={result.pages.length} />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <StatCard label={t('timesheetExtractStatRows')} value={counts.rows} />
         <StatCard
           label={t('timesheetExtractStatOk')}
