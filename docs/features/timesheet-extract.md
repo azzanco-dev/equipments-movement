@@ -58,4 +58,4 @@ Current state. The rules for every task are in `AGENTS.md`. A new decision is wr
 
 1. Done 2026-12-21: 0266 applied alone on the owner's «طبقها» (checked after: the key exists in group `operations`, `admin_only` false, granted to no role).
 2. Done: the page and the route deployed with c092504 (the route needs `MISTRAL_API_KEY` on the server, the variable the identity extraction already reads; `MISTRAL_OCR_MODEL` is optional).
-3. 0270 gives the key to the admin role (the one role the page cannot edit); the other roles wait for him to grant it on «الادوار والصلاحيات».
+3. Done 2026-12-21: 0270 applied on his «اضفها وطبق» after a rolled-back rehearsal (one grant row, every other grant unchanged, has_permission true for an admin and false for a user of another role; history local = remote, lint clean). The admin role holds the key; the other roles wait for him to grant it on «الادوار والصلاحيات». Nothing seen signed in.
