@@ -38,6 +38,13 @@ export interface EquipmentFormValues {
   lessor_id: string
   brand: string
   model: string
+  /** «هل الشركة المصنعة للمركبة هي نفسها للمعدة؟» (0269, owner 2026-12-21):
+   *  not stored, read as «لا» when either mounted column has a value. On
+   *  «نعم» the two mounted columns are saved empty. */
+  same_maker: 'yes' | 'no'
+  /** «الشركة المصنعة للمعدة» / «طراز المعدة» (migration 0269), optional. */
+  mounted_brand: string
+  mounted_model: string
   manufacture_year: string
   chassis_number: string
   /** «الرقم التسلسلي» (migration 0264). */
@@ -62,6 +69,9 @@ export const EMPTY_EQUIPMENT_FORM: EquipmentFormValues = {
   lessor_id: '',
   brand: '',
   model: '',
+  same_maker: 'yes',
+  mounted_brand: '',
+  mounted_model: '',
   manufacture_year: '',
   chassis_number: '',
   serial_number: '',
@@ -100,6 +110,10 @@ export function equipmentFormValues(equipment: Equipment): EquipmentFormValues {
     lessor_id: equipment.lessor_id ?? '',
     brand: equipment.brand ?? '',
     model: equipment.model ?? '',
+    same_maker:
+      equipment.mounted_brand || equipment.mounted_model ? 'no' : 'yes',
+    mounted_brand: equipment.mounted_brand ?? '',
+    mounted_model: equipment.mounted_model ?? '',
     manufacture_year: equipment.manufacture_year?.toString() ?? '',
     chassis_number: equipment.chassis_number ?? '',
     serial_number: equipment.serial_number ?? '',
@@ -448,6 +462,12 @@ export function buildEquipmentPayload(form: EquipmentFormValues) {
       : null,
     brand: form.brand || null,
     model: form.model || null,
+    // 0269: on «نعم» the equipment's own maker and model are the vehicle's,
+    // so the two mounted columns are cleared; on «لا» left empty is NULL.
+    mounted_brand:
+      form.same_maker === 'no' ? form.mounted_brand.trim() || null : null,
+    mounted_model:
+      form.same_maker === 'no' ? form.mounted_model.trim() || null : null,
     manufacture_year: form.manufacture_year
       ? parseInt(form.manufacture_year)
       : null,

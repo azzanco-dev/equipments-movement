@@ -7,6 +7,8 @@ import {
   Field,
   Input,
   Notice,
+  RadioGroup,
+  RadioGroupItem,
   SectionHeader,
   Select,
   cn,
@@ -119,7 +121,14 @@ export function EquipmentFormCards({
 }: EquipmentFormCardsProps) {
   const { t } = useI18n()
   const has = (field: string) => changed.has(field)
-  const [brandDialog, setBrandDialog] = useState<{ name: string } | null>(null)
+  /** The «اضافة شركة مصنعة جديدة» dialog and the field it fills. */
+  const [brandDialog, setBrandDialog] = useState<{
+    name: string
+    field: 'brand' | 'mounted_brand'
+  } | null>(null)
+  /** 0269: «لا» opens the equipment's own maker and model, and the two
+   *  fields above then name the vehicle. */
+  const twoMakers = form.same_maker === 'no'
   const tint = (field: string) => (has(field) ? CHANGED_CONTROL_CLASS : undefined)
   const label = (field: string, text: ReactNode) => (
     <ChangedLabel label={text} changed={has(field)} />
@@ -329,7 +338,10 @@ export function EquipmentFormCards({
           {/* The brand is one of the list (0218, owner «عشان ماتتكرر
               الاسماء»); the list's last row adds a new one in a dialog. */}
           <Field
-            label={label('brand', t('eqFormBrand'))}
+            label={label(
+              'brand',
+              t(twoMakers ? 'eqFormVehicleBrand' : 'eqFormBrand'),
+            )}
             name="brand"
             error={errorOf('brand')}
           >
@@ -346,11 +358,19 @@ export function EquipmentFormCards({
                 placeholder={t('eqBrandSelect')}
                 createLabel={t('eqBrandAddNew')}
                 alwaysShowCreate
-                onCreate={(query) => setBrandDialog({ name: query })}
+                onCreate={(query) =>
+                  setBrandDialog({ name: query, field: 'brand' })
+                }
               />
             )}
           </Field>
-          <Field label={label('model', t('model'))} name="model">
+          <Field
+            label={label(
+              'model',
+              t(twoMakers ? 'eqFormVehicleModel' : 'model'),
+            )}
+            name="model"
+          >
             {(control) => (
               <Input
                 {...control}
@@ -379,6 +399,80 @@ export function EquipmentFormCards({
               />
             )}
           </Field>
+          {/* 0269 (owner 2026-12-21, «لاتخليها الزامية»): a crane on a truck
+              may come from another maker than the truck. Not stored: «لا»
+              when either equipment field has a value; on «نعم» the two are
+              saved empty. Both optional. */}
+          <div className="space-y-4 sm:col-span-3">
+            <Field
+              label={label('same_maker', t('eqFormSameMaker'))}
+              name="same_maker"
+            >
+              {(control) => (
+                <RadioGroup
+                  aria-describedby={control['aria-describedby']}
+                  aria-label={t('eqFormSameMaker')}
+                  value={form.same_maker}
+                  onValueChange={(value) =>
+                    set('same_maker', value === 'no' ? 'no' : 'yes')
+                  }
+                  className="!flex-row flex-wrap !gap-x-6 !gap-y-0"
+                >
+                  <RadioGroupItem value="yes" label={t('yes')} />
+                  <RadioGroupItem value="no" label={t('no')} />
+                </RadioGroup>
+              )}
+            </Field>
+            {twoMakers && (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <Field
+                  label={label('mounted_brand', t('eqFormMountedBrand'))}
+                  name="mounted_brand"
+                  error={errorOf('mounted_brand')}
+                >
+                  {(control) => (
+                    <AsyncSearchSelect
+                      {...control}
+                      className={has('mounted_brand') ? CHANGED_RING : undefined}
+                      value={form.mounted_brand}
+                      selectedOption={
+                        form.mounted_brand
+                          ? {
+                              value: form.mounted_brand,
+                              label: form.mounted_brand,
+                            }
+                          : null
+                      }
+                      onChange={(value) => set('mounted_brand', value)}
+                      loadOptions={loadEquipmentBrandOptions}
+                      placeholder={t('eqBrandSelect')}
+                      createLabel={t('eqBrandAddNew')}
+                      alwaysShowCreate
+                      onCreate={(query) =>
+                        setBrandDialog({ name: query, field: 'mounted_brand' })
+                      }
+                    />
+                  )}
+                </Field>
+                <Field
+                  label={label('mounted_model', t('eqFormMountedModel'))}
+                  name="mounted_model"
+                >
+                  {(control) => (
+                    <Input
+                      {...control}
+                      className={tint('mounted_model')}
+                      placeholder={t('modelPlaceholder')}
+                      value={form.mounted_model}
+                      onChange={(event) =>
+                        set('mounted_model', event.target.value)
+                      }
+                    />
+                  )}
+                </Field>
+              </div>
+            )}
+          </div>
           <Field
             label={label('serial_number', t('serialNumber'))}
             name="serial_number"
@@ -560,7 +654,7 @@ export function EquipmentFormCards({
           if (!open) setBrandDialog(null)
         }}
         initialName={brandDialog?.name ?? ''}
-        onCreated={(name) => set('brand', name)}
+        onCreated={(name) => set(brandDialog?.field ?? 'brand', name)}
       />
     </>
   )

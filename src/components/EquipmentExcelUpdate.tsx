@@ -78,7 +78,7 @@ export function EquipmentExcelUpdate({
           .select(
             // wave 20: the derived state (computed fields, migration 0125)
             // is written as a read-only column; the upload ignores it.
-            'id,code,type,plate_number,ownership_status,project_id,lessor_id,brand,model,manufacture_year,chassis_number,serial_number,saso_registration_number,registration_type,qr_value,last_maintenance_date,registration_expiry,insurance_expiry,is_active,status,master_data_complete,numbering_status,created_at,updated_at,equipment_state,equipment_is_new,project:projects(id,name_ar,name_en),lessor:lessors(id,name)',
+            'id,code,type,plate_number,ownership_status,project_id,lessor_id,brand,model,mounted_brand,mounted_model,manufacture_year,chassis_number,serial_number,saso_registration_number,registration_type,qr_value,last_maintenance_date,registration_expiry,insurance_expiry,is_active,status,master_data_complete,numbering_status,created_at,updated_at,equipment_state,equipment_is_new,project:projects(id,name_ar,name_en),lessor:lessors(id,name)',
           )
           .order('code')
           .range(from, from + 499)

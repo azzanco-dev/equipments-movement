@@ -136,6 +136,10 @@ export interface Equipment {
    *  so a row read by a select list without them keeps compiling. */
   serial_number?: string | null
   saso_registration_number?: string | null
+  /** «الشركة المصنعة للمعدة» / «طراز المعدة» (migration 0269): the
+   *  equipment mounted on the vehicle when its maker differs. */
+  mounted_brand?: string | null
+  mounted_model?: string | null
   registration_type: RegistrationType | null
   qr_value: string
   last_maintenance_date: string | null

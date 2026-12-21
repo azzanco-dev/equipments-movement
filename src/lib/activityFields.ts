@@ -29,6 +29,8 @@ export const EQUIPMENT_AUDIT_FIELDS: readonly {
   { key: 'project_id', label: 'project' },
   { key: 'brand', label: 'brand' },
   { key: 'model', label: 'model' },
+  { key: 'mounted_brand', label: 'eqFormMountedBrand' },
+  { key: 'mounted_model', label: 'eqFormMountedModel' },
   { key: 'manufacture_year', label: 'manufactureYear' },
   // 0264 (owner 2026-12-20)
   { key: 'serial_number', label: 'serialNumber' },

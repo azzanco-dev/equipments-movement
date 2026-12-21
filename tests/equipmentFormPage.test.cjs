@@ -257,7 +257,12 @@ test('the form of 2026-12-21: «التعريف» as two cards, the plate like th
   assert.match(cards, /<RadioCardGroup[\s\S]*?value="numbered"[\s\S]*?eqFormHasPlateHint[\s\S]*?value="unnumbered"[\s\S]*?eqFormNoPlateHint[\s\S]*?<\/RadioCardGroup>/)
   assert.match(cards, /RectangleEllipsis/)
   assert.match(cards, /ScanBarcode/)
-  assert.doesNotMatch(cards, /RadioGroupItem/)
+  // the older radio list of «التعريف» is gone (the yes / no question of 0269
+  // further down is a RadioGroup of its own)
+  assert.doesNotMatch(
+    cards.slice(cards.indexOf("t('eqFormIdentification')"), cards.indexOf("t('eqFormSpecsTitle')")),
+    /RadioGroupItem/,
+  )
   assert.match(cards, /<PlateNumberInput\s+\{\.\.\.control\}\s+hideHint\s+look="real"/)
   const plate = cards.indexOf('name="plate_number"')
   const chassis = cards.indexOf('name="chassis_number"')

@@ -121,6 +121,10 @@ export function downloadEquipmentUpdateWorkbook(
               : t('ownershipExternalSupplier'),
     [t('brand')]: item.brand ?? '',
     [t('model')]: item.model ?? '',
+    // 0269: the equipment's own maker and model when they differ from the
+    // vehicle's. Informational only: the upload never reads them back.
+    [t('eqFormMountedBrand')]: item.mounted_brand ?? '',
+    [t('eqFormMountedModel')]: item.mounted_model ?? '',
     [t('manufactureYear')]: item.manufacture_year ?? '',
     [t('chassisNumber')]: item.chassis_number ?? '',
     [t('serialNumber')]: item.serial_number ?? '',
@@ -146,7 +150,7 @@ export function downloadEquipmentUpdateWorkbook(
   dataSheet['!cols'] = [
     { hidden: true },
     { hidden: true },
-    ...Array.from({ length: 18 }, () => ({ wch: 20 })),
+    ...Array.from({ length: 20 }, () => ({ wch: 20 })),
   ]
   const instructions = XLSX.utils.aoa_to_sheet([
     [t('equipmentUpdateInstructions')],
