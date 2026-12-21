@@ -5187,10 +5187,10 @@ export const translations = {
     eqPhotoSlotsTitle: 'الصور الاساسية',
     eqPhotoSlotsCount: '{count} من 8',
     eqPhotoOthersTitle: 'صور اخرى',
-    eqPhotoKindRight: 'اليمين',
-    eqPhotoKindLeft: 'اليسار',
-    eqPhotoKindFront: 'الامام',
-    eqPhotoKindBack: 'الخلف',
+    eqPhotoKindRight: 'من اليمين',
+    eqPhotoKindLeft: 'من اليسار',
+    eqPhotoKindFront: 'من الامام',
+    eqPhotoKindBack: 'من الخلف',
     eqPhotoKindPlate: 'اللوحة المعدنية (بليته)',
     eqPhotoKindChassis: 'رقم الهيكل',
     eqPhotoKindDashboard: 'الطبلون',
@@ -5213,7 +5213,7 @@ export const translations = {
     eqPhotoNamedToast: 'نُقلت الصورة لخانة «{name}»',
     eqPhotoOldNotice: 'صورك الحالية تحت «صور اخرى». اختر «تسمية الصورة» من خياراتها لتنقلها لخانتها.',
     eqPhotoErrKindTaken: 'الخانة فيها صورة، حدث الصفحة.',
-    eqPhotoErrCoverFront: 'صورة «الامام» هي الرئيسية.',
+    eqPhotoErrCoverFront: 'صورة «من الامام» هي الرئيسية.',
     // equipment-photos — end
     // alazani-card-0252 — start (migration 0252, owner 2026-12-16, the approved Figma «الزيارات»)
     cardVisitsTitle: 'الزيارات',

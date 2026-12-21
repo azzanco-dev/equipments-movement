@@ -29,7 +29,8 @@ const FRAME =
 
 /**
  * One photo of the «الصور» tab: a named slot or a photo of «صور اخرى». The
- * photo is shown whole (`object-contain`, evidence is never cropped), «الرئيسية»
+ * photo fills the tile (`object-cover`, owner 2026-12-21 «وخليه OBJECT COVER»;
+ * the viewer and the download keep it whole), «الرئيسية»
  * on the cover, «...» for its menu, then its name and date under it. An empty
  * slot is a dashed button that opens the picker for that slot.
  */
@@ -71,7 +72,7 @@ export function PhotoTile({
             src={photo.url}
             alt={label ?? photo.file_name}
             loading="lazy"
-            className="h-full w-full object-contain"
+            className="h-full w-full object-cover"
           />
         ) : (
           <span className="flex h-full items-center justify-center text-muted">
@@ -166,9 +167,14 @@ export function PhotoTile({
       </div>
       {(label || photo) && (
         <div className="flex min-w-0 items-baseline justify-between gap-2 max-sm:flex-col max-sm:items-start max-sm:gap-0">
-          {/* pe-1: the tail of a final «ر» or «م» hangs past the word's box in
-              RTL; without room `truncate` clipped it (owner 2026-12-21). */}
-          {label && <span className="truncate pe-1 text-[13px] font-medium">{label}</span>}
+          {/* The tail of a final «ر» hangs past the end of the word's box (the
+              left in RTL), and the box is only as wide as the word, so a clip
+              there ate it («حرف الراء ماكول منه», owner 2026-12-21). `pe-1`
+              gives it room inside the clip; `truncate-safe` keeps the room
+              below the line for the descenders. */}
+          {label && (
+            <span className="truncate-safe pe-1 text-[13px] font-medium">{label}</span>
+          )}
           {photo && (
             <span className="shrink-0 text-[11px] text-muted">
               <bdi dir="ltr">{formatDate(saudiDateKey(photo.created_at))}</bdi>
