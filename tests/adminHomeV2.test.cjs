@@ -47,11 +47,13 @@ const BLOCKS = [
   'AttentionSection',
   'LatestMovementsCard',
   'WorkshopCard',
+  'AvailabilityCard',
   'AfaqyCard',
   'EntriesCard',
   'TopProjectsCard',
 ]
-// «التوفر حسب النوع» left the page (owner 2026-11-10, «خلاص شيل الجدول»).
+// «التوفر حسب النوع» left the page on 2026-11-10 («خلاص شيل الجدول») and is
+// back as it was since 2026-12-21 (owner «ابدا وعطني صورة»).
 const NEW_FILES = [
   'HomeBlock',
   'KpiStrip',
@@ -62,6 +64,7 @@ const NEW_FILES = [
   'LatestMovementsCard',
   'WorkshopCard',
   'AttentionSection',
+  'AvailabilityCard',
   'AfaqyCard',
   'EntriesCard',
 ]
@@ -79,18 +82,17 @@ test('the page composes the mockup blocks in order, three rows of three', () => 
   // Phone: one column; two from md; the mockup's three from xl.
   // Owner 2026-11-10 («قلل المسافات شوي»): gap-3.
   assert.match(screen, /const ROW = 'grid gap-3 md:grid-cols-2 xl:grid-cols-3'/)
-  assert.equal(screen.match(/<div className=\{ROW\}>/g).length, 2)
-  // The third row holds two blocks (Afaqy, the entries) since «خلاص شيل
-  // الجدول».
-  assert.match(screen, /const TWO_ROW = 'grid gap-3 md:grid-cols-2'/)
-  assert.match(screen, /<div className=\{TWO_ROW\}>\s*<AfaqyCard/)
-  assert.doesNotMatch(
+  assert.equal(screen.match(/<div className=\{ROW\}>/g).length, 3)
+  // The third row is three blocks again (availability by type, Afaqy, the
+  // entries) since 2026-12-21.
+  assert.doesNotMatch(screen, /TWO_ROW/)
+  assert.match(
     screen,
-    /AvailabilityCard|AvailabilitySection|'availability'/,
+    /<div className=\{ROW\}>\s*<AvailabilityCard onShowAll=\{\(\) => openPanel\('availability'\)\} \/>\s*<AfaqyCard/,
   )
-  assert.doesNotMatch(
+  assert.match(
     read('src', 'lib', 'adminHomeData.ts'),
-    /fetchAvailabilityByType/,
+    /\.rpc\('get_admin_availability_by_type', \{/,
   )
   // The projects chart alone across the width, under the in-place panels.
   assert.match(screen, /const FULL_ROW = 'grid gap-3'/)
@@ -118,6 +120,7 @@ test('the page composes the mockup blocks in order, three rows of three', () => 
 test('what a block cannot hold opens in place from its «عرض الكل»', () => {
   for (const [panel, element] of [
     ['fleet-tables', '<FleetStateSection'],
+    ['availability', '<AvailabilitySection />'],
     ['afaqy', '<AfaqySection onSelectEquipment={onSelectEquipment} />'],
   ]) {
     const call =

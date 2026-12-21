@@ -5,14 +5,14 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 ## Summary
 
 - Home v2, owner 2026-11-09 («اعتمد الرئيسية الي في ui-kit», variant «ب بمسافات الحالية»: the /ui-kit `HomeDashboardV2Mockup` on the earlier spacing; EM-252). Shown at `dashboard` to a shell holding `home.admin`.
-- Order: greeting; eight KPI tiles; fleet, «المتاحة الان», «الورشة حسب الغرض»; «يحتاج انتباهك», «اخر الحركات», «في الورشة الان»; Afaqy, daily entries and exits; last, across the width, «توزيع المعدات على المشاريع».
+- Order: greeting; eight KPI tiles; fleet, «المتاحة الان», «الورشة حسب الغرض»; «يحتاج انتباهك», «اخر الحركات», «في الورشة الان»; «التوفر حسب النوع», Afaqy, daily entries and exits; last, across the width, «توزيع المعدات على المشاريع».
 - Each block has its own read and failure state with a retry. The KPI strip, the fleet card, «يحتاج انتباهك», the workshop tab counts and the owners list under the workshop ring share ONE `get_admin_owner_state_matrix` snapshot over every owner.
 
 ## Owner rules in force
 
 - Spacing (2026-11-10, «قلل المسافات شوي»): page `space-y-3`, rows and strip `gap-3`, tiles and `HomeBlock` `p-3`, list rows `py-1.5`.
 - Every figure counts up (`CountUp`; 2026-10-29, «خليها counter»). A link is shown only when the shell opens its page. Charts: see `AGENTS.md` («Product and communication»).
-- What a block cannot hold opens IN PLACE under its row from «عرض الكل», closed by «تصغير»: the full fleet tables (from the workshop card) and the Afaqy section.
+- What a block cannot hold opens IN PLACE under its row from «عرض الكل», closed by «تصغير»: the full fleet tables (from the workshop card), the full «التوفر حسب النوع» table and the Afaqy section.
 - Greeting: «صباح الخير، X» / «مساء الخير، X», bold, by Saudi time; 22 / 24 px with less room above it, no date under it (2026-11-08, «صغّر خط التحية», «شيل التاريخ تحت مساء الخير»). The field homes keep «اهلا».
 - KPI strip: Al-Azani ONLY (2026-11-10, «خلي الارقام الي فوق تخص العزاني فقط»); the fleet tile's chip says «العزاني». The «بدون PO» tile is gone («شيل بدون PO من فوق»); «غير مصنفة» is the eighth tile. «وقوف» is the program's word (the mockup said «انتظار»).
 - A tile without a daily series shows the share bar of its figure, never an invented trend. A failed entries read fails only «دخول اليوم».
@@ -26,6 +26,7 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 - Left «يحتاج انتباهك» on 2026-11-10 and stay out: workshop without a purpose, units without a PO, POs needing prices, the Afaqy signal, long out-of-service units.
 - «اخر الحركات» sits beside the workshop card (2026-11-10, «اخر الحركات جنب الورشة»): the latest 7 movements by `(recorded_at, id)` desc.
 - «في الورشة الان» (2026-11-10, «جدول الورشة تحت شيل الموردين، وخلي التابات حسب التصنيف»): tabs by purpose (صيانة default, وقوف, خارج الخدمة, غير مصنفة), no suppliers tab; six units per tab; its own owner filter (four owners, Al-Azani default). A unit nested in an open project visit shows «تابعة لمشروع {project}»; a row opens its open workshop entry.
+- «التوفر حسب النوع» is back as it was (owner 2026-12-21, «ابدا وعطني صورة»; taken out on 2026-11-10 with «بيانات التوفر حسب النوع غير دقيقة» → «خلاص شيل الجدول»): first block of the third row. `AvailabilityCard` draws the six types with the most units, each a bar split into on projects / the workshop / available, with the available count and its share, and «باقي الانواع ({count})»; its own owner filter (the home's three owners, Al-Azani default). «عرض الكل» opens `AvailabilitySection`: type, «داخل المشاريع», «في الورشة», «متاح», «الاجمالي», a server-side type search and 20 types a page. The workshop is ONE figure, not split by purpose. What he found inaccurate in November was not established; on 2026-12-21 the Al-Azani types summed to the state totals (266 units).
 - Afaqy card (only with `equipment.location.view`): the four figures, the state bar, and tabs «غير متصلة» / «بدون اشارة» (2026-11-10, «اضف البيانات الي كان في الجداول القديمة»), up to 30 rows in a 220 px box.
 - Entries chart: entries and exits always both drawn; period «اخر 30 يوم» / «اخر 12 شهر» (default) / «اخر 5 سنوات» in `?flow=`; owner filter Al-Azani, F and B only (EM-199, 2026-09-29: Takween and «مالك اخر» are never aggregated there), Al-Azani by default.
 - «توزيع المعدات على المشاريع» is last, across the width (2026-11-10, «المسمى مو كويس غيره وخلي الجدول تحت اخر شي»): the twelve largest projects as bars, the rest as «باقي المشاريع ({projects}): {count} معدة».
@@ -43,12 +44,13 @@ Population of every state figure: `admin_equipment_state` rows with `is_active A
 | دخول اليوم | `entry_exit_logs` entries of the Saudi today, both contexts, any Al-Azani unit; chip = exits; bars = 14 days | `get_admin_entries_series` (0156) |
 | Entries chart | Same rule over 30 days / 12 months; years via `get_admin_entries_yearly` (0156), not by raising the 400-day cap | same |
 | اوامر شراء بانتظار الاعتماد | `supplier_pos` with `approval_status = 'draft'` and `unpriced_count = 0`, no open / closed filter | head count; `unpriced_count(supplier_pos)` (0138) |
+| التوفر حسب النوع | The same population grouped by `type`: `inside_site`, the four workshop states together, `available`, the total; largest type first | `get_admin_availability_by_type` (0156) over `admin_equipment_state` |
 | توزيع المعدات على المشاريع | Open SITE visits of `movement_visits` (0198), one read capped at 2000, grouped by project; a visit without a project left out | `fetchOpenProjectVisits`, `topProjects` |
 
 ## Database
 
 - Every home function is `SECURITY INVOKER`, gated by `has_permission('home.admin')` (`admin or monitor role required`, 42501). Owner arrays pass `admin_home_owner_filter` (0095): empty means every owner, an unknown value raises.
-- Kept in the database, not read by the home: `get_admin_availability_by_type`, `get_admin_supplier_site_counts` (0161).
+- Kept in the database, not read by the home: `get_admin_supplier_site_counts` (0161).
 
 ## Not built, deferred, open
 
@@ -60,5 +62,5 @@ Population of every state figure: `admin_equipment_state` rows with `is_active A
 ## Replaced
 
 - The 2026-10-29 home (owner boxes, «حالات المتبقي», split fleet tables, two donuts, line chart); its /ui-kit mockups `HomeRedesignMockup` and `DenseDashboardMockup` stay as history.
-- `OwnerTotalsSection`, `FleetDonutSection`, `EntriesFlowSection`, `AvailabilityCard` / `AvailabilitySection` («التوفر حسب النوع», removed 2026-11-10, «خلاص شيل الجدول»), `src/lib/cardsAwaitingEnd.ts`: removed; names remain in comments and tests. `parseAvailabilityRows` / `parseAvailabilityPage` stay in `adminHomeStats.ts`.
+- `OwnerTotalsSection`, `FleetDonutSection`, `EntriesFlowSection`, `src/lib/cardsAwaitingEnd.ts`: removed; names remain in comments and tests.
 - The workshop-by-purpose lines «خارج الخدمة اكثر من 30 يوم» and «متاحة للملاك المختارين» (gone 2026-11-26).
