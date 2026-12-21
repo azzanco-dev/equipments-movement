@@ -497,21 +497,20 @@ test('the state line reads like the owner examples', () => {
   assert.equal(state.equipmentStateText(t, 'working'), 'تعمل')
   assert.equal(state.equipmentStateText(t, 'available'), 'متاحة')
   assert.equal(state.equipmentStateText(t, 'available', true), 'متاحة · جديدة')
-  assert.equal(state.equipmentStateText(t, 'parking'), 'في الورشة · وقوف')
-  assert.equal(
-    state.equipmentStateText(t, 'out_of_service'),
-    'في الورشة · خارج الخدمة',
-  )
-  assert.equal(
-    state.equipmentStateText(t, 'unclassified'),
-    'في الورشة · غير مصنفة',
-  )
+  // Owner 2026-12-21: the purpose alone; «في الورشة» only while the stay
+  // has no purpose yet.
+  assert.equal(state.equipmentStateText(t, 'maintenance'), 'صيانة')
+  assert.equal(state.equipmentStateText(t, 'parking'), 'وقوف')
+  assert.equal(state.equipmentStateText(t, 'out_of_service'), 'خارج الخدمة')
+  assert.equal(state.equipmentStateText(t, 'unclassified'), 'في الورشة')
   assert.equal(state.equipmentStateText(t, null), '—')
   const en = (key) => translations.en[key]
   assert.equal(
     state.equipmentStateText(en, 'available', true),
     'Available · New',
   )
+  assert.equal(state.equipmentStateText(en, 'maintenance'), 'Maintenance')
+  assert.equal(state.equipmentStateText(en, 'unclassified'), 'In the workshop')
   assert.equal(state.equipmentStateTone('out_of_service'), 'danger')
   assert.equal(state.workshopPurposeTone('out_of_service'), 'danger')
   assert.equal(state.equipmentStateTone('working'), 'success')

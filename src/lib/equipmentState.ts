@@ -181,8 +181,12 @@ export function equipmentStateTone(state: EquipmentState): BadgeTone {
 }
 
 /**
- * The one state line: «تعمل», «متاحة», «متاحة · جديدة», «في الورشة · وقوف».
- * `null` (an unknown or missing state) is a dash.
+ * The one state line: «تعمل», «متاحة», «متاحة · جديدة», and inside the
+ * workshop the purpose ALONE («صيانة», «وقوف», «خارج الخدمة») — the words
+ * «في الورشة» are written only for a stay with no purpose yet (owner
+ * 2026-12-21, «يكفي الحالة واذا مافي حالة يكون in the workshop»; before it
+ * every workshop state read «في الورشة · وقوف»). `null` (an unknown or
+ * missing state) is a dash.
  */
 export function equipmentStateText(
   t: (key: TranslationKey) => string,
@@ -190,9 +194,8 @@ export function equipmentStateText(
   isNew?: boolean | null,
 ): string {
   if (!state) return '—'
+  if (state === 'unclassified') return t('equipmentStateInWorkshop')
   const label = t(EQUIPMENT_STATE_LABEL_KEYS[state])
-  if (isWorkshopState(state))
-    return `${t('equipmentStateInWorkshop')} · ${label}`
   if (state === 'available' && isNew)
     return `${label} · ${t('equipmentStateNew')}`
   return label

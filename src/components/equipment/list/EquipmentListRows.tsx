@@ -126,8 +126,8 @@ function TypeLine({
   )
 }
 
-/** A long state («في الورشة · خارج الخدمة», the English labels) wraps inside
- *  its column instead of running over the owner beside it. */
+/** A state too long for its column wraps inside it instead of running over
+ *  the owner beside it. */
 const STATE_WRAP = 'max-w-full !shrink !whitespace-normal'
 
 function StateCell({ row, wrap }: { row: Equipment; wrap?: boolean }) {

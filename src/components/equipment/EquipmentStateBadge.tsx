@@ -8,7 +8,8 @@ import {
 
 /**
  * wave 20 (migration 0125): the one equipment state as the shared `Badge`,
- * e.g. «تعمل», «متاحة», «في الورشة · وقوف». The tone comes from
+ * e.g. «تعمل», «متاحة», «وقوف», and «في الورشة» for a workshop stay with no
+ * purpose yet (owner 2026-12-21). The tone comes from
  * `equipmentStateTone` (tokens only); an unknown or missing state is a muted
  * dash rather than a guess. The «جديدة» mark is NOT part of the state since
  * 2026-10-14 (owner decision): `EquipmentNewBadge` shows it next to the code.
