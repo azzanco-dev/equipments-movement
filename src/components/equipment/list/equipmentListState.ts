@@ -40,6 +40,39 @@ export const DEFAULT_STATUS_FILTER: ListFilter = {
   value: 'active',
 }
 
+// ------------------------------------------- the role «مسؤول المعدات»
+/**
+ * Owner 2026-12-21: «اضف فلتر افتراضي لصفحة المعدات لدور مسؤول المعدات
+ * ويكون على العزاني F B فقط». A user whose assigned role is
+ * `equipment_officer` («مسؤول المعدات», seeded by 0126) opens the list on
+ * these three owners, beside the active status. It is a default, not a
+ * restriction: the drivers list's way (`listFilterState.ts`) — it applies
+ * only without a `filters` URL parameter, shows in the owner select, and once
+ * changed the URL keeps the user's own list. Any other role, an unknown one,
+ * a missing one or a failed role load gets no owner default.
+ */
+export const EQUIPMENT_OFFICER_ROLE = 'equipment_officer'
+export const EQUIPMENT_OFFICER_OWNERS: readonly OwnershipStatus[] = [
+  'alazani',
+  'third_party_f',
+  'third_party_partnership_b',
+]
+export const DEFAULT_OFFICER_OWNER_FILTER: ListFilter = {
+  id: 'default-owner-equipment-officer',
+  field: OWNER_FILTER_KEY,
+  operator: 'in',
+  value: EQUIPMENT_OFFICER_OWNERS.join(','),
+}
+
+/** A fresh visit's filters for the signed-in user's role key. */
+export function equipmentListDefaultFilters(
+  roleKey: string | null | undefined,
+): ListFilter[] {
+  return roleKey === EQUIPMENT_OFFICER_ROLE
+    ? [DEFAULT_OFFICER_OWNER_FILTER, DEFAULT_STATUS_FILTER]
+    : [DEFAULT_STATUS_FILTER]
+}
+
 // ---------------------------------------------------------------- «جديدة»
 export const NEW_FILTER_KEY = 'equipment_is_new'
 
@@ -166,12 +199,18 @@ export function writeEquipmentListFilters(
   return out
 }
 
-/** Whether anything differs from a fresh visit (the clear button shows). */
+/** Whether anything differs from a fresh visit (the clear button shows);
+ *  `freshOwners` are the owners of the user's default (none but for
+ *  «مسؤول المعدات»), compared as a set. */
 export function equipmentListFiltersActive(
   values: EquipmentListFilterValues,
+  freshOwners: readonly OwnershipStatus[] = [],
 ): boolean {
+  const sameOwners =
+    values.owners.length === freshOwners.length &&
+    freshOwners.every((owner) => values.owners.includes(owner))
   return (
-    values.owners.length > 0 ||
+    !sameOwners ||
     values.suppliers.length > 0 ||
     values.status !== 'active' ||
     values.state !== null ||

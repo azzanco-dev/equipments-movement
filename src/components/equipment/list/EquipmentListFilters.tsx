@@ -108,6 +108,8 @@ export interface EquipmentListFiltersProps {
   onChange: (next: EquipmentListFilterValues) => void
   /** Clears every filter back to a fresh visit (the defaults). */
   onClear: () => void
+  /** The owners of a fresh visit for this user (the role default). */
+  freshOwners?: readonly OwnershipStatus[]
   search: ReactNode
   /** How many units each state choice holds under the other filters
    *  (undefined while loading or after a failed count: no number shown). */
@@ -124,6 +126,7 @@ export function EquipmentListFilters({
   value,
   onChange,
   onClear,
+  freshOwners = [],
   search,
   stateCounts,
   supplierOptions,
@@ -264,7 +267,7 @@ export function EquipmentListFilters({
           />
         </div>
 
-        {equipmentListFiltersActive(value) && (
+        {equipmentListFiltersActive(value, freshOwners) && (
           // a small X so the row keeps to one line; its name on hover
           <IconButton
             variant="ghost"

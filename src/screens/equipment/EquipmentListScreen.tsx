@@ -22,6 +22,7 @@ import {
   STATE_CHOICES,
   STATE_CHOICE_VALUES,
   equipmentEditHref,
+  equipmentListDefaultFilters,
   readEquipmentListFilters,
   withoutStateFilter,
   writeEquipmentListFilters,
@@ -82,7 +83,22 @@ export function EquipmentListScreen(_props: EquipmentListScreenProps = {}) {
   // The documents column (0216); `can` is false while the permissions load.
   const canViewDocs = permissions.can('equipment.documents.view')
   const editId = useSearchParams().get('edit')
-  const list = useDataListState(equipmentListConfig)
+  // The defaults of a fresh visit follow the user's role (owner 2026-12-21:
+  // «مسؤول المعدات» opens on العزاني, F and B); nothing while the role loads
+  // or when it failed to load.
+  const roleKey = permissions.assignedRole?.key ?? null
+  const listConfig = useMemo(
+    () => ({
+      ...equipmentListConfig,
+      defaultFilters: equipmentListDefaultFilters(roleKey),
+    }),
+    [roleKey],
+  )
+  const freshOwners = useMemo(
+    () => readEquipmentListFilters(listConfig.defaultFilters).owners,
+    [listConfig],
+  )
+  const list = useDataListState(listConfig)
   const [equipment, setEquipment] = useState<Equipment[]>([])
   // Rows found through a previous code only (EM-196), for the «رقم سابق»
   // badge.
@@ -309,9 +325,10 @@ export function EquipmentListScreen(_props: EquipmentListScreenProps = {}) {
       <EquipmentListFilters
         value={values}
         onChange={(next) => list.setFilters(writeEquipmentListFilters(next))}
+        freshOwners={freshOwners}
         onClear={() => {
           setSupplierOptions([])
-          list.setFilters([...(equipmentListConfig.defaultFilters ?? [])])
+          list.setFilters([...listConfig.defaultFilters])
         }}
         search={
           <SearchInput

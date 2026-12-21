@@ -152,7 +152,9 @@ test('the config: the supplier filter follows «مالك اخر», «نشطة» 
 
 test('the screen keeps the server-side list, the imports and the gates', () => {
   const screen = read(SCREEN)
-  assert.match(screen, /useDataListState\(equipmentListConfig\)/)
+  // the shared list state over the config, its defaults keyed to the role (2026-12-21)
+  assert.match(screen, /\.\.\.equipmentListConfig,\s+defaultFilters: equipmentListDefaultFilters\(roleKey\)/)
+  assert.match(screen, /useDataListState\(listConfig\)/)
   assert.match(
     screen,
     /buildSearchFilter\(\s*equipmentListConfig\.searchFields,\s*list\.search,?\s*\)/,
@@ -276,4 +278,44 @@ test('the copy lives in its own block, Arabic without hamza forms', () => {
     [...block.matchAll(/^\s+(eqList\w+):/gm)].map((m) => m[1])
   assert.deepEqual(keys(ar), keys(en))
   assert.ok(keys(ar).length > 20)
+})
+
+test('«مسؤول المعدات» opens on العزاني, F and B; other roles as before (owner 2026-12-21)', () => {
+  // «اضف فلتر افتراضي لصفحة المعدات لدور مسؤول المعدات ويكون على العزاني F B فقط»
+  const officer = plain(state.equipmentListDefaultFilters('equipment_officer'))
+  assert.deepEqual(officer, [
+    {
+      id: 'default-owner-equipment-officer',
+      field: 'ownership_status',
+      operator: 'in',
+      value: 'alazani,third_party_f,third_party_partnership_b',
+    },
+    plain(state.DEFAULT_STATUS_FILTER),
+  ])
+  // every other role, an unknown or a missing one: the active status only
+  for (const role of ['admin', 'monitor', 'takween_company', 'EQUIPMENT_OFFICER', '', null, undefined])
+    assert.deepEqual(plain(state.equipmentListDefaultFilters(role)), [plain(state.DEFAULT_STATUS_FILTER)], String(role))
+
+  // the default reads as three ticked owners; at it the clear button hides,
+  // a changed owner set (or none) shows it
+  const fresh = state.readEquipmentListFilters(officer)
+  assert.deepEqual(plain(fresh.owners), ['alazani', 'third_party_f', 'third_party_partnership_b'])
+  assert.equal(fresh.status, 'active')
+  const owners = state.EQUIPMENT_OFFICER_OWNERS
+  assert.equal(state.equipmentListFiltersActive(fresh, owners), false)
+  assert.equal(state.equipmentListFiltersActive({ ...fresh, owners: ['third_party_f', 'alazani', 'third_party_partnership_b'] }, owners), false)
+  assert.equal(state.equipmentListFiltersActive({ ...fresh, owners: ['alazani'] }, owners), true)
+  assert.equal(state.equipmentListFiltersActive({ ...fresh, owners: [] }, owners), true)
+  assert.equal(state.equipmentListFiltersActive({ ...fresh, owners: [...owners, 'takween'] }, owners), true)
+  // a user without the default: no owner = nothing to clear, as before
+  assert.equal(state.equipmentListFiltersActive({ ...fresh, owners: [] }), false)
+
+  // the screen keys the defaults to the assigned role and clears back to them
+  const screen = read(SCREEN)
+  assert.match(screen, /const roleKey = permissions\.assignedRole\?\.key \?\? null/)
+  assert.match(screen, /defaultFilters: equipmentListDefaultFilters\(roleKey\)/)
+  assert.match(screen, /const list = useDataListState\(listConfig\)/)
+  assert.match(screen, /list\.setFilters\(\[\.\.\.listConfig\.defaultFilters\]\)/)
+  assert.match(screen, /freshOwners=\{freshOwners\}/)
+  assert.match(read(FILTERS), /equipmentListFiltersActive\(value, freshOwners\)/)
 })
