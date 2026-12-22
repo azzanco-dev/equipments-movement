@@ -239,6 +239,21 @@ test('a row of the table expands on its units, read when it opens', () => {
   )
 })
 
+// Owner 2026-12-22, «خلي التصنيفات الاساسية تكون بالانقليزي»: the English
+// name in both interface languages, isolated in its line, as stored.
+test('the card and the table show the English category names', () => {
+  for (const file of ['AvailabilityCard.tsx', 'AvailabilitySection.tsx']) {
+    const source = home(file)
+    assert.match(
+      source,
+      /const category = availabilityCategoryName\(row\)/,
+      file,
+    )
+    assert.match(source, /category \? <bdi>\{category\}<\/bdi> :/, file)
+    assert.doesNotMatch(source, /localizedName|uppercase|tracking-/, file)
+  }
+})
+
 test('the new keys exist in both languages, the Arabic without hamza forms', () => {
   const source = read('src', 'i18n', 'translations.ts')
   const keys = [

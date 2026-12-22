@@ -285,6 +285,20 @@ test('parseAvailabilityCategoryRows reads a category row and «بدون تصني
   assert.deepEqual(plain(admin.parseAvailabilityCategoryRows('nope')), [])
 })
 
+// Owner 2026-12-22, «خلي التصنيفات الاساسية تكون بالانقليزي».
+test('a category shows its English name, the Arabic one only without it', () => {
+  const name = admin.availabilityCategoryName
+  assert.equal(
+    name({ categoryId: 'c1', nameAr: 'رافعات', nameEn: 'Cranes' }),
+    'Cranes',
+  )
+  assert.equal(
+    name({ categoryId: 'c1', nameAr: 'رافعات', nameEn: '  ' }),
+    'رافعات',
+  )
+  assert.equal(name({ categoryId: null, nameAr: '', nameEn: '' }), null)
+})
+
 test('the category page carries the database total, not the page length', () => {
   const page = admin.parseAvailabilityCategoryPage([
     { category_id: 'c1', name_ar: 'رافعات', total: 77, total_count: 10 },

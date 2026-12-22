@@ -680,6 +680,22 @@ export function availabilityCategoryKey(row: {
   return row.categoryId ?? 'none'
 }
 
+/**
+ * The name a category row shows (owner 2026-12-22, «خلي التصنيفات الاساسية
+ * تكون بالانقليزي»): its ENGLISH name in both interface languages, as the
+ * types under it read in English; the Arabic name only when a category has
+ * no English one. `null` for «بدون تصنيف», an interface word the screen
+ * translates.
+ */
+export function availabilityCategoryName(row: {
+  categoryId: string | null
+  nameAr: string
+  nameEn: string
+}): string | null {
+  if (!row.categoryId) return null
+  return row.nameEn.trim() || row.nameAr.trim() || null
+}
+
 export function parseAvailabilityCategoryRows(
   source: unknown,
 ): AvailabilityCategoryRow[] {

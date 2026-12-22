@@ -7,11 +7,11 @@ import { fetchAvailabilityByCategory } from '@/lib/adminHomeData'
 import {
   DEFAULT_HOME_OWNERS,
   availabilityCategoryKey,
+  availabilityCategoryName,
   type AdminHomeOwner,
   type FleetStateCounts,
 } from '@/lib/adminHomeStats'
 import { sharePercent } from '@/lib/adminHomeV2'
-import { localizedName } from '@/lib/localizedName'
 import { HomeBlock, ViewAllAction } from './HomeBlock'
 import { BarRowsSkeleton } from './HomeSkeletons'
 import { OwnerFilter } from './OwnerFilter'
@@ -47,7 +47,7 @@ export function AvailabilityCard({
 }: {
   onOpen: (owners: AdminHomeOwner[], openKey: string | null) => void
 }) {
-  const { t, lang } = useI18n()
+  const { t } = useI18n()
   const [owners, setOwners] = useState<AdminHomeOwner[]>(DEFAULT_HOME_OWNERS)
   const load = useCallback(
     (signal: AbortSignal) =>
@@ -94,9 +94,8 @@ export function AvailabilityCard({
         >
           <ul className="space-y-1.5">
             {rows.map((row) => {
-              const name = row.categoryId
-                ? localizedName(lang, row.nameAr, row.nameEn)
-                : t('adminHomeNoCategory')
+              const category = availabilityCategoryName(row)
+              const name = category ?? t('adminHomeNoCategory')
               return (
                 <li key={availabilityCategoryKey(row)}>
                   <button
@@ -106,7 +105,7 @@ export function AvailabilityCard({
                     className="group -mx-1 flex w-[calc(100%+0.5rem)] items-center gap-2 rounded-md px-1 py-0.5 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
                   >
                     <span className="truncate-safe w-28 shrink-0 text-start underline-offset-4 group-hover:underline sm:w-32">
-                      {name}
+                      {category ? <bdi>{category}</bdi> : name}
                     </span>
                     <span
                       role="img"

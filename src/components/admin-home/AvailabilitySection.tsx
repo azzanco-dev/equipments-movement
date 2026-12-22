@@ -7,11 +7,11 @@ import { fetchAvailabilityByCategory } from '@/lib/adminHomeData'
 import {
   DEFAULT_HOME_OWNERS,
   availabilityCategoryKey,
+  availabilityCategoryName,
   type AdminHomeOwner,
   type AvailabilityCategoryRow,
   type FleetStateCounts,
 } from '@/lib/adminHomeStats'
-import { localizedName } from '@/lib/localizedName'
 import { AdminHomeSection } from './AdminHomeSection'
 import { CategoryUnitsPanel } from './CategoryUnitsPanel'
 import { OwnerFilter } from './OwnerFilter'
@@ -49,7 +49,7 @@ export function AvailabilitySection({
   openKey?: string | null
   onSelectEquipment?: (id: string) => void
 }) {
-  const { t, lang } = useI18n()
+  const { t } = useI18n()
   const [owners, setOwners] = useState<AdminHomeOwner[]>(initialOwners)
   // `input` is what the user typed; `search` is what the database was asked
   // for, so the box never lags behind the keyboard.
@@ -115,13 +115,15 @@ export function AvailabilitySection({
     {
       key: 'category',
       header: t('adminHomeColCategory'),
-      cell: (row) => (
-        <span className="font-medium">
-          {row.categoryId
-            ? localizedName(lang, row.nameAr, row.nameEn)
-            : t('adminHomeNoCategory')}
-        </span>
-      ),
+      // The English name, as stored (no case or spacing by code).
+      cell: (row) => {
+        const category = availabilityCategoryName(row)
+        return (
+          <span className="font-medium">
+            {category ? <bdi>{category}</bdi> : t('adminHomeNoCategory')}
+          </span>
+        )
+      },
     },
     metric('inside', t('adminHomeColInside'), 'insideSites'),
     metric('workshop', t('adminHomeColWorkshop'), 'inWorkshop', {
