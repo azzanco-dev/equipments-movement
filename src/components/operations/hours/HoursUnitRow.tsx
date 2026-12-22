@@ -6,6 +6,7 @@ import {
   Info,
   MessageSquareText,
   MoreHorizontal,
+  Plus,
   Receipt,
   RotateCcw,
   Truck,
@@ -251,6 +252,10 @@ export interface HoursUnitRowProps {
   foreman?: ForemanMark | null
   /** Marked for a moment after a search by equipment opened it. */
   highlighted?: boolean
+  /** «ربط مع عقد تاجير» in place of «بدون عقد تاجير» (owner 2026-12-22):
+   *  opens the rental contracts' link dialog for this unit; null = no
+   *  button (the user may not link, `sales.manage`). */
+  onLinkContract?: ((row: HoursSlotRow) => void) | null
   /** The multi-select; null = no checkbox (nothing the user may act on). */
   selection?: {
     checked: boolean
@@ -283,6 +288,7 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
     invoice = null,
     invoiceHref = null,
     foreman = null,
+    onLinkContract = null,
   } = props
   const { t, lang } = useI18n()
   const fieldId = useId()
@@ -747,6 +753,22 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
       )}
       <CopyButton value={row.client_po_number} what={t('copyWhatClientPo')} />
     </span>
+  ) : onLinkContract && !locked && row.card_rate_unit ? (
+    // Owner 2026-12-22 («وفي الساعات بدون عقد تأجير تصير زر صغير ربط مع
+    // عقد تأجير +»): the contracts page's link dialog for this unit. 28 px
+    // like the contract pill, 40 px on a phone; an invoiced month keeps the
+    // text, a busy row disables it.
+    <Button
+      size="sm"
+      variant="outline"
+      className="shrink-0 max-md:h-10"
+      icon={<Plus size={14} aria-hidden="true" />}
+      disabled={busy}
+      aria-label={t('opsHubLinkContractFor').replace('{code}', code)}
+      onClick={() => onLinkContract(row)}
+    >
+      {t('opsHubLinkContract')}
+    </Button>
   ) : (
     <span className="inline-flex items-center gap-1 text-xs text-warning">
       <Info size={13} aria-hidden="true" />

@@ -12,6 +12,7 @@ import {
   HoursProjectsList,
 } from '@/components/operations/hours/HoursProjectsList'
 import { HoursProjectPanelSkeleton } from '@/components/operations/hours/HoursSkeletons'
+import { LinkCardsToContractDialog } from '@/components/sales/LinkCardsToContractDialog'
 import { useHoursUnitSearch } from '@/components/operations/hours/useHoursUnitSearch'
 import { presetMonthKeys } from '@/components/sales/CardMonthPicker'
 import { useListRequest } from '@/components/data-list/useListRequest'
@@ -88,7 +89,13 @@ import {
   operationsHoursExportColumns,
   type HoursExportRow,
 } from '@/lib/operationsHoursExport'
-import { rentalUnitsWords } from '@/lib/rentalContracts'
+import {
+  linkableCardOf,
+  rentalLinkedMessage,
+  rentalUnitsWords,
+  type LinkCardsResult,
+  type LinkableCard,
+} from '@/lib/rentalContracts'
 import {
   SALE_RATE_UNIT_LABEL_KEYS,
   cardMonthErrorText,
@@ -332,6 +339,18 @@ function HoursHub() {
     setSaveError(null)
     loadRows()
   }, [loadRows])
+  // «ربط مع عقد تاجير» (owner 2026-12-22): the contracts page's own dialog
+  // (`LinkCardsToContractDialog`, `create_client_po` /
+  // `link_cards_to_client_po`, sales.manage) for ONE unit of the panel;
+  // after the link the units are re-read quietly (what was typed stays), so
+  // the row shows its contract and «الاضافي» opens when the contract has its
+  // figure.
+  const [linking, setLinking] = useState<LinkableCard[] | null>(null)
+  const onLinked = (result: LinkCardsResult) => {
+    setLinking(null)
+    toast({ title: rentalLinkedMessage(result.linked, lang), tone: 'success' })
+    loadRows(true, true)
+  }
   const sortKey = `${sort}:${direction}`
   const readSortKey = useRef(sortKey)
   useEffect(() => {
@@ -1017,6 +1036,16 @@ function HoursHub() {
       foremanOf={(row) =>
         row.month_id ? (foremanMarks.get(row.month_id) ?? null) : null
       }
+      onLinkContract={
+        canInvoice
+          ? (row) => {
+              // The card's price unit (NOT NULL on the card; the row offers
+              // no button without it).
+              const unit = row.card_rate_unit
+              if (unit) setLinking([linkableCardOf({ ...row, card_rate_unit: unit })])
+            }
+          : null
+      }
       invoiceHrefOf={(row) =>
         slotInvoiceable(row, canInvoice) ? invoiceHrefFor([row.month_id!]) : null
       }
@@ -1180,6 +1209,16 @@ function HoursHub() {
                 }
               : undefined
           }
+        />
+      )}
+      {canInvoice && linking && linking.length > 0 && (
+        <LinkCardsToContractDialog
+          open
+          onOpenChange={(next) => {
+            if (!next) setLinking(null)
+          }}
+          cards={linking}
+          onLinked={onLinked}
         />
       )}
       <HoursHoldDialog

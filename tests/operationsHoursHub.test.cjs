@@ -1024,3 +1024,50 @@ test('0273: the slots view of 0261 verbatim with six trailing columns', () => {
   assert.match(sql, /REVOKE ALL ON public\.sales_card_month_slots FROM PUBLIC, anon;\nGRANT SELECT ON public\.sales_card_month_slots TO authenticated;/)
   assert.match(sql.trimEnd(), /NOTIFY pgrst, 'reload schema';$/)
 })
+
+// «ربط مع عقد تاجير» (owner 2026-12-22, «وفي الساعات بدون عقد تأجير تصير زر
+// صغير ربط مع عقد تأجير +»): the contracts page's own dialog, sales.manage.
+test('a unit with no rental contract: the link button reuses the contracts dialog', () => {
+  const row = component('HoursUnitRow')
+  const contract = row.slice(
+    row.indexOf('const contract = row.client_po_number ?'),
+    row.indexOf('const entryLabel ='),
+  )
+  // The pill first, then the button for a user who may link (not on an
+  // invoiced month), else today's text.
+  assert.match(
+    contract,
+    /\) : onLinkContract && !locked && row\.card_rate_unit \? \([\s\S]*?<Button\s+size="sm"\s+variant="outline"\s+className="shrink-0 max-md:h-10"\s+icon=\{<Plus size=\{14\} aria-hidden="true" \/>\}\s+disabled=\{busy\}\s+aria-label=\{t\('opsHubLinkContractFor'\)\.replace\('\{code\}', code\)\}\s+onClick=\{\(\) => onLinkContract\(row\)\}\s+>\s+\{t\('opsHubLinkContract'\)\}\s+<\/Button>\s+\) : \(\s+<span className="inline-flex items-center gap-1 text-xs text-warning">\s+<Info size=\{13\} aria-hidden="true" \/>\s+\{t\('opsHubNoContract'\)\}/,
+  )
+  assert.match(row, /onLinkContract\?: \(\(row: HoursSlotRow\) => void\) \| null/)
+  assert.match(row, /onLinkContract = null,\n  \} = props/)
+  // The panel hands it to every row.
+  const panel = component('HoursProjectPanel')
+  assert.match(panel, /onLinkContract=\{onLinkContract\}/)
+  // The screen: sales.manage (canInvoice), the shared dialog with the row's
+  // card, a quiet re-read after the link and the contracts page's toast.
+  assert.match(SCREEN, /const canInvoice = can\('sales\.manage'\)/)
+  assert.match(
+    SCREEN,
+    /import \{ LinkCardsToContractDialog \} from '@\/components\/sales\/LinkCardsToContractDialog'/,
+  )
+  assert.match(
+    SCREEN,
+    /onLinkContract=\{\s+canInvoice\s+\? \(row\) => \{[\s\S]*?if \(unit\) setLinking\(\[linkableCardOf\(\{ \.\.\.row, card_rate_unit: unit \}\)\]\)\s+\}\s+: null\s+\}/,
+  )
+  assert.match(
+    SCREEN,
+    /\{canInvoice && linking && linking\.length > 0 && \(\s+<LinkCardsToContractDialog\s+open\s+onOpenChange=\{\(next\) => \{\s+if \(!next\) setLinking\(null\)\s+\}\}\s+cards=\{linking\}\s+onLinked=\{onLinked\}/,
+  )
+  assert.match(
+    SCREEN,
+    /const onLinked = \(result: LinkCardsResult\) => \{\s+setLinking\(null\)\s+toast\(\{ title: rentalLinkedMessage\(result\.linked, lang\), tone: 'success' \}\)\s+loadRows\(true, true\)\s+\}/,
+  )
+  // No second link path: the hours files call neither RPC themselves.
+  for (const source of [SCREEN, DATA, row, panel])
+    assert.doesNotMatch(code(source), /link_cards_to_client_po|create_client_po/)
+  // The words: his, without hamza; English beside.
+  const translations = read('src', 'i18n', 'translations.ts')
+  assert.match(translations, /opsHubLinkContract: 'ربط مع عقد تاجير',\n\s+opsHubLinkContractFor: 'ربط \{code\} مع عقد تاجير',/)
+  assert.match(translations, /opsHubLinkContract: 'Link a rental contract',\n\s+opsHubLinkContractFor: 'Link \{code\} to a rental contract',/)
+})

@@ -124,6 +124,9 @@ export interface HoursProjectPanelProps {
   invoiceHrefOf?: (row: HoursSlotRow) => string | null
   /** 0251: the foreman who sent the month and the return reason. */
   foremanOf?: (row: HoursSlotRow) => ForemanMark | null
+  /** «ربط مع عقد تاجير» of a unit with no rental contract (owner
+   *  2026-12-22); null = the user may not link (`sales.manage`). */
+  onLinkContract?: ((row: HoursSlotRow) => void) | null
   /** «فلتر الحالة» (owner 2026-12-16): the chosen chip, kept by the
    *  screen in the URL. Absent = no chips, every row shown. */
   stateFilter?: HoursStateChips | null
@@ -189,6 +192,7 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
     invoiceOf,
     invoiceHrefOf,
     foremanOf,
+    onLinkContract = null,
     stateFilter = null,
     sortControl = null,
     exportAction = null,
@@ -510,6 +514,7 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
               invoice={invoiceOf ? invoiceOf(row) : null}
               invoiceHref={invoiceHrefOf ? invoiceHrefOf(row) : null}
               foreman={foremanOf ? foremanOf(row) : null}
+              onLinkContract={onLinkContract}
               selection={
                 selection
                   ? {
