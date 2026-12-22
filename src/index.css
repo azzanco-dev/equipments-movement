@@ -571,7 +571,10 @@ textarea::placeholder {
   line-height: 1.5;
 }
 
-/* Custom scrollbar */
+/* Custom scrollbar. Owner 2026-12-22 («زيد تغميق السكرول بار حق كامل
+   الموقع»): the thumb is the mid grey of `--placeholder` (it was `--border`,
+   which nearly vanished on the white and grey surfaces) and `--muted` under
+   the pointer. */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -580,11 +583,19 @@ textarea::placeholder {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--border);
+  background: var(--placeholder);
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--muted);
+}
+/* Firefox has no ::-webkit-scrollbar: the same colours through the standard
+   property. Only there, because in Chrome `scrollbar-color` switches the
+   rules above off. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-color: var(--placeholder) transparent;
+  }
 }
 
 /* RTL/LTR helpers */
