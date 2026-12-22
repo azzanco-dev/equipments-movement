@@ -84,6 +84,8 @@ import {
   type SalesInvoiceFormValues,
 } from '@/lib/salesInvoices'
 import {
+  figureTotals,
+  movedParts,
   parseAmount,
   parseFigure,
   SUPPLIER_AMOUNT_MAX,
@@ -2019,26 +2021,31 @@ export const salesInvoiceEditSchema = z.object({
 // supplier-invoices (0239)
 
 /** One typed figure of «ساعات المورد»: empty (follows the client's), or a
- *  number with up to two decimals, at most the column's ceiling, LOWER than
- *  the client's figure (a deduction). */
+ *  number with up to two decimals, at most the column's ceiling; the basic
+ *  (`client` given) at most the client's basic. */
 function supplierFigureIssue(
   text: string,
-  client: number | null,
+  client: number | null | undefined,
   max: number,
 ): TranslationKey | null {
   const value = parseFigure(text)
   if (value === null) return null
   if (Number.isNaN(value) || value < 0 || value > max)
     return 'supplierFigErrNumber'
-  if (client === null || value >= client) return 'supplierFigErrAboveClient'
+  if (client !== undefined && value > (client ?? 0))
+    return 'supplierFigErrAboveClient'
   return null
 }
 
 /**
- * «تعديل ساعات المورد» (0239, owner 2026-12-13): the supplier's figures are
- * a deduction from the client's; a typed figure needs «سبب الخصم», and
- * «تعويض معدة اخرى» needs a unit that can receive; the note is optional
- * (≤ 500). Every figure empty clears the unit's figures (no reason needed).
+ * «تعديل ساعات المورد» (0239, owner 2026-12-13; 0278, owner 2026-12-22
+ * «ويقدر يقسم حق الاساسي على الاساسي والاضافي»): the supplier's basic is at
+ * most the client's; the additional may be above the client's when it
+ * comes out of the basic — basic + additional at most the client's total;
+ * something differs from the client's; «سبب الخصم» only when the total goes
+ * down, and «تعويض معدة اخرى» needs a unit that can receive; the note is
+ * optional (≤ 500). Every figure empty clears the unit's figures. The
+ * database checks the same (0278).
  */
 export const supplierFiguresFormSchema = z
   .object({
@@ -2060,7 +2067,7 @@ export const supplierFiguresFormSchema = z
     const base = supplierFigureIssue(form.base, form.client_base, max)
     if (base) issue('base', base)
     const additional = form.has_additional
-      ? supplierFigureIssue(form.additional, form.client_additional, max)
+      ? supplierFigureIssue(form.additional, undefined, max)
       : null
     if (additional) issue('additional', additional)
     if (form.note.trim().length > SUPPLIER_FIGURES_NOTE_MAX)
@@ -2068,7 +2075,31 @@ export const supplierFiguresFormSchema = z
     const clearing =
       form.base.trim() === '' &&
       (!form.has_additional || form.additional.trim() === '')
-    if (clearing) return
+    if (clearing || base || additional) return
+    const typedBase = parseFigure(form.base)
+    const typedAdditional = form.has_additional
+      ? parseFigure(form.additional)
+      : null
+    const totals = figureTotals(
+      form.client_base,
+      form.client_additional,
+      typedBase,
+      typedAdditional,
+    )
+    if (totals.supplier > totals.client) {
+      issue('additional', 'supplierFigErrTotalAbove')
+      return
+    }
+    const same =
+      (typedBase ?? form.client_base ?? 0) === (form.client_base ?? 0) &&
+      (typedAdditional ?? form.client_additional ?? 0) ===
+        (form.client_additional ?? 0)
+    if (same) {
+      issue('base', 'supplierFigErrNotLower')
+      return
+    }
+    const moved = movedParts(form)
+    if (moved.base + moved.additional <= 0) return
     if (!(SUPPLIER_FIGURES_REASONS as readonly string[]).includes(form.reason))
       issue('reason', 'supplierFigErrReasonRequired')
     else if (form.reason === 'other_unit') {

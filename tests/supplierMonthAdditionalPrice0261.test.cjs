@@ -309,7 +309,9 @@ test('the errors land on the field; the dialog, the screen and the sheets show i
   const dialog = read('src', 'components', 'supplierInvoices', 'SupplierFiguresDialog.tsx')
   assert.ok(dialog.indexOf('data-field="month_price"') < dialog.indexOf('data-field="month_additional_price"'))
   assert.ok(dialog.indexOf('data-field="month_additional_price"') < dialog.indexOf('data-field="month_reason"'))
-  assert.match(dialog, /label=\{optionalLabel\('supplierPriceAdditionalLabel'\)\}/)
+  // 0278: no «اختياري» word in the dialog.
+  assert.match(dialog, /label=\{t\('supplierPriceAdditionalLabel'\)\}/)
+  assert.doesNotMatch(dialog, /optionalLabel|t\('optional'\)/)
   assert.match(dialog, /const showAdditionalPrice = poAdditional !== null && priceUnit !== null/)
   assert.match(dialog, /price\.price\.trim\(\) !== '' \|\| price\.additional_price\.trim\(\) !== ''/)
   const schema = read('src', 'lib', 'formValidation.ts')

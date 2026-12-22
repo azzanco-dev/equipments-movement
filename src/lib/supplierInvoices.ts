@@ -311,7 +311,9 @@ export function typedFigures(row: SupplierWaitingRow): {
   base: string
   additional: string
 } {
-  if (!row.supplier_figures_reason) return { base: '', additional: '' }
+  // Its own row (0278: a split of the basic over the additional has no
+  // «سبب الخصم», so the row is told by `supplier_figures_set`).
+  if (!row.supplier_figures_set) return { base: '', additional: '' }
   const figures = rowFigures(row)
   const own = (supplier: number | null, received: number, client: number | null) => {
     if (supplier === null) return ''
@@ -335,6 +337,50 @@ export function deductedOf(
 ): number {
   if (client === null || typed === null) return 0
   return Math.max(0, round2(client - typed))
+}
+
+/**
+ * The deducted figures of a basic and an additional, as 0278's writer
+ * stores them (owner 2026-12-22, «ويقدر يقسم حق الاساسي على الاساسي
+ * والاضافي»): client − supplier per column, a null figure following the
+ * client's; when the additional is raised above the client's, what it took
+ * is taken off the basic's deduction, so neither is negative and a split
+ * that keeps the total moves nothing. `split` is what went from the basic to
+ * the additional.
+ */
+export function splitDeducted(
+  clientBase: number | null,
+  clientAdditional: number | null,
+  typedBase: number | null,
+  typedAdditional: number | null,
+): { base: number; additional: number; split: number } {
+  const cb = clientBase ?? 0
+  const ca = clientAdditional ?? 0
+  let base = round2(cb - (typedBase ?? cb))
+  let additional = round2(ca - (typedAdditional ?? ca))
+  let split = 0
+  if (additional < 0) {
+    split = -additional
+    base = round2(base + additional)
+    additional = 0
+  }
+  return { base: Math.max(0, base), additional, split }
+}
+
+/** Basic + additional of the client and of the supplier (a null typed
+ *  figure follows the client's): the dialog's total line and its rule. */
+export function figureTotals(
+  clientBase: number | null,
+  clientAdditional: number | null,
+  typedBase: number | null,
+  typedAdditional: number | null,
+): { client: number; supplier: number } {
+  const cb = clientBase ?? 0
+  const ca = clientAdditional ?? 0
+  return {
+    client: round2(cb + ca),
+    supplier: round2((typedBase ?? cb) + (typedAdditional ?? ca)),
+  }
 }
 
 // --- The status a row shows ----------------------------------------------------------
@@ -874,9 +920,21 @@ export function markLines(
   const typedBase = typed.base === '' ? figures.client : Number(typed.base)
   const typedAdditional =
     typed.additional === '' ? figures.clientAdditional : Number(typed.additional)
-  const gave =
-    deductedOf(figures.client, typedBase) +
-    deductedOf(figures.clientAdditional, typedAdditional)
+  const parts = splitDeducted(
+    figures.client,
+    figures.clientAdditional,
+    typedBase,
+    typedAdditional,
+  )
+  const gave = parts.base + parts.additional
+  // 0278: part of the basic paid as additional.
+  if (parts.split > 0)
+    lines.push(
+      t('supplierFigMarkSplit').replace(
+        '{quantity}',
+        quantityWords(round2(parts.split), figures.days, lang),
+      ),
+    )
   if (row.supplier_figures_reason === 'fine' && gave > 0)
     lines.push(
       t('supplierFigMarkFine').replace(
@@ -963,10 +1021,13 @@ export function movedParts(values: SupplierFiguresFormValues): {
   const additional = values.has_additional
     ? safe(parseFigure(values.additional))
     : null
-  return {
-    base: deductedOf(values.client_base, base),
-    additional: deductedOf(values.client_additional, additional),
-  }
+  const parts = splitDeducted(
+    values.client_base,
+    values.client_additional,
+    base,
+    additional,
+  )
+  return { base: parts.base, additional: parts.additional }
 }
 
 /** The arguments of `set_card_month_supplier_figures`. */
@@ -994,7 +1055,9 @@ export function supplierFiguresCall(
   const base = parseFigure(values.base)
   const additional = values.has_additional ? parseFigure(values.additional) : null
   const clearing = base === null && additional === null
-  const reason = clearing
+  // 0278: «سبب الخصم» only when the total goes down (a split keeps it).
+  const moved = movedParts(values)
+  const reason = clearing || moved.base + moved.additional <= 0
     ? null
     : (SUPPLIER_FIGURES_REASONS as readonly string[]).includes(values.reason)
       ? (values.reason as SupplierFiguresReason)
@@ -1043,16 +1106,13 @@ export function currentlyMovedParts(row: SupplierWaitingRow): {
     return { base: 0, additional: 0 }
   const figures = rowFigures(row)
   const typed = typedFigures(row)
-  return {
-    base: deductedOf(
-      figures.client,
-      typed.base === '' ? figures.client : Number(typed.base),
-    ),
-    additional: deductedOf(
-      figures.clientAdditional,
-      typed.additional === '' ? figures.clientAdditional : Number(typed.additional),
-    ),
-  }
+  const parts = splitDeducted(
+    figures.client,
+    figures.clientAdditional,
+    typed.base === '' ? figures.client : Number(typed.base),
+    typed.additional === '' ? figures.clientAdditional : Number(typed.additional),
+  )
+  return { base: parts.base, additional: parts.additional }
 }
 
 /** The badge of a unit that cannot receive, in the picker. */
@@ -1090,6 +1150,7 @@ export const SUPPLIER_FIGURES_ERROR_MESSAGES: Readonly<
   supplier_figures_above_client: 'supplierFigErrAboveClient',
   supplier_figures_not_lower: 'supplierFigErrNotLower',
   supplier_figures_reason_required: 'supplierFigErrReasonRequired',
+  supplier_figures_reason_without_deduction: 'supplierFigErrReasonNoDeduction',
   invalid_supplier_figures_reason: 'supplierFigErrReasonRequired',
   transfer_target_required: 'supplierFigErrTargetRequired',
   invalid_transfer_target: 'supplierFigErrTargetInvalid',
@@ -1132,6 +1193,7 @@ export function supplierFiguresErrorMessage(
  *  so `invalid_supplier_figures` never answers for the reason's token). */
 export const SUPPLIER_FIGURES_FIELD_RULES: readonly DatabaseFieldRule<SupplierFiguresFormValues>[] =
   [
+    { on: 'raised', match: 'supplier_figures_reason_without_deduction', field: 'reason', key: 'supplierFigErrReasonNoDeduction' },
     { on: 'raised', match: 'invalid_supplier_figures_reason', field: 'reason', key: 'supplierFigErrReasonRequired' },
     { on: 'raised', match: 'supplier_figures_reason_required', field: 'reason', key: 'supplierFigErrReasonRequired' },
     { on: 'raised', match: 'supplier_figures_above_client', field: 'base', key: 'supplierFigErrAboveClient' },

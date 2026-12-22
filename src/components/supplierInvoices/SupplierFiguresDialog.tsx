@@ -29,13 +29,14 @@ import {
   currentlyMovedParts,
   formatAmount,
   formatFigure,
+  figureTotals,
   formatPriceShort,
-  hasAdditional,
   initialMonthPrice,
   monthAdditionalPricePreview,
   monthPriceChanged,
   monthPricePreview,
   movedParts,
+  parseFigure,
   quantityWords,
   rowFigures,
   SUPPLIER_FIGURES_FIELD_RULES,
@@ -79,7 +80,9 @@ function initialValues(row: SupplierWaitingRow): SupplierFiguresFormValues {
     note: row.supplier_figures_note ?? '',
     client_base: figures.client,
     client_additional: figures.clientAdditional,
-    has_additional: hasAdditional(figures),
+    // 0278 (owner 2026-12-22, «افتح تعديل الاضافي»): always open, also when
+    // the client's month has no additional.
+    has_additional: true,
     days: figures.days,
     target_blocked: null,
   }
@@ -101,6 +104,15 @@ function monthNumbers(month: string): string {
  * cannot receive marked with why) and one line saying how many hours go
  * where; an optional note. Saves through `set_card_month_supplier_figures`;
  * every refusal token lands on its field or as a safe form message.
+ *
+ * 0278 (owner 2026-12-22, «زي مافتحنا تعديل ساعات المورد للاساسي افتح
+ * تعديل الاضافي / بتصير تسوي تحت حقلين اضافي العميل, اضافي المورد / ويقدر
+ * يقسم حق الاساسي على الاساسي والاضافي»): under the basic pair, the
+ * additional pair is always there; the supplier's additional may be above
+ * the client's when it comes out of the basic (basic + additional at most
+ * the client's), a live line shows both totals and refuses a larger one,
+ * and «سبب الخصم» (with the unit) shows only when the total goes down. No
+ * hint lines and no «اختياري» word (the lead's look rules of that day).
  *
  * Stage 2 of the screens (0244; `490:48031` / `490:48101` / `490:48199`):
  * under the figures, «ايجار الشهر (اختياري)» — one month's supplier price
@@ -184,9 +196,7 @@ export function SupplierFiguresDialog({
 
   const toOption = useCallback(
     (candidate: SupplierTransferCandidate): AsyncSearchSelectOption => {
-      const client = days
-        ? toNumber(candidate.days)
-        : toNumber(candidate.hours)
+      const client = days ? toNumber(candidate.days) : toNumber(candidate.hours)
       return {
         value: candidateValue(candidate),
         label: [candidate.equipment_code, candidate.equipment_plate_number]
@@ -196,7 +206,10 @@ export function SupplierFiguresDialog({
           candidate.equipment_type,
           candidate.owned ? t('supplierFigTargetOwned') : candidate.party_name,
           client !== null
-            ? t('supplierFigClientShort').replace('{value}', formatFigure(client))
+            ? t('supplierFigClientShort').replace(
+                '{value}',
+                formatFigure(client),
+              )
             : null,
         ]
           .filter(Boolean)
@@ -279,10 +292,18 @@ export function SupplierFiguresDialog({
   const poPriceText = perUnitText(poPrice)
   const poAdditionalText = perUnitText(poAdditional)
   const pricePreview = monthPricePreview(row, price, values.base)
-  const additionalPreview = monthAdditionalPricePreview(row, price, values.additional)
+  const additionalPreview = monthAdditionalPricePreview(
+    row,
+    price,
+    values.additional,
+  )
   const priceTyped =
     price.price.trim() !== '' || price.additional_price.trim() !== ''
-  const previewText = (preview: { due: number; poDue: number; discount: number }) =>
+  const previewText = (preview: {
+    due: number
+    poDue: number
+    discount: number
+  }) =>
     t('supplierPricePreview')
       .replace('{due}', formatAmount(preview.due))
       .replace('{po}', formatAmount(preview.poDue))
@@ -296,14 +317,45 @@ export function SupplierFiguresDialog({
 
   const moved = movedParts(values)
   const movedTotal = moved.base + moved.additional
-  const quantityKey: TranslationKey = days ? 'supplierFigDays' : 'supplierFigHours'
+  // The live total line (0278): the client's basic + additional against the
+  // supplier's; a figure being typed that is not a number counts as empty.
+  const typedNumber = (text: string) => {
+    const value = parseFigure(text)
+    return value === null || Number.isNaN(value) ? null : value
+  }
+  const totals = figureTotals(
+    figures.client,
+    figures.clientAdditional,
+    typedNumber(values.base),
+    typedNumber(values.additional),
+  )
+  const totalAbove = totals.supplier > totals.client
+  const deducting = !totalAbove && movedTotal > 0
+  const splitOnly =
+    !totalAbove &&
+    movedTotal === 0 &&
+    totals.supplier === totals.client &&
+    (values.base.trim() !== '' || values.additional.trim() !== '') &&
+    typedNumber(values.additional) !== null &&
+    (typedNumber(values.additional) ?? 0) > (figures.clientAdditional ?? 0)
+  // An additional on a PO line with no additional rent: its due waits.
+  const additionalWaits =
+    poAdditional === null && (typedNumber(values.additional) ?? 0) > 0
+  const quantityKey: TranslationKey = days
+    ? 'supplierFigDays'
+    : 'supplierFigHours'
   const clientKey: TranslationKey = days
     ? 'supplierFigClientDays'
     : 'supplierFigClientHours'
 
   // «تروح 20 ساعة الى U091 وتصير ساعات المورد عندها 325».
   let transferLine: string | undefined
-  if (values.reason === 'other_unit' && target && !target.blocked_reason && movedTotal > 0) {
+  if (
+    values.reason === 'other_unit' &&
+    target &&
+    !target.blocked_reason &&
+    movedTotal > 0
+  ) {
     const after = targetBaseAfter(
       target,
       days,
@@ -314,19 +366,17 @@ export function SupplierFiguresDialog({
       .replace('{quantity}', quantityWords(movedTotal, days, lang))
       .replace('{code}', target.equipment_code ?? '—')
     if (after !== null && moved.additional === 0)
-      transferLine +=
-        t('supplierFigTransferAfter')
-          .replace('{figure}', t(quantityKey))
-          .replace('{value}', formatFigure(after))
+      transferLine += t('supplierFigTransferAfter')
+        .replace('{figure}', t(quantityKey))
+        .replace('{value}', formatFigure(after))
   }
 
   const submit = async () => {
     const checked: SupplierFiguresFormValues = {
       ...values,
-      target_blocked:
-        target?.blocked_reason
-          ? CANDIDATE_BLOCKED_LABEL_KEYS[target.blocked_reason]
-          : null,
+      target_blocked: target?.blocked_reason
+        ? CANDIDATE_BLOCKED_LABEL_KEYS[target.blocked_reason]
+        : null,
     }
     const found = validateWithSchema(supplierFiguresFormSchema, checked)
     const foundPrice = showPrice
@@ -336,7 +386,9 @@ export function SupplierFiguresDialog({
     setPriceErrors(foundPrice)
     const focus = (field: string) =>
       rootRef.current
-        ?.querySelector<HTMLElement>(`[data-field="${field}"] input, [data-field="${field}"] textarea, [data-field="${field}"] button`)
+        ?.querySelector<HTMLElement>(
+          `[data-field="${field}"] input, [data-field="${field}"] textarea, [data-field="${field}"] button`,
+        )
         ?.focus()
     const first = firstErrorField(found, [
       'base',
@@ -418,14 +470,11 @@ export function SupplierFiguresDialog({
     const found = priceErrors[key] as TranslationKey | undefined
     if (!found) return undefined
     const shown = key === 'additional_price' ? poAdditional : poPrice
-    return t(found).replace('{price}', shown === null ? '' : formatPriceShort(shown))
+    return t(found).replace(
+      '{price}',
+      shown === null ? '' : formatPriceShort(shown),
+    )
   }
-  const optionalLabel = (key: TranslationKey) => (
-    <>
-      {t(key)}{' '}
-      <span className="text-xs font-normal text-muted">({t('optional')})</span>
-    </>
-  )
 
   return (
     <Dialog
@@ -442,7 +491,11 @@ export function SupplierFiguresDialog({
           >
             {t('cancel')}
           </Button>
-          <Button variant="primary" loading={saving} onClick={() => void submit()}>
+          <Button
+            variant="primary"
+            loading={saving}
+            onClick={() => void submit()}
+          >
             {t('save')}
           </Button>
         </>
@@ -451,7 +504,9 @@ export function SupplierFiguresDialog({
       <div ref={rootRef} className="flex flex-col gap-4">
         {formError && (
           <Notice
-            tone={formError === 'supplierPriceFiguresSaved' ? 'warning' : 'danger'}
+            tone={
+              formError === 'supplierPriceFiguresSaved' ? 'warning' : 'danger'
+            }
             size="compact"
           >
             {t(formError)}
@@ -488,13 +543,15 @@ export function SupplierFiguresDialog({
                 {fact.icon}
                 {fact.label}
               </dt>
-              <dd className="min-w-0 text-end font-medium text-fg">{fact.value}</dd>
+              <dd className="min-w-0 text-end font-medium text-fg">
+                {fact.value}
+              </dd>
             </div>
           ))}
         </dl>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label={t(clientKey)} hint={t('supplierFigClientHint')}>
+          <Field label={t(clientKey)}>
             {(control) => (
               <Input
                 {...control}
@@ -507,11 +564,7 @@ export function SupplierFiguresDialog({
             )}
           </Field>
           <div data-field="base">
-            <Field
-              label={t(quantityKey)}
-              hint={t('supplierFigSupplierHint')}
-              error={errorText('base')}
-            >
+            <Field label={t(quantityKey)} error={errorText('base')}>
               {(control) => (
                 <Input
                   {...control}
@@ -519,6 +572,7 @@ export function SupplierFiguresDialog({
                   inputMode="decimal"
                   dir="ltr"
                   className="text-end tabular-nums"
+                  placeholder={formatFigure(figures.client)}
                   onChange={(event) => set('base', event.target.value)}
                 />
               )}
@@ -541,7 +595,6 @@ export function SupplierFiguresDialog({
               <div data-field="additional">
                 <Field
                   label={t('supplierFigSupplierAdditional')}
-                  hint={t('supplierFigSupplierHint')}
                   error={errorText('additional')}
                 >
                   {(control) => (
@@ -551,7 +604,10 @@ export function SupplierFiguresDialog({
                       inputMode="decimal"
                       dir="ltr"
                       className="text-end tabular-nums"
-                      onChange={(event) => set('additional', event.target.value)}
+                      placeholder={formatFigure(figures.clientAdditional ?? 0)}
+                      onChange={(event) =>
+                        set('additional', event.target.value)
+                      }
                     />
                   )}
                 </Field>
@@ -560,13 +616,48 @@ export function SupplierFiguresDialog({
           )}
         </div>
 
+        {/* The totals (0278): «المجموع: العميل 300 ساعة، المورد 300 ساعة —
+            توزيع بدون خصم»; red when the supplier's is larger. */}
+        <p
+          data-figures-total=""
+          aria-live="polite"
+          className={`-mt-1 text-sm ${totalAbove ? 'text-danger' : 'text-muted'}`}
+        >
+          {[
+            t('supplierFigTotalLine')
+              .replace('{client}', quantityWords(totals.client, days, lang))
+              .replace(
+                '{supplier}',
+                quantityWords(totals.supplier, days, lang),
+              ),
+            deducting
+              ? t('supplierFigTotalDeducted').replace(
+                  '{quantity}',
+                  quantityWords(movedTotal, days, lang),
+                )
+              : null,
+            splitOnly ? t('supplierFigTotalSplit') : null,
+          ]
+            .filter(Boolean)
+            .join(lang === 'en' ? ', ' : '، ')}
+          {/* Refused before the save; once saved, the field says it. */}
+          {totalAbove && !errors.additional && (
+            <span className="block">{t('supplierFigErrTotalAbove')}</span>
+          )}
+        </p>
+        {additionalWaits && (
+          <Notice tone="warning" size="compact">
+            {t('supplierFigNoAdditionalAmount')}
+          </Notice>
+        )}
+
         {showPrice && (
           <div className="flex flex-col gap-3">
             {showBasicPrice && (
               <div data-field="month_price">
                 <Field
-                  label={optionalLabel('supplierPriceLabel')}
-                  hint={pricePreview ? previewText(pricePreview) : t('supplierPriceHint')}
+                  label={t('supplierPriceLabel')}
+                  hint={pricePreview ? previewText(pricePreview) : undefined}
                   error={priceErrorText('price')}
                 >
                   {(control) => (
@@ -580,7 +671,9 @@ export function SupplierFiguresDialog({
                         '{price}',
                         poPriceText,
                       )}
-                      onChange={(event) => setPriceValue('price', event.target.value)}
+                      onChange={(event) =>
+                        setPriceValue('price', event.target.value)
+                      }
                     />
                   )}
                 </Field>
@@ -589,11 +682,11 @@ export function SupplierFiguresDialog({
             {showAdditionalPrice && (
               <div data-field="month_additional_price">
                 <Field
-                  label={optionalLabel('supplierPriceAdditionalLabel')}
+                  label={t('supplierPriceAdditionalLabel')}
                   hint={
                     additionalPreview
                       ? previewText(additionalPreview)
-                      : t('supplierPriceAdditionalHint')
+                      : undefined
                   }
                   error={priceErrorText('additional_price')}
                 >
@@ -628,11 +721,15 @@ export function SupplierFiguresDialog({
                       <Select
                         {...control}
                         value={price.reason}
-                        onValueChange={(value) => setPriceValue('reason', value)}
+                        onValueChange={(value) =>
+                          setPriceValue('reason', value)
+                        }
                         placeholder={t('supplierPriceReasonPlaceholder')}
                         options={SUPPLIER_MONTH_PRICE_REASONS.map((reason) => ({
                           value: reason,
-                          label: t(SUPPLIER_MONTH_PRICE_REASON_LABEL_KEYS[reason]),
+                          label: t(
+                            SUPPLIER_MONTH_PRICE_REASON_LABEL_KEYS[reason],
+                          ),
                         }))}
                       />
                     )}
@@ -640,7 +737,7 @@ export function SupplierFiguresDialog({
                 </div>
                 <div data-field="month_note">
                   <Field
-                    label={optionalLabel('supplierPriceNote')}
+                    label={t('supplierPriceNote')}
                     error={priceErrorText('note')}
                   >
                     {(control) => (
@@ -648,8 +745,9 @@ export function SupplierFiguresDialog({
                         {...control}
                         value={price.note}
                         maxLength={SUPPLIER_FIGURES_NOTE_MAX}
-                        placeholder={t('optional')}
-                        onChange={(event) => setPriceValue('note', event.target.value)}
+                        onChange={(event) =>
+                          setPriceValue('note', event.target.value)
+                        }
                       />
                     )}
                   </Field>
@@ -659,28 +757,30 @@ export function SupplierFiguresDialog({
           </div>
         )}
 
-        <div data-field="reason">
-          <Field
-            label={t('supplierFigReason')}
-            required
-            error={errorText('reason')}
-          >
-            {(control) => (
-              <Select
-                {...control}
-                value={values.reason}
-                onValueChange={(value) => set('reason', value)}
-                placeholder={t('supplierFigReasonPlaceholder')}
-                options={SUPPLIER_FIGURES_REASONS.map((reason) => ({
-                  value: reason,
-                  label: t(SUPPLIER_FIGURES_REASON_LABEL_KEYS[reason]),
-                }))}
-              />
-            )}
-          </Field>
-        </div>
+        {deducting && (
+          <div data-field="reason">
+            <Field
+              label={t('supplierFigReason')}
+              required
+              error={errorText('reason')}
+            >
+              {(control) => (
+                <Select
+                  {...control}
+                  value={values.reason}
+                  onValueChange={(value) => set('reason', value)}
+                  placeholder={t('supplierFigReasonPlaceholder')}
+                  options={SUPPLIER_FIGURES_REASONS.map((reason) => ({
+                    value: reason,
+                    label: t(SUPPLIER_FIGURES_REASON_LABEL_KEYS[reason]),
+                  }))}
+                />
+              )}
+            </Field>
+          </div>
+        )}
 
-        {values.reason === 'other_unit' && (
+        {deducting && values.reason === 'other_unit' && (
           <div data-field="target">
             <Field
               label={t(days ? 'supplierFigTargetDays' : 'supplierFigTarget')}
@@ -710,18 +810,7 @@ export function SupplierFiguresDialog({
         )}
 
         <div data-field="note">
-          <Field
-            label={
-              <>
-                {t('supplierFigNote')}{' '}
-                <span className="text-xs font-normal text-muted">
-                  ({t('optional')})
-                </span>
-              </>
-            }
-            hint={t('supplierFigNoteHint')}
-            error={errorText('note')}
-          >
+          <Field label={t('supplierFigNote')} error={errorText('note')}>
             {(control) => (
               <Textarea
                 {...control}
@@ -735,12 +824,12 @@ export function SupplierFiguresDialog({
           </Field>
         </div>
 
-        {values.reason === 'fine' && (
+        {deducting && values.reason === 'fine' && (
           <Notice tone="info" size="compact">
             {t('supplierFigNoticeFine')}
           </Notice>
         )}
-        {values.reason === 'other_unit' && (
+        {deducting && values.reason === 'other_unit' && (
           <Notice tone="info" size="compact">
             {t('supplierFigNoticeOtherUnit')}
           </Notice>

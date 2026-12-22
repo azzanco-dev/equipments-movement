@@ -213,9 +213,9 @@ test('the dialog: the field after the figures, reason and note once typed, two w
   const field = dialog.indexOf('data-field="month_price"')
   assert.ok(field > dialog.indexOf('data-field="additional"'))
   assert.ok(field < dialog.indexOf('<div data-field="reason">'))
-  assert.match(dialog, /label=\{optionalLabel\('supplierPriceLabel'\)\}/)
+  assert.match(dialog, /label=\{t\('supplierPriceLabel'\)\}/)
   assert.match(dialog, /\{priceTyped && \(\s+<div className="grid grid-cols-2 gap-3">\s+<div data-field="month_reason">/)
-  assert.match(dialog, /label=\{optionalLabel\('supplierPriceNote'\)\}/)
+  assert.match(dialog, /label=\{t\('supplierPriceNote'\)\}/)
   // Only on a priced PO line.
   assert.match(dialog, /const showBasicPrice = poPrice !== null && priceUnit !== null/)
   // 0261: either field shows the part.
