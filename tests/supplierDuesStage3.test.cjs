@@ -334,7 +334,18 @@ test('«المفوتر»: unit rows, the supplier invoice pill opens its page, t
   assert.match(columns, /salesInvoiceOf\(row\) \?\? \(\s+<span className="text-xs text-muted">\s+\{t\('supplierDuesNoSalesInvoice'\)\}/)
   // The band only while sorted by the invoice.
   assert.match(source, /payTab && list\.sort === 'supplier_invoice_number'\s+\? bandedInvoiceRows\(rows\)/)
-  assert.match(source, /banded\.has\(row\.row_id\) \? 'bg-surface' : undefined/)
+  assert.match(source, /banded\.has\(row\.row_id\)\s+\? 'bg-surface'\s+: undefined/)
+  // Owner 2026-12-22 («خلي الي عليه ملاحظة بلون نفس الساعات»): a row with
+  // the operations note is tinted like the hours row with a note, and that
+  // wins over the band.
+  assert.match(
+    source,
+    /const NOTE_ROW = 'bg-info-soft outline outline-1 -outline-offset-1 outline-info'/,
+  )
+  assert.match(
+    source,
+    /rowClassName=\{\(row\) =>\s+row\.operations_note\?\.trim\(\)\s+\? NOTE_ROW\s+: banded\.has\(row\.row_id\)/,
+  )
   const configs = read('src', 'lib', 'listConfigs.ts')
   const invoiced = configs.slice(configs.indexOf('export const supplierDuesInvoicedListConfig'))
   assert.match(invoiced, /defaultSort: 'supplier_invoice_number',\s+defaultDirection: 'asc',/)

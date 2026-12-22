@@ -240,6 +240,10 @@ const INVOICED_SHARES = {
   actions: { unit: 15.5, project: 17.5, hours: 14.5, due: 13, invoices: 14.5, payment: 13.5 },
 } as const
 
+/** A table row with a note: the hours page's «border-info bg-info-soft», as
+ *  an outline drawn inside the row (a table row takes no border of its own). */
+const NOTE_ROW = 'bg-info-soft outline outline-1 -outline-offset-1 outline-info'
+
 // The strip's payment icons, and its amounts a step smaller while six cards
 // share a row (from `xl`, 0256) below `2xl` (a long amount stays on the card).
 const STRIP_PAYMENT_ICON: Record<SupplierPaymentStatus, ReactNode> = {
@@ -1760,8 +1764,17 @@ function SupplierDuesScreen({
           columns={payTab ? invoicedColumns : waitingColumns}
           rows={rows}
           rowKey={(row) => row.row_id}
+          // Owner 2026-12-22 («ونفس الشي خلي الي عليه ملاحظة بلون نفس
+          // الساعات»): a row whose month carries the operations note (typed
+          // on the hours page) has the look of that page's row with a note,
+          // a light blue fill inside a thin blue line; it wins over the
+          // grey band of the invoices.
           rowClassName={(row) =>
-            banded.has(row.row_id) ? 'bg-surface' : undefined
+            row.operations_note?.trim()
+              ? NOTE_ROW
+              : banded.has(row.row_id)
+                ? 'bg-surface'
+                : undefined
           }
           loading={loading}
           loadingRows={8}
