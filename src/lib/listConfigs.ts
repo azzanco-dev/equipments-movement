@@ -1476,7 +1476,6 @@ export const supplierDuesWaitingListConfig: DataListConfig = {
   sortableFields: [
     { key: 'equipment_code', label: { ar: 'رقم المعدة', en: 'Unit number' } },
     { key: 'project', label: 'supplierDuesSortProject' },
-    { key: 'supplier_po', label: 'supplierPo' },
     { key: 'due_amount', label: 'supplierWaitDue' },
     { key: 'sales_invoice', label: 'supplierWaitSalesInvoice' },
     { key: 'actions', label: 'supplierDuesSortDelivery' },
@@ -1499,7 +1498,6 @@ export const supplierDuesInvoicedListConfig: DataListConfig = {
     },
     { key: 'equipment_code', label: { ar: 'رقم المعدة', en: 'Unit number' } },
     { key: 'project', label: 'supplierDuesSortProject' },
-    { key: 'supplier_po', label: 'supplierPo' },
     { key: 'due_amount', label: 'supplierWaitDue' },
     { key: 'payment', label: 'supplierExportPayStatus' },
   ],

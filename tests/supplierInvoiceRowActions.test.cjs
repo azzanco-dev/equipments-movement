@@ -76,12 +76,10 @@ test('the widths: the actions column taken from the names, the invoices and the 
   const plain = parse('plain')
   const actions = parse('actions')
   const sum = (o) => Object.values(o).reduce((a, b) => a + b, 0)
-  // «PO المورد» (9.5rem, fixed, 2026-12-22) is about 13.5% of the table,
-  // out of both variants.
-  assert.equal(sum(plain), 86.5)
+  assert.equal(sum(plain), 100)
   assert.equal(actions.due, plain.due)
   // 6.5rem of the 966 px table at 976 is about 11%.
-  assert.equal(sum(actions), 75)
+  assert.equal(sum(actions), 88.5)
   assert.match(SCREEN, /const shares = INVOICED_SHARES\[canManage \? 'actions' : 'plain'\]/)
 })
 

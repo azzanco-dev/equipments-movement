@@ -179,9 +179,6 @@ test('the screen: six grouped columns, «الاجراءات» last, the bar butt
   const columns = screen.slice(screen.indexOf('const waitingColumns: DataTableColumn'), screen.indexOf('const invoicedColumns'))
   const keys = [...columns.matchAll(/^    \{\n      key: '([a-z_]+)'|^    (unitColumn|projectColumn|hoursColumn),$/gm)].map((m) => m[1] ?? m[2])
   assert.deepEqual(keys, ['select', 'unitColumn', 'projectColumn', 'hoursColumn', 'due_amount', 'sales_invoice', 'actions'])
-  // Owner 2026-12-22 («في فواتير الموردين نقدر نخلي po المورد في عمود
-  // لحاله؟» › «جرب»): «PO المورد» stands between the project and the hours.
-  assert.match(columns, /\n    unitColumn,\n    projectColumn,\n    poColumn,\n    hoursColumn,\n/)
   assert.doesNotMatch(screen, /DeliveredCell|DeliveredMenu|DeliveredMark|key: 'delivered'|key: 'po'|key: 'status'|key: 'supplier_price'/)
   assert.match(columns, /header: t\('supplierWaitActions'\)/)
   // A month with no hours record has nothing to do: an empty cell. A row's
@@ -209,8 +206,7 @@ test('the grouped cells hold every piece of the list, and the sorts stay on the 
   const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
   const part = (from, to) => screen.slice(screen.indexOf(from), screen.indexOf(to, screen.indexOf(from)))
   const unit = part('const unitColumn', 'const projectColumn')
-  const project = part('const projectColumn', 'const poColumn')
-  const po = part('const poColumn', 'const hoursColumn')
+  const project = part('const projectColumn', 'const hoursColumn')
   const waiting = part('const waitingColumns: DataTableColumn', 'const invoicedColumns')
   const col = (key) => {
     const from = waiting.indexOf(`key: '${key}'`)
@@ -226,17 +222,9 @@ test('the grouped cells hold every piece of the list, and the sorts stay on the 
     unit,
     /\{!isSupplierOwnerClass\(row\.owner_class\) && \(\s+<span className="text-xs text-muted">\{partyNameOf\(row, t\)\}<\/span>\s+\)\}/,
   )
-  // «المشروع»: the project and the company. The PO pill left it for a
-  // column of its own on 2026-12-22.
-  assert.match(project, /header: t\('project'\)/)
-  assert.match(project, /row\.project_name_ar[\s\S]*?row\.company_name_ar/)
-  assert.doesNotMatch(project, /<PoPill|supplier_po_number/)
-  // «PO المورد»: the pill (a real link where the shell opens the PO page), a
-  // dash without a PO; sorts by the number.
-  assert.match(po, /key: 'supplier_po',\s+header: t\('supplierPo'\),\s+sortable: true,\s+width: PO_COLUMN_WIDTH,/)
-  assert.match(po, /row\.supplier_po_number \? \(\s+<PoPill[\s\S]*?href=\{\s+onOpenPo && row\.supplier_po_id\s+\? `\/purchasing\/\$\{row\.supplier_po_id\}`/)
-  assert.match(po, /<span className="text-muted">—<\/span>/)
-  assert.match(screen, /const PO_COLUMN_WIDTH = '9\.5rem'/)
+  // «المشروع وامر الشراء»: project, company, the PO pill (a real link).
+  assert.match(project, /header: t\('supplierWaitProjectPo'\)/)
+  assert.match(project, /row\.project_name_ar[\s\S]*?row\.company_name_ar[\s\S]*?<PoPill[\s\S]*?href=\{\s+onOpenPo && row\.supplier_po_id\s+\? `\/purchasing\/\$\{row\.supplier_po_id\}`/)
   // «الساعات والسعر»: hours, additional, then in a fixed order the
   // adjusted-hours mark and the operations note (the pencil moved into the
   // row's «خيارات» on 2026-12-15); the price and its additional. A month with
@@ -285,12 +273,10 @@ test('«بانتظار الفوترة» fits the content width: the frame\'s sha
   const screen = read('src', 'screens', 'purchasing', 'SupplierInvoicesScreen.tsx')
   const columns = screen.slice(screen.indexOf('const unitColumn'), screen.indexOf('const invoicedColumns'))
   // unit, project, hours (shared), then the tick, the due, the sales invoice,
-  // the actions of «بانتظار الفوترة». «PO المورد» is a fixed 9.5rem between
-  // the project and the hours (2026-12-22), taken mostly from the project.
-  assert.match(columns, /width: PO_COLUMN_WIDTH,/)
+  // the actions of «بانتظار الفوترة».
   assert.deepEqual(
     [...columns.matchAll(/width: '([^']+)'/g)].map((m) => m[1]),
-    ['20%', '15%', '14%', '2.5rem', '14%', '13.5%', '6.5rem'],
+    ['21%', '22%', '16%', '2.5rem', '16%', '15%', '6.5rem'],
   )
   assert.doesNotMatch(columns, /min-w-|minWidth|truncate-safe|max-w-\[/)
   const table = screen.slice(screen.indexOf('<DataTable\n          size="md"'))
@@ -300,7 +286,7 @@ test('«بانتظار الفوترة» fits the content width: the frame\'s sha
   const hours = screen.slice(screen.indexOf('const hoursCell'), screen.indexOf('const unitColumn'))
   // Names wrap; the figures, amounts and pills stay on one line.
   assert.match(columns, /<span className="flex flex-col whitespace-normal text-start">\s+<UnitIdentityCell/)
-  assert.match(columns, /<PoPill\s+className="whitespace-nowrap"/)
+  assert.match(columns, /<PoPill\s+className="mt-0\.5 whitespace-nowrap"/)
   assert.match(columns, /<span className="whitespace-nowrap font-semibold">\s+<Price value=\{row\.due_amount\} \/>/)
   // Bold since 2026-12-20 (the recorded-date tooltip wraps it).
   assert.match(hours, /<span\s+className="whitespace-nowrap font-bold"[^>]*>\s+<SupplierQuantity/)
@@ -369,10 +355,8 @@ test('«المفوتر» fits too: the shared unit, project and hours columns, t
   // The drawing's six columns (204 / 227 / 181 / 147 / 193 / 182 of 1134);
   // with «الاجراءات» (owner 2026-12-16, `purchasing.manage`) their shares
   // give it its 6.5rem (tests/supplierInvoiceRowActions.test.cjs).
-  // Since 2026-12-22 «PO المورد» is a seventh, fixed column after the
-  // project, and the shares gave it its 9.5rem.
-  assert.match(screen, /plain: \{ unit: 17, project: 14\.5, hours: 15, due: 12\.5, invoices: 14\.5, payment: 13 \}/)
-  assert.match(columns, /^    \{ \.\.\.unitColumn, width: `\$\{shares\.unit\}%` \},\n    \{ \.\.\.projectColumn, width: `\$\{shares\.project\}%` \},\n    poColumn,\n    \{ \.\.\.hoursColumn, width: `\$\{shares\.hours\}%` \},$/m)
+  assert.match(screen, /plain: \{ unit: 18, project: 20, hours: 16, due: 13, invoices: 17, payment: 16 \}/)
+  assert.match(columns, /^    \{ \.\.\.unitColumn, width: `\$\{shares\.unit\}%` \},\n    \{ \.\.\.projectColumn, width: `\$\{shares\.project\}%` \},\n    \{ \.\.\.hoursColumn, width: `\$\{shares\.hours\}%` \},$/m)
   assert.doesNotMatch(columns, /min-w-|truncate-safe|max-w-\[|<Checkbox/)
   // No tick and no delivery on «المفوتر»; its actions are the invoice's.
   assert.doesNotMatch(columns, /key: 'select'|key: 'delivered'|key: 'actions'|SupplierRowActions/)

@@ -493,16 +493,14 @@ export function bandedInvoiceRows(
  * فرز فاتورة المبيعات, الاجراءات حسب التسليم»), each a column key of the
  * table: «المعدة», «المستحق», «فاتورة المورد» (stage 3), and since then
  * «المشروع» (the company's name, then the project's), «فاتورة المبيعات»,
- * «الاجراءات» by the delivery and «السداد», and «PO المورد» since it has a
- * column of its own (2026-12-22). Anything else falls back to the unit's
- * number.
+ * «الاجراءات» by the delivery and «السداد». Anything else falls back to the
+ * unit's number.
  */
 export const SUPPLIER_DUES_SORTS = [
   'equipment_code',
   'due_amount',
   'supplier_invoice_number',
   'project',
-  'supplier_po',
   'sales_invoice',
   'actions',
   'payment',
@@ -555,8 +553,6 @@ export function supplierDuesOrder(
           ? [term('supplier_invoice_number', asc)]
           : key === 'project'
             ? [term('company_name_ar', asc), term('project_name_ar', asc)]
-            : key === 'supplier_po'
-              ? [term('supplier_po_number', asc)]
             : key === 'sales_invoice'
               ? [term('sales_invoice_number', asc, asc)]
               : key === 'actions'

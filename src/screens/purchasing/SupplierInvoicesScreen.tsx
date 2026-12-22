@@ -232,19 +232,12 @@ const EXCEL_ONLY: readonly ExportFileType[] = ['xlsx']
  *  contracts' rule, `RentalUnitsView`). */
 const SELECT_ALL_LIMIT = 500
 
-/** «PO المورد» has a column of its own (owner 2026-12-22, «في فواتير
- *  الموردين نقدر نخلي po المورد في عمود لحاله؟» › «جرب»): a fixed width that
- *  holds the longest number's pill («PO-2026120520») with the cell's padding,
- *  on both tabs. */
-const PO_COLUMN_WIDTH = '9.5rem'
-
-/** The shares of «المفوتر»'s other six columns (%), and with «الاجراءات»
- *  (its 6.5rem taken from the names, the invoices and the payment). The
- *  9.5rem of «PO المورد» came out of «المشروع», which lost its third line,
- *  and a little of the rest. */
+/** The shares of «المفوتر»'s six columns (%), and with «الاجراءات» (its
+ *  6.5rem taken from the names, the invoices and the payment, the amount
+ *  kept at its width; measured at the 976 and 1136 content widths). */
 const INVOICED_SHARES = {
-  plain: { unit: 17, project: 14.5, hours: 15, due: 12.5, invoices: 14.5, payment: 13 },
-  actions: { unit: 14.5, project: 12.5, hours: 13, due: 12.5, invoices: 12, payment: 10.5 },
+  plain: { unit: 18, project: 20, hours: 16, due: 13, invoices: 17, payment: 16 },
+  actions: { unit: 15.5, project: 17.5, hours: 14.5, due: 13, invoices: 14.5, payment: 13.5 },
 } as const
 
 // The strip's payment icons, and its amounts a step smaller while six cards
@@ -1062,7 +1055,7 @@ function SupplierDuesScreen({
     key: 'equipment_code',
     header: t('supplierWaitUnit'),
     sortable: true,
-    width: '20%',
+    width: '21%',
     cell: (row) => (
       <span className="flex flex-col whitespace-normal text-start">
         <UnitIdentityCell
@@ -1082,14 +1075,13 @@ function SupplierDuesScreen({
     ),
   }
   const projectColumn: DataTableColumn<SupplierDuesRow> = {
-    // «المشروع»: the project and the company (the PO pill has its own
-    // column since 2026-12-22).
+    // «المشروع وامر الشراء»: the project, the company, the PO pill.
     key: 'project',
-    header: t('project'),
+    header: t('supplierWaitProjectPo'),
     // Sorted by the company's name, then the project's (2026-12-15).
     sortLabel: t('supplierDuesSortProject'),
     sortable: true,
-    width: '15%',
+    width: '22%',
     cell: (row) => (
       <span className="flex flex-col items-start gap-0.5 whitespace-normal text-start">
         <span className="font-semibold">
@@ -1099,41 +1091,31 @@ function SupplierDuesScreen({
         <span className="text-xs text-muted">
           {localizedName(lang, row.company_name_ar, row.company_name_en)}
         </span>
+        {row.supplier_po_number ? (
+          <PoPill
+            className="mt-0.5 whitespace-nowrap"
+            number={row.supplier_po_number}
+            href={
+              onOpenPo && row.supplier_po_id
+                ? `/purchasing/${row.supplier_po_id}`
+                : undefined
+            }
+            onNavigate={
+              onOpenPo && row.supplier_po_id
+                ? () => onOpenPo(row.supplier_po_id as string)
+                : undefined
+            }
+          />
+        ) : (
+          <span className="text-muted">—</span>
+        )}
       </span>
     ),
-  }
-  const poColumn: DataTableColumn<SupplierDuesRow> = {
-    // «PO المورد»: the pill, a real link to the PO page where the shell
-    // opens it; sorts by the number, so the units of one PO follow each
-    // other.
-    key: 'supplier_po',
-    header: t('supplierPo'),
-    sortable: true,
-    width: PO_COLUMN_WIDTH,
-    cell: (row) =>
-      row.supplier_po_number ? (
-        <PoPill
-          className="whitespace-nowrap"
-          number={row.supplier_po_number}
-          href={
-            onOpenPo && row.supplier_po_id
-              ? `/purchasing/${row.supplier_po_id}`
-              : undefined
-          }
-          onNavigate={
-            onOpenPo && row.supplier_po_id
-              ? () => onOpenPo(row.supplier_po_id as string)
-              : undefined
-          }
-        />
-      ) : (
-        <span className="text-muted">—</span>
-      ),
   }
   const hoursColumn: DataTableColumn<SupplierDuesRow> = {
     key: 'hours',
     header: t('supplierWaitHoursPrice'),
-    width: '14%',
+    width: '16%',
     cell: hoursCell,
   }
   const salesInvoiceOf = (row: SupplierDuesRow) =>
@@ -1185,7 +1167,6 @@ function SupplierDuesScreen({
     },
     unitColumn,
     projectColumn,
-    poColumn,
     hoursColumn,
     // «المستحق والحالة»: the amount first (one start edge down the page, so
     // the amounts compare), «من غير الاضافي» when it applies, the badge.
@@ -1194,7 +1175,7 @@ function SupplierDuesScreen({
       header: t('supplierWaitDueStatus'),
       sortLabel: t('supplierWaitDue'),
       sortable: true,
-      width: '14%',
+      width: '16%',
       cell: (row) => {
         const status = duesBadgeStatus(row)
         const held = row.display_status === 'held'
@@ -1238,7 +1219,7 @@ function SupplierDuesScreen({
       header: t('supplierWaitSalesInvoice'),
       sortable: true,
       hideBelow: 'lg',
-      width: '13.5%',
+      width: '15%',
       cell: (row) =>
         salesInvoiceOf(row) ?? <span className="text-muted">—</span>,
     },
@@ -1317,7 +1298,6 @@ function SupplierDuesScreen({
   const invoicedColumns: DataTableColumn<SupplierDuesRow>[] = [
     { ...unitColumn, width: `${shares.unit}%` },
     { ...projectColumn, width: `${shares.project}%` },
-    poColumn,
     { ...hoursColumn, width: `${shares.hours}%` },
     {
       key: 'due_amount',
