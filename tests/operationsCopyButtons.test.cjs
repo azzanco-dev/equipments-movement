@@ -221,7 +221,11 @@ test('«فاتورة جديدة»: supplier, company number, contract PO with co
   const card = read('src/components/salesInvoices/InvoiceableMonthsCard.tsx')
   assert.match(card, /companyNumber=\{row\.contractor_equipment_code\}/)
   assert.match(card, /contractNumber=\{row\.client_po_number\}/)
-  assert.match(card, /row\.equipment_lessor_name\?\.trim\(\) \|\|/)
+  // Owner 2026-12-22: the supplier's name only; no fixed owner name
+  // (Al-Azani, Takween, F, B) under the unit.
+  assert.match(card, /supplierName=\{row\.equipment_lessor_name\}/)
+  assert.doesNotMatch(card, /ownershipBadge/)
+  assert.match(parts, /\{supplierName\?\.trim\(\) && \(/)
   // 2026-12-17: «الوحدة» after the month and «سعر الوحدة» in place of
   // «السعر»; a month or week price stays under the unit price.
   assert.match(card, /<th className=\{HEAD\}>\{t\('salesInvoiceRateUnit'\)\}<\/th>\s+<th className=\{HEAD\}>\{t\('salesInvoiceHours'\)\}<\/th>\s+<th className=\{HEAD\}>\{t\('salesInvoiceUnitPrice'\)\}<\/th>/)

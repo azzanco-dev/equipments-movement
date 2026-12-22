@@ -749,15 +749,17 @@ test('the unit cell: the plate beside the code, the type, then the supplier', ()
   const firstLine = cell.slice(0, cell.indexOf('</span>\n      {row.equipment_type'))
   assert.match(firstLine, /<PlateOrChassis\s+plate=\{row\.equipment_plate_number\}/)
   assert.ok(firstLine.indexOf('<PlateOrChassis') < firstLine.indexOf('<CompanyNumberChip'))
-  // Then the type on its own line, then the supplier (or the owner).
+  // Then the type on its own line, then the supplier.
   const type = cell.indexOf('{row.equipment_type}')
-  const owner = cell.indexOf('{ownerLine}')
-  assert.ok(type > 0 && owner > type)
+  const supplier = cell.indexOf('{supplierLine}')
+  assert.ok(type > 0 && supplier > type)
   assert.equal((cell.match(/<PlateOrChassis/g) ?? []).length, 1)
-  assert.match(
-    row,
-    /const ownerLine =\s+row\.equipment_lessor_name\?\.trim\(\) \|\|\s+\(row\.equipment_ownership_status\s+\? t\(ownershipBadge\(row\.equipment_ownership_status\)\.key\)/,
-  )
+  // Owner 2026-12-22 («شيلها من ساعات التشغيل, فاتورة جديدة, فواتير
+  // الموردين», «باستثناء اسماء الموردين»): the supplier's name only; the fixed
+  // owner names (Al-Azani, Takween, F, B) are not written under the unit.
+  assert.match(row, /const supplierLine = row\.equipment_lessor_name\?\.trim\(\) \?\? ''/)
+  assert.match(cell, /\{supplierLine && \(/)
+  assert.doesNotMatch(row, /ownershipBadge|ownerLine/)
   // Arabic letters that hang below the line are not cut: the safe truncation.
   assert.match(cell, /className="truncate-safe w-full min-w-0 text-xs leading-5 text-muted"/)
   assert.doesNotMatch(cell, /[" ]truncate[" ]/)

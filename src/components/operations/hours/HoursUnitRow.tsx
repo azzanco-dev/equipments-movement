@@ -40,7 +40,6 @@ import {
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import { displayCompanyNumber } from '@/lib/companyNumber'
-import { ownershipBadge } from '@/lib/equipmentForm'
 import { localizedName } from '@/lib/localizedName'
 import {
   HOURS_ACTION_LABEL,
@@ -726,11 +725,10 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
   )
 
   const entryLabel = t('opsHubOpenEntry').replace('{code}', code)
-  const ownerLine =
-    row.equipment_lessor_name?.trim() ||
-    (row.equipment_ownership_status
-      ? t(ownershipBadge(row.equipment_ownership_status).key)
-      : '')
+  // Owner 2026-12-22: the supplier's name only. The fixed owner names
+  // (Al-Azani, Takween, F, B) are not written here: they took a line in
+  // every row and the code already tells the owner.
+  const supplierLine = row.equipment_lessor_name?.trim() ?? ''
   const identity = (
     <div className="flex w-full min-w-0 flex-col gap-0.5 text-start">
       <span className="flex min-w-0 max-w-full items-center gap-1.5 self-start">
@@ -778,15 +776,15 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
         </span>
       )}
       {/* Owner 2026-12-12 («اضف اسم المورد تحت رقم المعدة والنوع»): the
-          supplier's name, or the owner for a unit that has no supplier.
+          supplier's name; a unit with no supplier has no line (2026-12-22).
           `truncate-safe`, not `truncate`: plain truncation cut the Arabic
           letters that hang below the line («جزء من بعض الحروف ماكول من تحت»). */}
-      {ownerLine && (
+      {supplierLine && (
         <span
           className="truncate-safe w-full min-w-0 text-xs leading-5 text-muted"
-          title={ownerLine}
+          title={supplierLine}
         >
-          {ownerLine}
+          {supplierLine}
         </span>
       )}
     </div>

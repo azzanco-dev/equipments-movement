@@ -216,6 +216,12 @@ test('the grouped cells hold every piece of the list, and the sorts stay on the 
   // «المعدة»: the identity, the type, the supplier; sorts by the number.
   assert.match(unit, /key: 'equipment_code',[\s\S]*?sortable: true/)
   assert.match(unit, /<UnitIdentityCell[\s\S]*?wrapType[\s\S]*?partyNameOf\(row, t\)/)
+  // Owner 2026-12-22: a supplier's name only; Takween, F and B are not
+  // written under the unit.
+  assert.match(
+    unit,
+    /\{!isSupplierOwnerClass\(row\.owner_class\) && \(\s+<span className="text-xs text-muted">\{partyNameOf\(row, t\)\}<\/span>\s+\)\}/,
+  )
   // «المشروع وامر الشراء»: project, company, the PO pill (a real link).
   assert.match(project, /header: t\('supplierWaitProjectPo'\)/)
   assert.match(project, /row\.project_name_ar[\s\S]*?row\.company_name_ar[\s\S]*?<PoPill[\s\S]*?href=\{\s+onOpenPo && row\.supplier_po_id\s+\? `\/purchasing\/\$\{row\.supplier_po_id\}`/)

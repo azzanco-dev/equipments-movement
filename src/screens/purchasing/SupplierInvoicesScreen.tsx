@@ -146,6 +146,7 @@ import {
 } from '@/lib/supplierInvoicesExport'
 import {
   deliveryTargets,
+  isSupplierOwnerClass,
   partyNameOf,
   paymentStatusOf,
   refusedMonthId,
@@ -1050,7 +1051,7 @@ function SupplierDuesScreen({
   }
 
   const unitColumn: DataTableColumn<SupplierDuesRow> = {
-    // «المعدة»: the number and the plate, the type, the supplier.
+    // «المعدة»: the number and the plate, the type, a supplier's name.
     key: 'equipment_code',
     header: t('supplierWaitUnit'),
     sortable: true,
@@ -1065,7 +1066,11 @@ function SupplierDuesScreen({
           companyNumber={row.contractor_equipment_code}
           wrapType
         />
-        <span className="text-xs text-muted">{partyNameOf(row, t)}</span>
+        {/* Owner 2026-12-22: a supplier's name only. Takween, F and B are
+            not written under the unit: the line took room in every row. */}
+        {!isSupplierOwnerClass(row.owner_class) && (
+          <span className="text-xs text-muted">{partyNameOf(row, t)}</span>
+        )}
       </span>
     ),
   }

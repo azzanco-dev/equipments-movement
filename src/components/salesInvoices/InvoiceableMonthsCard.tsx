@@ -23,7 +23,6 @@ import {
 import { cn } from '@/components/ui/cn'
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
-import { ownershipBadge } from '@/lib/equipmentForm'
 import { localizedName } from '@/lib/localizedName'
 import {
   invoiceMonthBlock,
@@ -225,16 +224,9 @@ export function InvoiceableMonthsCard({
                             type={row.equipment_type}
                             noContract={!row.client_po_id}
                             companyNumber={row.contractor_equipment_code}
-                            supplierName={
-                              row.equipment_lessor_name?.trim() ||
-                              (row.equipment_ownership_status
-                                ? t(
-                                    ownershipBadge(
-                                      row.equipment_ownership_status,
-                                    ).key,
-                                  )
-                                : null)
-                            }
+                            // Owner 2026-12-22: the supplier's name only;
+                            // the fixed owner names are not written here.
+                            supplierName={row.equipment_lessor_name}
                             contractNumber={row.client_po_number}
                           />
                         </td>
