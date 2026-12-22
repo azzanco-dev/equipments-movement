@@ -685,7 +685,10 @@ export function availabilityCategoryKey(row: {
  * تكون بالانقليزي»): its ENGLISH name in both interface languages, as the
  * types under it read in English; the Arabic name only when a category has
  * no English one. `null` for «بدون تصنيف», an interface word the screen
- * translates.
+ * translates. The English name in CAPITALS (owner 2026-12-22, «وخلي
+ * الاسماء الرئيسية كابيتال»), like the types under it (CRANE 50 TON): upper
+ * cased here on the string, never by a CSS class, so the Arabic fallback is
+ * left as it is; the stored names do not change.
  */
 export function availabilityCategoryName(row: {
   categoryId: string | null
@@ -693,7 +696,9 @@ export function availabilityCategoryName(row: {
   nameEn: string
 }): string | null {
   if (!row.categoryId) return null
-  return row.nameEn.trim() || row.nameAr.trim() || null
+  const english = row.nameEn.trim()
+  if (english) return english.toUpperCase()
+  return row.nameAr.trim() || null
 }
 
 export function parseAvailabilityCategoryRows(

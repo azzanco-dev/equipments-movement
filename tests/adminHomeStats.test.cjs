@@ -286,12 +286,22 @@ test('parseAvailabilityCategoryRows reads a category row and «بدون تصني
 })
 
 // Owner 2026-12-22, «خلي التصنيفات الاساسية تكون بالانقليزي».
-test('a category shows its English name, the Arabic one only without it', () => {
+// and «وخلي الاسماء الرئيسية كابيتال»: in capitals, on the string.
+test('a category shows its English name in capitals, the Arabic one only without it', () => {
   const name = admin.availabilityCategoryName
   assert.equal(
     name({ categoryId: 'c1', nameAr: 'رافعات', nameEn: 'Cranes' }),
-    'Cranes',
+    'CRANES',
   )
+  assert.equal(
+    name({
+      categoryId: 'c7',
+      nameAr: 'بلدوزرات',
+      nameEn: ' Dozers and graders ',
+    }),
+    'DOZERS AND GRADERS',
+  )
+  // The Arabic fallback is left as stored.
   assert.equal(
     name({ categoryId: 'c1', nameAr: 'رافعات', nameEn: '  ' }),
     'رافعات',

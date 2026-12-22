@@ -104,7 +104,7 @@ export function AvailabilityCard({
                     title={t('adminHomeCategoryOpen').replace('{name}', name)}
                     className="group -mx-1 flex w-[calc(100%+0.5rem)] items-center gap-2 rounded-md px-1 py-0.5 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring"
                   >
-                    <span className="truncate-safe w-28 shrink-0 text-start underline-offset-4 group-hover:underline sm:w-32">
+                    <span className="truncate-safe w-36 shrink-0 text-start text-[13px] underline-offset-4 group-hover:underline sm:w-40">
                       {category ? <bdi>{category}</bdi> : name}
                     </span>
                     <span
