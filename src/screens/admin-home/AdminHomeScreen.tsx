@@ -24,8 +24,10 @@ import { fetchAllOwnersStateMatrix } from '@/lib/adminHomeData'
 import { greetingName, greetingParts } from '@/lib/greetingName'
 import { saudiGreetingPeriod } from '@/lib/homeGreeting'
 import {
+  DEFAULT_HOME_OWNERS,
   normalizeGranularity,
   type AdminHomeGranularity,
+  type AdminHomeOwner,
 } from '@/lib/adminHomeStats'
 
 /** The Afaqy block's anchor. */
@@ -170,6 +172,24 @@ export function AdminHomeScreen({
     setPanel(next)
     setScrollTo(next)
   }
+  // «التوفر حسب التصنيف»: the card opens the full table with its owners and,
+  // for a pressed category, that row open; each opening remounts the table.
+  const [availability, setAvailability] = useState<{
+    owners: AdminHomeOwner[]
+    openKey: string | null
+    opened: number
+  }>({ owners: DEFAULT_HOME_OWNERS, openKey: null, opened: 0 })
+  const openAvailability = (
+    owners: AdminHomeOwner[],
+    openKey: string | null,
+  ) => {
+    setAvailability((current) => ({
+      owners,
+      openKey,
+      opened: current.opened + 1,
+    }))
+    openPanel('availability')
+  }
   const panelBox = (id: Panel, children: ReactNode) =>
     panel === id ? (
       <div id={PANEL_ID[id]} className="scroll-mt-20 space-y-2">
@@ -262,7 +282,7 @@ export function AdminHomeScreen({
           />,
         )}
         <div className={ROW}>
-          <AvailabilityCard onShowAll={() => openPanel('availability')} />
+          <AvailabilityCard onOpen={openAvailability} />
           <AfaqyCard
             id={AFAQY_ANCHOR}
             canOpenEquipment={canOpenEquipment}
@@ -273,7 +293,15 @@ export function AdminHomeScreen({
             onGranularityChange={setGranularity}
           />
         </div>
-        {panelBox('availability', <AvailabilitySection />)}
+        {panelBox(
+          'availability',
+          <AvailabilitySection
+            key={availability.opened}
+            initialOwners={availability.owners}
+            openKey={availability.openKey}
+            onSelectEquipment={onSelectEquipment}
+          />,
+        )}
         {panelBox(
           'afaqy',
           <AfaqySection onSelectEquipment={onSelectEquipment} />,

@@ -151,7 +151,8 @@ test('every home block passes a skeleton shaped like its content', () => {
     'LatestMovementsCard.tsx': /skeleton=\{<ListRowsSkeleton rows=\{7\} \/>\}/,
     'AttentionSection.tsx':
       /skeleton=\{<ListRowsSkeleton rows=\{3\} icon \/>\}/,
-    'AvailabilityCard.tsx': /skeleton=\{<BarRowsSkeleton rows=\{6\} \/>\}/,
+    'AvailabilityCard.tsx':
+      /skeleton=\{<BarRowsSkeleton rows=\{CATEGORY_ROWS\} \/>\}/,
     'AfaqyCard.tsx': /skeleton=\{<AfaqySkeleton \/>\}/,
     'EntriesCard.tsx': /skeleton=\{<AreaSkeleton height=\{220\} \/>\}/,
   }

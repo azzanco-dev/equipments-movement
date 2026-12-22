@@ -21,7 +21,10 @@ import {
   fleetOwnerArgument,
   homeOwnerArgument,
   pageOffset,
-  parseAvailabilityPage,
+  CATEGORY_UNITS_CAP,
+  ownerFilterArgument,
+  parseAvailabilityCategoryPage,
+  parseCategoryUnitsPage,
   parseDailySeries,
   parseFleetState,
   parseFleetEquipmentPage,
@@ -29,7 +32,8 @@ import {
   parseYearlySeries,
   type AdminHomeOwner,
   type AdminHomePage,
-  type AvailabilityRow,
+  type AvailabilityCategoryRow,
+  type CategoryUnitRow,
   type DailyMovementCount,
   type FleetEquipmentRow,
   type FleetListState,
@@ -156,23 +160,51 @@ export async function fetchMovementRecorderNames(
 }
 
 /**
- * One page of the per-type availability. The search is the database's too, so
- * it reaches types that live on pages the browser never downloaded.
+ * One page of «التوفر حسب التصنيف» (0274): per equipment category, the
+ * active units of the chosen owners. Unlike the other home blocks the owners
+ * are any of the five (owner 2026-12-22, «اضف للفلتر تكوين والملاك
+ * الاخرين») and an empty selection is every owner (`ownerFilterArgument`).
+ * The search (category or type name) is the database's.
  */
-export async function fetchAvailabilityByType(
+export async function fetchAvailabilityByCategory(
   params: AdminHomePageRequest & { search: string | null },
   signal: AbortSignal,
-): Promise<AdminHomePage<AvailabilityRow>> {
+): Promise<AdminHomePage<AvailabilityCategoryRow>> {
   const { data, error } = await supabase
-    .rpc('get_admin_availability_by_type', {
-      p_owners: homeOwnerArgument(params.owners),
+    .rpc('get_admin_availability_by_category', {
+      p_owners: ownerFilterArgument(params.owners),
       p_search: searchArgument(params.search),
       p_limit: params.pageSize,
       p_offset: pageOffset(params.page, params.pageSize),
     })
     .abortSignal(signal)
   if (error) fail('availability', error)
-  return parseAvailabilityPage(data)
+  return parseAvailabilityCategoryPage(data)
+}
+
+/**
+ * The units of one category row when it opens (0274), by type then code, in
+ * ONE read capped at `CATEGORY_UNITS_CAP`; `total` past the rows means the
+ * list is partial. `categoryId` null is «بدون تصنيف».
+ */
+export async function fetchCategoryUnits(
+  params: {
+    categoryId: string | null
+    owners: string[] | null
+    search: string | null
+  },
+  signal: AbortSignal,
+): Promise<AdminHomePage<CategoryUnitRow>> {
+  const { data, error } = await supabase
+    .rpc('get_admin_category_units', {
+      p_category_id: params.categoryId,
+      p_owners: ownerFilterArgument(params.owners),
+      p_search: searchArgument(params.search),
+      p_limit: CATEGORY_UNITS_CAP,
+    })
+    .abortSignal(signal)
+  if (error) fail('availability', error)
+  return parseCategoryUnitsPage(data)
 }
 
 export async function fetchEntriesSeries(

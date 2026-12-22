@@ -242,49 +242,99 @@ test('parseFleetState survives a malformed payload', () => {
   assert.deepEqual(plain(parsed.byType), [])
 })
 
-test('parseAvailabilityRows returns flat counts, no owned/rented split', () => {
-  const rows = admin.parseAvailabilityRows([
-    { type: 'حفار', inside_sites: 4, in_workshop: 2, available: 3, total: 9 },
-    { type: '', inside_sites: 1, total: 1 },
+// 0274 (owner 2026-12-22, «ابغاه يكون حسب التصنيف الرئيسية»): the rows
+// are the equipment categories; a NULL category is «بدون تصنيف».
+test('parseAvailabilityCategoryRows reads a category row and «بدون تصنيف»', () => {
+  const rows = admin.parseAvailabilityCategoryRows([
+    {
+      category_id: 'c1',
+      category_key: 'cranes',
+      name_ar: 'رافعات',
+      name_en: 'Cranes',
+      inside_sites: 73,
+      in_workshop: 3,
+      available: 1,
+      total: 77,
+    },
+    { category_id: null, category_key: null, inside_sites: 1, total: 1 },
   ])
   assert.deepEqual(plain(rows), [
-    { type: 'حفار', insideSites: 4, inWorkshop: 2, available: 3, total: 9 },
+    {
+      categoryId: 'c1',
+      categoryKey: 'cranes',
+      nameAr: 'رافعات',
+      nameEn: 'Cranes',
+      insideSites: 73,
+      inWorkshop: 3,
+      available: 1,
+      total: 77,
+    },
+    {
+      categoryId: null,
+      categoryKey: null,
+      nameAr: '',
+      nameEn: '',
+      insideSites: 1,
+      inWorkshop: 0,
+      available: 0,
+      total: 1,
+    },
   ])
-  assert.deepEqual(plain(admin.parseAvailabilityRows('nope')), [])
+  assert.equal(admin.availabilityCategoryKey(rows[0]), 'c1')
+  assert.equal(admin.availabilityCategoryKey(rows[1]), 'none')
+  assert.deepEqual(plain(admin.parseAvailabilityCategoryRows('nope')), [])
 })
 
-test('the availability page carries the database total, not the page length', () => {
-  // Migration 0101 paginates this table server-side: `total_count` repeats on
-  // every row, so the page count must never be derived from `rows.length`.
-  const page = admin.parseAvailabilityPage([
+test('the category page carries the database total, not the page length', () => {
+  const page = admin.parseAvailabilityCategoryPage([
+    { category_id: 'c1', name_ar: 'رافعات', total: 77, total_count: 10 },
+    { category_id: 'c2', name_ar: 'بوم ترك', total: 62, total_count: 10 },
+  ])
+  assert.equal(page.total, 10)
+  assert.equal(page.rows.length, 2)
+  assert.deepEqual(plain(admin.parseAvailabilityCategoryPage(null)), {
+    rows: [],
+    total: 0,
+  })
+})
+
+test('parseCategoryUnitsPage reads the units of an opened category', () => {
+  const page = admin.parseCategoryUnitsPage([
     {
-      type: 'حفار',
-      inside_sites: 4,
-      in_workshop: 2,
-      available: 3,
-      total: 9,
-      total_count: 37,
+      total_count: 501,
+      id: 'u1',
+      code: 'A-12',
+      type: 'CRANE 50 TON',
+      ownership_status: 'alazani',
+      state: 'workshop_maintenance',
+      equipment_state: 'maintenance',
+      workshop_purpose: 'maintenance',
+      since: '2026-12-20T07:00:00Z',
+      site_company_name_ar: 'شركة',
+      site_company_name_en: null,
+      site_project_name_ar: 'مشروع',
+      site_project_name_en: null,
     },
+    { total_count: 501, id: '', code: 'X' },
+  ])
+  assert.equal(page.total, 501)
+  assert.deepEqual(plain(page.rows), [
     {
-      type: 'شيول',
-      inside_sites: 1,
-      in_workshop: 0,
-      available: 2,
-      total: 3,
-      total_count: 37,
+      id: 'u1',
+      code: 'A-12',
+      type: 'CRANE 50 TON',
+      owner: 'alazani',
+      state: 'workshop_maintenance',
+      equipmentState: 'maintenance',
+      workshopPurpose: 'maintenance',
+      since: '2026-12-20T07:00:00Z',
+      companyNameAr: 'شركة',
+      companyNameEn: null,
+      projectNameAr: 'مشروع',
+      projectNameEn: null,
     },
   ])
-  assert.equal(page.total, 37)
-  assert.equal(page.rows.length, 2)
-  // An empty page has no row to read the count from, and is a total of zero.
-  assert.deepEqual(plain(admin.parseAvailabilityPage([])), {
-    rows: [],
-    total: 0,
-  })
-  assert.deepEqual(plain(admin.parseAvailabilityPage(null)), {
-    rows: [],
-    total: 0,
-  })
+  assert.equal(admin.CATEGORY_UNITS_CAP, 500)
 })
 
 test('parseFleetEquipmentPage keeps never-moved equipment identifiable', () => {

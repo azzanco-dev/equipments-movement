@@ -136,6 +136,9 @@ test('the file sorts last after 0237, LF only, forward only, ends with its guard
     // 0273: the hours page's sort (six trailing columns of the slots view,
     // neither function of this file).
     '20261222100000_0273_hours_sort_columns.sql',
+    // 0274: «التوفر حسب التصنيف» of the admin home (two new readers,
+    // neither function of this file).
+    '20261222110000_0274_admin_availability_by_category.sql',
   ]
   assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0273 sort after 0238')
   assert.ok(!SQL.includes('\r'))

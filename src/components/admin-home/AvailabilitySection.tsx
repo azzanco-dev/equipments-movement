@@ -3,45 +3,56 @@ import { Badge, DataTable, SearchInput } from '@/components/ui'
 import type { DataTableColumn } from '@/components/ui'
 import { DataListPagination } from '@/components/data-list/DataListPagination'
 import { useI18n } from '@/i18n/I18nContext'
-import { fetchAvailabilityByType } from '@/lib/adminHomeData'
+import { fetchAvailabilityByCategory } from '@/lib/adminHomeData'
 import {
   DEFAULT_HOME_OWNERS,
+  availabilityCategoryKey,
   type AdminHomeOwner,
-  type AvailabilityRow,
+  type AvailabilityCategoryRow,
   type FleetStateCounts,
 } from '@/lib/adminHomeStats'
+import { localizedName } from '@/lib/localizedName'
 import { AdminHomeSection } from './AdminHomeSection'
-import { HomeOwnerFilter } from './OwnerFilter'
+import { CategoryUnitsPanel } from './CategoryUnitsPanel'
+import { OwnerFilter } from './OwnerFilter'
 import { useAdminHomeSection } from './useAdminHomeSection'
 
-/** One page of types. Fixed: the section is half a row, not a list page. */
+/** One page of categories. Fixed: there are fourteen categories and «بدون
+ *  تصنيف», so one page holds them all; the pager stays for safety. */
 const PAGE_SIZE = 20
 
 /**
- * "التوفر حسب النوع": per equipment type, how many units are inside sites, in
- * the workshop, available, and the total.
+ * «التوفر حسب التصنيف», the full table «عرض الكل» opens in place (owner
+ * 2026-12-22, «ابغاه يكون حسب التصنيف الرئيسية, والصف قابل للتوسع بحيث
+ * يعطيني كامل المعدات»; migration 0274): per equipment category, how many
+ * units are inside projects, in the workshop, available, and the total. A
+ * row expands (the shared `DataTable` expandable mode, one row at a time) on
+ * all the units of its category (`CategoryUnitsPanel`, read when it opens).
  *
- * Owner review (2026-09-22, third pass): the owned / rented sub-lines are gone,
- * the totals column moved to the end so the columns read in the order the
- * operations team thinks in (where the units are first, how many there are
- * last), and the section carries its own owner filter now that the page-level
- * one is gone.
- *
- * The "top 10 / عرض الكل" toggle is gone with it. Searching and paging are the
- * database's job: the type search is sent as `search` (debounced, and any new
- * search starts again at page one) and the table shows 20 types a page, so the
- * browser never receives a type it is not about to draw.
+ * The owner filter offers the five owners («واضف للفلتر تكوين والملاك
+ * الاخرين»), empty = every owner; it starts on the card's owners. The search
+ * matches the category name and the type name (the database's, debounced,
+ * and a new search starts again at page one), and an open row lists the
+ * units under the same owners and search, so its counts and its list agree.
  *
  * A refetch keeps the current page on screen — the skeleton is for the first
- * load only — because replacing a table the user is reading with a placeholder
- * every time they page or type reads as a page that keeps breaking.
+ * load only.
  */
-export function AvailabilitySection() {
-  const { t } = useI18n()
-  const [owners, setOwners] = useState<AdminHomeOwner[]>(DEFAULT_HOME_OWNERS)
+export function AvailabilitySection({
+  initialOwners = DEFAULT_HOME_OWNERS,
+  openKey = null,
+  onSelectEquipment,
+}: {
+  /** The card's owners when it opened the table. */
+  initialOwners?: AdminHomeOwner[]
+  /** The category row to open on mount (`availabilityCategoryKey`). */
+  openKey?: string | null
+  onSelectEquipment?: (id: string) => void
+}) {
+  const { t, lang } = useI18n()
+  const [owners, setOwners] = useState<AdminHomeOwner[]>(initialOwners)
   // `input` is what the user typed; `search` is what the database was asked
-  // for. Keeping them apart is what makes the debounce possible without the
-  // box ever lagging behind the keyboard.
+  // for, so the box never lags behind the keyboard.
   const [input, setInput] = useState('')
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -51,8 +62,6 @@ export function AvailabilitySection() {
     if (trimmed === search) return
     const timer = window.setTimeout(() => {
       setSearch(trimmed)
-      // A narrowed list has different pages; page 3 of the old search is not a
-      // meaningful place to land.
       setPage(1)
     }, 300)
     return () => window.clearTimeout(timer)
@@ -60,10 +69,8 @@ export function AvailabilitySection() {
 
   const load = useCallback(
     (signal: AbortSignal) =>
-      fetchAvailabilityByType(
+      fetchAvailabilityByCategory(
         {
-          // An empty selection is the three home owners; the data layer maps
-          // it, so the database never sees a NULL or empty filter.
           owners: owners.length ? owners : null,
           search: search || null,
           page,
@@ -77,8 +84,6 @@ export function AvailabilitySection() {
 
   const rows = data?.rows ?? []
   const total = data?.total ?? 0
-  // The very first load has nothing to show yet, so it gets the skeleton; every
-  // later load keeps the rows that are already on screen.
   const firstLoad = loading && data === null
   const refreshing = loading && data !== null
 
@@ -87,7 +92,7 @@ export function AvailabilitySection() {
     header: string,
     field: keyof FleetStateCounts,
     options: { hideBelow?: 'sm' | 'md' | 'lg'; strong?: boolean } = {},
-  ): DataTableColumn<AvailabilityRow> => ({
+  ): DataTableColumn<AvailabilityCategoryRow> => ({
     key,
     header,
     align: 'center',
@@ -106,11 +111,17 @@ export function AvailabilitySection() {
     ),
   })
 
-  const columns: DataTableColumn<AvailabilityRow>[] = [
+  const columns: DataTableColumn<AvailabilityCategoryRow>[] = [
     {
-      key: 'type',
-      header: t('adminHomeColType'),
-      cell: (row) => <span className="font-medium">{row.type}</span>,
+      key: 'category',
+      header: t('adminHomeColCategory'),
+      cell: (row) => (
+        <span className="font-medium">
+          {row.categoryId
+            ? localizedName(lang, row.nameAr, row.nameEn)
+            : t('adminHomeNoCategory')}
+        </span>
+      ),
     },
     metric('inside', t('adminHomeColInside'), 'insideSites'),
     metric('workshop', t('adminHomeColWorkshop'), 'inWorkshop', {
@@ -126,7 +137,7 @@ export function AvailabilitySection() {
       description={t('adminHomeAvailabilityDescription')}
       action={
         <div className="flex items-center gap-2">
-          <HomeOwnerFilter
+          <OwnerFilter
             size="sm"
             value={owners}
             onChange={(next) => {
@@ -146,8 +157,8 @@ export function AvailabilitySection() {
       <SearchInput
         value={input}
         onValueChange={setInput}
-        placeholder={t('adminHomeSearchType')}
-        aria-label={t('adminHomeSearchType')}
+        placeholder={t('adminHomeSearchCategory')}
+        aria-label={t('adminHomeSearchCategory')}
         className="max-w-xs"
       />
       <div
@@ -162,14 +173,27 @@ export function AvailabilitySection() {
           size="lg"
           columns={columns}
           rows={rows}
-          rowKey={(row) => row.type}
+          rowKey={availabilityCategoryKey}
           loadingRows={6}
-          empty={search ? t('adminHomeNoTypeMatch') : t('adminHomeNoTypes')}
+          empty={
+            search ? t('adminHomeNoCategoryMatch') : t('adminHomeNoCategories')
+          }
           caption={t('adminHomeAvailabilityTitle')}
+          expandable={{
+            defaultOpenKey: openKey,
+            render: (row) => (
+              <CategoryUnitsPanel
+                categoryId={row.categoryId}
+                owners={owners}
+                search={search}
+                onSelectEquipment={onSelectEquipment}
+              />
+            ),
+          }}
         />
         {refreshing && <span className="sr-only">{t('loading')}</span>}
       </div>
-      {total > 0 && (
+      {total > PAGE_SIZE && (
         <DataListPagination
           page={page}
           pageSize={PAGE_SIZE}

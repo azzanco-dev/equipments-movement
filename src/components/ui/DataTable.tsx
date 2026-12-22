@@ -105,9 +105,14 @@ export interface DataTableProps<Row> {
    * plus / minus at the row's start shows the state. The row then no longer calls
    * `onRowClick`; a screen puts its own link or button in a cell (nested
    * controls never toggle the row). `render` runs only for the open row, so a
-   * panel that loads its own data loads it on demand.
+   * panel that loads its own data loads it on demand. `defaultOpenKey` opens
+   * that row on mount (the home's «التوفر حسب التصنيف» opens the category
+   * pressed in its card); remount the table to open another.
    */
-  expandable?: { render: (row: Row) => ReactNode }
+  expandable?: {
+    render: (row: Row) => ReactNode
+    defaultOpenKey?: string | number | null
+  }
 }
 
 const sizes: Record<
@@ -353,7 +358,9 @@ export function DataTable<Row>({
   const { t } = useI18n()
   const dragScroll = useDragScroll()
   const panelIdPrefix = useId()
-  const [expandedKey, setExpandedKey] = useState<string | number | null>(null)
+  const [expandedKey, setExpandedKey] = useState<string | number | null>(
+    expandable?.defaultOpenKey ?? null,
+  )
   // The plus / minus column sits before the data columns.
   const spanAll = columns.length + (expandable ? 1 : 0)
   const chevronCell = 'w-8 pe-0 ps-3 text-fg'

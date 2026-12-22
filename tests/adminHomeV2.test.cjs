@@ -88,11 +88,11 @@ test('the page composes the mockup blocks in order, three rows of three', () => 
   assert.doesNotMatch(screen, /TWO_ROW/)
   assert.match(
     screen,
-    /<div className=\{ROW\}>\s*<AvailabilityCard onShowAll=\{\(\) => openPanel\('availability'\)\} \/>\s*<AfaqyCard/,
+    /<div className=\{ROW\}>\s*<AvailabilityCard onOpen=\{openAvailability\} \/>\s*<AfaqyCard/,
   )
   assert.match(
     read('src', 'lib', 'adminHomeData.ts'),
-    /\.rpc\('get_admin_availability_by_type', \{/,
+    /\.rpc\('get_admin_availability_by_category', \{/,
   )
   // The projects chart alone across the width, under the in-place panels.
   assert.match(screen, /const FULL_ROW = 'grid gap-3'/)
@@ -120,7 +120,7 @@ test('the page composes the mockup blocks in order, three rows of three', () => 
 test('what a block cannot hold opens in place from its «عرض الكل»', () => {
   for (const [panel, element] of [
     ['fleet-tables', '<FleetStateSection'],
-    ['availability', '<AvailabilitySection />'],
+    ['availability', '<AvailabilitySection'],
     ['afaqy', '<AfaqySection onSelectEquipment={onSelectEquipment} />'],
   ]) {
     const call =

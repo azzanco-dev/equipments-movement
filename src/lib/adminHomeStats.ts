@@ -658,48 +658,98 @@ export function pageTotal(
     : rows
 }
 
-// --- 3. Availability by type ----------------------------------------------
+// --- 3. Availability by category -------------------------------------------
 
 /**
- * One equipment type's current availability.
- *
- * The owned / rented split migration 0094 returned is gone (owner request,
- * 2026-09-22): the multi-select owner filter above the page answers that
- * question directly, so the sub-lines were removing room from the numbers that
- * matter without adding anything the filter cannot say.
+ * One row of «التوفر حسب التصنيف» (owner 2026-12-22, «ابغاه يكون حسب
+ * التصنيف الرئيسية»; migration 0274): an equipment category (0216) with its
+ * active units on projects, in the workshop, available and in all. A NULL
+ * `categoryId` is the units whose type has no category («بدون تصنيف»).
  */
-export interface AvailabilityRow extends FleetStateCounts {
-  type: string
+export interface AvailabilityCategoryRow extends FleetStateCounts {
+  categoryId: string | null
+  categoryKey: string | null
+  nameAr: string
+  nameEn: string
 }
 
-export function parseAvailabilityRows(source: unknown): AvailabilityRow[] {
-  if (!Array.isArray(source)) return []
-  return source
-    .map((row) => ({
-      type: text(row, 'type'),
-      insideSites: num(row, 'inside_sites'),
-      inWorkshop: num(row, 'in_workshop'),
-      available: num(row, 'available'),
-      total: num(row, 'total'),
-    }))
-    .filter((row) => row.type !== '')
+/** The row key of a category: its id, or `none` for «بدون تصنيف». */
+export function availabilityCategoryKey(row: {
+  categoryId: string | null
+}): string {
+  return row.categoryId ?? 'none'
 }
 
-/**
- * One page of the availability table.
- *
- * Owner review (2026-09-22): the "top 10 / عرض الكل" slice is gone. Paging and
- * the type search are the database's (migration 0101), so the browser never
- * holds every type to filter or re-sort it, and a search reaches types on
- * pages that were never downloaded.
- */
-export function parseAvailabilityPage(
+export function parseAvailabilityCategoryRows(
   source: unknown,
-): AdminHomePage<AvailabilityRow> {
+): AvailabilityCategoryRow[] {
+  if (!Array.isArray(source)) return []
+  return source.map((row) => ({
+    categoryId: optionalText(row, 'category_id'),
+    categoryKey: optionalText(row, 'category_key'),
+    nameAr: text(row, 'name_ar'),
+    nameEn: text(row, 'name_en'),
+    insideSites: num(row, 'inside_sites'),
+    inWorkshop: num(row, 'in_workshop'),
+    available: num(row, 'available'),
+    total: num(row, 'total'),
+  }))
+}
+
+/** One page of the categories; `total` is the database's count of rows. */
+export function parseAvailabilityCategoryPage(
+  source: unknown,
+): AdminHomePage<AvailabilityCategoryRow> {
   return {
-    rows: parseAvailabilityRows(source),
+    rows: parseAvailabilityCategoryRows(source),
     total: parseTotalCount(source),
   }
+}
+
+/** The units one category row lists when it opens, at most this many. */
+export const CATEGORY_UNITS_CAP = 500
+
+/** One unit of an opened category row (`get_admin_category_units`, 0274). */
+export interface CategoryUnitRow {
+  id: string
+  code: string
+  type: string
+  owner: string
+  /** The admin state (`inside_site`, `workshop_*`, `available`). */
+  state: string
+  /** The derived equipment state (working, maintenance ...) for the badge. */
+  equipmentState: string | null
+  workshopPurpose: string | null
+  since: string | null
+  /** The OPEN project visit's company and project (none when no visit). */
+  companyNameAr: string | null
+  companyNameEn: string | null
+  projectNameAr: string | null
+  projectNameEn: string | null
+}
+
+export function parseCategoryUnitsPage(
+  source: unknown,
+): AdminHomePage<CategoryUnitRow> {
+  const rows = Array.isArray(source)
+    ? source
+        .map((row) => ({
+          id: text(row, 'id'),
+          code: text(row, 'code'),
+          type: text(row, 'type'),
+          owner: text(row, 'ownership_status'),
+          state: text(row, 'state'),
+          equipmentState: optionalText(row, 'equipment_state'),
+          workshopPurpose: optionalText(row, 'workshop_purpose'),
+          since: optionalText(row, 'since'),
+          companyNameAr: optionalText(row, 'site_company_name_ar'),
+          companyNameEn: optionalText(row, 'site_company_name_en'),
+          projectNameAr: optionalText(row, 'site_project_name_ar'),
+          projectNameEn: optionalText(row, 'site_project_name_en'),
+        }))
+        .filter((row) => row.id !== '')
+    : []
+  return { rows, total: parseTotalCount(source) }
 }
 
 // --- 4. Entries series -----------------------------------------------------
