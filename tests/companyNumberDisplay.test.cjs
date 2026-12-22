@@ -91,7 +91,9 @@ test('the lists pass the number to the shared chip', () => {
     'src/components/operations/hours/HoursUnitRow.tsx',
     'src/components/operations/hours/HoursProjectsList.tsx',
   ]
-  for (const file of chipUsers) assert.match(read(...file.split('/')), /<CompanyNumberChip/, file)
+  // The hours row shows it as the press-to-copy chip (2026-12-22).
+  for (const file of chipUsers)
+    assert.match(read(...file.split('/')), /<CompanyNumber(Copy)?Chip/, file)
   const identityUsers = [
     'src/components/operations/HoursUnitsList.tsx',
     'src/components/sales/OperationsCardsList.tsx',

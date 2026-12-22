@@ -1,4 +1,8 @@
+import { AlertCircle, Check } from 'lucide-react'
+import { useEffect, useState, type MouseEvent } from 'react'
+import { useOptionalToast } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
+import { copyText } from '@/lib/clipboard'
 import { displayCompanyNumber } from '@/lib/companyNumber'
 import { splitPlateForDisplay } from '@/lib/plate'
 
@@ -31,6 +35,90 @@ export function CompanyNumberChip({
       <bdi dir="ltr" className="min-w-0 truncate-safe">
         {text}
       </bdi>
+    </span>
+  )
+}
+
+/** How long the «copied» mark stays beside the chip (the copy buttons'
+ *  1.5 s). */
+const COPY_FEEDBACK_MS = 1500
+
+/**
+ * «ترقيم الشركة» as a button (owner 2026-12-22, on «ساعات التشغيل»: «شيل زر
+ * النسخ, خلي مجرد اضغط على مربع الR يسوي نسخ, ويطلع جنب ايقونة انه انتسخ
+ * بانيميشن»): the chip's own look, a press copies the number, and a green
+ * check grows in beside it for a moment (a red mark and a toast when the copy
+ * fails). No copy button beside it. The press never reaches a clickable card
+ * or row around it.
+ */
+export function CompanyNumberCopyChip({
+  value,
+  className,
+}: {
+  value: string | null | undefined
+  className?: string
+}) {
+  const { t } = useI18n()
+  const toast = useOptionalToast()
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
+
+  useEffect(() => {
+    if (state === 'idle') return
+    const timer = window.setTimeout(() => setState('idle'), COPY_FEEDBACK_MS)
+    return () => window.clearTimeout(timer)
+  }, [state])
+
+  const text = displayCompanyNumber(value)
+  if (!text) return null
+  const name = t('contractorEquipmentCode')
+  const what = t('copyWhatCompanyNumber')
+  const action =
+    state === 'copied'
+      ? t('copyDone').replace('{what}', what)
+      : state === 'failed'
+        ? t('copyFailed').replace('{what}', what)
+        : t('copyAction').replace('{what}', what)
+
+  const onClick = async (event: MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    const ok = await copyText(text)
+    setState(ok ? 'copied' : 'failed')
+    if (!ok)
+      toast?.({ title: t('copyFailed').replace('{what}', what), tone: 'danger' })
+  }
+
+  return (
+    <span className={`inline-flex shrink-0 items-center ${className ?? ''}`}>
+      <button
+        type="button"
+        title={`${name}: ${text}`}
+        aria-label={`${name}: ${text}. ${action}`}
+        onClick={onClick}
+        // The 18 px chip takes presses from a taller area around it.
+        className="relative inline-flex min-w-0 max-w-[6rem] cursor-pointer items-center rounded border bg-surface px-1 text-[11px] font-normal leading-4 text-muted transition-[background-color,color,transform] duration-150 before:absolute before:-inset-x-1 before:-inset-y-2 hover:bg-surface-hover hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring active:scale-95 motion-reduce:transition-none"
+      >
+        <bdi dir="ltr" className="min-w-0 truncate-safe">
+          {text}
+        </bdi>
+      </button>
+      {/* The mark grows in beside the chip and shrinks away again. */}
+      <span
+        aria-hidden="true"
+        className={`inline-flex h-3.5 items-center justify-center overflow-hidden transition-all duration-200 ease-out motion-reduce:transition-none ${
+          state === 'idle'
+            ? 'ms-0 w-0 scale-50 opacity-0'
+            : 'ms-1 w-3.5 scale-100 opacity-100'
+        }`}
+      >
+        {state === 'failed' ? (
+          <AlertCircle size={14} className="shrink-0 text-danger" />
+        ) : (
+          <Check size={14} className="shrink-0 text-success" />
+        )}
+      </span>
+      <span className="sr-only" role="status" aria-live="polite">
+        {state === 'idle' ? '' : action}
+      </span>
     </span>
   )
 }

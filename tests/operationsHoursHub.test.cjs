@@ -669,11 +669,16 @@ test('the row renders the checkbox and the note control; the panel the bulk line
   // No new fixed column: the checkbox sits inside the unit column and the
   // note under the «…» menu, so the unit column keeps its room at 1440 px
   // (a 20 px select column and a 60 px menu column pushed the row out).
+  // 2026-12-22: only where the row itself is at least 1130 px wide the note
+  // stands BESIDE the menu (a 60 px column), so the row is one button tall.
   assert.doesNotMatch(row, /HOURS_COLS\.select/)
-  assert.match(row, /menu: 'xl:w-7 xl:shrink-0'/)
   assert.match(
     row,
-    /flex flex-col items-center gap-1', HOURS_COLS\.menu[\s\S]*?rowMenu\(false\)\}\s*\{noteControl\('wide'\)/,
+    /menu: 'xl:w-7 xl:shrink-0 \[@container\(min-width:1130px\)\]:!w-\[60px\]'/,
+  )
+  assert.match(
+    row,
+    /'flex flex-col items-center gap-1 \[@container\(min-width:1130px\)\]:flex-row \[@container\(min-width:1130px\)\]:items-start',\s+HOURS_COLS\.menu,[\s\S]*?rowMenu\(false\)\}\s*\{noteControl\('wide'\)/,
   )
   // The phone card reads the note on its own line; the «…» stays small.
   assert.match(row, /noteText \|\| t\('opsHubNoteAdd'\)/)
@@ -745,10 +750,19 @@ test('the unit cell: the plate beside the code, the type, then the supplier', ()
   const row = component('HoursUnitRow')
   const start = row.indexOf('const identity = (')
   const cell = row.slice(start, row.indexOf('</div>', start))
-  // The plate sits in the code's line, before «ترقيم الشركة».
+  // The plate sits in the code's line. Owner 2026-12-22 («ظهور رقم الR اهم
+  // من اللوحة والشاصي»): «ترقيم الشركة» and its copy button come right after
+  // the code, the plate or the chassis after them, and the line wraps, so
+  // the plate is what moves down when the room is short.
   const firstLine = cell.slice(0, cell.indexOf('</span>\n      {row.equipment_type'))
   assert.match(firstLine, /<PlateOrChassis\s+plate=\{row\.equipment_plate_number\}/)
-  assert.ok(firstLine.indexOf('<PlateOrChassis') < firstLine.indexOf('<CompanyNumberChip'))
+  // A press on the chip copies it: no copy button beside it.
+  const chipAt = firstLine.indexOf('<CompanyNumberCopyChip value={row.contractor_equipment_code} />')
+  assert.ok(chipAt > 0 && chipAt < firstLine.indexOf('<PlateOrChassis'))
+  assert.match(
+    firstLine,
+    /className="flex min-w-0 max-w-full flex-wrap items-center gap-x-1\.5 gap-y-0\.5 self-start"/,
+  )
   // Then the type on its own line, then the supplier.
   const type = cell.indexOf('{row.equipment_type}')
   const supplier = cell.indexOf('{supplierLine}')
@@ -761,11 +775,68 @@ test('the unit cell: the plate beside the code, the type, then the supplier', ()
   assert.match(cell, /\{supplierLine && \(/)
   assert.doesNotMatch(row, /ownershipBadge|ownerLine/)
   // Arabic letters that hang below the line are not cut: the safe truncation.
-  assert.match(cell, /className="truncate-safe w-full min-w-0 text-xs leading-5 text-muted"/)
+  assert.match(
+    cell,
+    /className="truncate-safe w-full min-w-0 text-xs leading-5 text-muted \[@container\(min-width:1130px\)\]:hidden"/,
+  )
   assert.doesNotMatch(cell, /[" ]truncate[" ]/)
   // The name comes with the row's read: no extra query.
   const data = read('src', 'lib', 'operationsHoursData.ts')
   assert.match(data, /pending_note,entry_log_id,equipment_lessor_name'/)
   const types = read('src', 'lib', 'operationsHours.ts')
   assert.match(types, /equipment_lessor_name: string \| null/)
+})
+
+// Owner 2026-12-22 («نبغى نقلل ارتفاع الصف, فممكن نوزع البيانات على اعمدة؟»,
+// then «ابنيه مباشرة على اللوكل»): where the row has the room, the unit
+// column's five lines stand in columns. The room is the row's own width (a
+// container query), because the projects list beside the panel takes 340 px.
+test('a wide row spreads the unit column: unit, supplier, rental contract', () => {
+  const row = component('HoursUnitRow')
+  assert.match(row, /export const HOURS_ROW_CONTAINER = '\[container-type:inline-size\]'/)
+  // Two columns from 980 px (unit | contract), three from 1130 px.
+  assert.match(
+    row,
+    /export const HOURS_UNIT_GRID =\s+'\[@container\(min-width:980px\)\]:grid \[@container\(min-width:980px\)\]:grid-cols-\[minmax\(0,1fr\)_156px\] \[@container\(min-width:980px\)\]:items-start \[@container\(min-width:980px\)\]:gap-x-3 \[@container\(min-width:1130px\)\]:!grid-cols-\[minmax\(0,1fr\)_140px_156px\]'/,
+  )
+  // The card and the header row are the containers, of the same width.
+  assert.match(row, /duration-1000 ease-out',\s+HOURS_ROW_CONTAINER,/)
+  assert.match(
+    row,
+    /'hidden px-\[15px\] text-xs text-muted xl:block',\s+HOURS_ROW_CONTAINER,\s+className,/,
+  )
+  // The wide row: the identity, the supplier's own cell (kept empty for a
+  // unit with no supplier, so the contracts line up), then the contract
+  // with the visit dates under it.
+  const wide = row.slice(
+    row.indexOf('{/* From xl: one row, the columns of the header. */}'),
+    row.indexOf('{/* Below xl: the phone card of the frame. */}'),
+  )
+  assert.match(
+    wide,
+    /'flex min-w-0 flex-1 flex-col items-start gap-1\.5',\s+HOURS_UNIT_GRID,\s+\)\}\s+>\s+\{identity\}[\s\S]*?SUPPLIER_COLUMN_ONLY,\s+\)\}\s+>\s+\{supplierLine\}\s+<\/span>\s+<div className="flex min-w-0 flex-col items-start gap-1\.5">\s+\{contract\}\s+\{visitLine\}/,
+  )
+  assert.match(
+    row,
+    /const SUPPLIER_COLUMN_ONLY = 'hidden \[@container\(min-width:1130px\)\]:block'/,
+  )
+  // The header names the columns the row shows, with existing words.
+  const head = row.slice(
+    row.indexOf('export function HoursUnitsHead'),
+    row.indexOf('export interface HoursUnitRowProps'),
+  )
+  assert.match(head, /<span className=\{cn\('min-w-0 flex-1', HOURS_UNIT_GRID\)\}>/)
+  assert.match(
+    head,
+    /\{t\('opsHubHeadUnit'\)\}[\s\S]*?\{t\('equipmentNameLabel'\)\}[\s\S]*?<span className=\{SUPPLIER_COLUMN_ONLY\}>\{t\('supplierFilter'\)\}<\/span>[\s\S]*?\{t\('opsCardsContract'\)\}/,
+  )
+  // The phone card is unchanged: the identity, the dates, the contract.
+  const phone = row.slice(row.indexOf('{/* Below xl: the phone card of the frame. */}'))
+  assert.match(phone, /\{identity\}\s+\{visitLine\}/)
+  // The skeleton row is a container too.
+  const skeletons = component('HoursSkeletons')
+  assert.match(
+    skeletons,
+    /'rounded-xl border bg-bg px-\[14px\] py-3',\s+HOURS_ROW_CONTAINER,/,
+  )
 })

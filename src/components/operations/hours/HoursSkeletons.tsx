@@ -1,5 +1,9 @@
 import { Skeleton, cn } from '@/components/ui'
-import { HOURS_COLS, HoursUnitsHead } from './HoursUnitRow'
+import {
+  HOURS_COLS,
+  HOURS_ROW_CONTAINER,
+  HoursUnitsHead,
+} from './HoursUnitRow'
 
 /**
  * The loading pictures of the hours hub (owner 2026-12-07, «skeleton
@@ -77,7 +81,12 @@ export function HoursProjectPickerSkeleton() {
 /** One unit row: the wide row from `xl`, the phone card below it. */
 function UnitRowSkeleton() {
   return (
-    <div className="rounded-xl border bg-bg px-[14px] py-3">
+    <div
+      className={cn(
+        'rounded-xl border bg-bg px-[14px] py-3',
+        HOURS_ROW_CONTAINER,
+      )}
+    >
       <div className="hidden items-start gap-3 xl:flex">
         <div className="flex min-w-[140px] flex-1 flex-col gap-1.5">
           <Skeleton variant="text" className="h-4 w-20" />

@@ -15,7 +15,7 @@ import { useId, type KeyboardEvent, type ReactNode } from 'react'
 import { SalePrice } from '@/components/sales/SalePrice'
 import { SalesInvoiceNumberBadge } from '@/components/salesInvoices/SalesInvoiceNumberBadge'
 import {
-  CompanyNumberChip,
+  CompanyNumberCopyChip,
   PlateOrChassis,
 } from '@/components/sales/UnitIdentityCell'
 import {
@@ -39,7 +39,6 @@ import {
   cn,
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
-import { displayCompanyNumber } from '@/lib/companyNumber'
 import { localizedName } from '@/lib/localizedName'
 import {
   HOURS_ACTION_LABEL,
@@ -83,8 +82,25 @@ export const HOURS_COLS = {
   /** The «…» menu with the note button under it (the row is at least
    *  two lines tall): one 28 px column, so the unit column keeps its room
    *  at 1440 px, where a wider one pushed the row out of its card. */
-  menu: 'xl:w-7 xl:shrink-0',
+  menu: 'xl:w-7 xl:shrink-0 [@container(min-width:1130px)]:!w-[60px]',
 }
+
+/** The row's card and the header row are containers of the same width, so
+ *  what the unit column does follows the room the row really has (the
+ *  projects list beside the panel takes 340 px from 1380 px), not the
+ *  window. Owner 2026-12-22 («نبغى نقلل ارتفاع الصف, فممكن نوزع البيانات
+ *  على اعمدة؟», then «ابنيه مباشرة على اللوكل»): from 980 px the rental
+ *  contract and the visit dates stand in a column of their own, and from
+ *  1130 px the supplier does too; narrower, the unit column stacks them as
+ *  before. */
+export const HOURS_ROW_CONTAINER = '[container-type:inline-size]'
+
+/** The unit area's columns: unit | (supplier) | rental contract. */
+export const HOURS_UNIT_GRID =
+  '[@container(min-width:980px)]:grid [@container(min-width:980px)]:grid-cols-[minmax(0,1fr)_156px] [@container(min-width:980px)]:items-start [@container(min-width:980px)]:gap-x-3 [@container(min-width:1130px)]:!grid-cols-[minmax(0,1fr)_140px_156px]'
+
+/** Shown only where the supplier has its own column. */
+const SUPPLIER_COLUMN_ONLY = 'hidden [@container(min-width:1130px)]:block'
 
 const ACTION_ICON: Readonly<Record<HoursAction, ReactNode>> = {
   submit: <ArrowUp size={14} aria-hidden="true" />,
@@ -169,28 +185,42 @@ export function HoursUnitsHead({
   return (
     <div
       className={cn(
-        'hidden items-end gap-3 px-[15px] text-xs text-muted xl:flex',
+        'hidden px-[15px] text-xs text-muted xl:block',
+        HOURS_ROW_CONTAINER,
         className,
       )}
     >
-      <span className="flex min-w-0 flex-1 items-center gap-2 text-start">
-        {selectAll}
-        {t('opsHubHeadUnit')}
-      </span>
-      <span className={cn('text-start', HOURS_COLS.figure)}>
-        {t('opsHubHeadBasic')}
-      </span>
-      <span className={cn('text-start', HOURS_COLS.figure)}>
-        {t('opsHubHeadExtra')}
-      </span>
-      <span className="w-2 shrink-0" aria-hidden="true" />
-      <span className={cn('text-start', HOURS_COLS.due)}>
-        {t('opsHubHeadDue')}
-      </span>
-      <span className={cn('text-start', HOURS_COLS.state)}>
-        {t('opsHubHeadState')}
-      </span>
-      <span className={HOURS_COLS.menu} aria-hidden="true" />
+      <div className="flex items-end gap-3">
+        <span className="flex min-w-0 flex-1 items-center gap-2 text-start">
+          {selectAll}
+          <span className={cn('min-w-0 flex-1', HOURS_UNIT_GRID)}>
+            <span className="[@container(min-width:980px)]:hidden">
+              {t('opsHubHeadUnit')}
+            </span>
+            <span className="hidden [@container(min-width:980px)]:block">
+              {t('equipmentNameLabel')}
+            </span>
+            <span className={SUPPLIER_COLUMN_ONLY}>{t('supplierFilter')}</span>
+            <span className="hidden [@container(min-width:980px)]:block">
+              {t('opsCardsContract')}
+            </span>
+          </span>
+        </span>
+        <span className={cn('text-start', HOURS_COLS.figure)}>
+          {t('opsHubHeadBasic')}
+        </span>
+        <span className={cn('text-start', HOURS_COLS.figure)}>
+          {t('opsHubHeadExtra')}
+        </span>
+        <span className="w-2 shrink-0" aria-hidden="true" />
+        <span className={cn('text-start', HOURS_COLS.due)}>
+          {t('opsHubHeadDue')}
+        </span>
+        <span className={cn('text-start', HOURS_COLS.state)}>
+          {t('opsHubHeadState')}
+        </span>
+        <span className={HOURS_COLS.menu} aria-hidden="true" />
+      </div>
     </div>
   )
 }
@@ -698,9 +728,9 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
     </DropdownMenu>
   )
 
-  // Owner 2026-12-12 («زر نسخ للترقيم, لرقم الPO»): a copy button after
-  // the company number and after the rental contract's (client PO) number.
-  const companyNumber = displayCompanyNumber(row.contractor_equipment_code)
+  // Owner 2026-12-12 («زر نسخ للترقيم, لرقم الPO»): a copy button after the
+  // rental contract's (client PO) number; the company number copies from its
+  // own chip since 2026-12-22.
   const contract = row.client_po_number ? (
     <span className="inline-flex shrink-0 items-center gap-0.5">
       {row.client_po_id ? (
@@ -731,7 +761,9 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
   const supplierLine = row.equipment_lessor_name?.trim() ?? ''
   const identity = (
     <div className="flex w-full min-w-0 flex-col gap-0.5 text-start">
-      <span className="flex min-w-0 max-w-full items-center gap-1.5 self-start">
+      {/* The line wraps where the unit column is narrow, so nothing runs
+          over the hours fields beside it. */}
+      <span className="flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 self-start">
         {row.entry_log_id ? (
           // Owner 2026-12-08: the code opens the unit's entry movement.
           <AppLink
@@ -755,20 +787,18 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
             {code}
           </bdi>
         )}
-        {/* Owner 2026-12-12: the plate sits beside the code. */}
+        {/* 0227: «ترقيم الشركة» of the card's entry. Owner 2026-12-22
+            («ظهور رقم الR اهم من اللوحة والشاصي»): it comes right after the
+            code; the plate or the chassis follows and is what moves to the
+            next line when the room is short. The same day («شيل زر النسخ,
+            خلي مجرد اضغط على مربع الR يسوي نسخ»): a press on the chip
+            copies it, with no copy button beside it. */}
+        <CompanyNumberCopyChip value={row.contractor_equipment_code} />
+        {/* Owner 2026-12-12: the plate sits in the code's line. */}
         <PlateOrChassis
           plate={row.equipment_plate_number}
           chassis={row.equipment_chassis_number}
         />
-        {/* 0227: «ترقيم الشركة» of the card's entry. */}
-        <CompanyNumberChip value={row.contractor_equipment_code} />
-        {companyNumber && (
-          <CopyButton
-            value={companyNumber}
-            what={t('copyWhatCompanyNumber')}
-            className="-my-1"
-          />
-        )}
       </span>
       {row.equipment_type && (
         <span className="truncate-safe w-full min-w-0 text-xs text-fg">
@@ -781,7 +811,7 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
           letters that hang below the line («جزء من بعض الحروف ماكول من تحت»). */}
       {supplierLine && (
         <span
-          className="truncate-safe w-full min-w-0 text-xs leading-5 text-muted"
+          className="truncate-safe w-full min-w-0 text-xs leading-5 text-muted [@container(min-width:1130px)]:hidden"
           title={supplierLine}
         >
           {supplierLine}
@@ -809,6 +839,7 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
       data-hours-card={row.card_id}
       className={cn(
         'scroll-mt-24 rounded-xl border px-[14px] py-3 transition-[background-color,box-shadow] duration-1000 ease-out',
+        HOURS_ROW_CONTAINER,
         highlighted ? 'bg-info-soft ring-2 ring-info' : 'bg-bg',
       )}
     >
@@ -818,10 +849,27 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
           {selectBox && (
             <div className="flex h-6 shrink-0 items-center">{selectBox}</div>
           )}
-          <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+          <div
+            className={cn(
+              'flex min-w-0 flex-1 flex-col items-start gap-1.5',
+              HOURS_UNIT_GRID,
+            )}
+          >
             {identity}
-            {contract}
-            {visitLine}
+            {/* The supplier's own column (from 1130 px): the cell stays for
+                a unit with no supplier, so the contracts line up. */}
+            <span
+              className={cn(
+                'min-w-0 break-words text-xs leading-5 text-muted',
+                SUPPLIER_COLUMN_ONLY,
+              )}
+            >
+              {supplierLine}
+            </span>
+            <div className="flex min-w-0 flex-col items-start gap-1.5">
+              {contract}
+              {visitLine}
+            </div>
           </div>
         </div>
         {basicField('wide')}
@@ -846,7 +894,10 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
           {actionButton}
         </div>
         <div
-          className={cn('flex flex-col items-center gap-1', HOURS_COLS.menu)}
+          className={cn(
+            'flex flex-col items-center gap-1 [@container(min-width:1130px)]:flex-row [@container(min-width:1130px)]:items-start',
+            HOURS_COLS.menu,
+          )}
         >
           {rowMenu(false)}
           {noteControl('wide')}

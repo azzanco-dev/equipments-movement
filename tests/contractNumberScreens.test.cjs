@@ -314,7 +314,7 @@ test('the chip is shared and shown on every operations page', () => {
     [['src', 'components', 'sales', 'OperationsCardsList.tsx'], /companyNumber: row\.contractor_equipment_code/],
     [['src', 'components', 'sales', 'RentalUnitsList.tsx'], /companyNumber: row\.contractor_equipment_code/],
     [['src', 'components', 'operations', 'HoursUnitsList.tsx'], /companyNumber: row\.contractor_equipment_code/],
-    [['src', 'components', 'operations', 'hours', 'HoursUnitRow.tsx'], /<CompanyNumberChip value=\{row\.contractor_equipment_code\} \/>/],
+    [['src', 'components', 'operations', 'hours', 'HoursUnitRow.tsx'], /<CompanyNumberCopyChip value=\{row\.contractor_equipment_code\} \/>/],
     [['src', 'components', 'operations', 'hours', 'HoursProjectsList.tsx'], /matchedCompanyNumber\(unit, query\)/],
     [['src', 'screens', 'sales', 'EquipmentCardDetail.tsx'], /<CompanyNumberChip value=\{card\.contractor_equipment_code\} \/>/],
     [['src', 'screens', 'sales', 'ClientPoDetail.tsx'], /<CompanyNumberChip/],

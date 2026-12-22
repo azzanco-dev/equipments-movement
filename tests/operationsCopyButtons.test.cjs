@@ -146,17 +146,40 @@ test('«عقود التاجير»: a copy button after the client PO only', () =
   assert.doesNotMatch(read('src/components/sales/OperationsCardsList.tsx'), /copyContractNumber/)
 })
 
-test('«ساعات التشغيل»: a copy button after the company number and after the PO', () => {
+test('«ساعات التشغيل»: the company number copies from its chip, the PO from a button', () => {
   const row = read('src/components/operations/hours/HoursUnitRow.tsx')
-  assert.match(row, /displayCompanyNumber\(row\.contractor_equipment_code\)/)
-  assert.match(
-    row,
-    /companyNumber && \(\s*<CopyButton\s+value=\{companyNumber\}\s+what=\{t\('copyWhatCompanyNumber'\)\}/,
-  )
+  // Owner 2026-12-22 («شيل زر النسخ, خلي مجرد اضغط على مربع الR يسوي نسخ,
+  // ويطلع جنب ايقونة انه انتسخ بانيميشن»): no copy button beside the company
+  // number; a press on the chip copies it.
+  assert.match(row, /<CompanyNumberCopyChip value=\{row\.contractor_equipment_code\} \/>/)
+  assert.doesNotMatch(row, /copyWhatCompanyNumber/)
+  assert.equal((row.match(/<CopyButton\b/g) ?? []).length, 1)
   assert.match(
     row,
     /<CopyButton value=\{row\.client_po_number\} what=\{t\('copyWhatClientPo'\)\} \/>/,
   )
+
+  const cell = read('src/components/sales/UnitIdentityCell.tsx')
+  const chip = cell.slice(
+    cell.indexOf('export function CompanyNumberCopyChip'),
+    cell.indexOf('export function PlateOrChassis'),
+  )
+  // A real button with the chip's look; the press stays inside it.
+  assert.match(chip, /<button\s+type="button"/)
+  assert.match(chip, /event\.stopPropagation\(\)/)
+  assert.match(chip, /const ok = await copyText\(text\)/)
+  assert.match(chip, /max-w-\[6rem\][^"]*rounded border bg-surface px-1 text-\[11px\]/)
+  // The mark grows in beside the chip and leaves after a moment: a green
+  // check, or a red mark with a toast when the copy fails.
+  assert.match(cell, /const COPY_FEEDBACK_MS = 1500/)
+  assert.match(chip, /transition-all duration-200 ease-out motion-reduce:transition-none/)
+  assert.match(chip, /'ms-0 w-0 scale-50 opacity-0'\s+: 'ms-1 w-3\.5 scale-100 opacity-100'/)
+  assert.match(chip, /<Check size=\{14\} className="shrink-0 text-success" \/>/)
+  assert.match(chip, /<AlertCircle size=\{14\} className="shrink-0 text-danger" \/>/)
+  assert.match(chip, /toast\?\.\(\{ title: t\('copyFailed'\)\.replace\('\{what\}', what\), tone: 'danger' \}\)/)
+  // Named for a screen reader, and the result is read out.
+  assert.match(chip, /aria-label=\{`\$\{name\}: \$\{text\}\. \$\{action\}`\}/)
+  assert.match(chip, /role="status" aria-live="polite"/)
 })
 
 test('«ساعات التشغيل»: the English project name beside the Arabic heading', () => {
