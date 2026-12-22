@@ -225,7 +225,14 @@ function DocsCell({
     )
   const want = () => docs.onWantRequirements(row.id)
   return (
-    <Tooltip content={tip} side="bottom" delayDuration={150}>
+    // DocsTip is 22rem wide: the bubble's 256 px cap is lifted for it alone,
+    // and kept inside a phone screen (owner 2026-12-22).
+    <Tooltip
+      content={tip}
+      side="bottom"
+      delayDuration={150}
+      maxWidthClassName="max-w-[min(24rem,calc(100vw-2rem))]"
+    >
       <span
         tabIndex={0}
         onPointerEnter={want}

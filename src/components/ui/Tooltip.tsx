@@ -15,6 +15,9 @@ export interface TooltipProps {
   /** Renders the child with no tooltip wiring at all. */
   disabled?: boolean
   className?: string
+  /** The bubble's width cap; `max-w-64` (256 px) unless a tooltip with a
+   *  wider content opts in (the equipment list's documents tooltip). */
+  maxWidthClassName?: string
 }
 
 /**
@@ -29,6 +32,7 @@ export function Tooltip({
   delayDuration = 300,
   disabled = false,
   className,
+  maxWidthClassName = 'max-w-64',
 }: TooltipProps) {
   if (disabled || content == null || content === '') return children
   return (
@@ -42,7 +46,8 @@ export function Tooltip({
             sideOffset={6}
             className={cn(
               floatingPanel,
-              'max-w-64 px-2.5 py-1.5 text-xs leading-relaxed',
+              maxWidthClassName,
+              'px-2.5 py-1.5 text-xs leading-relaxed',
               className,
             )}
           >

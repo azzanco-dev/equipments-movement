@@ -119,13 +119,18 @@ export function documentStateText(
 /**
  * The documents of one unit one by one, for the tooltip of the list's
  * documents cell (approved 2026-11-26): a title with «N من M مرفوعة», then a
- * line per required document with its dot and its state.
+ * line per required document with its dot and its state. 22rem wide (owner
+ * 2026-12-22, «توسع الtooltip حق المستندات, عشان يستوعب النصوص الي داخله»; it
+ * was 15rem and cut «الاستمارة او البطاقة الجمركية» beside its state): the
+ * longest name and the longest state («ساري · بدون تاريخ انتهاء», «Expiring ·
+ * 30 days left») sit on one line; on a phone the box keeps to the screen and a
+ * long name wraps instead of being cut.
  */
 export function DocsTip({ rows }: { rows: readonly DocumentRequirementRow[] }) {
   const { t } = useI18n()
   const uploaded = rows.filter((row) => row.state !== 'missing').length
   return (
-    <div className="w-60 space-y-1">
+    <div className="w-[22rem] max-w-full space-y-1">
       <div className="flex items-center justify-between gap-3 border-b pb-1.5">
         <span className="font-semibold">{t('eqDocTipTitle')}</span>
         <span className="text-muted">
@@ -137,15 +142,15 @@ export function DocsTip({ rows }: { rows: readonly DocumentRequirementRow[] }) {
       {rows.map((row) => (
         <div
           key={row.document_type_id}
-          className="flex items-center justify-between gap-3"
+          className="flex items-start justify-between gap-3"
         >
-          <span className="flex min-w-0 items-center gap-1.5">
+          <span className="flex min-w-0 items-start gap-1.5">
             <span
-              className="h-1.5 w-1.5 shrink-0 rounded-full"
+              className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full"
               style={{ backgroundColor: DOT[row.state] }}
               aria-hidden="true"
             />
-            <span className="truncate">{row.document_type_name}</span>
+            <span className="min-w-0 break-words">{row.document_type_name}</span>
           </span>
           <span
             className={cn(
