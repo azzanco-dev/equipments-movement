@@ -76,13 +76,15 @@ test('the parent: two children in his order, each on its own gate', () => {
     const children = nav.NAV_ENTRIES.find((item) => item.key === key).children
     assert.ok(!children.some((child) => child.key.endsWith('/invoices')), key)
   }
-  // «المالية»: المشتريات, المبيعات, الفواتير, الاقساط.
+  // «المالية»: المشتريات, المبيعات, الفواتير, الاقساط, and since 0276
+  // «مديونيات العملاء».
   const finance = groups.NAV_GROUPS.find((group) => group.key === 'finance')
   assert.deepEqual(plain(finance.items), [
     'purchasing',
     'sales',
     'invoices',
     'installments',
+    'receivables',
   ])
 })
 

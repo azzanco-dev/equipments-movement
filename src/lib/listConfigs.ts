@@ -1666,6 +1666,77 @@ export const installmentDuesListConfig: DataListConfig = {
 }
 
 /**
+ * «مديونيات العملاء» › «الفواتير» (0277 `receivable_item_list`, the Figma
+ * frame `570:25189`): every receivable item — sales invoices, old invoices
+ * and the unlisted part of an opening balance. Searched by number, client
+ * and project through `search_text`; filtered by client and project; the
+ * issue date newest first by default. The chips (status) are the screen's.
+ */
+export const receivableInvoicesListConfig: DataListConfig = {
+  id: 'receivable-invoices',
+  searchPlaceholder: 'rcvInvoicesSearch',
+  searchFields: ['search_text'],
+  defaultSort: 'issue_date',
+  defaultDirection: 'desc',
+  filterFields: [
+    {
+      key: 'company_id',
+      label: 'rcvClient',
+      type: 'select',
+      operators: ['in'],
+      options: [],
+      multiple: true,
+    },
+    {
+      key: 'project_id',
+      label: 'rcvProject',
+      type: 'select',
+      operators: ['in'],
+      options: [],
+      multiple: true,
+    },
+  ],
+  sortableFields: [
+    { key: 'issue_date', label: 'rcvIssueDate' },
+    { key: 'invoice_number', label: 'rcvInvoiceNumber' },
+    { key: 'age_days', label: 'rcvAgeDays' },
+    { key: 'total', label: 'rcvTotal' },
+    { key: 'remaining', label: 'rcvRemaining' },
+  ],
+}
+
+/**
+ * «مديونيات العملاء» › «العملاء» (0277 `receivable_client_list`, the Figma
+ * frame `570:27372`): one row per client, opened to his project lines.
+ * Searched by the client or one of his projects through `search_text`; the
+ * remaining largest first by default.
+ */
+export const receivableClientsListConfig: DataListConfig = {
+  id: 'receivable-clients',
+  searchPlaceholder: 'rcvClientsSearch',
+  searchFields: ['search_text'],
+  defaultSort: 'remaining',
+  defaultDirection: 'desc',
+  filterFields: [
+    {
+      key: 'company_id',
+      label: 'rcvClient',
+      type: 'select',
+      operators: ['in'],
+      options: [],
+      multiple: true,
+    },
+  ],
+  sortableFields: [
+    { key: 'remaining', label: 'rcvRemaining' },
+    { key: 'overdue', label: 'rcvOverdue' },
+    { key: 'total', label: 'rcvTotal' },
+    { key: 'paid', label: 'rcvPaid' },
+    { key: 'company_name_ar', label: 'rcvClient' },
+  ],
+}
+
+/**
  * «عقود التاجير» › «حسب المعدات» (stage 2 of the rental cycle, 2026-12-06):
  * every card on a supplier PO line, and every Al-Azani card (0252, made at
  * the entry with no supplier PO), over `sales_equipment_cards` (the page

@@ -1,0 +1,452 @@
+import type { TranslationKey } from '@/i18n/translations'
+
+/**
+ * «مديونيات العملاء» (migrations 0276 / 0277; docs/features/receivables.md):
+ * the row types of the readers, the statuses, the paths and the URL keys.
+ * No runtime imports, so the node tests load it directly.
+ */
+
+/** The page's tabs; «لوحة» is the default (no `tab` in the URL). */
+export type ReceivablesTab = 'board' | 'invoices' | 'clients'
+export const RECEIVABLES_TABS: readonly ReceivablesTab[] = [
+  'board',
+  'invoices',
+  'clients',
+]
+
+export const RECEIVABLES_PATH = '/receivables'
+
+/** The URL keys of the page; the two lists keep their own search / filters /
+ *  sort / page through `useDataListState` with the prefixes `i` and `c`. */
+export const RECEIVABLES_URL_KEYS = {
+  tab: 'tab',
+  invoiceChip: 'ichip',
+} as const
+
+export const RECEIVABLE_INVOICES_PREFIX = 'i'
+export const RECEIVABLE_CLIENTS_PREFIX = 'c'
+
+export function readReceivablesTab(value: string | null): ReceivablesTab {
+  return RECEIVABLES_TABS.includes(value as ReceivablesTab)
+    ? (value as ReceivablesTab)
+    : 'board'
+}
+
+/** The project segment of the client + project page for the client's
+ *  «بدون مشروع» line. */
+export const NO_PROJECT_SEGMENT = 'none'
+
+/**
+ * The client + project page: `/receivables/<company>/<project | none>`;
+ * without a project, `/receivables/<company>` opens the client's project with
+ * the largest remaining.
+ */
+export function receivableAccountPath(
+  companyId: string,
+  projectId?: string | null,
+): string {
+  if (projectId === undefined) return `${RECEIVABLES_PATH}/${companyId}`
+  return `${RECEIVABLES_PATH}/${companyId}/${projectId ?? NO_PROJECT_SEGMENT}`
+}
+
+/** The project of a page segment: an id, null for «بدون مشروع», undefined
+ *  when the URL names none. */
+export function projectOfSegment(
+  segment: string | undefined,
+): string | null | undefined {
+  if (!segment) return undefined
+  return segment === NO_PROJECT_SEGMENT ? null : segment
+}
+
+/** 0277 `receivable_late_days()`: the days after the issue date past which
+ *  an item with a remaining amount is «متاخرة». One setting for all. */
+export const RECEIVABLE_LATE_DAYS = 30
+
+export type ReceivableKind = 'sales' | 'old' | 'balance'
+export type ReceivableStatus = 'unpaid' | 'partial' | 'late' | 'paid'
+
+/** The status of an item as 0277 derives it: nothing remains = paid; older
+ *  than the late days with something remaining = late (it wins over a
+ *  partial payment); some paid = partial; else unpaid. */
+export function receivableStatus(
+  total: number,
+  paid: number,
+  ageDays: number,
+): ReceivableStatus {
+  if (total - paid <= 0) return 'paid'
+  if (ageDays > RECEIVABLE_LATE_DAYS) return 'late'
+  if (paid > 0) return 'partial'
+  return 'unpaid'
+}
+
+export const RECEIVABLE_STATUS_LABEL: Readonly<
+  Record<ReceivableStatus, TranslationKey>
+> = {
+  unpaid: 'rcvStatusUnpaid',
+  partial: 'rcvStatusPartial',
+  late: 'rcvStatusLate',
+  paid: 'rcvStatusPaid',
+}
+
+export type ReceivableTone = 'neutral' | 'info' | 'danger' | 'success'
+
+export const RECEIVABLE_STATUS_TONE: Readonly<
+  Record<ReceivableStatus, ReceivableTone>
+> = {
+  unpaid: 'neutral',
+  partial: 'info',
+  late: 'danger',
+  paid: 'success',
+}
+
+/** The chips of «الفواتير»: every item, then by status (the drawing's order). */
+export type ReceivableInvoiceChip = 'all' | ReceivableStatus
+export const RECEIVABLE_INVOICE_CHIPS: readonly ReceivableInvoiceChip[] = [
+  'all',
+  'unpaid',
+  'partial',
+  'late',
+  'paid',
+]
+
+export function readInvoiceChip(value: string | null): ReceivableInvoiceChip {
+  return RECEIVABLE_INVOICE_CHIPS.includes(value as ReceivableInvoiceChip)
+    ? (value as ReceivableInvoiceChip)
+    : 'all'
+}
+
+/** The chips of the invoices on the client + project page; «المفتوحة» is the
+ *  default and keeps the paid ones in a folded row under the list. */
+export type ReceivableAccountChip = 'open' | 'late' | 'paid' | 'all'
+export const RECEIVABLE_ACCOUNT_CHIPS: readonly ReceivableAccountChip[] = [
+  'open',
+  'late',
+  'paid',
+  'all',
+]
+
+export type ReceivableAccountSort = 'oldest' | 'newest' | 'remaining'
+export const RECEIVABLE_ACCOUNT_SORTS: readonly ReceivableAccountSort[] = [
+  'oldest',
+  'newest',
+  'remaining',
+]
+
+/** The age bands of the board and of «اعمار الباقي» (0277 `receivables_board`). */
+export type ReceivableAgeBand = '0_30' | '31_60' | '61_90' | '90_plus'
+export const RECEIVABLE_AGE_BANDS: readonly ReceivableAgeBand[] = [
+  '0_30',
+  '31_60',
+  '61_90',
+  '90_plus',
+]
+
+export const RECEIVABLE_AGE_BAND_LABEL: Readonly<
+  Record<ReceivableAgeBand, TranslationKey>
+> = {
+  '0_30': 'rcvBand0to30',
+  '31_60': 'rcvBand31to60',
+  '61_90': 'rcvBand61to90',
+  '90_plus': 'rcvBand90Plus',
+}
+
+export function ageBandOf(ageDays: number): ReceivableAgeBand {
+  if (ageDays <= 30) return '0_30'
+  if (ageDays <= 60) return '31_60'
+  if (ageDays <= 90) return '61_90'
+  return '90_plus'
+}
+
+/** A numeric field of a reader (PostgREST sends numeric as a string). */
+export function amountOf(value: number | string | null | undefined): number {
+  if (value === null || value === undefined) return 0
+  const amount = typeof value === 'string' ? Number(value) : value
+  return Number.isFinite(amount) ? amount : 0
+}
+
+/** A share of a total, whole percent (0 for an empty total). */
+export function percentOf(part: number, whole: number): number {
+  if (!(whole > 0)) return 0
+  return Math.round((part / whole) * 100)
+}
+
+/** 0277 `receivable_item_list`. */
+export interface ReceivableItemRow {
+  id: string
+  kind: ReceivableKind
+  company_id: string
+  company_name_ar: string | null
+  company_name_en: string | null
+  project_id: string | null
+  project_name_ar: string | null
+  project_name_en: string | null
+  sales_invoice_id: string | null
+  opening_balance_id: string | null
+  invoice_number: string | null
+  issue_date: string
+  work_month_from: string | null
+  work_month_to: string | null
+  amount_before_vat: number | string | null
+  vat_amount: number | string | null
+  total: number | string
+  paid: number | string
+  remaining: number | string
+  age_days: number
+  status: ReceivableStatus
+  is_open: boolean
+  payments: number
+  last_paid_on: string | null
+  note: string | null
+  file_path: string | null
+  file_name: string | null
+  created_by_name: string | null
+  created_at: string
+}
+
+/** 0277 `receivable_project_list` (project NULL = «بدون مشروع»). */
+export interface ReceivableProjectRow {
+  company_id: string
+  company_name_ar: string | null
+  company_name_en: string | null
+  project_id: string | null
+  project_name_ar: string | null
+  project_name_en: string | null
+  invoices: number
+  old_invoices: number
+  has_balance: boolean
+  total: number | string
+  paid: number | string
+  remaining: number | string
+  overdue: number | string
+  late_items: number
+  open_items: number
+  paid_invoices: number
+  oldest_open_age: number | null
+  oldest_open_number: string | null
+  last_paid_on: string | null
+}
+
+/** 0277 `receivable_client_list`. */
+export interface ReceivableClientRow {
+  company_id: string
+  company_name_ar: string | null
+  company_name_en: string | null
+  projects: number
+  has_no_project: boolean
+  invoices: number
+  total: number | string
+  paid: number | string
+  remaining: number | string
+  overdue: number | string
+  late_items: number
+  open_items: number
+  oldest_open_age: number | null
+  last_paid_on: string | null
+}
+
+/** 0277 `receivable_allocation_list`: a share of a payment on an item. */
+export interface ReceivableAllocationRow {
+  id: string
+  item_id: string
+  payment_id: string
+  amount: number | string
+  paid_on: string
+  method: ReceivablePaymentMethod
+  reference: string | null
+  status: 'posted' | 'voided'
+  void_reason: string | null
+  file_path: string | null
+  file_name: string | null
+}
+
+export type ReceivablePaymentMethod = 'transfer' | 'cheque' | 'cash'
+
+export const RECEIVABLE_METHOD_LABEL: Readonly<
+  Record<ReceivablePaymentMethod, TranslationKey>
+> = {
+  transfer: 'rcvMethodTransfer',
+  cheque: 'rcvMethodCheque',
+  cash: 'rcvMethodCash',
+}
+
+export type ReceivableEventType =
+  | 'invoice_added'
+  | 'invoice_updated'
+  | 'invoice_deleted'
+  | 'balance_added'
+  | 'balance_updated'
+  | 'balance_deleted'
+  | 'payment_recorded'
+  | 'payment_voided'
+
+/** 0277 `receivable_event_list`. */
+export interface ReceivableEventRow {
+  id: string
+  event_type: ReceivableEventType
+  item_id: string | null
+  payment_id: string | null
+  payload: Record<string, unknown>
+  actor_name: string | null
+  created_at: string
+}
+
+export interface ReceivablesBoardBand {
+  band: ReceivableAgeBand
+  amount: number | string
+  items: number
+  invoices: number
+}
+
+export interface ReceivablesBoardClient {
+  company_id: string
+  company_name_ar: string | null
+  company_name_en: string | null
+  projects: number
+  has_no_project: boolean
+  invoices: number
+  remaining: number | string
+  overdue: number | string
+}
+
+/** 0277 `receivables_board()`. */
+export interface ReceivablesBoard {
+  total: number | string
+  paid: number | string
+  remaining: number | string
+  overdue: number | string
+  late_invoices: number
+  late_items: number
+  oldest_late_age: number | null
+  open_invoices: number
+  remaining_recent: number | string
+  last_paid_on: string | null
+  late_days: number
+  bands: ReceivablesBoardBand[]
+  top_clients: ReceivablesBoardClient[]
+}
+
+/** The remaining of the open items of one account in the four age bands. */
+export function bandsOfItems(
+  items: readonly Pick<ReceivableItemRow, 'age_days' | 'remaining' | 'is_open'>[],
+): Record<ReceivableAgeBand, number> {
+  const bands: Record<ReceivableAgeBand, number> = {
+    '0_30': 0,
+    '31_60': 0,
+    '61_90': 0,
+    '90_plus': 0,
+  }
+  for (const item of items) {
+    if (!item.is_open) continue
+    bands[ageBandOf(item.age_days)] += amountOf(item.remaining)
+  }
+  return bands
+}
+
+/** The items of the client + project page for its chip and sort. With
+ *  «المفتوحة», the paid ones are returned apart (the folded row). */
+export function accountItems(
+  items: readonly ReceivableItemRow[],
+  chip: ReceivableAccountChip,
+  sort: ReceivableAccountSort,
+): { shown: ReceivableItemRow[]; folded: ReceivableItemRow[] } {
+  const order = (a: ReceivableItemRow, b: ReceivableItemRow) => {
+    if (sort === 'remaining') {
+      const diff = amountOf(b.remaining) - amountOf(a.remaining)
+      if (diff !== 0) return diff
+    }
+    const byDate =
+      sort === 'newest'
+        ? b.issue_date.localeCompare(a.issue_date)
+        : a.issue_date.localeCompare(b.issue_date)
+    return byDate !== 0 ? byDate : a.id.localeCompare(b.id)
+  }
+  const sorted = [...items].sort(order)
+  if (chip === 'all') return { shown: sorted, folded: [] }
+  if (chip === 'late')
+    return { shown: sorted.filter((item) => item.status === 'late'), folded: [] }
+  if (chip === 'paid')
+    return { shown: sorted.filter((item) => !item.is_open), folded: [] }
+  return {
+    shown: sorted.filter((item) => item.is_open),
+    folded: sorted.filter((item) => !item.is_open),
+  }
+}
+
+/** The counts of the chips of the client + project page. */
+export function accountChipCounts(
+  items: readonly ReceivableItemRow[],
+): Record<ReceivableAccountChip, number> {
+  return {
+    open: items.filter((item) => item.is_open).length,
+    late: items.filter((item) => item.status === 'late').length,
+    paid: items.filter((item) => !item.is_open).length,
+    all: items.length,
+  }
+}
+
+/** The keys of a counted noun: one, two, three to ten, eleven and more. */
+export interface CountWordKeys {
+  one: TranslationKey
+  two: TranslationKey
+  few: TranslationKey
+  many: TranslationKey
+}
+
+export const INVOICE_COUNT_KEYS: CountWordKeys = {
+  one: 'rcvInvoicesOne',
+  two: 'rcvInvoicesTwo',
+  few: 'rcvInvoicesFew',
+  many: 'rcvInvoicesMany',
+}
+
+export const OPEN_INVOICE_COUNT_KEYS: CountWordKeys = {
+  one: 'rcvOpenOne',
+  two: 'rcvOpenTwo',
+  few: 'rcvOpenFew',
+  many: 'rcvOpenMany',
+}
+
+export const PAID_INVOICE_COUNT_KEYS: CountWordKeys = {
+  one: 'rcvPaidOne',
+  two: 'rcvPaidTwo',
+  few: 'rcvPaidFew',
+  many: 'rcvPaidMany',
+}
+
+export const LATE_INVOICE_COUNT_KEYS: CountWordKeys = {
+  one: 'rcvLateOne',
+  two: 'rcvLateTwo',
+  few: 'rcvLateFew',
+  many: 'rcvLateMany',
+}
+
+export const PROJECT_COUNT_KEYS: CountWordKeys = {
+  one: 'rcvProjectsOne',
+  two: 'rcvProjectsTwo',
+  few: 'rcvProjectsFew',
+  many: 'rcvProjectsMany',
+}
+
+export const CLIENT_COUNT_KEYS: CountWordKeys = {
+  one: 'rcvClientsOne',
+  two: 'rcvClientsTwo',
+  few: 'rcvClientsFew',
+  many: 'rcvClientsMany',
+}
+
+/** «فاتورة واحدة», «فاتورتان», «3 فواتير», «16 فاتورة». */
+export function countWords(
+  count: number,
+  keys: CountWordKeys,
+  t: (key: TranslationKey) => string,
+): string {
+  const key =
+    count === 1
+      ? keys.one
+      : count === 2
+        ? keys.two
+        : count >= 3 && count <= 10
+          ? keys.few
+          : keys.many
+  return t(key).replace('{count}', String(count))
+}

@@ -393,6 +393,8 @@ test('the landing pages: only «المشاريع» → «الشركات» and «
     // First open section was «المستخدمون»: «الاقساط» when the role reads
     // them, else the Settings hub (its first card is «المستخدمون»).
     'users -> installments',
+    // 0276: «مديونيات العملاء» is listed after «الاقساط», before the hub.
+    'users -> receivables',
     'users -> settings',
   ])
   // The six roles have a home: nothing changes for them.

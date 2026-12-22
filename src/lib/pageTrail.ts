@@ -33,6 +33,7 @@ const SETTINGS: Parent = ['settings', '/settings']
 const PURCHASING: Parent = ['purchasing', '/purchasing']
 const SALES: Parent = ['sales', '/sales']
 const INSTALLMENTS: Parent = ['installments', '/installments']
+const RECEIVABLES: Parent = ['receivables', '/receivables']
 const OPERATIONS: Parent = ['navOperations', '/operations']
 // 2026-12-13: the parent of the two invoice lists (/invoices opens the first).
 const INVOICES: Parent = ['navInvoices', '/invoices']
@@ -108,6 +109,8 @@ const SPECS: Partial<Record<RoutePage, TrailSpec>> = {
   },
   // 0203: «الاقساط › INS-0003».
   'installments/:id': { parents: [INSTALLMENTS] },
+  // 0276: «مديونيات العملاء › شركة الراية · طريق الدمام».
+  'receivables/:id': { parents: [RECEIVABLES] },
   // 0209: «الاقساط › عقد جديد», «الاقساط › INS-0003 › تعديل العقد».
   'installments/new': { parents: [INSTALLMENTS], name: 'instContractNew' },
   'installments/:id/edit': {

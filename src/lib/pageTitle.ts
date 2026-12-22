@@ -69,6 +69,8 @@ const PAGE_TITLES: Readonly<
   'movement-import': { kind: 'top', name: 'movementImport' },
   // 0203: «الاقساط · حركة المعدات» (a hidden entry, opened by URL).
   installments: { kind: 'top', name: 'installments' },
+  // 0276: «مديونيات العملاء · حركة المعدات».
+  receivables: { kind: 'top', name: 'receivables' },
   settings: { kind: 'top', name: 'settings' },
   'purchasing/orders': {
     kind: 'sub',
@@ -167,6 +169,8 @@ const PAGE_TITLES: Readonly<
   'purchasing/invoices/:id': { kind: 'detail', section: 'supplierInvoices' },
   // 0203: «INS-0003 · الاقساط».
   'installments/:id': { kind: 'detail', section: 'installments' },
+  // 0276: «شركة الراية · طريق الدمام · مديونيات العملاء».
+  'receivables/:id': { kind: 'detail', section: 'receivables' },
   // 0209: «عقد جديد · الاقساط», «INS-0003 · الاقساط» while editing.
   'installments/new': {
     kind: 'sub',

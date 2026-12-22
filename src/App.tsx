@@ -49,6 +49,7 @@ import {
   CalendarClock,
   Clock,
   Gauge,
+  Wallet,
 } from 'lucide-react'
 import { FirstLoginPasswordDialog } from '@/components/FirstLoginPasswordDialog'
 import { RouteFallback } from '@/components/RouteFallback'
@@ -390,6 +391,22 @@ const InstallmentContractFormScreen = dynamic(
     ),
   { loading: screenLoading },
 )
+// «مديونيات العملاء» (migrations 0276 / 0277): the page with its three tabs and
+// the client + project page, behind the `receivables.view` gates.
+const ReceivablesScreen = dynamic(
+  () =>
+    import('@/screens/receivables/ReceivablesScreen').then(
+      (module) => module.ReceivablesScreen,
+    ),
+  { loading: screenLoading },
+)
+const ReceivableAccountScreen = dynamic(
+  () =>
+    import('@/screens/receivables/ReceivableAccountScreen').then(
+      (module) => module.ReceivableAccountScreen,
+    ),
+  { loading: screenLoading },
+)
 const UserDetail = dynamic(
   () => import('@/screens/UserDetail').then((module) => module.UserDetail),
   { loading: screenLoading },
@@ -480,6 +497,7 @@ const NAV_PRESENTATION: Record<
   activity: { label: 'activityLog', icon: <History size={18} /> },
   'movement-import': { label: 'movementImport', icon: <FileUp size={18} /> },
   installments: { label: 'installments', icon: <CalendarClock size={18} /> },
+  receivables: { label: 'receivables', icon: <Wallet size={18} /> },
   settings: { label: 'settings', icon: <Settings size={18} /> },
 }
 
@@ -878,6 +896,13 @@ function AppContent() {
             // second copy of it.
             onSaved={(id) => goBackTo(`/installments/${id}`)()}
           />
+        ) : page === 'receivables/:id' ? (
+          <ReceivableAccountScreen
+            // Remount per account: its chips and sort start over.
+            key={`${segments[1] ?? ''}/${segments[2] ?? ''}`}
+            companyId={segments[1] ?? ''}
+            projectSegment={segments[2]}
+          />
         ) : page === 'installments/:id' ? (
           <InstallmentContractDetail
             contractId={detailId}
@@ -1050,6 +1075,7 @@ function AppContent() {
             {page === 'installments' && (
               <InstallmentsScreen />
             )}
+            {page === 'receivables' && <ReceivablesScreen />}
             {page === 'movement-import' && <MovementImport />}
             {page === 'activity' && <ActivityScreen />}
             {page === 'settings/roles' && <RolesSettings />}

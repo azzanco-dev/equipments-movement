@@ -49,6 +49,8 @@ export type NavItemKey =
   | 'activity'
   | 'movement-import'
   | 'installments'
+  // 0276: «مديونيات العملاء» (/receivables), under «المالية».
+  | 'receivables'
   | 'settings'
 
 export type NavChildKey =
@@ -274,6 +276,12 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     key: 'installments',
     requires: [{ key: 'installments.view' }],
   },
+  // «مديونيات العملاء» (0276, the Figma page the owner approved; built on his
+  // word of 2026-12-22), under «المالية» after «الاقساط».
+  {
+    key: 'receivables',
+    requires: [{ key: 'receivables.view' }],
+  },
   {
     key: 'settings',
     requires: [
@@ -432,6 +440,7 @@ export type RoutePage =
   | 'installments/new'
   | 'installments/:id'
   | 'installments/:id/edit'
+  | 'receivables/:id'
   | 'print/export'
 
 type ExtraPage = Exclude<RoutePage, NavItemKey | NavChildKey>
@@ -495,6 +504,8 @@ const PAGE_GATES: Readonly<Record<ExtraPage, readonly NavGate[]>> = {
   'installments/:id/edit': [
     { key: 'installments.manage', with: [{ key: 'installments.view' }] },
   ],
+  // 0276: the client + project page of «مديونيات العملاء».
+  'receivables/:id': [{ key: 'receivables.view' }],
   'print/export': [{ key: 'movements.export' }],
 }
 
@@ -556,6 +567,9 @@ export function routePageOf(segments: readonly string[]): RoutePage {
     if (second === 'new') return 'installments/new'
     return third === 'edit' ? 'installments/:id/edit' : 'installments/:id'
   }
+  // 0276: /receivables/<company>[/<project | none>] is the client + project
+  // page of «مديونيات العملاء».
+  if (first === 'receivables' && second) return 'receivables/:id'
   if (first === 'purchasing') {
     // /purchasing opens its first section; any other second
     // segment is a PO id.
@@ -738,6 +752,8 @@ const ADMIN_SHELL_PAGES: readonly RoutePage[] = [
   'installments/new',
   'installments/:id',
   'installments/:id/edit',
+  'receivables',
+  'receivables/:id',
 ]
 /**
  * The field home's own pages (its home, the inquiry, the movement form and

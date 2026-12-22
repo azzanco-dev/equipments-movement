@@ -698,6 +698,8 @@ test('the landing is the first passing section in menu order', () => {
     // key lands on the Settings hub, checked below.
     // Listed since 2026-11-24 (owner «اضف ادارة الاقساط للسايدبار»).
     'installments',
+    // 0276: «مديونيات العملاء» (/receivables) on receivables.view.
+    'receivables',
     'settings',
   ])
   // timesheets.extract alone: «العمليات والتشغيل» opens with that one page,
