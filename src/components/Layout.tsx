@@ -382,7 +382,12 @@ export function Layout({
         className="sticky top-0 z-40 border-b"
         style={{ background: 'var(--bg)', borderColor: 'var(--border)' }}
       >
-        <div className="mx-auto flex h-16 max-w-[1700px] items-stretch">
+        {/* Owner 2026-12-22 («السايد بار يجي اقصى اليمين ملاصق للحافة
+            والمحتوى الي يسار يتوسع»): the header and the frame under it span
+            the whole window, with no maximum width and no centring, so the
+            logo block and the sidebar sit on the start edge and the content
+            takes all the room left. */}
+        <div className="flex h-16 items-stretch">
           {hasSidebar && (
             <div className="hidden w-60 shrink-0 items-center border-e px-4 lg:flex">
               {/* Owner 2026-10-25: the logo and the menu entries are real
@@ -551,7 +556,7 @@ export function Layout({
         )}
       </header>
 
-      <div className="mx-auto flex max-w-[1700px]">
+      <div className="flex">
         {/* Sidebar — desktop */}
         {hasSidebar && (
           <aside
