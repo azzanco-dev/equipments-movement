@@ -572,9 +572,11 @@ textarea::placeholder {
 }
 
 /* Custom scrollbar. Owner 2026-12-22 («زيد تغميق السكرول بار حق كامل
-   الموقع»): the thumb is the mid grey of `--placeholder` (it was `--border`,
-   which nearly vanished on the white and grey surfaces) and `--muted` under
-   the pointer. */
+   الموقع», then «خليه اسود»): the thumb is `--primary`, black in the light
+   theme and white in the dark one like the primary buttons, and
+   `--primary-hover` under the pointer; square ends, no rounding («مربع
+   خليه»). It was `--border` with a 4 px radius, which nearly vanished on the
+   white and grey surfaces. */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -582,19 +584,23 @@ textarea::placeholder {
 ::-webkit-scrollbar-track {
   background: transparent;
 }
+/* Where the two bars of one box meet: the browser paints it white, which
+   showed as a white square in the dark theme. */
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
 ::-webkit-scrollbar-thumb {
-  background: var(--placeholder);
-  border-radius: 4px;
+  background: var(--primary);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--muted);
+  background: var(--primary-hover);
 }
-/* Firefox has no ::-webkit-scrollbar: the same colours through the standard
+/* Firefox has no ::-webkit-scrollbar: the same colour through the standard
    property. Only there, because in Chrome `scrollbar-color` switches the
    rules above off. */
 @supports not selector(::-webkit-scrollbar) {
   * {
-    scrollbar-color: var(--placeholder) transparent;
+    scrollbar-color: var(--primary) transparent;
   }
 }
 
