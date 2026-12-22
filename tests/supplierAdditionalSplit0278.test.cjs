@@ -69,8 +69,10 @@ test('the table: a reason exactly with a deduction, a split has neither', () => 
 })
 
 test('the writer: basic ≤ client basic, basic + additional ≤ client total', () => {
-  assert.match(NOW, /IF v_hours > v_c_hours\s+OR v_days > v_c_days\s+OR COALESCE\(v_hours, v_c_hours\) \+ COALESCE\(v_additional_hours, v_c_additional_hours\)\s+> v_c_hours \+ v_c_additional_hours/)
-  assert.match(NOW, /OR COALESCE\(v_days, v_c_days\) \+ COALESCE\(v_additional_days, v_c_additional_days\)\s+> v_c_days \+ v_c_additional_days THEN\s+RAISE EXCEPTION 'supplier_figures_above_client'/)
+  assert.match(NOW, /IF v_hours > v_c_hours OR v_days > v_c_days THEN\s+RAISE EXCEPTION 'supplier_figures_above_client'/)
+  // «ومايكون تعديل بالزيادة»: the total never goes up, its own token.
+  assert.match(NOW, /IF COALESCE\(v_hours, v_c_hours\) \+ COALESCE\(v_additional_hours, v_c_additional_hours\)\s+> v_c_hours \+ v_c_additional_hours/)
+  assert.match(NOW, /OR COALESCE\(v_days, v_c_days\) \+ COALESCE\(v_additional_days, v_c_additional_days\)\s+> v_c_days \+ v_c_additional_days THEN\s+RAISE EXCEPTION 'supplier_figures_total_above_client'/)
   // The old per-column ceiling on the additional is gone.
   assert.doesNotMatch(NOW, /v_additional_hours > COALESCE\(v_month\.additional_hours, 0\)/)
   // Something differs from the client's.
@@ -165,6 +167,10 @@ test('a split row: the dialog prefills it and the mark says what moved', () => {
     ['نقل 40 ساعة من الاساسي الى الاضافي', 'تعويض مخالفة: خصم 10 ساعات'],
   )
   assert.equal(lib.SUPPLIER_FIGURES_ERROR_MESSAGES.supplier_figures_reason_without_deduction, 'supplierFigErrReasonNoDeduction')
+  assert.equal(lib.supplierFiguresErrorMessage({ message: 'supplier_figures_total_above_client' }), 'supplierFigErrTotalAbove')
+  assert.equal(lib.supplierFiguresErrorMessage({ message: 'supplier_figures_above_client' }), 'supplierFigErrAboveClient')
+  const rule = lib.SUPPLIER_FIGURES_FIELD_RULES.find((r) => 'supplier_figures_total_above_client'.includes(r.match))
+  assert.equal(rule.field, 'additional')
 })
 
 test('the form rules: the additional above the client\u2019s only out of the basic', () => {
@@ -181,6 +187,9 @@ test('the dialog: the additional always open, the live total, the reason only wi
   assert.match(dialog, /has_additional: true,/)
   assert.match(dialog, /data-figures-total=""/)
   assert.match(dialog, /t\('supplierFigTotalLine'\)/)
+  // The save stays closed while the total is above, with the reason shown.
+  assert.match(dialog, /loading=\{saving\}\s+disabled=\{totalAbove\}/)
+  assert.match(dialog, /\{totalAbove && !errors\.additional && \(\s+<span className="block">\{t\('supplierFigErrTotalAbove'\)\}<\/span>/)
   assert.match(dialog, /\{deducting && \(\s+<div data-field="reason">/)
   assert.match(dialog, /\{deducting && values\.reason === 'other_unit' && \(\s+<div data-field="target">/)
   // The order: the basic pair, then the additional pair.

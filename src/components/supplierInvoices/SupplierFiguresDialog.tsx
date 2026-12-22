@@ -494,6 +494,7 @@ export function SupplierFiguresDialog({
           <Button
             variant="primary"
             loading={saving}
+            disabled={totalAbove}
             onClick={() => void submit()}
           >
             {t('save')}

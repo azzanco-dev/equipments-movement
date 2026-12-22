@@ -17,8 +17,10 @@
 --   * the supplier's basic + additional is at most the client's basic +
 --     additional: the total only goes down or stays («ينزل بس» on the sum);
 --     so the additional may be above the client's when it comes out of the
---     basic (300 + 0 -> 260 + 40 is allowed; 300 + 0 -> 300 + 40 is not:
---     supplier_figures_above_client);
+--     basic (300 + 0 -> 260 + 40 is allowed; 300 + 0 -> 300 + 40 or 260 + 50
+--     is not: supplier_figures_total_above_client; the owner's second word
+--     the same day: «ومايكون تعديل بالزيادة»). The basic alone above the
+--     client's keeps supplier_figures_above_client;
 --   * at least one figure differs from the client's (supplier_figures_not_lower,
 --     the token kept);
 --   * «سبب الخصم» (fine / other_unit, one for both fields, as before) only
@@ -72,7 +74,7 @@
 --      supplier_due_additional = 40 at the line's additional amount (or NULL
 --      with supplier_additional_missing when the line has none);
 --   3. the same with p_reason 'fine' -> supplier_figures_reason_without_deduction;
---   4. above: (c_basic - 40, c_add + 41) -> supplier_figures_above_client;
+--   4. above: (c_basic - 40, c_add + 41) -> supplier_figures_total_above_client;
 --      (c_basic + 1, NULL) -> supplier_figures_above_client;
 --   5. split + deduction: (c_basic - 50, c_add + 40, 'other_unit', <a unit of
 --      the same company, project and month>) -> the row's deducted_hours =
@@ -374,15 +376,21 @@ BEGIN
   v_c_days := COALESCE(v_month.days, 0);
   v_c_additional_hours := COALESCE(v_month.additional_hours, 0);
   v_c_additional_days := COALESCE(v_month.additional_days, 0);
-  IF v_hours > v_c_hours
-     OR v_days > v_c_days
-     OR COALESCE(v_hours, v_c_hours) + COALESCE(v_additional_hours, v_c_additional_hours)
+  IF v_hours > v_c_hours OR v_days > v_c_days THEN
+    RAISE EXCEPTION 'supplier_figures_above_client'
+      USING ERRCODE = '22023',
+            HINT = 'The supplier''s basic is at most the client''s basic; more comes only from another unit.';
+  END IF;
+  -- «ومايكون تعديل بالزيادة» (owner 2026-12-22): the edit never raises the
+  -- total; the additional goes above the client's only by what the basic
+  -- gives up.
+  IF COALESCE(v_hours, v_c_hours) + COALESCE(v_additional_hours, v_c_additional_hours)
         > v_c_hours + v_c_additional_hours
      OR COALESCE(v_days, v_c_days) + COALESCE(v_additional_days, v_c_additional_days)
         > v_c_days + v_c_additional_days THEN
-    RAISE EXCEPTION 'supplier_figures_above_client'
+    RAISE EXCEPTION 'supplier_figures_total_above_client'
       USING ERRCODE = '22023',
-            HINT = 'The supplier''s basic is at most the client''s, and the basic + additional at most the client''s; more comes only from another unit.';
+            HINT = 'The supplier''s basic + additional is at most the client''s basic + additional: the edit never raises the total.';
   END IF;
   -- Something must differ from the client's (a deduction, or a split).
   IF COALESCE(v_hours, v_c_hours) = v_c_hours
@@ -606,7 +614,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.set_card_month_supplier_figures(uuid, numeric, numeric, numeric, numeric, text, uuid, text) IS
-  '0239, 0278: «ساعات المورد» — sets purchasing''s own figures of a month record (owner 2026-12-13: through a dialog, purchasing only): hours, days, additional hours, additional days, each NULL = follows the client''s; since 0278 the basic at most the client''s basic and, per kind of quantity, the basic + additional at most the client''s basic + additional, so the additional may be above the client''s when it comes out of the basic (supplier_figures_above_client; out of 0 to 9999 hours / 0 to 31 days: invalid_supplier_figures), at least one figure different from the client''s (supplier_figures_not_lower), and «سبب الخصم» p_reason when the total goes down (supplier_figures_reason_required, invalid_supplier_figures_reason; a reason on a split that deducts nothing: supplier_figures_reason_without_deduction): fine «تعويض مخالفة» (no p_target_month_id: invalid_transfer_target) or other_unit «تعويض معدة اخرى» with p_target_month_id (transfer_target_required; unknown: transfer_target_not_found; itself or the same unit: invalid_transfer_target), the month record of another unit of the same company, project and work month (transfer_target_mismatch) priced in the same kind of quantity unless owned (transfer_target_price_kind), which RECEIVES the deducted figures (client''s minus purchasing''s per column, stored when saved; since 0278 what a raised additional took is taken off the basic''s deduction, so none is negative and a split moves nothing); an optional note (over 500: invalid_note). Every figure NULL clears them (nothing to clear: no change) and the other unit gives back what it received. Refuses an unknown record (card_month_not_found), an owned unit or an internal PO (card_month_owned), a unit with no supplier line (card_month_no_supplier_po), a month on a supplier invoice (supplier_figures_invoiced) and a change of what another unit receives while that unit (the one so far or the one chosen) is on a supplier invoice (transfer_target_invoiced, 55000, DETAIL = the invoice number). Locks the cards of the month and of both other units by id, then those month records by id, then the row (supplier_figures_busy, 40001, if it changed meanwhile). Records month_supplier_figures_set {month, month_id, the four figures, reason, target_month_id, target_equipment_code, the four deducted_, their old values, old_reason, old_target_month_id, old_note, the client''s four figures, note} or month_supplier_figures_cleared {month, month_id, the old figures, old_reason, old_target_month_id, old_target_equipment_code, old_note, the client''s, note} on the unit''s card, and month_supplier_hours_received {month, month_id, from_month_id, from_equipment_code, the four received, their old values when the same unit received before, note} / month_supplier_hours_withdrawn {…, via: changed | cleared} on the other unit''s card. The client''s figures, status and updated_at are not touched. Needs purchasing.manage. Returns whether anything changed.';
+  '0239, 0278: «ساعات المورد» — sets purchasing''s own figures of a month record (owner 2026-12-13: through a dialog, purchasing only): hours, days, additional hours, additional days, each NULL = follows the client''s; since 0278 the basic at most the client''s basic and, per kind of quantity, the basic + additional at most the client''s basic + additional, so the additional may be above the client''s when it comes out of the basic (the basic above the client''s: supplier_figures_above_client; the total above, «ومايكون تعديل بالزيادة»: supplier_figures_total_above_client; out of 0 to 9999 hours / 0 to 31 days: invalid_supplier_figures), at least one figure different from the client''s (supplier_figures_not_lower), and «سبب الخصم» p_reason when the total goes down (supplier_figures_reason_required, invalid_supplier_figures_reason; a reason on a split that deducts nothing: supplier_figures_reason_without_deduction): fine «تعويض مخالفة» (no p_target_month_id: invalid_transfer_target) or other_unit «تعويض معدة اخرى» with p_target_month_id (transfer_target_required; unknown: transfer_target_not_found; itself or the same unit: invalid_transfer_target), the month record of another unit of the same company, project and work month (transfer_target_mismatch) priced in the same kind of quantity unless owned (transfer_target_price_kind), which RECEIVES the deducted figures (client''s minus purchasing''s per column, stored when saved; since 0278 what a raised additional took is taken off the basic''s deduction, so none is negative and a split moves nothing); an optional note (over 500: invalid_note). Every figure NULL clears them (nothing to clear: no change) and the other unit gives back what it received. Refuses an unknown record (card_month_not_found), an owned unit or an internal PO (card_month_owned), a unit with no supplier line (card_month_no_supplier_po), a month on a supplier invoice (supplier_figures_invoiced) and a change of what another unit receives while that unit (the one so far or the one chosen) is on a supplier invoice (transfer_target_invoiced, 55000, DETAIL = the invoice number). Locks the cards of the month and of both other units by id, then those month records by id, then the row (supplier_figures_busy, 40001, if it changed meanwhile). Records month_supplier_figures_set {month, month_id, the four figures, reason, target_month_id, target_equipment_code, the four deducted_, their old values, old_reason, old_target_month_id, old_note, the client''s four figures, note} or month_supplier_figures_cleared {month, month_id, the old figures, old_reason, old_target_month_id, old_target_equipment_code, old_note, the client''s, note} on the unit''s card, and month_supplier_hours_received {month, month_id, from_month_id, from_equipment_code, the four received, their old values when the same unit received before, note} / month_supplier_hours_withdrawn {…, via: changed | cleared} on the other unit''s card. The client''s figures, status and updated_at are not touched. Needs purchasing.manage. Returns whether anything changed.';
 
 REVOKE ALL ON FUNCTION public.set_card_month_supplier_figures(uuid, numeric, numeric, numeric, numeric, text, uuid, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.set_card_month_supplier_figures(uuid, numeric, numeric, numeric, numeric, text, uuid, text) TO authenticated;
