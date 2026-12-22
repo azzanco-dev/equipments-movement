@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { CalendarDays, Download, Truck } from 'lucide-react'
 import { usePermissions } from '@/auth/PermissionsContext'
@@ -46,6 +46,9 @@ import {
   isValidStandardHours,
   nextHubRow,
   orderHubRows,
+  hoursSortParams,
+  parseHoursSort,
+  parseHoursSortDirection,
   parseHoursStateFilter,
   slotClearsHours,
   slotDraftInvalid,
@@ -60,6 +63,8 @@ import {
   type HoursHubDraft,
   type HoursHubRow,
   type HoursSlotRow,
+  type HoursSort,
+  type HoursSortDirection,
   type HoursStateFilter,
 } from '@/lib/operationsHours'
 import {
@@ -112,6 +117,11 @@ const PARAM_PROJECT = 'project'
  *  `unrecorded`, `invoiced` or `uninvoiced`, absent = «الكل»; a change of
  *  project opens on «الكل» again, a change of month keeps it. */
 const PARAM_STATE = 'state'
+/** «فرز» of the units (owner 2026-12-22): `sort` (absent = «اخر تعديل»)
+ *  and `dir` (absent = the field's own direction); kept across a change of
+ *  project or month. */
+const PARAM_SORT = 'sort'
+const PARAM_DIR = 'dir'
 const MONTH_KEY = /^\d{4}-(0[1-9]|1[0-2])$/
 /** How long a unit found by the search stays marked. */
 const HIGHLIGHT_MS = 2500
@@ -166,6 +176,8 @@ function HoursHub() {
   const projectId = params.get(PARAM_PROJECT) ?? ''
   const selected = companyId !== '' && projectId !== ''
   const stateChoice = parseHoursStateFilter(params.get(PARAM_STATE))
+  const sort = parseHoursSort(params.get(PARAM_SORT))
+  const direction = parseHoursSortDirection(params.get(PARAM_DIR), sort)
 
   const setParams = useCallback(
     (values: Record<string, string | null>) => {
@@ -266,6 +278,14 @@ function HoursHub() {
     setSelection(new Set())
   }, [companyId, projectId, month])
   const startRowsRequest = useListRequest()
+  // The sort is read through a ref: a change of sort re-reads the units
+  // quietly and keeps what was typed (below), a change of project or month
+  // reloads as before.
+  const sortRef = useRef<{ sort: HoursSort; direction: HoursSortDirection }>({
+    sort,
+    direction,
+  })
+  sortRef.current = { sort, direction }
   const loadRows = useCallback(
     /** `keepDrafts`: a re-read after a save that stopped half way (a
      *  refused deletion) keeps what the user typed. */
@@ -279,7 +299,7 @@ function HoursHub() {
       if (!quiet) setRowsState('loading')
       try {
         const slots = await fetchHoursSlots(
-          { companyId, projectId, month },
+          { companyId, projectId, month, ...sortRef.current },
           signal,
         )
         if (signal.aborted) return
@@ -312,6 +332,13 @@ function HoursHub() {
     setSaveError(null)
     loadRows()
   }, [loadRows])
+  const sortKey = `${sort}:${direction}`
+  const readSortKey = useRef(sortKey)
+  useEffect(() => {
+    if (readSortKey.current === sortKey) return
+    readSortKey.current = sortKey
+    loadRows(true, true)
+  }, [sortKey, loadRows])
   // The invoice of every invoiced month shown (0236): its number replaces
   // the status word. A failed read leaves the word «مفوتر».
   const [invoices, setInvoices] = useState<Map<string, HoursMonthInvoice>>(
@@ -860,6 +887,8 @@ function HoursHub() {
                 companyId: project.company_id,
                 projectId: project.project_id,
                 month,
+                sort,
+                direction,
               }),
             ),
         )
@@ -882,15 +911,17 @@ function HoursHub() {
         capped: all.length > maxRows,
       }
     },
-    [visibleRows, exportColumns, exportColumnsWith, hub, month],
+    [visibleRows, exportColumns, exportColumnsWith, hub, month, sort, direction],
   )
   const exportProjectName = selectedRow
     ? localizedName(lang, selectedRow.project_name_ar, selectedRow.project_name_en)
     : ''
+  // 40 px on a phone like the chips and «فرز» beside it, 28 px from md.
   const exportButton = (
     <Button
       size="sm"
       variant="outline"
+      className="max-md:h-10"
       icon={<Download size={14} aria-hidden="true" />}
       onClick={() => setExportOpen(true)}
     >
@@ -971,6 +1002,14 @@ function HoursHub() {
         value: stateChoice,
         onChange: (value: HoursStateFilter | null) =>
           setParams({ [PARAM_STATE]: value }),
+      }}
+      sortControl={{
+        sort,
+        direction,
+        onSort: (next: HoursSort, nextDirection: HoursSortDirection) => {
+          const values = hoursSortParams(sort, next, nextDirection)
+          setParams({ [PARAM_SORT]: values.sort, [PARAM_DIR]: values.dir })
+        },
       }}
       invoiceOf={(row) =>
         row.month_id ? (invoices.get(row.month_id) ?? null) : null

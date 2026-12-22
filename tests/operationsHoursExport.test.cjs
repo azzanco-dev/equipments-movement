@@ -208,7 +208,8 @@ test('the screen: the shared dialog, Excel only, the two scopes and «المحد
   assert.match(screen, /fileTypes=\{EXCEL_ONLY\}/)
   assert.match(screen, /const EXCEL_ONLY: readonly ExportFileType\[\] = \['xlsx'\]/)
   // «كل السجلات» = every project of the month, read with the page's reader.
-  assert.match(screen, /fetchHoursSlots\(\{\s*companyId: project\.company_id,\s*projectId: project\.project_id,\s*month,\s*\}\)/)
+  // 0273: in the panel's chosen sort.
+  assert.match(screen, /fetchHoursSlots\(\{\s*companyId: project\.company_id,\s*projectId: project\.project_id,\s*month,\s*sort,\s*direction,\s*\}\)/)
   assert.match(screen, /scope === 'current'\s*\?\s*visibleRows\.length/)
   assert.match(screen, /`\$\{OPERATIONS_HOURS_EXPORT_FILE_NAME\} \$\{month\}/)
   assert.match(screen, /selectedOnly=\{\s*selection\.size > 0/)

@@ -87,6 +87,8 @@ test('the file: its own version after 0251, LF only, the closing guard and NOTIF
     // and the supplier PO writers read the visit's card through the table.
     '20261221120000_0267_supplier_card_at_entry.sql',
     '20261221130000_0268_supplier_cards_for_units_inside.sql',
+    // 0273: copies 0261's slots view verbatim with six sort columns.
+    '20261222100000_0273_hours_sort_columns.sql',
   ]
   for (const f of files.filter((x) => x !== FILE && !LATER_USERS.includes(x))) {
     assert.ok(!read(f).includes('equipment_card_visits'), f)

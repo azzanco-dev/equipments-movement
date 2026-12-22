@@ -8,6 +8,7 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react'
+import { SortMenu } from '@/components/data-list/SortMenu'
 import { SalePrice } from '@/components/sales/SalePrice'
 import {
   AppLink,
@@ -23,6 +24,8 @@ import {
 import { useI18n } from '@/i18n/I18nContext'
 import {
   HOURS_ACTION_LABEL,
+  HOURS_SORTS,
+  HOURS_SORT_LABEL,
   HOURS_STATE_FILTERS,
   hoursStateCounts,
   parseHoursStateFilter,
@@ -32,6 +35,8 @@ import {
   type HoursAction,
   type HoursHubDraft,
   type HoursSlotRow,
+  type HoursSort,
+  type HoursSortDirection,
   type HoursStateFilter,
 } from '@/lib/operationsHours'
 import type { ForemanMark } from '@/lib/foremanHoursData'
@@ -122,8 +127,19 @@ export interface HoursProjectPanelProps {
   /** «فلتر الحالة» (owner 2026-12-16): the chosen chip, kept by the
    *  screen in the URL. Absent = no chips, every row shown. */
   stateFilter?: HoursStateChips | null
+  /** «فرز» of the units (owner 2026-12-22), at the end of the chips row
+   *  before «تصدير»; the screen keeps it in the URL and reads the units in
+   *  that order. Absent = no control. */
+  sortControl?: HoursSortControl | null
   /** «تصدير» at the end of the chips row (the screen owns the dialog). */
   exportAction?: ReactNode
+}
+
+/** The chosen sort of the units and its setter. */
+export interface HoursSortControl {
+  sort: HoursSort
+  direction: HoursSortDirection
+  onSort: (sort: HoursSort, direction: HoursSortDirection) => void
 }
 
 /** The chosen state chip (`null` = «الكل») and its setter. */
@@ -174,6 +190,7 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
     invoiceHrefOf,
     foremanOf,
     stateFilter = null,
+    sortControl = null,
     exportAction = null,
   } = props
   const { t, lang } = useI18n()
@@ -316,6 +333,21 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
     </Tabs>
   ) : null
 
+  // «فرز» (owner 2026-12-22): the site's sort button, 28 px beside the
+  // export from `md`, 40 px on a phone like the chips; its box hangs from
+  // the end of the row.
+  const sortMenu = sortControl ? (
+    <SortMenu
+      fields={HOURS_SORTS.map((key) => ({ key, label: t(HOURS_SORT_LABEL[key]) }))}
+      sort={sortControl.sort}
+      direction={sortControl.direction}
+      onSort={(field, next) => sortControl.onSort(field as HoursSort, next)}
+      size="sm"
+      buttonClassName="max-md:h-10 max-md:min-w-10"
+      align="end"
+    />
+  ) : null
+
   // The whole panel as a skeleton while its units load, also on a change of
   // project or month (owner 2026-12-07, «skeleton loading»).
   if (loading) return <HoursProjectPanelSkeleton />
@@ -407,7 +439,7 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
         <div className="hidden md:block">
           <HoursProgressBar {...counts} />
         </div>
-        {(stateChips || exportAction) && (
+        {(stateChips || sortMenu || exportAction) && (
           <div
             data-hours-state-row
             className="flex items-center justify-between gap-3"
@@ -418,7 +450,15 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
             >
               {stateChips}
             </div>
-            {exportAction && <div className="shrink-0">{exportAction}</div>}
+            {(sortMenu || exportAction) && (
+              <div
+                data-hours-toolbar-end
+                className="flex shrink-0 items-center gap-2"
+              >
+                {sortMenu}
+                {exportAction}
+              </div>
+            )}
           </div>
         )}
       </div>

@@ -1114,3 +1114,150 @@ export function hoursStateCounts(
       if (slotMatchesState(row, state)) counts[state] += 1
   return counts
 }
+
+// --- The sort of the units ----------------------------------------------------------------
+
+/** «فرز» of the project panel's units (owner 2026-12-22, «اضف فرز للساعات
+ *  للمعدات, حسب رقم المعدة, ترقم الشركة, تاريخ الدخول, تاريخ الخروج,
+ *  الانشاء, اخر تعديل والافتراضي اخر تعديل»), in his order. Sorted on the
+ *  server over `sales_card_month_slots` (the columns of migration 0273). */
+export type HoursSort =
+  | 'code'
+  | 'company_number'
+  | 'entry'
+  | 'exit'
+  | 'created'
+  | 'updated'
+
+export type HoursSortDirection = 'asc' | 'desc'
+
+export const HOURS_SORTS: readonly HoursSort[] = [
+  'code',
+  'company_number',
+  'entry',
+  'exit',
+  'created',
+  'updated',
+]
+
+/** «اخر تعديل», newest first, when the URL names no sort. */
+export const HOURS_DEFAULT_SORT: HoursSort = 'updated'
+
+/** The direction a field opens on: the codes A to Z, the dates newest
+ *  first. */
+export const HOURS_SORT_DEFAULT_DIRECTION: Readonly<
+  Record<HoursSort, HoursSortDirection>
+> = {
+  code: 'asc',
+  company_number: 'asc',
+  entry: 'desc',
+  exit: 'desc',
+  created: 'desc',
+  updated: 'desc',
+}
+
+export const HOURS_SORT_LABEL: Readonly<Record<HoursSort, TranslationKey>> = {
+  code: 'opsHubSortCode',
+  company_number: 'companyNumber',
+  entry: 'entryDate',
+  exit: 'exitDate',
+  created: 'opsHubSortCreated',
+  updated: 'updatedAt',
+}
+
+/** One `.order(...)` of the read: the column, and where an empty value
+ *  goes (`nullsFirst`). */
+export interface HoursSortOrder {
+  column: string
+  ascending: boolean
+  nullsFirst: boolean
+}
+
+/** The URL value of `sort`: one of the six, anything else (absent included)
+ *  is «اخر تعديل». */
+export function parseHoursSort(value: string | null | undefined): HoursSort {
+  return (HOURS_SORTS as readonly string[]).includes(value ?? '')
+    ? (value as HoursSort)
+    : HOURS_DEFAULT_SORT
+}
+
+/** The URL value of `dir`: `asc` or `desc`, anything else is the field's
+ *  own direction. */
+export function parseHoursSortDirection(
+  value: string | null | undefined,
+  sort: HoursSort,
+): HoursSortDirection {
+  return value === 'asc' || value === 'desc'
+    ? value
+    : HOURS_SORT_DEFAULT_DIRECTION[sort]
+}
+
+/** The orders of the panel's read. The two codes sort naturally (EX-2
+ *  before EX-10, as the foremen's page): the text before the first digit,
+ *  then the first digits as a number, then the whole code. An empty value (a
+ *  unit with no company number, a visit with no exit yet) is last in both
+ *  directions; the card id breaks every tie, so the order never moves
+ *  between two reads. */
+export function hoursSortOrders(
+  sort: HoursSort,
+  direction: HoursSortDirection,
+): HoursSortOrder[] {
+  const ascending = direction === 'asc'
+  const last = (column: string): HoursSortOrder => ({
+    column,
+    ascending,
+    nullsFirst: false,
+  })
+  // A code with no digits before the same text with digits ascending, after
+  // them descending (0262's NULLS FIRST / NULLS LAST of the number).
+  const number = (column: string): HoursSortOrder => ({
+    column,
+    ascending,
+    nullsFirst: ascending,
+  })
+  const natural = (prefix: string, digits: string, text: string) => [
+    last(prefix),
+    number(digits),
+    last(text),
+  ]
+  const orders: HoursSortOrder[] =
+    sort === 'code'
+      ? natural(
+          'equipment_code_sort_prefix',
+          'equipment_code_sort_number',
+          'equipment_code',
+        )
+      : sort === 'company_number'
+        ? natural(
+            'contractor_code_sort_prefix',
+            'contractor_code_sort_number',
+            'contractor_equipment_code',
+          )
+        : [
+            last(
+              sort === 'entry'
+                ? 'entry_at'
+                : sort === 'exit'
+                  ? 'exit_at'
+                  : sort === 'created'
+                    ? 'card_created_at'
+                    : 'hours_updated_at',
+            ),
+          ]
+  return [...orders, { column: 'card_id', ascending: true, nullsFirst: false }]
+}
+
+/** The URL values of a chosen sort: the default field and a field's own
+ *  direction are left out (absent). A new field opens on its own direction;
+ *  the direction buttons keep the field. */
+export function hoursSortParams(
+  current: HoursSort,
+  next: HoursSort,
+  direction: HoursSortDirection,
+): { sort: string | null; dir: string | null } {
+  const chosen = next === current ? direction : HOURS_SORT_DEFAULT_DIRECTION[next]
+  return {
+    sort: next === HOURS_DEFAULT_SORT ? null : next,
+    dir: chosen === HOURS_SORT_DEFAULT_DIRECTION[next] ? null : chosen,
+  }
+}

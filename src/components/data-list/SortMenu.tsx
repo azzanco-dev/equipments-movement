@@ -24,6 +24,10 @@ export interface SortMenuProps {
   size?: 'sm' | 'md'
   /** Extra classes for the button (opt-in; e.g. the equipment list's 32 px row). */
   buttonClassName?: string
+  /** Where the box hangs from on a phone: `start` (default, the button
+   *  sits near the start edge) or `end` (opt-in, the button sits at the
+   *  end of its row, e.g. the hours panel's toolbar). */
+  align?: 'start' | 'end'
 }
 
 export function SortMenu({
@@ -33,6 +37,7 @@ export function SortMenu({
   onSort,
   size = 'md',
   buttonClassName,
+  align = 'start',
 }: SortMenuProps) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
@@ -86,7 +91,7 @@ export function SortMenu({
         // hanging from the end side (owner 2026-10-26: it ran off the screen
         // on the phone).
         <div
-          className="absolute start-0 top-[calc(100%+8px)] z-40 min-w-[230px] rounded-xl border py-2 shadow-xl sm:start-auto sm:end-0"
+          className={`absolute top-[calc(100%+8px)] z-40 min-w-[230px] rounded-xl border py-2 shadow-xl ${align === 'end' ? 'end-0' : 'start-0 sm:start-auto sm:end-0'}`}
           style={{
             background: 'var(--bg)',
             borderColor: 'var(--border)',

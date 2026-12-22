@@ -4,14 +4,19 @@ import {
   CARD_MONTH_SLOTS_SELECT,
 } from '@/lib/salesData'
 import { monthStartOf, type MonthKey } from '@/lib/sales'
-import type {
-  HoldReasonRow,
-  HoursAttentionRow,
-  HoursHubRow,
-  HoursSaveItem,
-  HoursSlotRow,
-  HoursUnitMatch,
-  HoursUnitRow,
+import {
+  HOURS_DEFAULT_SORT,
+  HOURS_SORT_DEFAULT_DIRECTION,
+  hoursSortOrders,
+  type HoldReasonRow,
+  type HoursAttentionRow,
+  type HoursHubRow,
+  type HoursSaveItem,
+  type HoursSlotRow,
+  type HoursSort,
+  type HoursSortDirection,
+  type HoursUnitMatch,
+  type HoursUnitRow,
 } from '@/lib/operationsHours'
 import { buildSearchFilter } from '@/lib/search'
 import { supabase } from '@/lib/supabase'
@@ -95,20 +100,35 @@ export async function fetchHoursRows(
 }
 
 /** The panel: the slots of one company + project + month with the 0225
- *  columns (`sales_card_month_slots`, computed on read, always filtered). */
+ *  columns (`sales_card_month_slots`, computed on read, always filtered),
+ *  in the chosen sort (owner 2026-12-22; «اخر تعديل» newest first by
+ *  default) over the 0273 columns, the card id last. */
 export async function fetchHoursSlots(
-  input: { companyId: string; projectId: string; month: MonthKey },
+  input: {
+    companyId: string
+    projectId: string
+    month: MonthKey
+    sort?: HoursSort
+    direction?: HoursSortDirection
+  },
   signal?: AbortSignal,
 ): Promise<HoursSlotRow[]> {
+  const sort = input.sort ?? HOURS_DEFAULT_SORT
   let request = supabase
     .from('sales_card_month_slots')
     .select(`${CARD_MONTH_SLOTS_SELECT},${HOURS_SLOT_0225_SELECT}`)
     .eq('company_id', input.companyId)
     .eq('project_id', input.projectId)
     .eq('month', monthStartOf(input.month))
-    .order('equipment_code', { ascending: true })
-    .order('card_id', { ascending: true })
-    .limit(CARD_MONTH_BATCH_LIMIT)
+  for (const order of hoursSortOrders(
+    sort,
+    input.direction ?? HOURS_SORT_DEFAULT_DIRECTION[sort],
+  ))
+    request = request.order(order.column, {
+      ascending: order.ascending,
+      nullsFirst: order.nullsFirst,
+    })
+  request = request.limit(CARD_MONTH_BATCH_LIMIT)
   if (signal) request = request.abortSignal(signal)
   return unwrapRows<HoursSlotRow>(await request)
 }

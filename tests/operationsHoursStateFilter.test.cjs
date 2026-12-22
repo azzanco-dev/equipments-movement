@@ -125,7 +125,7 @@ test('the panel: one row of chips in place of the legend, the export at its end'
   assert.match(panel, /<div className="hidden md:block">\s*<HoursProgressBar \{\.\.\.counts\} \/>/)
   assert.match(
     panel,
-    /data-hours-state-row\s+className="flex items-center justify-between gap-3"[\s\S]*?className="min-w-0 flex-1 overflow-x-auto[^"]*"[\s\S]*?\{stateChips\}[\s\S]*?<div className="shrink-0">\{exportAction\}<\/div>/,
+    /data-hours-state-row\s+className="flex items-center justify-between gap-3"[\s\S]*?className="min-w-0 flex-1 overflow-x-auto[^"]*"[\s\S]*?\{stateChips\}[\s\S]*?className="flex shrink-0 items-center gap-2"\s+>\s+\{sortMenu\}\s+\{exportAction\}/,
   )
   // The list, the phone preview and select-all read the visible rows; the
   // selection line keeps every selected unit.

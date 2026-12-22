@@ -850,3 +850,177 @@ test('a wide row spreads the unit column: unit, supplier, rental contract', () =
     /'rounded-xl border bg-bg px-\[14px\] py-3',\s+HOURS_ROW_CONTAINER,/,
   )
 })
+
+// «فرز» of the units (owner 2026-12-22, «اضف فرز للساعات للمعدات, حسب رقم
+// المعدة, ترقم الشركة, تاريخ الدخول, تاريخ الخروج, الانشاء, اخر تعديل
+// والافتراضي اخر تعديل»), over the columns of migration 0273.
+test('the sort: six fields in his order, «اخر تعديل» newest first by default', () => {
+  assert.deepEqual(plain(lib.HOURS_SORTS), [
+    'code',
+    'company_number',
+    'entry',
+    'exit',
+    'created',
+    'updated',
+  ])
+  assert.equal(lib.HOURS_DEFAULT_SORT, 'updated')
+  assert.deepEqual(plain(lib.HOURS_SORT_DEFAULT_DIRECTION), {
+    code: 'asc',
+    company_number: 'asc',
+    entry: 'desc',
+    exit: 'desc',
+    created: 'desc',
+    updated: 'desc',
+  })
+  assert.equal(lib.parseHoursSort(null), 'updated')
+  assert.equal(lib.parseHoursSort('nonsense'), 'updated')
+  assert.equal(lib.parseHoursSort('company_number'), 'company_number')
+  assert.equal(lib.parseHoursSortDirection(null, 'code'), 'asc')
+  assert.equal(lib.parseHoursSortDirection(null, 'updated'), 'desc')
+  assert.equal(lib.parseHoursSortDirection('asc', 'updated'), 'asc')
+  assert.equal(lib.parseHoursSortDirection('up', 'exit'), 'desc')
+  // The labels: existing words where they exist, two new keys.
+  assert.deepEqual(plain(lib.HOURS_SORT_LABEL), {
+    code: 'opsHubSortCode',
+    company_number: 'companyNumber',
+    entry: 'entryDate',
+    exit: 'exitDate',
+    created: 'opsHubSortCreated',
+    updated: 'updatedAt',
+  })
+  const translations = read('src', 'i18n', 'translations.ts')
+  assert.match(translations, /opsHubSortCode: 'رقم المعدة',\n\s+opsHubSortCreated: 'الانشاء',/)
+  assert.match(translations, /opsHubSortCode: 'Equipment code',\n\s+opsHubSortCreated: 'Created',/)
+})
+
+test('the sort: the orders of the read, empty values last, the card id last', () => {
+  const orders = (sort, direction) => plain(lib.hoursSortOrders(sort, direction))
+  const tie = { column: 'card_id', ascending: true, nullsFirst: false }
+  assert.deepEqual(orders('updated', 'desc'), [
+    { column: 'hours_updated_at', ascending: false, nullsFirst: false },
+    tie,
+  ])
+  assert.deepEqual(orders('created', 'asc'), [
+    { column: 'card_created_at', ascending: true, nullsFirst: false },
+    tie,
+  ])
+  assert.deepEqual(orders('entry', 'desc'), [
+    { column: 'entry_at', ascending: false, nullsFirst: false },
+    tie,
+  ])
+  // A unit still inside (no exit) is last both ways.
+  for (const direction of ['asc', 'desc'])
+    assert.deepEqual(orders('exit', direction), [
+      { column: 'exit_at', ascending: direction === 'asc', nullsFirst: false },
+      tie,
+    ])
+  // The codes naturally: prefix, first digits, whole code (0262's rule).
+  assert.deepEqual(orders('code', 'asc'), [
+    { column: 'equipment_code_sort_prefix', ascending: true, nullsFirst: false },
+    { column: 'equipment_code_sort_number', ascending: true, nullsFirst: true },
+    { column: 'equipment_code', ascending: true, nullsFirst: false },
+    tie,
+  ])
+  assert.deepEqual(orders('company_number', 'desc'), [
+    { column: 'contractor_code_sort_prefix', ascending: false, nullsFirst: false },
+    { column: 'contractor_code_sort_number', ascending: false, nullsFirst: false },
+    { column: 'contractor_equipment_code', ascending: false, nullsFirst: false },
+    tie,
+  ])
+  for (const sort of lib.HOURS_SORTS)
+    for (const direction of ['asc', 'desc']) {
+      const list = orders(sort, direction)
+      assert.deepEqual(list.at(-1), tie, `${sort} ${direction}`)
+      assert.equal(list.filter((o) => o.column === 'card_id').length, 1)
+    }
+})
+
+test('the sort: the URL leaves out the default field and a field\'s own direction', () => {
+  const params = (current, next, direction) =>
+    plain(lib.hoursSortParams(current, next, direction))
+  // A new field opens on its own direction (the menu passes the old one).
+  assert.deepEqual(params('updated', 'code', 'desc'), { sort: 'code', dir: null })
+  assert.deepEqual(params('code', 'exit', 'asc'), { sort: 'exit', dir: null })
+  assert.deepEqual(params('code', 'updated', 'asc'), { sort: null, dir: null })
+  // The direction buttons keep the field.
+  assert.deepEqual(params('code', 'code', 'desc'), { sort: 'code', dir: 'desc' })
+  assert.deepEqual(params('updated', 'updated', 'asc'), { sort: null, dir: 'asc' })
+  assert.deepEqual(params('updated', 'updated', 'desc'), { sort: null, dir: null })
+})
+
+test('the sort: the panel reads in the chosen order on the server', () => {
+  const start = DATA.indexOf('export async function fetchHoursSlots')
+  const body = DATA.slice(start, DATA.indexOf('\n}\n', start))
+  assert.match(body, /const sort = input\.sort \?\? HOURS_DEFAULT_SORT/)
+  assert.match(
+    body,
+    /for \(const order of hoursSortOrders\(\s*sort,\s*input\.direction \?\? HOURS_SORT_DEFAULT_DIRECTION\[sort\],\s*\)\)\s*request = request\.order\(order\.column, \{\s*ascending: order\.ascending,\s*nullsFirst: order\.nullsFirst,\s*\}\)/,
+  )
+  assert.doesNotMatch(body, /\.order\('equipment_code'/)
+  assert.match(body, /\.limit\(CARD_MONTH_BATCH_LIMIT\)/)
+  // The screen: the URL, a quiet re-read that keeps what was typed, the
+  // export of every project in the same order.
+  assert.match(SCREEN, /const PARAM_SORT = 'sort'/)
+  assert.match(SCREEN, /const PARAM_DIR = 'dir'/)
+  assert.match(SCREEN, /const sort = parseHoursSort\(params\.get\(PARAM_SORT\)\)/)
+  assert.match(
+    SCREEN,
+    /const direction = parseHoursSortDirection\(params\.get\(PARAM_DIR\), sort\)/,
+  )
+  assert.match(SCREEN, /\{ companyId, projectId, month, \.\.\.sortRef\.current \}/)
+  assert.match(
+    SCREEN,
+    /if \(readSortKey\.current === sortKey\) return\s+readSortKey\.current = sortKey\s+loadRows\(true, true\)/,
+  )
+  assert.match(
+    SCREEN,
+    /const values = hoursSortParams\(sort, next, nextDirection\)\s+setParams\(\{ \[PARAM_SORT\]: values\.sort, \[PARAM_DIR\]: values\.dir \}\)/,
+  )
+  // The control: the site's sort button at the end of the chips row,
+  // before «تصدير», 28 px from md and 40 px on a phone.
+  const panel = component('HoursProjectPanel')
+  assert.match(panel, /import \{ SortMenu \} from '@\/components\/data-list\/SortMenu'/)
+  assert.match(panel, /size="sm"\s+buttonClassName="max-md:h-10 max-md:min-w-10"\s+align="end"/)
+  assert.match(
+    panel,
+    /data-hours-toolbar-end\s+className="flex shrink-0 items-center gap-2"\s+>\s+\{sortMenu\}\s+\{exportAction\}/,
+  )
+  const menu = read('src', 'components', 'data-list', 'SortMenu.tsx')
+  assert.match(menu, /align = 'start',/)
+  assert.match(menu, /align === 'end' \? 'end-0' : 'start-0 sm:start-auto sm:end-0'/)
+})
+
+test('0273: the slots view of 0261 verbatim with six trailing columns', () => {
+  const view = (file) => {
+    const sql = read('supabase', 'migrations', file)
+    const start = sql.indexOf('CREATE OR REPLACE VIEW public.sales_card_month_slots')
+    return sql.slice(start, sql.indexOf(') u ON true;\n', start) + 13)
+  }
+  const before = view('20261220100000_0261_supplier_month_additional_price.sql')
+  const after = view('20261222100000_0273_hours_sort_columns.sql')
+  const added = after.slice(
+    after.indexOf('  END AS supplier_month_additional_discount,\n'),
+    after.indexOf('FROM public.sales_equipment_cards sc\n'),
+  )
+  assert.equal(
+    after.replace(added, '  END AS supplier_month_additional_discount\n'),
+    before,
+  )
+  assert.match(after, /WITH \(security_invoker = true\)/)
+  const columns = [...added.matchAll(/ AS (\w+),?\n/g)].map((match) => match[1])
+  assert.deepEqual(columns, [
+    'supplier_month_additional_discount',
+    'card_created_at',
+    'hours_updated_at',
+    'equipment_code_sort_prefix',
+    'equipment_code_sort_number',
+    'contractor_code_sort_prefix',
+    'contractor_code_sort_number',
+  ])
+  assert.match(added, /sc\.created_at AS card_created_at/)
+  assert.match(added, /COALESCE\(m\.updated_at, pn\.updated_at, sc\.updated_at\) AS hours_updated_at/)
+  const sql = read('supabase', 'migrations', '20261222100000_0273_hours_sort_columns.sql')
+  assert.ok(!sql.includes('\r'))
+  assert.match(sql, /REVOKE ALL ON public\.sales_card_month_slots FROM PUBLIC, anon;\nGRANT SELECT ON public\.sales_card_month_slots TO authenticated;/)
+  assert.match(sql.trimEnd(), /NOTIFY pgrst, 'reload schema';$/)
+})
