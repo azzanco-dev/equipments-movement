@@ -857,14 +857,18 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
           >
             {identity}
             {/* The supplier's own column (from 1130 px): the cell stays for
-                a unit with no supplier, so the contracts line up. */}
+                a unit with no supplier, so the contracts line up, and it
+                holds a dash there (owner 2026-12-22, «حط placeholder
+                للعزاني و f and b and tk في الساعات»): a unit of Al-Azani,
+                Takween, F or B has no supplier to name. Only in this
+                column: the stacked row adds no line for it. */}
             <span
               className={cn(
                 'min-w-0 break-words text-xs leading-5 text-muted',
                 SUPPLIER_COLUMN_ONLY,
               )}
             >
-              {supplierLine}
+              {supplierLine || <span aria-hidden="true">—</span>}
             </span>
             <div className="flex min-w-0 flex-col items-start gap-1.5">
               {contract}

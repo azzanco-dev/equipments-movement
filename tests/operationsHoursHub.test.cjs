@@ -805,16 +805,17 @@ test('a wide row spreads the unit column: unit, supplier, rental contract', () =
     row,
     /'hidden px-\[15px\] text-xs text-muted xl:block',\s+HOURS_ROW_CONTAINER,\s+className,/,
   )
-  // The wide row: the identity, the supplier's own cell (kept empty for a
-  // unit with no supplier, so the contracts line up), then the contract
-  // with the visit dates under it.
+  // The wide row: the identity, the supplier's own cell (kept for a unit
+  // with no supplier, so the contracts line up; it holds a dash there, owner
+  // 2026-12-22 «حط placeholder للعزاني و f and b and tk في الساعات»), then
+  // the contract with the visit dates under it.
   const wide = row.slice(
     row.indexOf('{/* From xl: one row, the columns of the header. */}'),
     row.indexOf('{/* Below xl: the phone card of the frame. */}'),
   )
   assert.match(
     wide,
-    /'flex min-w-0 flex-1 flex-col items-start gap-1\.5',\s+HOURS_UNIT_GRID,\s+\)\}\s+>\s+\{identity\}[\s\S]*?SUPPLIER_COLUMN_ONLY,\s+\)\}\s+>\s+\{supplierLine\}\s+<\/span>\s+<div className="flex min-w-0 flex-col items-start gap-1\.5">\s+\{contract\}\s+\{visitLine\}/,
+    /'flex min-w-0 flex-1 flex-col items-start gap-1\.5',\s+HOURS_UNIT_GRID,\s+\)\}\s+>\s+\{identity\}[\s\S]*?SUPPLIER_COLUMN_ONLY,\s+\)\}\s+>\s+\{supplierLine \|\| <span aria-hidden="true">—<\/span>\}\s+<\/span>\s+<div className="flex min-w-0 flex-col items-start gap-1\.5">\s+\{contract\}\s+\{visitLine\}/,
   )
   assert.match(
     row,
