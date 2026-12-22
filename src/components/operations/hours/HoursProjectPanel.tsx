@@ -143,6 +143,12 @@ export interface HoursSortControl {
   sort: HoursSort
   direction: HoursSortDirection
   onSort: (sort: HoursSort, direction: HoursSortDirection) => void
+  /** The units are being re-read in the chosen order (owner 2026-12-22,
+   *  «اضف تحميل لتغيير السورت»): the spinner in the button, the rows kept
+   *  in place dimmed and not pressable. */
+  loading?: boolean
+  /** The page saves: the sort waits. */
+  disabled?: boolean
 }
 
 /** The chosen state chip (`null` = «الكل») and its setter. */
@@ -340,6 +346,9 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
   // «فرز» (owner 2026-12-22): the site's sort button, 28 px beside the
   // export from `md`, 40 px on a phone like the chips; its box hangs from
   // the end of the row.
+  // While a sort re-reads, the current rows stay where they are (no jump
+  // in height, the scroll kept), dimmed and not pressable.
+  const sorting = sortControl?.loading ?? false
   const sortMenu = sortControl ? (
     <SortMenu
       fields={HOURS_SORTS.map((key) => ({ key, label: t(HOURS_SORT_LABEL[key]) }))}
@@ -349,6 +358,8 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
       size="sm"
       buttonClassName="max-md:h-10 max-md:min-w-10"
       align="end"
+      loading={sortControl.loading ?? false}
+      disabled={sortControl.disabled ?? false}
     />
   ) : null
 
@@ -473,6 +484,8 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
           side padding keeps a row's focus ring from being clipped, the
           scroll padding keeps a focused row clear of the header row). */}
       <div
+        data-hours-units
+        aria-busy={sorting || undefined}
         className="flex flex-col gap-2 lg:-mx-1 lg:min-h-0 lg:overflow-y-auto lg:px-1 xl:scroll-pt-8"
         onKeyDown={moveFigureFocus}
       >
@@ -496,6 +509,7 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
             key={row.slot_id}
             className={cn(
               !allOnPhone && index >= PHONE_UNITS_PREVIEW && 'hidden md:block',
+              sorting && 'pointer-events-none opacity-50 transition-opacity',
             )}
           >
             <HoursUnitRow

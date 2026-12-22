@@ -970,7 +970,7 @@ test('the sort: the panel reads in the chosen order on the server', () => {
   assert.match(SCREEN, /\{ companyId, projectId, month, \.\.\.sortRef\.current \}/)
   assert.match(
     SCREEN,
-    /if \(readSortKey\.current === sortKey\) return\s+readSortKey\.current = sortKey\s+loadRows\(true, true\)/,
+    /if \(readSortKey\.current === sortKey\) return\s+readSortKey\.current = sortKey[\s\S]*?void loadRows\(true, true, true\)/,
   )
   assert.match(
     SCREEN,
@@ -1070,4 +1070,49 @@ test('a unit with no rental contract: the link button reuses the contracts dialo
   const translations = read('src', 'i18n', 'translations.ts')
   assert.match(translations, /opsHubLinkContract: 'ربط مع عقد تاجير',\n\s+opsHubLinkContractFor: 'ربط \{code\} مع عقد تاجير',/)
   assert.match(translations, /opsHubLinkContract: 'Link a rental contract',\n\s+opsHubLinkContractFor: 'Link \{code\} to a rental contract',/)
+})
+
+// «اضف تحميل لتغيير السورت» (owner 2026-12-22): a sort change shows it loads.
+test('a sort change: the rows stay dimmed, the spinner in the button, a failure goes back', () => {
+  // The read says how it ended; an aborted one (a newer read) changes
+  // nothing, a failed sort read keeps the rows.
+  assert.match(SCREEN, /keepOnError = false,\s+\): Promise<'ok' \| 'error' \| 'aborted'> => \{/)
+  assert.match(SCREEN, /if \(signal\.aborted\) return 'aborted'\s+setRows\(slots\)/)
+  assert.match(
+    SCREEN,
+    /if \(signal\.aborted\) return 'aborted'\s+setSorting\(false\)\s+if \(!keepOnError\) \{\s+setRows\(\[\]\)\s+setRowsState\('error'\)\s+\}\s+return 'error'/,
+  )
+  assert.match(SCREEN, /setSorting\(false\)\s+shownSort\.current = sortRef\.current\s+return 'ok'/)
+  // The press: loading at once, a quiet read that keeps drafts and rows; a
+  // failure goes back to the order on screen.
+  assert.match(
+    code(SCREEN),
+    /setSortFailed\(null\)\s+setSorting\(true\)[\s\S]*?void loadRows\(true, true, true\)\.then\(\(result\) => \{\s+if \(result !== 'error'\) return\s+setSortFailed\(attempted\)\s+const back = hoursSortParams\(before\.sort, before\.sort, before\.direction\)\s+readSortKey\.current = .\$\{before\.sort\}:\$\{before\.direction\}.\s+setParams\(\{ \[PARAM_SORT\]: back\.sort, \[PARAM_DIR\]: back\.dir \}\)/,
+  )
+  // The control: the spinner while it loads, disabled while the page saves.
+  assert.match(SCREEN, /loading: sorting,[\s\S]*?disabled: saving \|\| bulkBusy,/)
+  // The failure: the list's message with «اعادة المحاولة», which chooses the
+  // failed sort again.
+  assert.match(
+    SCREEN,
+    /\{sortFailed && \(\s+<Notice\s+tone="danger"\s+size="compact"[\s\S]*?\{t\('retry'\)\}[\s\S]*?\{t\('opsHubRowsLoadError'\)\}\s+<\/Notice>/,
+  )
+  // The panel: aria-busy on the list, the rows dimmed and not pressable,
+  // the skeleton only for a change of project or month.
+  const panel = component('HoursProjectPanel')
+  assert.match(panel, /const sorting = sortControl\?\.loading \?\? false/)
+  assert.match(panel, /data-hours-units\s+aria-busy=\{sorting \|\| undefined\}/)
+  assert.match(panel, /sorting && 'pointer-events-none opacity-50 transition-opacity'/)
+  assert.match(
+    panel,
+    /loading=\{sortControl\.loading \?\? false\}\s+disabled=\{sortControl\.disabled \?\? false\}/,
+  )
+  assert.match(SCREEN, /loading=\{rowsState === 'loading' \|\| rowsState === 'idle'\}/)
+  // The shared menu: the spinner in place of the direction icon, opt-in.
+  const menu = read('src', 'components', 'data-list', 'SortMenu.tsx')
+  assert.match(menu, /loading = false,\s+disabled = false,\s+\}: SortMenuProps\)/)
+  assert.match(
+    menu,
+    /aria-busy=\{loading \|\| undefined\}\s+disabled=\{disabled\}[\s\S]*?\{loading \? \(\s+<Loader2 size=\{15\} className="animate-spin" aria-hidden="true" \/>/,
+  )
 })

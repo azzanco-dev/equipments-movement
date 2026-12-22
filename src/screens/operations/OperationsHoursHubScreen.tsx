@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
-import { CalendarDays, Download, Truck } from 'lucide-react'
+import { CalendarDays, Download, RefreshCw, Truck } from 'lucide-react'
 import { usePermissions } from '@/auth/PermissionsContext'
 import { HoursFigures } from '@/components/operations/hours/HoursFigures'
 import { ForemanReturnDialog } from '@/components/operations/hours/ForemanReturnDialog'
@@ -293,15 +293,35 @@ function HoursHub() {
     direction,
   })
   sortRef.current = { sort, direction }
+  /** The order of the rows on screen: the sort of the last read that
+   *  succeeded (a failed sort change goes back to it). */
+  const shownSort = useRef({ sort, direction })
+  /** A sort change re-reads the units (owner 2026-12-22, «اضف تحميل لتغيير
+   *  السورت»): true from the press to the end of that read. */
+  const [sorting, setSorting] = useState(false)
+  /** The sort whose read failed; the page is back on the previous one and
+   *  «اعادة المحاولة» chooses it again. */
+  const [sortFailed, setSortFailed] = useState<{
+    sort: HoursSort
+    direction: HoursSortDirection
+  } | null>(null)
   const loadRows = useCallback(
     /** `keepDrafts`: a re-read after a save that stopped half way (a
-     *  refused deletion) keeps what the user typed. */
-    async (quiet = false, keepDrafts = false) => {
+     *  refused deletion) keeps what the user typed. `keepOnError`: a failed
+     *  read keeps the rows on screen (a sort change). Resolves to how the
+     *  read ended; an aborted one (a newer read owns the list) changes
+     *  nothing. */
+    async (
+      quiet = false,
+      keepDrafts = false,
+      keepOnError = false,
+    ): Promise<'ok' | 'error' | 'aborted'> => {
       const signal = startRowsRequest()
       if (!canView || !selected) {
         setRows([])
         setRowsState('idle')
-        return
+        setSorting(false)
+        return 'ok'
       }
       if (!quiet) setRowsState('loading')
       try {
@@ -309,7 +329,7 @@ function HoursHub() {
           { companyId, projectId, month, ...sortRef.current },
           signal,
         )
-        if (signal.aborted) return
+        if (signal.aborted) return 'aborted'
         setRows(slots)
         setSelection((current) => {
           if (!current.size) return current
@@ -327,16 +347,24 @@ function HoursHub() {
           setStandardDraft(null)
         }
         setRowsState('ready')
+        setSorting(false)
+        shownSort.current = sortRef.current
+        return 'ok'
       } catch {
-        if (signal.aborted) return
-        setRows([])
-        setRowsState('error')
+        if (signal.aborted) return 'aborted'
+        setSorting(false)
+        if (!keepOnError) {
+          setRows([])
+          setRowsState('error')
+        }
+        return 'error'
       }
     },
     [canView, selected, companyId, projectId, month, startRowsRequest],
   )
   useEffect(() => {
     setSaveError(null)
+    setSortFailed(null)
     loadRows()
   }, [loadRows])
   // «ربط مع عقد تاجير» (owner 2026-12-22): the contracts page's own dialog
@@ -356,7 +384,23 @@ function HoursHub() {
   useEffect(() => {
     if (readSortKey.current === sortKey) return
     readSortKey.current = sortKey
-    loadRows(true, true)
+    const attempted = { sort, direction }
+    const before = shownSort.current
+    setSortFailed(null)
+    setSorting(true)
+    // A quiet re-read: the rows stay (dimmed) and what was typed stays; a
+    // newer sort or project aborts this read (useListRequest).
+    void loadRows(true, true, true).then((result) => {
+      if (result !== 'error') return
+      // The rows on screen are still in the previous order: the control
+      // goes back to it, and the notice offers the chosen sort again.
+      setSortFailed(attempted)
+      const back = hoursSortParams(before.sort, before.sort, before.direction)
+      readSortKey.current = `${before.sort}:${before.direction}`
+      setParams({ [PARAM_SORT]: back.sort, [PARAM_DIR]: back.dir })
+    })
+    // setParams / sort / direction are read at the change itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sortKey, loadRows])
   // The invoice of every invoiced month shown (0236): its number replaces
   // the status word. A failed read leaves the word «مفوتر».
@@ -1029,6 +1073,9 @@ function HoursHub() {
           const values = hoursSortParams(sort, next, nextDirection)
           setParams({ [PARAM_SORT]: values.sort, [PARAM_DIR]: values.dir })
         },
+        loading: sorting,
+        // While the page saves the sort waits (the save re-reads the units).
+        disabled: saving || bulkBusy,
       }}
       invoiceOf={(row) =>
         row.month_id ? (invoices.get(row.month_id) ?? null) : null
@@ -1072,6 +1119,32 @@ function HoursHub() {
       }
       notices={
         <>
+          {sortFailed && (
+            <Notice
+              tone="danger"
+              size="compact"
+              action={
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="max-md:h-10"
+                  icon={<RefreshCw size={14} aria-hidden="true" />}
+                  onClick={() => {
+                    const again = hoursSortParams(
+                      sortFailed.sort,
+                      sortFailed.sort,
+                      sortFailed.direction,
+                    )
+                    setParams({ [PARAM_SORT]: again.sort, [PARAM_DIR]: again.dir })
+                  }}
+                >
+                  {t('retry')}
+                </Button>
+              }
+            >
+              {t('opsHubRowsLoadError')}
+            </Notice>
+          )}
           {saveError && (
             <Notice tone="danger" size="compact">
               {saveError}
