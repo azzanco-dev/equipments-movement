@@ -49,7 +49,7 @@ const COPY_FEEDBACK_MS = 1500
  * بانيميشن»): the chip's own look, a press copies the number, and a green
  * check grows in beside it for a moment (a red mark and a toast when the copy
  * fails). No copy button beside it. The press never reaches a clickable card
- * or row around it. The mark FLOATS beside the chip and takes no room in the
+ * or row around it. The mark is a solid green disc that FLOATS beside the chip and takes no room in the
  * line (his report the same day: with a long chassis beside the chip, the
  * mark pushed the chassis down to the next line while it showed).
  */
@@ -106,18 +106,20 @@ export function CompanyNumberCopyChip({
         </bdi>
       </button>
       {/* The mark grows in beside the chip and shrinks away again. It is
-          out of the flow, on its own white disc, so nothing in the line
-          moves and it reads over whatever stands after the chip. */}
+          out of the flow, so nothing in the line moves, and a SOLID disc
+          (owner the same day, «خل لها لون واضح»): green with the check in
+          the page colour, red when the copy failed, ringed in the page
+          colour so it reads over whatever stands after the chip. */}
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute start-full top-1/2 z-[1] ms-0.5 inline-flex h-[18px] w-[18px] -translate-y-1/2 items-center justify-center rounded-full bg-bg shadow-sm ring-1 ring-border transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none ${
-          state === 'idle' ? 'scale-50 opacity-0' : 'scale-100 opacity-100'
-        }`}
+        className={`pointer-events-none absolute start-full top-1/2 z-[1] ms-0.5 inline-flex h-[18px] w-[18px] -translate-y-1/2 items-center justify-center rounded-full text-bg shadow-sm ring-2 ring-bg transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none ${
+          state === 'failed' ? 'bg-danger' : 'bg-success'
+        } ${state === 'idle' ? 'scale-50 opacity-0' : 'scale-100 opacity-100'}`}
       >
         {state === 'failed' ? (
-          <AlertCircle size={12} className="shrink-0 text-danger" />
+          <AlertCircle size={12} strokeWidth={2.5} className="shrink-0" />
         ) : (
-          <Check size={12} strokeWidth={3} className="shrink-0 text-success" />
+          <Check size={12} strokeWidth={3.5} className="shrink-0" />
         )}
       </span>
       <span className="sr-only" role="status" aria-live="polite">

@@ -179,11 +179,14 @@ test('«ساعات التشغيل»: the company number copies from its chip, th
   assert.match(chip, /className=\{`relative inline-flex shrink-0 items-center /)
   assert.match(
     chip,
-    /pointer-events-none absolute start-full top-1\/2 z-\[1\] ms-0\.5 inline-flex h-\[18px\] w-\[18px\] -translate-y-1\/2 items-center justify-center rounded-full bg-bg/,
+    /pointer-events-none absolute start-full top-1\/2 z-\[1\] ms-0\.5 inline-flex h-\[18px\] w-\[18px\] -translate-y-1\/2 items-center justify-center rounded-full text-bg shadow-sm ring-2 ring-bg/,
   )
   assert.doesNotMatch(chip, /w-0 scale-50|w-3\.5 scale-100/)
-  assert.match(chip, /<Check size=\{12\} strokeWidth=\{3\} className="shrink-0 text-success" \/>/)
-  assert.match(chip, /<AlertCircle size=\{12\} className="shrink-0 text-danger" \/>/)
+  // «خل لها لون واضح»: a solid green disc (red when the copy failed) with
+  // the icon in the page colour.
+  assert.match(chip, /state === 'failed' \? 'bg-danger' : 'bg-success'/)
+  assert.match(chip, /<Check size=\{12\} strokeWidth=\{3\.5\} className="shrink-0" \/>/)
+  assert.match(chip, /<AlertCircle size=\{12\} strokeWidth=\{2\.5\} className="shrink-0" \/>/)
   assert.match(chip, /toast\?\.\(\{ title: t\('copyFailed'\)\.replace\('\{what\}', what\), tone: 'danger' \}\)/)
   // Named for a screen reader, and the result is read out.
   assert.match(chip, /aria-label=\{`\$\{name\}: \$\{text\}\. \$\{action\}`\}/)
