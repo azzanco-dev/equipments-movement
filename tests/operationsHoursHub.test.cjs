@@ -1073,7 +1073,7 @@ test('a unit with no rental contract: the link button reuses the contracts dialo
 })
 
 // «اضف تحميل لتغيير السورت» (owner 2026-12-22): a sort change shows it loads.
-test('a sort change: the rows stay dimmed, the spinner in the button, a failure goes back', () => {
+test('a sort change: skeleton rows in the list, a failure goes back', () => {
   // The read says how it ended; an aborted one (a newer read) changes
   // nothing, a failed sort read keeps the rows.
   assert.match(SCREEN, /keepOnError = false,\s+\): Promise<'ok' \| 'error' \| 'aborted'> => \{/)
@@ -1089,7 +1089,7 @@ test('a sort change: the rows stay dimmed, the spinner in the button, a failure 
     code(SCREEN),
     /setSortFailed\(null\)\s+setSorting\(true\)[\s\S]*?void loadRows\(true, true, true\)\.then\(\(result\) => \{\s+if \(result !== 'error'\) return\s+setSortFailed\(attempted\)\s+const back = hoursSortParams\(before\.sort, before\.sort, before\.direction\)\s+readSortKey\.current = .\$\{before\.sort\}:\$\{before\.direction\}.\s+setParams\(\{ \[PARAM_SORT\]: back\.sort, \[PARAM_DIR\]: back\.dir \}\)/,
   )
-  // The control: the spinner while it loads, disabled while the page saves.
+  // The control: the panel is told it loads; disabled while the page saves.
   assert.match(SCREEN, /loading: sorting,[\s\S]*?disabled: saving \|\| bulkBusy,/)
   // The failure: the list's message with «اعادة المحاولة», which chooses the
   // failed sort again.
@@ -1097,22 +1097,37 @@ test('a sort change: the rows stay dimmed, the spinner in the button, a failure 
     SCREEN,
     /\{sortFailed && \(\s+<Notice\s+tone="danger"\s+size="compact"[\s\S]*?\{t\('retry'\)\}[\s\S]*?\{t\('opsHubRowsLoadError'\)\}\s+<\/Notice>/,
   )
-  // The panel: aria-busy on the list, the rows dimmed and not pressable,
-  // the skeleton only for a change of project or month.
+  // The panel (owner «skeleton»): aria-busy on the list; the rows' block
+  // keeps the height it had (measured after every render with the rows) and
+  // is filled with skeleton rows (at most 60), so nothing jumps on any
+  // screen; the head and the sort button stay.
   const panel = component('HoursProjectPanel')
+  assert.match(panel, /export const SORT_SKELETON_ROWS = 60/)
+  assert.match(panel, /const SORT_SKELETON_ROW_PX = 80/)
   assert.match(panel, /const sorting = sortControl\?\.loading \?\? false/)
   assert.match(panel, /data-hours-units\s+aria-busy=\{sorting \|\| undefined\}/)
-  assert.match(panel, /sorting && 'pointer-events-none opacity-50 transition-opacity'/)
   assert.match(
     panel,
-    /loading=\{sortControl\.loading \?\? false\}\s+disabled=\{sortControl\.disabled \?\? false\}/,
+    /useLayoutEffect\(\(\) => \{\s+if \(!sorting && rowsBlock\.current\)\s+rowsHeight\.current = rowsBlock\.current\.offsetHeight\s+\}\)\s+const heldHeight = sorting \? rowsHeight\.current : null/,
   )
-  assert.match(SCREEN, /loading=\{rowsState === 'loading' \|\| rowsState === 'idle'\}/)
-  // The shared menu: the spinner in place of the direction icon, opt-in.
-  const menu = read('src', 'components', 'data-list', 'SortMenu.tsx')
-  assert.match(menu, /loading = false,\s+disabled = false,\s+\}: SortMenuProps\)/)
   assert.match(
-    menu,
-    /aria-busy=\{loading \|\| undefined\}\s+disabled=\{disabled\}[\s\S]*?\{loading \? \(\s+<Loader2 size=\{15\} className="animate-spin" aria-hidden="true" \/>/,
+    panel,
+    /Math\.min\(\s+SORT_SKELETON_ROWS,\s+heldHeight\s+\? Math\.ceil\(heldHeight \/ SORT_SKELETON_ROW_PX\)\s+: visibleRows\.length,\s+\)/,
   )
+  assert.match(
+    panel,
+    /ref=\{rowsBlock\}\s+data-hours-rows\s+className=\{cn\('flex flex-col gap-2', heldHeight \? 'overflow-hidden' : null\)\}\s+style=\{heldHeight \? \{ height: heldHeight \} : undefined\}\s+>\s+\{sorting && visibleRows\.length > 0 &&\s+Array\.from\(\{ length: skeletonRows \}, \(_, index\) => \(\s+<div key=\{index\} data-hours-sort-skeleton aria-hidden="true">\s+<UnitRowSkeleton \/>/,
+  )
+  assert.match(panel, /\{!sorting && visibleRows\.map\(\(row, index\) => \(/)
+  assert.doesNotMatch(panel, /opacity-50|pointer-events-none/)
+  assert.match(panel, /<HoursUnitsHead\s+className="sticky top-0/)
+  assert.match(panel, /align="end"\s+disabled=\{sortControl\.disabled \?\? false\}/)
+  assert.match(component('HoursSkeletons'), /export function UnitRowSkeleton\(\)/)
+  // A change of project or month keeps the whole-panel skeleton.
+  assert.match(SCREEN, /loading=\{rowsState === 'loading' \|\| rowsState === 'idle'\}/)
+  // The shared menu: an opt-in disabled, no spinner.
+  const menu = read('src', 'components', 'data-list', 'SortMenu.tsx')
+  assert.match(menu, /disabled = false,\s+\}: SortMenuProps\)/)
+  assert.match(menu, /aria-expanded=\{open\}\s+disabled=\{disabled\}/)
+  assert.doesNotMatch(menu, /Loader2|loading/)
 })

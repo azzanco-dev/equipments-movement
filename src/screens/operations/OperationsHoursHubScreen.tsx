@@ -388,7 +388,7 @@ function HoursHub() {
     const before = shownSort.current
     setSortFailed(null)
     setSorting(true)
-    // A quiet re-read: the rows stay (dimmed) and what was typed stays; a
+    // A quiet re-read: skeleton rows in the list, what was typed stays; a
     // newer sort or project aborts this read (useListRequest).
     void loadRows(true, true, true).then((result) => {
       if (result !== 'error') return

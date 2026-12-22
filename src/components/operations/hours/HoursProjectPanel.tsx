@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   ArrowUp,
   Check,
@@ -44,7 +50,7 @@ import type { HoursMonthInvoice } from '@/lib/operationsHoursData'
 import { rentalUnitsWords } from '@/lib/rentalContracts'
 import { monthLabel, monthNameOf, type MonthKey } from '@/lib/sales'
 import { HoursProgressBar } from './HoursProgressBar'
-import { HoursProjectPanelSkeleton } from './HoursSkeletons'
+import { HoursProjectPanelSkeleton, UnitRowSkeleton } from './HoursSkeletons'
 import {
   HoursUnitRow,
   HoursUnitsHead,
@@ -54,6 +60,12 @@ import {
 
 /** The units a phone shows before «عرض N معدة اخرى». */
 export const PHONE_UNITS_PREVIEW = 10
+
+/** At most this many skeleton rows while a sort re-reads the list. */
+export const SORT_SKELETON_ROWS = 60
+/** The height one skeleton row is counted at to fill the held block (a
+ *  skeleton row is at least this tall on every screen). */
+const SORT_SKELETON_ROW_PX = 80
 
 /** The multi-select of the units (owner 2026-12-08, «اختيار متعدد للمعدات
  *  في الساعات»): the selected card ids, held by the screen, and the bulk
@@ -144,8 +156,8 @@ export interface HoursSortControl {
   direction: HoursSortDirection
   onSort: (sort: HoursSort, direction: HoursSortDirection) => void
   /** The units are being re-read in the chosen order (owner 2026-12-22,
-   *  «اضف تحميل لتغيير السورت»): the spinner in the button, the rows kept
-   *  in place dimmed and not pressable. */
+   *  «اضف تحميل لتغيير السورت», then «skeleton»): the list shows skeleton
+   *  rows in their place. */
   loading?: boolean
   /** The page saves: the sort waits. */
   disabled?: boolean
@@ -346,9 +358,24 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
   // «فرز» (owner 2026-12-22): the site's sort button, 28 px beside the
   // export from `md`, 40 px on a phone like the chips; its box hangs from
   // the end of the row.
-  // While a sort re-reads, the current rows stay where they are (no jump
-  // in height, the scroll kept), dimmed and not pressable.
+  // While a sort re-reads, the rows' block keeps the height it had (measured
+  // after every render with the rows) and shows skeleton rows in it, so the
+  // page neither jumps nor loses its scroll on any screen; the head, the
+  // chips and the sort button stay.
   const sorting = sortControl?.loading ?? false
+  const rowsBlock = useRef<HTMLDivElement>(null)
+  const rowsHeight = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    if (!sorting && rowsBlock.current)
+      rowsHeight.current = rowsBlock.current.offsetHeight
+  })
+  const heldHeight = sorting ? rowsHeight.current : null
+  const skeletonRows = Math.min(
+    SORT_SKELETON_ROWS,
+    heldHeight
+      ? Math.ceil(heldHeight / SORT_SKELETON_ROW_PX)
+      : visibleRows.length,
+  )
   const sortMenu = sortControl ? (
     <SortMenu
       fields={HOURS_SORTS.map((key) => ({ key, label: t(HOURS_SORT_LABEL[key]) }))}
@@ -358,7 +385,6 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
       size="sm"
       buttonClassName="max-md:h-10 max-md:min-w-10"
       align="end"
-      loading={sortControl.loading ?? false}
       disabled={sortControl.disabled ?? false}
     />
   ) : null
@@ -504,12 +530,23 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
             className="mt-2 p-6"
           />
         )}
-        {visibleRows.map((row, index) => (
+        <div
+          ref={rowsBlock}
+          data-hours-rows
+          className={cn('flex flex-col gap-2', heldHeight ? 'overflow-hidden' : null)}
+          style={heldHeight ? { height: heldHeight } : undefined}
+        >
+        {sorting && visibleRows.length > 0 &&
+          Array.from({ length: skeletonRows }, (_, index) => (
+            <div key={index} data-hours-sort-skeleton aria-hidden="true">
+              <UnitRowSkeleton />
+            </div>
+          ))}
+        {!sorting && visibleRows.map((row, index) => (
           <div
             key={row.slot_id}
             className={cn(
               !allOnPhone && index >= PHONE_UNITS_PREVIEW && 'hidden md:block',
-              sorting && 'pointer-events-none opacity-50 transition-opacity',
             )}
           >
             <HoursUnitRow
@@ -540,6 +577,7 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
             />
           </div>
         ))}
+        </div>
         {hiddenOnPhone > 0 && !allOnPhone && (
           <Button
             variant="ghost"

@@ -1,4 +1,4 @@
-import { ArrowDownAZ, ArrowUpAZ, ChevronDown, Loader2 } from 'lucide-react'
+import { ArrowDownAZ, ArrowUpAZ, ChevronDown } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useI18n } from '@/i18n/I18nContext'
 import { Button } from '@/components/ui'
@@ -28,10 +28,6 @@ export interface SortMenuProps {
    *  sits near the start edge) or `end` (opt-in, the button sits at the
    *  end of its row, e.g. the hours panel's toolbar). */
   align?: 'start' | 'end'
-  /** Opt-in: the list is being re-read in the chosen order — the shared
-   *  spinner replaces the direction icon; the button stays usable (a newer
-   *  choice replaces the read). */
-  loading?: boolean
   /** Opt-in: the button cannot be pressed (e.g. while the page saves). */
   disabled?: boolean
 }
@@ -44,7 +40,6 @@ export function SortMenu({
   size = 'md',
   buttonClassName,
   align = 'start',
-  loading = false,
   disabled = false,
 }: SortMenuProps) {
   const { t } = useI18n()
@@ -81,13 +76,10 @@ export function SortMenu({
         className={buttonClassName}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-busy={loading || undefined}
         disabled={disabled}
         onClick={() => setOpen((now) => !now)}
       >
-        {loading ? (
-          <Loader2 size={15} className="animate-spin" aria-hidden="true" />
-        ) : direction === 'asc' ? (
+        {direction === 'asc' ? (
           <ArrowUpAZ size={15} />
         ) : (
           <ArrowDownAZ size={15} />

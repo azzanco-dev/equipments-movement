@@ -130,7 +130,7 @@ test('the panel: one row of chips in place of the legend, the export at its end'
   // The list, the phone preview and select-all read the visible rows; the
   // selection line keeps every selected unit.
   assert.match(panel, /rows\.filter\(\(row\) => slotMatchesState\(row, stateFilter\.value\)\)/)
-  assert.match(panel, /\{visibleRows\.map\(\(row, index\) =>/)
+  assert.match(panel, /\{!sorting && visibleRows\.map\(\(row, index\) =>/)
   assert.match(panel, /visibleRows\.length - PHONE_UNITS_PREVIEW/)
   assert.match(panel, /disabled=\{saving \|\| bulkBusy \|\| visibleSelectable\.length === 0\}/)
   assert.match(panel, /selection && selectedCount > 0 &&/)

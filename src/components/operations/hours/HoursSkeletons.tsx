@@ -78,8 +78,9 @@ export function HoursProjectPickerSkeleton() {
   )
 }
 
-/** One unit row: the wide row from `xl`, the phone card below it. */
-function UnitRowSkeleton() {
+/** One unit row: the wide row from `xl`, the phone card below it (also the
+ *  panel's list while a sort re-reads it). */
+export function UnitRowSkeleton() {
   return (
     <div
       className={cn(
