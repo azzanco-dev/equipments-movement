@@ -803,10 +803,12 @@ test('the unit cell: the plate beside the code, the type, then the supplier', ()
 test('a wide row spreads the unit column: unit, supplier, rental contract', () => {
   const row = component('HoursUnitRow')
   assert.match(row, /export const HOURS_ROW_CONTAINER = '\[container-type:inline-size\]'/)
-  // Two columns from 980 px (unit | contract), three from 1130 px.
+  // Two columns from 930 px (unit | contract), three from 1130 px. 930 and
+  // not 980: inside the 1700 px page frame a row is 976 px wide at most, and
+  // the two columns must show there.
   assert.match(
     row,
-    /export const HOURS_UNIT_GRID =\s+'\[@container\(min-width:980px\)\]:grid \[@container\(min-width:980px\)\]:grid-cols-\[minmax\(0,1fr\)_156px\] \[@container\(min-width:980px\)\]:items-start \[@container\(min-width:980px\)\]:gap-x-3 \[@container\(min-width:1130px\)\]:!grid-cols-\[minmax\(0,1fr\)_140px_156px\]'/,
+    /export const HOURS_UNIT_GRID =\s+'\[@container\(min-width:930px\)\]:grid \[@container\(min-width:930px\)\]:grid-cols-\[minmax\(0,1fr\)_148px\] \[@container\(min-width:930px\)\]:items-start \[@container\(min-width:930px\)\]:gap-x-3 \[@container\(min-width:1130px\)\]:!grid-cols-\[minmax\(0,1fr\)_140px_156px\]'/,
   )
   // The card and the header row are the containers, of the same width.
   assert.match(row, /duration-1000 ease-out',\s+HOURS_ROW_CONTAINER,/)

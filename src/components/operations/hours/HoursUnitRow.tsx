@@ -90,15 +90,20 @@ export const HOURS_COLS = {
  *  what the unit column does follows the room the row really has (the
  *  projects list beside the panel takes 340 px from 1380 px), not the
  *  window. Owner 2026-12-22 («نبغى نقلل ارتفاع الصف, فممكن نوزع البيانات
- *  على اعمدة؟», then «ابنيه مباشرة على اللوكل»): from 980 px the rental
+ *  على اعمدة؟», then «ابنيه مباشرة على اللوكل»): from 930 px the rental
  *  contract and the visit dates stand in a column of their own, and from
  *  1130 px the supplier does too; narrower, the unit column stacks them as
- *  before. */
+ *  before. 930, not the first 980: inside the page's 1700 px frame, with the
+ *  projects list beside the panel, a row is 976 px wide at most, and the two
+ *  columns must show there (owner the same day, after the page width went
+ *  back to 1700: «ايش بك كنسلت تعديلات صف الساعات؟؟»). At 930 the unit
+ *  column still holds the code, the company number and the plate on one
+ *  line beside a 148 px contract column. */
 export const HOURS_ROW_CONTAINER = '[container-type:inline-size]'
 
 /** The unit area's columns: unit | (supplier) | rental contract. */
 export const HOURS_UNIT_GRID =
-  '[@container(min-width:980px)]:grid [@container(min-width:980px)]:grid-cols-[minmax(0,1fr)_156px] [@container(min-width:980px)]:items-start [@container(min-width:980px)]:gap-x-3 [@container(min-width:1130px)]:!grid-cols-[minmax(0,1fr)_140px_156px]'
+  '[@container(min-width:930px)]:grid [@container(min-width:930px)]:grid-cols-[minmax(0,1fr)_148px] [@container(min-width:930px)]:items-start [@container(min-width:930px)]:gap-x-3 [@container(min-width:1130px)]:!grid-cols-[minmax(0,1fr)_140px_156px]'
 
 /** Shown only where the supplier has its own column. */
 const SUPPLIER_COLUMN_ONLY = 'hidden [@container(min-width:1130px)]:block'
@@ -195,14 +200,14 @@ export function HoursUnitsHead({
         <span className="flex min-w-0 flex-1 items-center gap-2 text-start">
           {selectAll}
           <span className={cn('min-w-0 flex-1', HOURS_UNIT_GRID)}>
-            <span className="[@container(min-width:980px)]:hidden">
+            <span className="[@container(min-width:930px)]:hidden">
               {t('opsHubHeadUnit')}
             </span>
-            <span className="hidden [@container(min-width:980px)]:block">
+            <span className="hidden [@container(min-width:930px)]:block">
               {t('equipmentNameLabel')}
             </span>
             <span className={SUPPLIER_COLUMN_ONLY}>{t('supplierFilter')}</span>
-            <span className="hidden [@container(min-width:980px)]:block">
+            <span className="hidden [@container(min-width:930px)]:block">
               {t('opsCardsContract')}
             </span>
           </span>
