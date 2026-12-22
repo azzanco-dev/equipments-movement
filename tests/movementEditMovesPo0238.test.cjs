@@ -142,8 +142,14 @@ test('the file sorts last after 0237, LF only, forward only, ends with its guard
     // 0275: the types of an open category row (one new reader, neither
     // function of this file).
     '20261222130000_0275_admin_category_types.sql',
+    // 0276: customer receivables (new tables, keys, role and writers; a
+    // trigger on sales_invoices, neither function of this file).
+    '20261223100000_0276_receivables.sql',
+    // 0277: the receivables readers (views and two readers, neither
+    // function of this file).
+    '20261223110000_0277_receivables_readers.sql',
   ]
-  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0273 sort after 0238')
+  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0277 sort after 0238')
   assert.ok(!SQL.includes('\r'))
   assert.match(SQL.trimEnd(), /END;\n\$\$;\n\nNOTIFY pgrst, 'reload schema';$/)
   assert.match(CODE, /DO \$\$[\s\S]*RAISE EXCEPTION '0238:/)
