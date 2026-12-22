@@ -37,6 +37,7 @@ import { localizedName } from '@/lib/localizedName'
 import {
   bulkApproveIds,
   bulkInvoiceIds,
+  bulkLinkCardIds,
   bulkReturnIds,
   bulkSubmitIds,
   hoursHubErrorMessage,
@@ -374,8 +375,18 @@ function HoursHub() {
   // the row shows its contract and «الاضافي» opens when the contract has its
   // figure.
   const [linking, setLinking] = useState<LinkableCard[] | null>(null)
+  /** The dialog was opened from the selection's bulk line: a link clears
+   *  the selection as the other bulk actions do; from a row it drops that
+   *  unit only. */
+  const linkingBulk = useRef(false)
   const onLinked = (result: LinkCardsResult) => {
+    const linkedIds = new Set((linking ?? []).map((card) => card.cardId))
     setLinking(null)
+    setSelection((current) =>
+      linkingBulk.current
+        ? new Set()
+        : new Set([...current].filter((id) => !linkedIds.has(id))),
+    )
     toast({ title: rentalLinkedMessage(result.linked, lang), tone: 'success' })
     loadRows(true, true)
   }
@@ -668,6 +679,23 @@ function HoursHub() {
   const approveIds = bulkApproveIds(rows, selection, changedCardIds, bulkCan)
   const returnIds = bulkReturnIds(rows, selection, bulkCan)
   const invoiceIds = bulkInvoiceIds(rows, selection, canInvoice)
+  const linkIds = bulkLinkCardIds(rows, selection, canInvoice)
+  /** The dialog's card of a row (the card's price unit is NOT NULL; a row
+   *  without it offers no link). */
+  const linkableOf = (row: HoursSlotRow): LinkableCard | null =>
+    row.card_rate_unit
+      ? linkableCardOf({ ...row, card_rate_unit: row.card_rate_unit })
+      : null
+  const bulkLink = () => {
+    const ids = new Set(linkIds)
+    const cards = rows
+      .filter((row) => ids.has(row.card_id))
+      .map(linkableOf)
+      .filter((card): card is LinkableCard => card !== null)
+    if (!cards.length) return
+    linkingBulk.current = true
+    setLinking(cards)
+  }
   const toggleUnit = (row: HoursSlotRow, checked: boolean) =>
     setSelection((current) => {
       const next = new Set(current)
@@ -1086,10 +1114,10 @@ function HoursHub() {
       onLinkContract={
         canInvoice
           ? (row) => {
-              // The card's price unit (NOT NULL on the card; the row offers
-              // no button without it).
-              const unit = row.card_rate_unit
-              if (unit) setLinking([linkableCardOf({ ...row, card_rate_unit: unit })])
+              const card = linkableOf(row)
+              if (!card) return
+              linkingBulk.current = false
+              setLinking([card])
             }
           : null
       }
@@ -1113,6 +1141,8 @@ function HoursHub() {
               },
               invoiceCount: canInvoice ? invoiceIds.length : null,
               invoiceHref: invoiceHrefFor(invoiceIds),
+              linkCount: canInvoice ? linkIds.length : null,
+              onLink: bulkLink,
               busy: bulkBusy,
             }
           : null

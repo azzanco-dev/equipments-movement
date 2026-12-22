@@ -10,6 +10,7 @@ import {
   Check,
   ChevronDown,
   ChevronLeft,
+  Plus,
   Receipt,
   RotateCcw,
   X,
@@ -87,6 +88,10 @@ export interface HoursSelection {
    *  button. */
   invoiceCount: number | null
   invoiceHref: string | null
+  /** «ربط مع عقد تاجير» (owner 2026-12-22, `sales.manage`): how many
+   *  selected units have no rental contract; null = no button. */
+  linkCount: number | null
+  onLink: () => void
   /** A bulk action is running. */
   busy: boolean
 }
@@ -653,6 +658,12 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
                     <Receipt size={14} aria-hidden="true" />,
                     () => {},
                   )
+                )}
+                {bulkButton(
+                  selection.linkCount,
+                  t('opsHubLinkContract'),
+                  <Plus size={14} aria-hidden="true" />,
+                  selection.onLink,
                 )}
                 <Button
                   variant="ghost"

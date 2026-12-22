@@ -1035,6 +1035,32 @@ export function slotInvoiceable(
   return canManage && row.display_status === 'ready' && Boolean(row.month_id)
 }
 
+type LinkRow = Pick<
+  HoursSlotRow,
+  'card_id' | 'display_status' | 'client_po_number' | 'card_rate_unit'
+>
+
+/** «ربط مع عقد تاجير» (owner 2026-12-22): a unit with no rental contract,
+ *  not invoiced, whose card has its price unit — the row's button. */
+export function slotLinkable(row: Omit<LinkRow, 'card_id'>): boolean {
+  return !row.client_po_number && slotSelectable(row) && row.card_rate_unit !== null
+}
+
+/** «ربط مع عقد تاجير» on the selection (owner 2026-12-22, «برضه حاجة لما
+ *  احدد المعدات في الساعات يظهر زر ربط مع عقد تأجير»; `sales.manage`): the
+ *  selected units the row's button would link — their card ids; a selected
+ *  unit already on a contract is left out. */
+export function bulkLinkCardIds(
+  rows: readonly LinkRow[],
+  selected: ReadonlySet<string>,
+  canManage: boolean,
+): string[] {
+  if (!canManage) return []
+  return rows
+    .filter((row) => selected.has(row.card_id) && slotLinkable(row))
+    .map((row) => row.card_id)
+}
+
 /** «اصدار فاتورة» on the selection: the selected months ready for
  *  invoicing and not held — their month ids (the new invoice page counts
  *  only these, the rest are left out). */

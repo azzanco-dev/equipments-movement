@@ -1055,7 +1055,7 @@ test('a unit with no rental contract: the link button reuses the contracts dialo
   )
   assert.match(
     SCREEN,
-    /onLinkContract=\{\s+canInvoice\s+\? \(row\) => \{[\s\S]*?if \(unit\) setLinking\(\[linkableCardOf\(\{ \.\.\.row, card_rate_unit: unit \}\)\]\)\s+\}\s+: null\s+\}/,
+    /onLinkContract=\{\s+canInvoice\s+\? \(row\) => \{\s+const card = linkableOf\(row\)\s+if \(!card\) return\s+linkingBulk\.current = false\s+setLinking\(\[card\]\)\s+\}\s+: null\s+\}/,
   )
   assert.match(
     SCREEN,
@@ -1063,7 +1063,7 @@ test('a unit with no rental contract: the link button reuses the contracts dialo
   )
   assert.match(
     SCREEN,
-    /const onLinked = \(result: LinkCardsResult\) => \{\s+setLinking\(null\)\s+toast\(\{ title: rentalLinkedMessage\(result\.linked, lang\), tone: 'success' \}\)\s+loadRows\(true, true\)\s+\}/,
+    /const onLinked = \(result: LinkCardsResult\) => \{[\s\S]*?setLinking\(null\)[\s\S]*?toast\(\{ title: rentalLinkedMessage\(result\.linked, lang\), tone: 'success' \}\)\s+loadRows\(true, true\)\s+\}/,
   )
   // No second link path: the hours files call neither RPC themselves.
   for (const source of [SCREEN, DATA, row, panel])
@@ -1072,6 +1072,62 @@ test('a unit with no rental contract: the link button reuses the contracts dialo
   const translations = read('src', 'i18n', 'translations.ts')
   assert.match(translations, /opsHubLinkContract: 'ربط مع عقد تاجير',\n\s+opsHubLinkContractFor: 'ربط \{code\} مع عقد تاجير',/)
   assert.match(translations, /opsHubLinkContract: 'Link a rental contract',\n\s+opsHubLinkContractFor: 'Link \{code\} to a rental contract',/)
+})
+
+// «برضه حاجة لما احدد المعدات في الساعات يظهر زر ربط مع عقد تأجير» (owner
+// 2026-12-22): the selection's bulk line links the ticked units with no
+// contract in one go, through the same dialog.
+test('the bulk line: «ربط مع عقد تاجير» takes the ticked units with no contract', () => {
+  const unit = (id, extra = {}) => ({
+    card_id: id,
+    display_status: 'draft',
+    client_po_number: null,
+    card_rate_unit: 'hourly',
+    ...extra,
+  })
+  const rows = [
+    unit('free'),
+    unit('freeMonthly', { card_rate_unit: 'monthly', display_status: 'ready' }),
+    unit('linked', { client_po_number: 'CPO-0007' }),
+    unit('invoiced', { display_status: 'invoiced' }),
+    unit('noUnit', { card_rate_unit: null }),
+    unit('notTicked'),
+  ]
+  const selected = new Set(
+    rows.map((row) => row.card_id).filter((id) => id !== 'notTicked'),
+  )
+  // The same rule as the row's button: no contract, not invoiced, a unit.
+  assert.deepEqual(plain(lib.bulkLinkCardIds(rows, selected, true)), [
+    'free',
+    'freeMonthly',
+  ])
+  assert.deepEqual(plain(lib.bulkLinkCardIds(rows, selected, false)), [])
+  assert.deepEqual(plain(lib.bulkLinkCardIds(rows, new Set(), true)), [])
+  assert.equal(lib.slotLinkable(unit('x')), true)
+  assert.equal(lib.slotLinkable(unit('x', { client_po_number: 'CPO-1' })), false)
+
+  // The panel: the bulk line's own button, after the invoice link.
+  const panel = component('HoursProjectPanel')
+  assert.match(panel, /linkCount: number \| null\n\s+onLink: \(\) => void/)
+  assert.match(
+    panel,
+    /\{bulkButton\(\s+selection\.linkCount,\s+t\('opsHubLinkContract'\),\s+<Plus size=\{14\} aria-hidden="true" \/>,\s+selection\.onLink,\s+\)\}\s+<Button\s+variant="ghost"/,
+  )
+  // The screen: sales.manage, the ticked units into the same dialog, the
+  // selection cleared after a bulk link as the other bulk actions do; a row
+  // link drops that unit only.
+  assert.match(SCREEN, /const linkIds = bulkLinkCardIds\(rows, selection, canInvoice\)/)
+  assert.match(SCREEN, /linkCount: canInvoice \? linkIds\.length : null,\s+onLink: bulkLink,/)
+  assert.match(
+    SCREEN,
+    /const bulkLink = \(\) => \{[\s\S]*?\.map\(linkableOf\)[\s\S]*?linkingBulk\.current = true\s+setLinking\(cards\)\s+\}/,
+  )
+  assert.match(
+    SCREEN,
+    /setSelection\(\(current\) =>\s+linkingBulk\.current\s+\? new Set\(\)\s+: new Set\(\[\.\.\.current\]\.filter\(\(id\) => !linkedIds\.has\(id\)\)\),\s+\)/,
+  )
+  // One dialog for both.
+  assert.equal(code(SCREEN).match(/<LinkCardsToContractDialog\b/g).length, 1)
 })
 
 // «اضف تحميل لتغيير السورت» (owner 2026-12-22): a sort change shows it loads.
