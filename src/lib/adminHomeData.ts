@@ -21,10 +21,9 @@ import {
   fleetOwnerArgument,
   homeOwnerArgument,
   pageOffset,
-  CATEGORY_UNITS_CAP,
   ownerFilterArgument,
   parseAvailabilityCategoryPage,
-  parseCategoryUnitsPage,
+  parseCategoryTypeRows,
   parseDailySeries,
   parseFleetState,
   parseFleetEquipmentPage,
@@ -33,7 +32,7 @@ import {
   type AdminHomeOwner,
   type AdminHomePage,
   type AvailabilityCategoryRow,
-  type CategoryUnitRow,
+  type CategoryTypeRow,
   type DailyMovementCount,
   type FleetEquipmentRow,
   type FleetListState,
@@ -183,28 +182,26 @@ export async function fetchAvailabilityByCategory(
 }
 
 /**
- * The units of one category row when it opens (0274), by type then code, in
- * ONE read capped at `CATEGORY_UNITS_CAP`; `total` past the rows means the
- * list is partial. `categoryId` null is «بدون تصنيف».
+ * The types of one category row when it opens (0275), with their counts,
+ * largest first; they sum to the row. `categoryId` null is «بدون تصنيف».
  */
-export async function fetchCategoryUnits(
+export async function fetchCategoryTypes(
   params: {
     categoryId: string | null
     owners: string[] | null
     search: string | null
   },
   signal: AbortSignal,
-): Promise<AdminHomePage<CategoryUnitRow>> {
+): Promise<CategoryTypeRow[]> {
   const { data, error } = await supabase
-    .rpc('get_admin_category_units', {
+    .rpc('get_admin_category_types', {
       p_category_id: params.categoryId,
       p_owners: ownerFilterArgument(params.owners),
       p_search: searchArgument(params.search),
-      p_limit: CATEGORY_UNITS_CAP,
     })
     .abortSignal(signal)
   if (error) fail('availability', error)
-  return parseCategoryUnitsPage(data)
+  return parseCategoryTypeRows(data)
 }
 
 export async function fetchEntriesSeries(

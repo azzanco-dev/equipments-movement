@@ -163,9 +163,10 @@ test('0274: the counts by category and the units of one category agree', () => {
 
 test('the readers send the five owners, empty = every owner', () => {
   const data = read('src', 'lib', 'adminHomeData.ts')
+  // 0275: an open row reads its types; the units reader of 0274 is unused.
   for (const rpc of [
     'get_admin_availability_by_category',
-    'get_admin_category_units',
+    'get_admin_category_types',
   ]) {
     const at = data.indexOf(`.rpc('${rpc}', {`)
     assert.ok(at > 0, rpc)
@@ -175,8 +176,10 @@ test('the readers send the five owners, empty = every owner', () => {
       rpc,
     )
   }
-  assert.doesNotMatch(data, /get_admin_availability_by_type/)
-  assert.match(data, /p_limit: CATEGORY_UNITS_CAP,/)
+  assert.doesNotMatch(
+    data,
+    /get_admin_availability_by_type|get_admin_category_units/,
+  )
   // The card and the table offer every owner, Al-Azani by default.
   for (const file of ['AvailabilityCard.tsx', 'AvailabilitySection.tsx']) {
     const source = home(file)
@@ -186,43 +189,19 @@ test('the readers send the five owners, empty = every owner', () => {
   }
 })
 
-test('a row of the table expands on its units, read when it opens', () => {
+test('a press on a category in the card opens the table with that row open', () => {
   const table = read('src', 'components', 'ui', 'DataTable.tsx')
   assert.match(table, /defaultOpenKey\?: string \| number \| null/)
   assert.match(
     table,
     /useState<string \| number \| null>\(\s*expandable\?\.defaultOpenKey \?\? null,\s*\)/,
   )
-
   const section = home('AvailabilitySection.tsx')
-  assert.match(
-    section,
-    /expandable=\{\{\s*defaultOpenKey: openKey,\s*render: \(row\) => \(\s*<CategoryUnitsPanel\s+categoryId=\{row\.categoryId\}\s+owners=\{owners\}\s+search=\{search\}/,
-  )
+  assert.match(section, /defaultOpenKey: openKey,/)
   assert.match(section, /rowKey=\{availabilityCategoryKey\}/)
   assert.match(section, /placeholder=\{t\('adminHomeSearchCategory'\)\}/)
   assert.match(section, /t\('adminHomeNoCategory'\)/)
 
-  const panel = home('CategoryUnitsPanel.tsx')
-  assert.match(panel, /fetchCategoryUnits\(/)
-  // Loading, error with retry, empty, and the partial notice.
-  assert.match(panel, /loading=\{loading && !data\}/)
-  assert.match(
-    panel,
-    /t\('adminHomeCategoryUnitsError'\)[\s\S]*onClick=\{retry\}/,
-  )
-  assert.match(panel, /empty=\{t\('adminHomeCategoryUnitsEmpty'\)\}/)
-  assert.match(
-    panel,
-    /data\.total > data\.rows\.length && \([\s\S]*t\('homeV2Capped'\)/,
-  )
-  assert.match(
-    panel,
-    /<EquipmentStateBadge state=\{row\.equipmentState\} size="sm" \/>/,
-  )
-  assert.match(panel, /rowHref=\{\(row\) => `\/equipment\/\$\{row\.id\}`\}/)
-
-  // The card: a press on a category opens the table with that row open.
   const card = home('AvailabilityCard.tsx')
   assert.match(
     card,
@@ -235,7 +214,7 @@ test('a row of the table expands on its units, read when it opens', () => {
   const screen = read('src', 'screens', 'admin-home', 'AdminHomeScreen.tsx')
   assert.match(
     screen,
-    /<AvailabilitySection\s+key=\{availability\.opened\}\s+initialOwners=\{availability\.owners\}\s+openKey=\{availability\.openKey\}/,
+    /<AvailabilitySection\s+key=\{availability\.opened\}\s+initialOwners=\{availability\.owners\}\s+openKey=\{availability\.openKey\}\s*\/>/,
   )
 })
 
@@ -261,10 +240,8 @@ test('the new keys exist in both languages, the Arabic without hamza forms', () 
     'adminHomeNoCategoryMatch',
     'adminHomeColCategory',
     'adminHomeNoCategory',
-    'adminHomeColState',
-    'adminHomeColWhere',
-    'adminHomeCategoryUnitsEmpty',
-    'adminHomeCategoryUnitsError',
+    'adminHomeCategoryTypesEmpty',
+    'adminHomeCategoryTypesError',
     'adminHomeCategoryOpen',
     'adminHomeNoCategories',
   ]
@@ -275,10 +252,15 @@ test('the new keys exist in both languages, the Arabic without hamza forms', () 
     assert.equal(found.length, 2, key)
     assert.doesNotMatch(found[0][1], /[أإآ]|يرجى|بنجاح/, key)
   }
+  // The units list of 0274 gave way to the types (0275): its keys are gone.
   for (const gone of [
     'adminHomeSearchType',
     'adminHomeNoTypeMatch',
     'adminHomeNoTypes',
+    'adminHomeColState',
+    'adminHomeColWhere',
+    'adminHomeCategoryUnitsEmpty',
+    'adminHomeCategoryUnitsError',
   ])
     assert.ok(!source.includes(`    ${gone}:`), gone)
   assert.match(source, /homeV2Availability: 'التوفر حسب التصنيف',/)

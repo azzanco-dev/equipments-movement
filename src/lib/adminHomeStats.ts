@@ -722,50 +722,26 @@ export function parseAvailabilityCategoryPage(
   }
 }
 
-/** The units one category row lists when it opens, at most this many. */
-export const CATEGORY_UNITS_CAP = 500
-
-/** One unit of an opened category row (`get_admin_category_units`, 0274). */
-export interface CategoryUnitRow {
-  id: string
-  code: string
+/**
+ * One equipment type of an opened category row (`get_admin_category_types`,
+ * 0275; owner 2026-12-22, «اقصد تعرض التصانيف الفرعية فقط … باعدادها»): the
+ * same four figures as the category row, which its types sum to.
+ */
+export interface CategoryTypeRow extends FleetStateCounts {
   type: string
-  owner: string
-  /** The admin state (`inside_site`, `workshop_*`, `available`). */
-  state: string
-  /** The derived equipment state (working, maintenance ...) for the badge. */
-  equipmentState: string | null
-  workshopPurpose: string | null
-  since: string | null
-  /** The OPEN project visit's company and project (none when no visit). */
-  companyNameAr: string | null
-  companyNameEn: string | null
-  projectNameAr: string | null
-  projectNameEn: string | null
 }
 
-export function parseCategoryUnitsPage(
-  source: unknown,
-): AdminHomePage<CategoryUnitRow> {
-  const rows = Array.isArray(source)
-    ? source
-        .map((row) => ({
-          id: text(row, 'id'),
-          code: text(row, 'code'),
-          type: text(row, 'type'),
-          owner: text(row, 'ownership_status'),
-          state: text(row, 'state'),
-          equipmentState: optionalText(row, 'equipment_state'),
-          workshopPurpose: optionalText(row, 'workshop_purpose'),
-          since: optionalText(row, 'since'),
-          companyNameAr: optionalText(row, 'site_company_name_ar'),
-          companyNameEn: optionalText(row, 'site_company_name_en'),
-          projectNameAr: optionalText(row, 'site_project_name_ar'),
-          projectNameEn: optionalText(row, 'site_project_name_en'),
-        }))
-        .filter((row) => row.id !== '')
-    : []
-  return { rows, total: parseTotalCount(source) }
+export function parseCategoryTypeRows(source: unknown): CategoryTypeRow[] {
+  if (!Array.isArray(source)) return []
+  return source
+    .map((row) => ({
+      type: text(row, 'type'),
+      insideSites: num(row, 'inside_sites'),
+      inWorkshop: num(row, 'in_workshop'),
+      available: num(row, 'available'),
+      total: num(row, 'total'),
+    }))
+    .filter((row) => row.type !== '')
 }
 
 // --- 4. Entries series -----------------------------------------------------

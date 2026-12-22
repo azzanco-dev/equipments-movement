@@ -299,7 +299,6 @@ export function AdminHomeScreen({
             key={availability.opened}
             initialOwners={availability.owners}
             openKey={availability.openKey}
-            onSelectEquipment={onSelectEquipment}
           />,
         )}
         {panelBox(

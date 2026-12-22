@@ -13,7 +13,7 @@ import {
   type FleetStateCounts,
 } from '@/lib/adminHomeStats'
 import { AdminHomeSection } from './AdminHomeSection'
-import { CategoryUnitsPanel } from './CategoryUnitsPanel'
+import { CategoryTypesPanel, METRIC_WIDTH } from './CategoryTypesPanel'
 import { OwnerFilter } from './OwnerFilter'
 import { useAdminHomeSection } from './useAdminHomeSection'
 
@@ -27,13 +27,15 @@ const PAGE_SIZE = 20
  * يعطيني كامل المعدات»; migration 0274): per equipment category, how many
  * units are inside projects, in the workshop, available, and the total. A
  * row expands (the shared `DataTable` expandable mode, one row at a time) on
- * all the units of its category (`CategoryUnitsPanel`, read when it opens).
+ * the TYPES of its category with the same four figures under their columns
+ * (`CategoryTypesPanel`, 0275, read when it opens; owner 2026-12-22, «اقصد
+ * تعرض التصانيف الفرعية فقط … باعدادها»: not the units).
  *
  * The owner filter offers the five owners («واضف للفلتر تكوين والملاك
  * الاخرين»), empty = every owner; it starts on the card's owners. The search
  * matches the category name and the type name (the database's, debounced,
- * and a new search starts again at page one), and an open row lists the
- * units under the same owners and search, so its counts and its list agree.
+ * and a new search starts again at page one), and an open row lists its
+ * types under the same owners and search, so they sum to the row.
  *
  * A refetch keeps the current page on screen — the skeleton is for the first
  * load only.
@@ -41,13 +43,11 @@ const PAGE_SIZE = 20
 export function AvailabilitySection({
   initialOwners = DEFAULT_HOME_OWNERS,
   openKey = null,
-  onSelectEquipment,
 }: {
   /** The card's owners when it opened the table. */
   initialOwners?: AdminHomeOwner[]
   /** The category row to open on mount (`availabilityCategoryKey`). */
   openKey?: string | null
-  onSelectEquipment?: (id: string) => void
 }) {
   const { t } = useI18n()
   const [owners, setOwners] = useState<AdminHomeOwner[]>(initialOwners)
@@ -96,7 +96,8 @@ export function AvailabilitySection({
     key,
     header,
     align: 'center',
-    width: '6rem',
+    // Shared with the open row's type lines, so they sit under these.
+    width: METRIC_WIDTH,
     hideBelow: options.hideBelow,
     cell: (row) => (
       <span
@@ -184,11 +185,11 @@ export function AvailabilitySection({
           expandable={{
             defaultOpenKey: openKey,
             render: (row) => (
-              <CategoryUnitsPanel
+              <CategoryTypesPanel
                 categoryId={row.categoryId}
+                name={availabilityCategoryName(row) ?? t('adminHomeNoCategory')}
                 owners={owners}
                 search={search}
-                onSelectEquipment={onSelectEquipment}
               />
             ),
           }}

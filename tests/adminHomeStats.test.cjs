@@ -312,43 +312,30 @@ test('the category page carries the database total, not the page length', () => 
   })
 })
 
-test('parseCategoryUnitsPage reads the units of an opened category', () => {
-  const page = admin.parseCategoryUnitsPage([
+// 0275 (owner 2026-12-22, «اقصد تعرض التصانيف الفرعية فقط … باعدادها»):
+// an open category row lists its types with their counts.
+test('parseCategoryTypeRows reads the types of an opened category', () => {
+  const rows = admin.parseCategoryTypeRows([
     {
-      total_count: 501,
-      id: 'u1',
-      code: 'A-12',
       type: 'CRANE 50 TON',
-      ownership_status: 'alazani',
-      state: 'workshop_maintenance',
-      equipment_state: 'maintenance',
-      workshop_purpose: 'maintenance',
-      since: '2026-12-20T07:00:00Z',
-      site_company_name_ar: 'شركة',
-      site_company_name_en: null,
-      site_project_name_ar: 'مشروع',
-      site_project_name_en: null,
+      inside_sites: 31,
+      in_workshop: 1,
+      available: 1,
+      total: 33,
     },
-    { total_count: 501, id: '', code: 'X' },
+    { type: '', total: 4 },
   ])
-  assert.equal(page.total, 501)
-  assert.deepEqual(plain(page.rows), [
+  assert.deepEqual(plain(rows), [
     {
-      id: 'u1',
-      code: 'A-12',
       type: 'CRANE 50 TON',
-      owner: 'alazani',
-      state: 'workshop_maintenance',
-      equipmentState: 'maintenance',
-      workshopPurpose: 'maintenance',
-      since: '2026-12-20T07:00:00Z',
-      companyNameAr: 'شركة',
-      companyNameEn: null,
-      projectNameAr: 'مشروع',
-      projectNameEn: null,
+      insideSites: 31,
+      inWorkshop: 1,
+      available: 1,
+      total: 33,
     },
   ])
-  assert.equal(admin.CATEGORY_UNITS_CAP, 500)
+  assert.deepEqual(plain(admin.parseCategoryTypeRows(null)), [])
+  assert.equal(admin.CATEGORY_UNITS_CAP, undefined)
 })
 
 test('parseFleetEquipmentPage keeps never-moved equipment identifiable', () => {

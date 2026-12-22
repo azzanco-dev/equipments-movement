@@ -139,6 +139,9 @@ test('the file sorts last after 0237, LF only, forward only, ends with its guard
     // 0274: «التوفر حسب التصنيف» of the admin home (two new readers,
     // neither function of this file).
     '20261222110000_0274_admin_availability_by_category.sql',
+    // 0275: the types of an open category row (one new reader, neither
+    // function of this file).
+    '20261222130000_0275_admin_category_types.sql',
   ]
   assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0273 sort after 0238')
   assert.ok(!SQL.includes('\r'))
