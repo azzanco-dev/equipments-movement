@@ -172,10 +172,18 @@ test('«ساعات التشغيل»: the company number copies from its chip, th
   // The mark grows in beside the chip and leaves after a moment: a green
   // check, or a red mark with a toast when the copy fails.
   assert.match(cell, /const COPY_FEEDBACK_MS = 1500/)
-  assert.match(chip, /transition-all duration-200 ease-out motion-reduce:transition-none/)
-  assert.match(chip, /'ms-0 w-0 scale-50 opacity-0'\s+: 'ms-1 w-3\.5 scale-100 opacity-100'/)
-  assert.match(chip, /<Check size=\{14\} className="shrink-0 text-success" \/>/)
-  assert.match(chip, /<AlertCircle size=\{14\} className="shrink-0 text-danger" \/>/)
+  assert.match(chip, /transition-\[opacity,transform\] duration-200 ease-out motion-reduce:transition-none/)
+  assert.match(chip, /state === 'idle' \? 'scale-50 opacity-0' : 'scale-100 opacity-100'/)
+  // The mark floats beside the chip, out of the flow (his report the same
+  // day: beside a long chassis it pushed the chassis to the next line).
+  assert.match(chip, /className=\{`relative inline-flex shrink-0 items-center /)
+  assert.match(
+    chip,
+    /pointer-events-none absolute start-full top-1\/2 z-\[1\] ms-0\.5 inline-flex h-\[18px\] w-\[18px\] -translate-y-1\/2 items-center justify-center rounded-full bg-bg/,
+  )
+  assert.doesNotMatch(chip, /w-0 scale-50|w-3\.5 scale-100/)
+  assert.match(chip, /<Check size=\{12\} strokeWidth=\{3\} className="shrink-0 text-success" \/>/)
+  assert.match(chip, /<AlertCircle size=\{12\} className="shrink-0 text-danger" \/>/)
   assert.match(chip, /toast\?\.\(\{ title: t\('copyFailed'\)\.replace\('\{what\}', what\), tone: 'danger' \}\)/)
   // Named for a screen reader, and the result is read out.
   assert.match(chip, /aria-label=\{`\$\{name\}: \$\{text\}\. \$\{action\}`\}/)

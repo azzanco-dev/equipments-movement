@@ -49,7 +49,9 @@ const COPY_FEEDBACK_MS = 1500
  * بانيميشن»): the chip's own look, a press copies the number, and a green
  * check grows in beside it for a moment (a red mark and a toast when the copy
  * fails). No copy button beside it. The press never reaches a clickable card
- * or row around it.
+ * or row around it. The mark FLOATS beside the chip and takes no room in the
+ * line (his report the same day: with a long chassis beside the chip, the
+ * mark pushed the chassis down to the next line while it showed).
  */
 export function CompanyNumberCopyChip({
   value,
@@ -88,7 +90,9 @@ export function CompanyNumberCopyChip({
   }
 
   return (
-    <span className={`inline-flex shrink-0 items-center ${className ?? ''}`}>
+    <span
+      className={`relative inline-flex shrink-0 items-center ${className ?? ''}`}
+    >
       <button
         type="button"
         title={`${name}: ${text}`}
@@ -101,19 +105,19 @@ export function CompanyNumberCopyChip({
           {text}
         </bdi>
       </button>
-      {/* The mark grows in beside the chip and shrinks away again. */}
+      {/* The mark grows in beside the chip and shrinks away again. It is
+          out of the flow, on its own white disc, so nothing in the line
+          moves and it reads over whatever stands after the chip. */}
       <span
         aria-hidden="true"
-        className={`inline-flex h-3.5 items-center justify-center overflow-hidden transition-all duration-200 ease-out motion-reduce:transition-none ${
-          state === 'idle'
-            ? 'ms-0 w-0 scale-50 opacity-0'
-            : 'ms-1 w-3.5 scale-100 opacity-100'
+        className={`pointer-events-none absolute start-full top-1/2 z-[1] ms-0.5 inline-flex h-[18px] w-[18px] -translate-y-1/2 items-center justify-center rounded-full bg-bg shadow-sm ring-1 ring-border transition-[opacity,transform] duration-200 ease-out motion-reduce:transition-none ${
+          state === 'idle' ? 'scale-50 opacity-0' : 'scale-100 opacity-100'
         }`}
       >
         {state === 'failed' ? (
-          <AlertCircle size={14} className="shrink-0 text-danger" />
+          <AlertCircle size={12} className="shrink-0 text-danger" />
         ) : (
-          <Check size={14} className="shrink-0 text-success" />
+          <Check size={12} strokeWidth={3} className="shrink-0 text-success" />
         )}
       </span>
       <span className="sr-only" role="status" aria-live="polite">
