@@ -1,11 +1,22 @@
-import { useCallback } from 'react'
-import { FileText, LayoutDashboard, Users } from 'lucide-react'
+import { useCallback, useState } from 'react'
+import {
+  FilePlus2,
+  FileText,
+  LayoutDashboard,
+  Users,
+  Wallet,
+} from 'lucide-react'
+import { usePermissions } from '@/auth/PermissionsContext'
 import { useLoad } from '@/components/installments/useLoad'
+import { ReceivableBalanceDialog } from '@/components/receivables/ReceivableBalanceDialog'
+import { ReceivableInvoiceDialog } from '@/components/receivables/ReceivableInvoiceDialog'
+import { ReceivablePaymentDialog } from '@/components/receivables/ReceivablePaymentDialog'
 import { ReceivablesBoardTab } from '@/components/receivables/ReceivablesBoardTab'
 import { ReceivablesClientsTab } from '@/components/receivables/ReceivablesClientsTab'
 import { ReceivablesInvoicesTab } from '@/components/receivables/ReceivablesInvoicesTab'
 import { useReceivablesUrl } from '@/components/receivables/useReceivablesUrl'
 import {
+  Button,
   ErrorState,
   PageHeader,
   Skeleton,
@@ -13,8 +24,11 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
+  ToastProvider,
+  useToast,
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
+import type { TranslationKey } from '@/i18n/translations'
 import {
   readReceivablesTab,
   RECEIVABLES_URL_KEYS,
@@ -30,10 +44,38 @@ import { fetchReceivablesBoard } from '@/lib/receivablesData'
  * filters, sort and page live in the URL, so Back restores them.
  */
 export function ReceivablesScreen() {
+  // The successes show their Toasts through this provider; no shell
+  // provides one.
+  return (
+    <ToastProvider>
+      <ReceivablesScreenInner />
+    </ToastProvider>
+  )
+}
+
+type PageDialog = 'invoice' | 'balance' | 'payment'
+
+function ReceivablesScreenInner() {
   const { t } = useI18n()
+  const toast = useToast()
+  const { can } = usePermissions()
+  // Fail closed: `can` answers false until the permissions are ready.
+  const canManage = can('receivables.manage')
+  const canPay = can('receivables.payments')
   const url = useReceivablesUrl()
   const tab = readReceivablesTab(url.get(RECEIVABLES_URL_KEYS.tab))
-  const version = 0
+  // Bumped after every write: each read of the page runs again.
+  const [version, setVersion] = useState(0)
+  const [dialog, setDialog] = useState<PageDialog | null>(null)
+
+  const saved = (message: TranslationKey) => {
+    setDialog(null)
+    setVersion((current) => current + 1)
+    toast({
+      title: t(message),
+      tone: message.endsWith('FileFailed') ? 'warning' : 'success',
+    })
+  }
 
   const loader = useCallback(
     (signal: AbortSignal) => fetchReceivablesBoard(signal),
@@ -46,7 +88,43 @@ export function ReceivablesScreen() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title={t('receivables')} description={t('receivablesDesc')} />
+      <PageHeader
+        title={t('receivables')}
+        description={t('receivablesDesc')}
+        actions={
+          canManage || canPay ? (
+            <>
+              {canManage && (
+                <Button
+                  variant="outline"
+                  icon={<FileText size={16} aria-hidden="true" />}
+                  onClick={() => setDialog('balance')}
+                >
+                  {t('rcvOpeningBalance')}
+                </Button>
+              )}
+              {canPay && (
+                <Button
+                  variant={canManage ? 'outline' : 'primary'}
+                  icon={<Wallet size={16} aria-hidden="true" />}
+                  onClick={() => setDialog('payment')}
+                >
+                  {t('rcvRecordPayment')}
+                </Button>
+              )}
+              {canManage && (
+                <Button
+                  variant="primary"
+                  icon={<FilePlus2 size={16} aria-hidden="true" />}
+                  onClick={() => setDialog('invoice')}
+                >
+                  {t('rcvAddInvoiceTitle')}
+                </Button>
+              )}
+            </>
+          ) : undefined
+        }
+      />
 
       <Tabs
         value={tab}
@@ -99,6 +177,29 @@ export function ReceivablesScreen() {
           )}
         </TabsContent>
       </Tabs>
+
+      {canManage && (
+        <ReceivableInvoiceDialog
+          open={dialog === 'invoice'}
+          onOpenChange={(open) => setDialog(open ? 'invoice' : null)}
+          invoice={null}
+          onSaved={saved}
+        />
+      )}
+      {canManage && (
+        <ReceivableBalanceDialog
+          open={dialog === 'balance'}
+          onOpenChange={(open) => setDialog(open ? 'balance' : null)}
+          onSaved={saved}
+        />
+      )}
+      {canPay && (
+        <ReceivablePaymentDialog
+          open={dialog === 'payment'}
+          onOpenChange={(open) => setDialog(open ? 'payment' : null)}
+          onSaved={saved}
+        />
+      )}
     </div>
   )
 }

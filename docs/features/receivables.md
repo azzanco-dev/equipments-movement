@@ -7,7 +7,7 @@ Current state. The rules for every task are in `AGENTS.md`. A new decision is wr
 - What each client owes the company, per client and then per project: the program's own sales invoices («فواتير المبيعات») with their totals, invoices of the accounting program typed by hand («فاتورة سابقة»), and an opening balance («رصيد افتتاحي»); a payment («تسجيل سداد») is one received amount spread over several invoices.
 - Drawn and approved in Figma (file `h8ZAUlsIzInbEiAURqdmcM`, page «مديونيات العملاء» `569:20328`, 2026-12-20 .. 22); the build began on 2026-12-22 on the owner's word «طيب خلي جلسة المديونيات ترفع شغل المديونيات على اللوكل», the drawing as it stands that day being the reference.
 - Stage 1 (database): migrations 0276 (tables, rules, writers, keys, role, bucket) and 0277 (readers), APPLIED on production on 2026-12-22 (owner «جرب وطبق على اللوكل», then «حلو طبق وخلي الشاشات لوكل»).
-- Stage 2 (the screens that read) is built and committed LOCALLY: the page with its three tabs and the client + project page. Nothing of the screens is pushed until the owner says («خلي الشاشات لوكل»). One piece may go up before the rest if he agrees: the roles page's group label (commit `9476f3b5`), since the live roles page shows the raw key `receivables`.
+- Stages 2 (the screens that read) and 3 (the dialogs that write and the files) are built and committed LOCALLY: the page with its three tabs, the client + project page, «اضافة فاتورة سابقة», «رصيد افتتاحي», «تسجيل سداد» over several invoices and «الغاء السداد». Nothing of the screens is pushed until the owner says («خلي الشاشات لوكل»). One piece may go up before the rest if he agrees: the roles page's group label (commit `9476f3b5`), since the live roles page shows the raw key `receivables`.
 - Keys `receivables.view`, `receivables.payments`, `receivables.manage`; the new role «مسؤول التحصيل» (`collector`).
 
 ## Owner rules in force
@@ -114,7 +114,7 @@ All security_invoker / SECURITY INVOKER: the 0276 RLS decides the rows.
 
 ## Screens
 
-### Built (stage 2, read only)
+### Built (stage 2, the reads)
 
 - **«مديونيات العملاء»** `/receivables` (`src/screens/receivables/ReceivablesScreen.tsx`): page header, then three page tabs (`TabsList variant="buttons"`): «لوحة» (default), «الفواتير», «العملاء». The tab is `?tab=`; only the open tab is mounted.
   - «لوحة» (`ReceivablesBoardTab`, Figma `570:22917`, from `receivables_board()`): three `FigureCard`s (الباقي with the open invoices and the part under 30 days; المسدد with its share of the total and the last payment; المتاخر with the late invoices and the oldest age), «اعمار الديون» (a thin bar in four bands with the 30-day limit, each band's amount, share and invoices), «العملاء الاعلى في الباقي» (five clients, a bar scaled to the largest, its late part red and the rest blue, each opening `/receivables/<company>`).
@@ -123,25 +123,34 @@ All security_invoker / SECURITY INVOKER: the 0276 RLS decides the rows.
 - **The client + project page** `/receivables/<company>/<project | none>` (`ReceivableAccountScreen.tsx`, Figma `570:29642`; `/receivables/<company>` opens the client's line with the largest remaining): the header card (client, «عليه متاخر», the project, four figures), «بيانات الحساب», «اعمار الباقي», «سجل الحساب» (the 0276 log plus the line's sales invoices), and the invoices as wide cards (number with «سابقة» / «من فواتير المبيعات», which opens the sales invoice for a `sales.view` reader; issue date, work month and age; before VAT and VAT for a sales invoice; the remaining in the end block; its payment lines), sorted «الاقدم اولا» / «الاحدث اولا» / «الباقي الاكبر», chips المفتوحة / متاخرة / مسددة / الكل, the paid ones folded under «المفتوحة». At most 500 items and 15 log lines per line.
 - Wiring: the sidebar item under «المالية» after «الاقساط» (icon wallet) on `receivables.view`; the page gate `receivables/:id` on `receivables.view`; tab titles «مديونيات العملاء» and «client · project · مديونيات العملاء»; the trail «مديونيات العملاء › …». The roles page labels the group `receivables` «مديونيات العملاء» (commit `9476f3b5`).
 - Code: `src/lib/receivables.ts` (pure rules: routes, status, bands, chips, Arabic counts), `src/lib/receivablesData.ts` (reads, all throwing), `src/components/receivables/`, the two list configs in `src/lib/listConfigs.ts`, keys `receivables`, `receivablesDesc` and `rcv*`.
-- Not in stage 2: the header buttons «اضافة فاتورة سابقة», «رصيد افتتاحي», «تسجيل سداد», «كشف حساب» and the invoice card's «تسديد» (stages 3 and 4).
+### Built (stage 3, the writes)
+
+- Buttons by key (fail closed: `can` is false until the permissions load). On `/receivables`: «رصيد افتتاحي» and «اضافة فاتورة سابقة» (`receivables.manage`), «تسجيل سداد» (`receivables.payments`; the primary button for the collector, who holds no manage key). On the client + project page: the same three for that line («اضافة فاتورة سابقة» not on «بدون مشروع», where a typed invoice cannot sit; «رصيد افتتاحي» reads «تعديل الرصيد الافتتاحي» when the line has one; «تسجيل سداد» disabled with nothing open), and on each card: «تسديد» on an open item (the payment dialog with that item alone picked), the file of a typed invoice, a «...» menu (manage) with «تعديل الفاتورة» / «حذف الفاتورة» on a typed invoice of its own (delete disabled once paid) or «تعديل الرصيد الافتتاحي» on a balance's items; on each payment line its transfer file, or «ارفاق ملف» when it has none, and «الغاء السداد» (payments key) on a posted one. Every write closes its dialog, reads the page again and shows a toast («سُجل السداد», «الفاتورة مضافة», «حُفظ الرصيد الافتتاحي», «السداد ملغى» …); a saved row whose file failed shows a warning toast instead and keeps the row.
+- **«اضافة فاتورة سابقة» / «تعديل الفاتورة»** (`ReceivableInvoiceDialog`, Figma `571:30407`): client*, project* (the client's projects through `company_projects`, every project for a client linked to none; fixed on the client + project page), number*, issue date* (up to today), «شهر الاعمال» (the last 24 months or «بدون شهر», no star), before VAT*, VAT (15% proposed, following the amount until typed by hand), the computed total, the file, a note. `save_receivable_invoice`, then the file.
+- **«رصيد افتتاحي»** (`ReceivableBalanceDialog`, Figma `589:31873`): client*, project (no star: empty = «بدون مشروع»), date*, amount*, «تفصيل الرصيد» (rows: number*, date, work month, amount*, remove — a paid row cannot be removed; «اضافة فاتورة»), the summary مبلغ الرصيد / المفصل / غير مفصل (red when the listed part is above the amount), file, note. Picking a client + project that already has a balance loads it for editing (owner «واحد»), with «حذف الرصيد» in the footer. Repeated numbers are caught before saving. `save_receivable_opening_balance` (the lines as a whole), then the file.
+- **«تسجيل سداد»** (`ReceivablePaymentDialog`, Figma `589:32733`): from the main page the client, then his line with something open (a line alone is picked by itself); amount received*, method* (تحويل بنكي by default), date* (today), reference, the transfer file; «الفواتير»* a multi-select of the open items oldest first, every one picked at first, with «من الرصيد» for a balance's unlisted part; the table الفاتورة / التاريخ / الباقي / من هذا السداد (editable) / يبقى; the shares follow the amount oldest first until one is typed by hand («توزيع من الاقدم» spreads again); the summary المستلم / الموزع / الفرق with «مطابق». Saving needs the shares to equal the amount and none above its item's remaining. `record_receivable_payment`, then the file.
+- **«الغاء السداد»** (`ReceivableVoidDialog`): the reason*, `void_receivable_payment`; the payment line stays struck with the reason, on every invoice it covered.
+- Files: `<invoice | balance | payment>/<row id>/<stamp>-<name>.<ext>` in the private bucket `receivables`, PDF / JPEG / PNG / WEBP up to 20 MB; uploaded with `upsert: false`, recorded through `set_receivable_*_file` (the upload removed if refused), the replaced file removed after; opened through a five-minute signed link in a tab opened on the click.
+- Messages: every 0276 token has its key (`RECEIVABLE_ERROR_MESSAGES`), the field ones shown under their field; validation in `src/lib/formValidation.ts` (`receivableInvoiceSchema`, `receivableBalanceSchema`, `receivableBalanceLineSchema`, `receivablePaymentSchema`, `receivableVoidSchema`). The sales invoice screens now name a receivables payment: `receivable_item_has_payments` → «عليها سداد مسجل في مديونيات العملاء، الغ السداد هناك اولا.», `receivable_below_paid` → its own message (`SALES_INVOICE_ERROR_MESSAGES`).
+- Code: the writers and file functions in `src/lib/receivablesData.ts` (only there: no screen calls `supabase`), the pure rules (amount parsing, the spread, the months, the file path) in `src/lib/receivables.ts`, the shared pickers in `src/components/receivables/dialogParts.tsx`.
+- Not seen with a signed-in account (checked only on a temporary page with sample rows): the payment table with real open items, the client and project searches, the uploads and every save.
 
 ### To build
 
-- Stage 3: the dialogs (old invoice, opening balance, payment over several invoices, void) and files; the sales invoice screens map `receivable_item_has_payments` / `receivable_below_paid`.
-- Stage 4: the statement sheet.
+- Stage 4: the statement sheet («كشف حساب»).
 - Stage 5: Excel import of old invoices, only if the owner asks.
 
 ## Tests
 
 - `tests/receivables0276.test.cjs`, `tests/receivables0277.test.cjs` (source checks).
 - `tests/receivablesRolesLabel.test.cjs` (the roles page's group label).
-- `tests/receivablesScreens.test.cjs` (stage 2: the lib's rules run, the reads, the list configs against the 0277 views, the wiring, the look, the copy). The sidebar and landing tests (`sidebarInvoices`, `sidebarClientsUsers`, `wave23Shell`) list the new item.
+- `tests/receivablesScreens.test.cjs` (stages 2 and 3: the lib's rules run — routes, status, bands, the amount parsing, the spread oldest first, the months, the file path — the reads, the list configs against the 0277 views, every 0276 token mapped, the writers' parameter names against 0276, the keys on the buttons, his field rules, the wiring, the look, the copy). The sidebar and landing tests (`sidebarInvoices`, `sidebarClientsUsers`, `wave23Shell`) list the new item.
 - 0276 and 0277 are in `KNOWN_LATER` of `tests/movementEditMovesPo0238.test.cjs`.
 
 ## Rollout order
 
 1. 0276, then 0277: applied 2026-12-22.
-2. Then the screens of stage 2 and later (local until the owner says); the sales invoice screens map `receivable_item_has_payments` / `receivable_below_paid` in stage 3.
+2. Then the screens of stages 2 and 3 and later (local until the owner says), the sales invoice screens' two messages with them.
 
 ## Not built, deferred
 

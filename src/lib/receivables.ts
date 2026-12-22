@@ -450,3 +450,222 @@ export function countWords(
           : keys.many
   return t(key).replace('{count}', String(count))
 }
+
+// --- Stage 3: the writes ----------------------------------------------------
+
+/** The VAT the old-invoice dialog proposes (editable): 15%. */
+export const RECEIVABLE_VAT_RATE = 0.15
+/** 0276's ceilings: an amount, a number, a note, a reference, a reason. */
+export const RECEIVABLE_AMOUNT_MAX = 999999999999
+export const RECEIVABLE_NUMBER_MAX = 50
+export const RECEIVABLE_NOTE_MAX = 500
+export const RECEIVABLE_REFERENCE_MAX = 100
+export const RECEIVABLE_REASON_MAX = 500
+/** At most this many invoices listed under one opening balance (0276). */
+export const RECEIVABLE_BALANCE_LINES_MAX = 500
+
+/** Two decimals, the way PostgreSQL's numeric(14, 2) rounds. */
+export function round2(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100
+}
+
+const ARABIC_DIGITS = /[٠-٩]/g
+
+/**
+ * A typed amount: empty = null; Arabic digits, thousands commas and spaces
+ * are accepted; anything else, or more than two decimals = NaN.
+ */
+export function parseReceivableAmount(text: string): number | null {
+  const clean = text
+    .replace(ARABIC_DIGITS, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[,\s٬]/g, '')
+    .replace('٫', '.')
+  if (clean === '') return null
+  if (!/^\d+(\.\d{1,2})?$/.test(clean)) return Number.NaN
+  return Number(clean)
+}
+
+/** The proposed VAT of an amount before VAT. */
+export function receivableVatOf(beforeVat: number): number {
+  return round2(beforeVat * RECEIVABLE_VAT_RATE)
+}
+
+/** An amount typed back into a field: «1250.5» → «1250.50». */
+export function amountText(value: number): string {
+  return value.toFixed(2)
+}
+
+/**
+ * A payment spread over the picked items, oldest first (the order given):
+ * each takes what remains on it until the amount runs out (owner
+ * «يتوزع»). Returns the share of each item (0 when nothing is left).
+ */
+export function distributePayment(
+  amount: number,
+  items: readonly { id: string; remaining: number }[],
+): Record<string, number> {
+  let left = round2(Math.max(0, amount))
+  const shares: Record<string, number> = {}
+  for (const item of items) {
+    const share = round2(Math.min(left, Math.max(0, item.remaining)))
+    shares[item.id] = share
+    left = round2(left - share)
+  }
+  return shares
+}
+
+/** The figures under the payment table: received, spread, difference. */
+export function paymentBalance(
+  amount: number | null,
+  shares: readonly (number | null)[],
+): { received: number; spread: number; difference: number } {
+  const received = round2(amount ?? 0)
+  const spread = round2(
+    shares.reduce<number>((sum, share) => sum + (share ?? 0), 0),
+  )
+  return { received, spread, difference: round2(received - spread) }
+}
+
+/** The months «شهر الاعمال» offers: this one and the `count - 1` before,
+ *  newest first, as the first day of each month (YYYY-MM-01). */
+export function recentWorkMonths(today: string, count = 24): string[] {
+  const [year, month] = today.split('-').map(Number)
+  const months: string[] = []
+  for (let step = 0; step < count; step += 1) {
+    const total = year * 12 + (month - 1) - step
+    const y = Math.floor(total / 12)
+    const m = (total % 12) + 1
+    months.push(`${y}-${String(m).padStart(2, '0')}-01`)
+  }
+  return months
+}
+
+/** The kinds of a stored file and the folder of each (0276 paths). */
+export type ReceivableFileKind = 'invoice' | 'balance' | 'payment'
+export const RECEIVABLE_BUCKET = 'receivables'
+export const RECEIVABLE_FILE_TYPES = [
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+] as const
+export const RECEIVABLE_FILE_MAX_BYTES = 20 * 1024 * 1024
+export const RECEIVABLE_FILE_NAME_MAX = 200
+
+const FILE_EXTENSION: Record<(typeof RECEIVABLE_FILE_TYPES)[number], string> = {
+  'application/pdf': 'pdf',
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+}
+
+/** Why a picked file cannot be stored, or null. */
+export function receivableFileError(file: {
+  type: string
+  size: number
+}): TranslationKey | null {
+  if (!(RECEIVABLE_FILE_TYPES as readonly string[]).includes(file.type))
+    return 'rcvErrFileType'
+  if (file.size <= 0) return 'rcvErrFileEmpty'
+  if (file.size > RECEIVABLE_FILE_MAX_BYTES) return 'rcvErrFileSize'
+  return null
+}
+
+/** `<kind>/<row id>/<stamp>-<name>.<ext>`: the one shape 0276 accepts. */
+export function receivableFilePath(
+  kind: ReceivableFileKind,
+  rowId: string,
+  file: { name: string; type: string },
+  stamp: string,
+): string {
+  const extension =
+    FILE_EXTENSION[file.type as (typeof RECEIVABLE_FILE_TYPES)[number]] ?? 'bin'
+  const base = file.name
+    .replace(/\.[^.]*$/, '')
+    .replace(/[^A-Za-z0-9._-]+/g, '-')
+    .replace(/^[-.]+|[-.]+$/g, '')
+    .slice(0, 80)
+  return `${kind}/${rowId}/${stamp}-${base || kind}.${extension}`
+}
+
+/** The stored name: trimmed, its end kept when longer than 200. */
+export function receivableFileName(name: string): string {
+  const trimmed = name.trim() || 'file'
+  return trimmed.length <= RECEIVABLE_FILE_NAME_MAX
+    ? trimmed
+    : trimmed.slice(trimmed.length - RECEIVABLE_FILE_NAME_MAX)
+}
+
+/**
+ * The 0276 refusals a screen can meet, each with its message; the rest falls
+ * back to `rcvErrSaveFailed`. The keys are matched in the error's text
+ * (message, details or hint), so a token is never shown raw.
+ */
+export const RECEIVABLE_ERROR_MESSAGES: readonly (readonly [
+  string,
+  TranslationKey,
+])[] = [
+  ['receivables_payments_required', 'rcvErrNoPermission'],
+  ['receivables_manage_required', 'rcvErrNoPermission'],
+  ['receivable_invoice_number_taken', 'rcvErrNumberTaken'],
+  ['duplicate_invoice_number', 'rcvErrDuplicateNumber'],
+  ['receivable_balance_exists', 'rcvErrBalanceExists'],
+  ['breakdown_exceeds_balance', 'rcvErrBreakdownAbove'],
+  ['allocation_exceeds_remaining', 'rcvErrShareAbove'],
+  ['allocations_not_equal', 'rcvErrSharesNotEqual'],
+  ['allocation_item_mismatch', 'rcvErrSharesNotEqual'],
+  ['receivable_item_has_payments', 'rcvErrHasPayments'],
+  ['receivable_below_paid', 'rcvErrBelowPaid'],
+  ['payment_already_voided', 'rcvErrAlreadyVoided'],
+  ['receivable_invoice_not_found', 'rcvErrNotFound'],
+  ['receivable_balance_not_found', 'rcvErrNotFound'],
+  ['receivable_payment_not_found', 'rcvErrNotFound'],
+  ['invalid_company', 'rcvErrClientRequired'],
+  ['invalid_project', 'rcvErrProjectRequired'],
+  ['invalid_invoice_number', 'rcvErrNumberRequired'],
+  ['invalid_issue_date', 'rcvErrIssueDate'],
+  ['invalid_balance_date', 'rcvErrBalanceDate'],
+  ['invalid_payment_date', 'rcvErrPaymentDate'],
+  ['invalid_work_month', 'rcvErrSaveFailed'],
+  ['invalid_amount', 'rcvErrAmount'],
+  ['invalid_vat', 'rcvErrVat'],
+  ['invalid_note', 'rcvErrNote'],
+  ['invalid_reference', 'rcvErrReference'],
+  ['invalid_method', 'rcvErrMethod'],
+  ['invalid_allocations', 'rcvErrPickInvoices'],
+  ['invalid_items', 'rcvErrSaveFailed'],
+  ['reason_required', 'rcvErrReasonRequired'],
+  ['invalid_file', 'rcvErrFileType'],
+]
+
+/** The message of a refusal, by its token; a fallback for the rest. */
+export function receivableErrorMessage(
+  error: {
+    message?: string | null
+    details?: string | null
+    hint?: string | null
+  } | null,
+  fallback: TranslationKey = 'rcvErrSaveFailed',
+): TranslationKey {
+  if (!error) return fallback
+  const text = [error.message, error.details, error.hint].filter(Boolean).join(' ')
+  for (const [token, key] of RECEIVABLE_ERROR_MESSAGES)
+    if (text.includes(token)) return key
+  return fallback
+}
+
+/** The token of a refusal that belongs to one field of a form, if any. */
+export function receivableErrorField<Field extends string>(
+  error: {
+    message?: string | null
+    details?: string | null
+    hint?: string | null
+  } | null,
+  fields: Readonly<Record<string, Field>>,
+): Field | null {
+  if (!error) return null
+  const text = [error.message, error.details, error.hint].filter(Boolean).join(' ')
+  for (const [token, field] of Object.entries(fields))
+    if (text.includes(token)) return field
+  return null
+}

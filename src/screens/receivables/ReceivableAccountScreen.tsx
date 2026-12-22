@@ -6,14 +6,33 @@ import {
   ChevronDown,
   Clock,
   Files,
+  FileText,
   FolderKanban,
+  MoreHorizontal,
+  Pencil,
+  Trash2,
+  Undo2,
   Wallet,
 } from 'lucide-react'
 import { usePermissions } from '@/auth/PermissionsContext'
 import { useTabTitle } from '@/components/TabTitle'
 import { useLoad } from '@/components/installments/useLoad'
 import { Price } from '@/components/purchasing/Price'
+import { ReceivableBalanceDialog } from '@/components/receivables/ReceivableBalanceDialog'
+import {
+  DeleteReceivableInvoiceDialog,
+  ReceivableInvoiceDialog,
+} from '@/components/receivables/ReceivableInvoiceDialog'
+import { ReceivablePaymentDialog } from '@/components/receivables/ReceivablePaymentDialog'
+import {
+  ReceivableVoidDialog,
+  type VoidTarget,
+} from '@/components/receivables/ReceivableVoidDialog'
 import { formatAmount } from '@/components/receivables/ReceivablesBoardTab'
+import {
+  AttachPaymentFileButton,
+  StoredFileButton,
+} from '@/components/receivables/dialogParts'
 import {
   clientName,
   projectName,
@@ -26,14 +45,22 @@ import { EventTimeline, type TimelineItem } from '@/components/sales/EventTimeli
 import {
   AppLink,
   Badge,
+  Button,
   Card,
   DescriptionList,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   EmptyState,
   ErrorState,
+  IconButton,
   Select,
   Skeleton,
   StatCard,
+  ToastProvider,
   cn,
+  useToast,
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
@@ -104,8 +131,10 @@ export interface ReceivableAccountScreenProps {
  * header card with the client, the project, «عليه متاخر» and four figures;
  * «بيانات الحساب», «اعمار الباقي» and «سجل الحساب»; the invoices as wide cards
  * with their payment lines, the chips المفتوحة / متاخرة / مسددة / الكل (the
- * paid ones folded under «المفتوحة») and the sort. Read only in this stage:
- * the payment and the statement buttons come with their dialogs.
+ * paid ones folded under «المفتوحة») and the sort. The writes by key:
+ * «تسجيل سداد» and «تسديد» on an open card and «الغاء» on a payment line
+ * (`receivables.payments`); «رصيد افتتاحي» and a typed invoice's «تعديل» /
+ * «حذف» (`receivables.manage`).
  */
 export function ReceivableAccountScreen({
   companyId,
@@ -113,7 +142,13 @@ export function ReceivableAccountScreen({
 }: ReceivableAccountScreenProps) {
   const project = projectOfSegment(projectSegment)
   if (project === undefined) return <ReceivableTopProject companyId={companyId} />
-  return <ReceivableAccount companyId={companyId} projectId={project} />
+  // The successes show their Toasts through this provider; no shell
+  // provides one.
+  return (
+    <ToastProvider>
+      <ReceivableAccount companyId={companyId} projectId={project} />
+    </ToastProvider>
+  )
 }
 
 /** /receivables/<company>: opens the client's line with the largest
@@ -182,8 +217,13 @@ function ReceivableAccount({
   projectId: string | null
 }) {
   const { t, lang } = useI18n()
+  const toast = useToast()
   const { can } = usePermissions()
   const canOpenSales = can('sales.view')
+  // Fail closed: `can` answers false until the permissions are ready.
+  const canManage = can('receivables.manage')
+  const canPay = can('receivables.payments')
+  const [dialog, setDialog] = useState<AccountDialog | null>(null)
 
   const loader = useCallback(
     async (signal: AbortSignal) => {
@@ -207,19 +247,99 @@ function ReceivableAccount({
   const project = data?.line ? projectName(lang, t, data.line) : null
   useTabTitle(client && project ? `${client} · ${project}` : null)
 
-  if (load.status === 'failed')
+  /** A write is done: the page reads again and the toast says so. */
+  const done = (message: TranslationKey) => {
+    setDialog(null)
+    load.reload()
+    toast({
+      title: t(message),
+      tone: message.endsWith('FileFailed') ? 'warning' : 'success',
+    })
+  }
+
+  if (load.status === 'failed' && !data)
     return (
       <ErrorState description={t('rcvAccountLoadError')} onRetry={load.reload} />
     )
   if (!data) return <AccountSkeleton />
   if (!data.line) return <AccountNotFound />
+  const line = data.line
+  const fixedClient = { value: line.company_id, label: client ?? '' }
+  const fixedProject = line.project_id
+    ? { value: line.project_id, label: project ?? '' }
+    : null
+  const close = (open: boolean) => {
+    if (!open) setDialog(null)
+  }
   return (
-    <ReceivableAccountView
-      data={{ ...data, line: data.line }}
-      canOpenSales={canOpenSales}
-    />
+    <>
+      <ReceivableAccountView
+        data={{ ...data, line }}
+        canOpenSales={canOpenSales}
+        canManage={canManage}
+        canPay={canPay}
+        onAction={setDialog}
+        onFile={(message) =>
+          message === 'rcvFileAttached' ? done(message) : toast({ title: t(message), tone: 'danger' })
+        }
+      />
+      {canPay && (
+        <ReceivablePaymentDialog
+          open={dialog?.kind === 'payment'}
+          onOpenChange={close}
+          fixed={{
+            client: fixedClient,
+            projectId: line.project_id,
+            projectLabel: project ?? '',
+          }}
+          preselect={dialog?.kind === 'payment' ? dialog.itemId : null}
+          onSaved={done}
+        />
+      )}
+      {canPay && (
+        <ReceivableVoidDialog
+          target={dialog?.kind === 'void' ? dialog.target : null}
+          onOpenChange={close}
+          onVoided={() => done('rcvPaymentVoidedDone')}
+        />
+      )}
+      {canManage && (
+        <ReceivableBalanceDialog
+          open={dialog?.kind === 'balance'}
+          onOpenChange={close}
+          fixed={{ client: fixedClient, project: fixedProject }}
+          onSaved={done}
+        />
+      )}
+      {canManage && line.project_id !== null && (
+        <ReceivableInvoiceDialog
+          open={dialog?.kind === 'invoice'}
+          onOpenChange={close}
+          invoice={dialog?.kind === 'invoice' ? dialog.item : null}
+          fixed={{ client: fixedClient, project: fixedProject }}
+          onSaved={done}
+        />
+      )}
+      {canManage && (
+        <DeleteReceivableInvoiceDialog
+          open={dialog?.kind === 'delete'}
+          onOpenChange={close}
+          invoice={dialog?.kind === 'delete' ? dialog.item : null}
+          onDeleted={() => done('rcvInvoiceDeleted')}
+        />
+      )}
+    </>
   )
 }
+
+/** The dialog the client + project page has open. */
+export type AccountDialog =
+  | { kind: 'payment'; itemId: string | null }
+  | { kind: 'void'; target: VoidTarget }
+  | { kind: 'balance' }
+  /** item null = a new typed invoice of this line. */
+  | { kind: 'invoice'; item: ReceivableItemRow | null }
+  | { kind: 'delete'; item: ReceivableItemRow }
 
 /** What the client + project page reads. */
 export interface ReceivableAccountData {
@@ -233,9 +353,18 @@ export interface ReceivableAccountData {
 export function ReceivableAccountView({
   data,
   canOpenSales,
+  canManage = false,
+  canPay = false,
+  onAction,
+  onFile,
 }: {
   data: ReceivableAccountData
   canOpenSales: boolean
+  canManage?: boolean
+  canPay?: boolean
+  onAction?: (dialog: AccountDialog) => void
+  /** A payment's file was attached (or refused): the page says so. */
+  onFile?: (message: TranslationKey) => void
 }) {
   const { t, lang } = useI18n()
   const [chip, setChip] = useState<ReceivableAccountChip>('open')
@@ -277,6 +406,7 @@ export function ReceivableAccountView({
   return (
     <div className="space-y-4">
       <Card className="space-y-4 p-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-bold">{client}</h1>
@@ -292,6 +422,39 @@ export function ReceivableAccountView({
               ? t('rcvNoProject')
               : t('rcvProjectNamed').replace('{project}', project ?? '')}
           </p>
+        </div>
+        {(canManage || canPay) && onAction && (
+          <div className="flex flex-wrap gap-2">
+            {canManage && (
+              <Button
+                variant="outline"
+                icon={<FileText size={16} aria-hidden="true" />}
+                onClick={() => onAction({ kind: 'balance' })}
+              >
+                {line.has_balance ? t('rcvEditBalanceTitle') : t('rcvOpeningBalance')}
+              </Button>
+            )}
+            {canManage && line.project_id !== null && (
+              <Button
+                variant="outline"
+                icon={<Files size={16} aria-hidden="true" />}
+                onClick={() => onAction({ kind: 'invoice', item: null })}
+              >
+                {t('rcvAddInvoiceTitle')}
+              </Button>
+            )}
+            {canPay && (
+              <Button
+                variant="primary"
+                icon={<Wallet size={16} aria-hidden="true" />}
+                disabled={line.open_items === 0}
+                onClick={() => onAction({ kind: 'payment', itemId: null })}
+              >
+                {t('rcvRecordPayment')}
+              </Button>
+            )}
+          </div>
+        )}
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatCard
@@ -447,6 +610,10 @@ export function ReceivableAccountView({
                     item={item}
                     shares={sharesOf.get(item.id) ?? []}
                     canOpenSales={canOpenSales}
+                    canManage={canManage}
+                    canPay={canPay}
+                    onAction={onAction}
+                    onFile={onFile}
                   />
                 </li>
               ))}
@@ -483,6 +650,10 @@ export function ReceivableAccountView({
                       item={item}
                       shares={sharesOf.get(item.id) ?? []}
                       canOpenSales={canOpenSales}
+                      canManage={canManage}
+                      canPay={canPay}
+                      onAction={onAction}
+                      onFile={onFile}
                     />
                   </li>
                 ))}
@@ -516,13 +687,27 @@ function ItemCard({
   item,
   shares,
   canOpenSales,
+  canManage,
+  canPay,
+  onAction,
+  onFile,
 }: {
   item: ReceivableItemRow
   shares: readonly ReceivableAllocationRow[]
   canOpenSales: boolean
+  canManage: boolean
+  canPay: boolean
+  onAction?: (dialog: AccountDialog) => void
+  onFile?: (message: TranslationKey) => void
 }) {
   const { t, lang } = useI18n()
   const late = item.status === 'late'
+  // A typed invoice of its own is changed here; one listed under an opening
+  // balance, and the balance's unlisted part, through «رصيد افتتاحي».
+  const ownOld = item.kind === 'old' && !item.opening_balance_id
+  const ofBalance = item.kind === 'balance' || Boolean(item.opening_balance_id)
+  const menu = canManage && onAction && (ownOld || ofBalance)
+  const label = itemTitle(item, t)
   const number =
     item.kind === 'balance' ? (
       <span className="font-bold">{t('rcvOpeningBalance')}</span>
@@ -562,11 +747,72 @@ function ItemCard({
               <Badge size="sm">{t('rcvUnlisted')}</Badge>
             )}
             <ReceivableStatusBadge status={item.status} />
+            {menu && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <IconButton
+                    size="sm"
+                    variant="ghost"
+                    label={t('rcvItemOptions').replace('{invoice}', label)}
+                    icon={<MoreHorizontal size={16} aria-hidden="true" />}
+                    className="text-muted"
+                  />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent>
+                  {ownOld ? (
+                    <>
+                      <DropdownMenuItem
+                        icon={<Pencil size={14} />}
+                        onSelect={() => onAction({ kind: 'invoice', item })}
+                      >
+                        {t('rcvEditInvoiceTitle')}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        icon={<Trash2 size={14} />}
+                        tone="danger"
+                        disabled={amountOf(item.paid) > 0}
+                        onSelect={() => onAction({ kind: 'delete', item })}
+                      >
+                        {t('rcvDeleteInvoiceAction')}
+                      </DropdownMenuItem>
+                    </>
+                  ) : (
+                    <DropdownMenuItem
+                      icon={<Pencil size={14} />}
+                      onSelect={() => onAction({ kind: 'balance' })}
+                    >
+                      {t('rcvEditBalanceTitle')}
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
           <p className={cn('text-xs', late ? 'text-danger' : 'text-muted')}>
             {facts.join(' · ')}
           </p>
           {item.note && <p className="text-xs text-muted">{item.note}</p>}
+          {(item.file_path || (canPay && onAction && item.is_open)) && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {canPay && onAction && item.is_open && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={<Wallet size={14} aria-hidden="true" />}
+                  onClick={() => onAction({ kind: 'payment', itemId: item.id })}
+                >
+                  {t('rcvPayItem')}
+                </Button>
+              )}
+              {item.file_path && (
+                <StoredFileButton
+                  path={item.file_path}
+                  name={item.file_name}
+                  label={t('rcvInvoiceFile')}
+                />
+              )}
+            </div>
+          )}
         </div>
         {item.amount_before_vat !== null && (
           <dl className="grid shrink-0 grid-cols-[auto_auto] gap-x-3 text-xs sm:text-end">
@@ -623,13 +869,50 @@ function ItemCard({
                     <span>· {share.void_reason}</span>
                   )}
                 </span>
-                <Price
-                  value={share.amount}
-                  className={cn(
-                    'text-sm font-semibold',
-                    voided ? 'line-through' : 'text-success',
+                <span className="flex items-center gap-1">
+                  {share.file_path ? (
+                    <StoredFileButton
+                      path={share.file_path}
+                      name={share.file_name}
+                      label={t('rcvTransferFile')}
+                    />
+                  ) : (
+                    !voided &&
+                    canPay &&
+                    onFile && (
+                      <AttachPaymentFileButton
+                        paymentId={share.payment_id}
+                        onDone={onFile}
+                      />
+                    )
                   )}
-                />
+                  {!voided && canPay && onAction && (
+                    <IconButton
+                      size="sm"
+                      variant="ghost"
+                      label={t('rcvVoidTitle')}
+                      icon={<Undo2 size={14} aria-hidden="true" />}
+                      className="text-muted"
+                      onClick={() =>
+                        onAction({
+                          kind: 'void',
+                          target: {
+                            paymentId: share.payment_id,
+                            amount: share.amount,
+                            paidOn: share.paid_on,
+                          },
+                        })
+                      }
+                    />
+                  )}
+                  <Price
+                    value={share.amount}
+                    className={cn(
+                      'text-sm font-semibold',
+                      voided ? 'line-through' : 'text-success',
+                    )}
+                  />
+                </span>
               </li>
             )
           })}

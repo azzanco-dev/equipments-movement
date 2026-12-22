@@ -726,6 +726,10 @@ export const SALES_INVOICE_ERROR_MESSAGES: Readonly<
   invalid_month: 'salesInvoiceErrItems',
   month_outside_card: 'salesInvoiceErrItems',
   month_in_future: 'salesInvoiceErrItems',
+  // 0276: a payment recorded in «مديونيات العملاء» covers the invoice — it
+  // cannot be deleted, nor its total brought below what is paid.
+  receivable_item_has_payments: 'salesInvoiceErrHasReceivablePayments',
+  receivable_below_paid: 'salesInvoiceErrBelowReceivablePaid',
 }
 
 /** Every token of the map, for the tests. */

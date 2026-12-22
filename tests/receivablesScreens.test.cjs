@@ -33,6 +33,12 @@ function load(name) {
 
 const lib = load('receivables')
 
+/** The Arabic block of translations.ts, from a key of it to its end. */
+function blockOf(source, from) {
+  const blockStart = source.lastIndexOf('\n  ar: {', from)
+  return source.slice(blockStart, source.indexOf('\n  },', from))
+}
+
 const SCREEN_FILES = [
   ['src', 'components', 'receivables', 'parts.tsx'],
   ['src', 'components', 'receivables', 'ReceivablesBoardTab.tsx'],
@@ -42,6 +48,22 @@ const SCREEN_FILES = [
   ['src', 'screens', 'receivables', 'ReceivablesScreen.tsx'],
   ['src', 'screens', 'receivables', 'ReceivableAccountScreen.tsx'],
 ]
+
+/** Stage 3: the dialogs of the writes. */
+const DIALOG_FILES = [
+  ['src', 'components', 'receivables', 'dialogParts.tsx'],
+  ['src', 'components', 'receivables', 'ReceivableInvoiceDialog.tsx'],
+  ['src', 'components', 'receivables', 'ReceivableBalanceDialog.tsx'],
+  ['src', 'components', 'receivables', 'ReceivablePaymentDialog.tsx'],
+  ['src', 'components', 'receivables', 'ReceivableVoidDialog.tsx'],
+]
+const MIGRATION_0276 = read(
+  'supabase',
+  'migrations',
+  fs
+    .readdirSync(path.join(ROOT, 'supabase', 'migrations'))
+    .find((name) => name.includes('_0276_')),
+)
 
 function item(fields) {
   return {
@@ -268,8 +290,8 @@ test('the wiring: sidebar under «المالية», gates on receivables.view, t
   assert.match(account, /href=\{`\/sales\/invoices\/\$\{item\.sales_invoice_id\}`\}/)
 })
 
-test('the look: tokens without opacity, logical sides, real links, no write buttons yet', () => {
-  for (const parts of SCREEN_FILES) {
+test('the look: tokens without opacity, logical sides, real links', () => {
+  for (const parts of [...SCREEN_FILES, ...DIALOG_FILES]) {
     const source = read(...parts)
     const name = parts.at(-1)
     assert.doesNotMatch(
@@ -289,15 +311,157 @@ test('the look: tokens without opacity, logical sides, real links, no write butt
     assert.doesNotMatch(source, /\btracking-|\buppercase\b/, name)
     assert.doesNotMatch(source, /window\.location\.href\s*=/, name)
   }
-  // Stage 2 is read only: the dialogs and the statement come in stages 3-4.
-  const all = SCREEN_FILES.map((parts) => read(...parts)).join('\n')
-  for (const writer of [
-    'record_receivable_payment',
-    'save_receivable_invoice',
-    'save_receivable_opening_balance',
-    'void_receivable_payment',
+  // The writers are called from the data layer only, never from a screen.
+  const all = [...SCREEN_FILES, ...DIALOG_FILES]
+    .map((parts) => read(...parts))
+    .join('\n')
+  assert.doesNotMatch(all, /\bsupabase\b/)
+  assert.doesNotMatch(all, /\.rpc\(/)
+})
+
+test('the writes: amounts, the spread oldest first, the months, the files', () => {
+  assert.equal(lib.parseReceivableAmount(''), null)
+  assert.equal(lib.parseReceivableAmount('1,250.50'), 1250.5)
+  assert.equal(lib.parseReceivableAmount('١٢٥٠'), 1250)
+  assert.ok(Number.isNaN(lib.parseReceivableAmount('12.345')))
+  assert.ok(Number.isNaN(lib.parseReceivableAmount('-5')))
+  assert.equal(lib.receivableVatOf(1000), 150)
+  assert.equal(lib.amountText(1250.5), '1250.50')
+
+  // «يتوزع»: oldest first, each takes what remains until the amount ends.
+  const items = [
+    { id: 'a', remaining: 300 },
+    { id: 'b', remaining: 500 },
+    { id: 'c', remaining: 200 },
+  ]
+  assert.deepEqual({ ...lib.distributePayment(600, items) }, { a: 300, b: 300, c: 0 })
+  assert.deepEqual({ ...lib.distributePayment(2000, items) }, { a: 300, b: 500, c: 200 })
+  assert.deepEqual(
+    { ...lib.paymentBalance(1000, [300, 500, 200]) },
+    { received: 1000, spread: 1000, difference: 0 },
+  )
+  assert.equal(lib.paymentBalance(1000, [300, 500]).difference, 200)
+
+  assert.deepEqual(Array.from(lib.recentWorkMonths('2026-02-15', 3)), [
+    '2026-02-01',
+    '2026-01-01',
+    '2025-12-01',
   ])
-    assert.ok(!all.includes(writer), writer)
+
+  // The one path shape 0276 accepts: <kind>/<row id>/<file>.
+  const pdf = { name: 'حوالة يناير.PDF', type: 'application/pdf', size: 10 }
+  const filePath = lib.receivableFilePath('payment', 'id-1', pdf, 'x1')
+  assert.match(filePath, /^payment\/id-1\/x1-[^/]+\.pdf$/)
+  assert.equal(filePath.split('/').length, 3)
+  assert.equal(lib.receivableFileError(pdf), null)
+  assert.equal(lib.receivableFileError({ type: 'text/plain', size: 10 }), 'rcvErrFileType')
+  assert.equal(lib.receivableFileError({ type: 'image/png', size: 0 }), 'rcvErrFileEmpty')
+  assert.equal(
+    lib.receivableFileError({ type: 'image/png', size: 20 * 1024 * 1024 + 1 }),
+    'rcvErrFileSize',
+  )
+  assert.match(MIGRATION_0276, /cardinality\(v_parts\) <> 3 OR v_parts\[1\] <> p_prefix/)
+})
+
+test('the refusals: every 0276 token has its message, none is shown raw', () => {
+  const mapped = new Set(lib.RECEIVABLE_ERROR_MESSAGES.map(([token]) => token))
+  const raised = new Set(
+    [...MIGRATION_0276.matchAll(/RAISE EXCEPTION '([a-z_]+)'/g)].map((m) => m[1]),
+  )
+  assert.ok(raised.size > 15)
+  for (const token of raised) assert.ok(mapped.has(token), token)
+  assert.equal(
+    lib.receivableErrorMessage({ message: 'receivable_invoice_number_taken' }),
+    'rcvErrNumberTaken',
+  )
+  assert.equal(lib.receivableErrorMessage({ message: 'boom' }), 'rcvErrSaveFailed')
+  assert.equal(
+    lib.receivableErrorField({ message: 'invalid_issue_date' }, { invalid_issue_date: 'issue_date' }),
+    'issue_date',
+  )
+
+  // The sales invoice screens name a payment of the receivables.
+  const sales = read('src', 'lib', 'salesInvoices.ts')
+  assert.match(sales, /receivable_item_has_payments: 'salesInvoiceErrHasReceivablePayments'/)
+  assert.match(sales, /receivable_below_paid: 'salesInvoiceErrBelowReceivablePaid'/)
+})
+
+test('the data layer: the 0276 writers with their own parameter names', () => {
+  const data = read('src', 'lib', 'receivablesData.ts')
+  for (const [writer, params] of [
+    ['save_receivable_invoice', ['p_id', 'p_company_id', 'p_project_id', 'p_invoice_number', 'p_issue_date', 'p_work_month', 'p_amount_before_vat', 'p_vat_amount', 'p_note']],
+    ['save_receivable_opening_balance', ['p_id', 'p_company_id', 'p_project_id', 'p_balance_date', 'p_amount', 'p_note', 'p_lines']],
+    ['record_receivable_payment', ['p_company_id', 'p_project_id', 'p_amount', 'p_paid_on', 'p_method', 'p_reference', 'p_note', 'p_allocations']],
+    ['void_receivable_payment', ['p_payment_id', 'p_reason']],
+    ['delete_receivable_invoice', ['p_id']],
+    ['delete_receivable_opening_balance', ['p_id']],
+  ]) {
+    const call = data.indexOf(`rpc('${writer}'`)
+    assert.ok(call > 0, writer)
+    const body = data.slice(call, data.indexOf('})', call))
+    const signature = MIGRATION_0276.slice(
+      MIGRATION_0276.indexOf(`CREATE FUNCTION public.${writer}(`),
+      MIGRATION_0276.indexOf('RETURNS', MIGRATION_0276.indexOf(`CREATE FUNCTION public.${writer}(`)),
+    )
+    for (const param of params) {
+      assert.ok(body.includes(`${param}:`), `${writer} ${param}`)
+      assert.ok(signature.includes(param), `${writer} signature ${param}`)
+    }
+  }
+  // The three file writers, the private bucket and the signed link.
+  for (const writer of [
+    'set_receivable_invoice_file',
+    'set_receivable_balance_file',
+    'set_receivable_payment_file',
+  ])
+    assert.ok(data.includes(`${writer}'`), writer)
+  assert.match(data, /upsert: false/)
+  assert.match(data, /createSignedUrl\(path, 300\)/)
+  // A refused record removes its upload; a replaced file goes after.
+  assert.match(data, /if \(result\.error\) \{\n\s+await removeReceivableObject\(path\)/)
+})
+
+test('the dialogs: his rules — keys, stars, no hints, one balance, the shares', () => {
+  const screen = read('src', 'screens', 'receivables', 'ReceivablesScreen.tsx')
+  const account = read('src', 'screens', 'receivables', 'ReceivableAccountScreen.tsx')
+  for (const source of [screen, account]) {
+    assert.match(source, /can\('receivables\.manage'\)/)
+    assert.match(source, /can\('receivables\.payments'\)/)
+    assert.match(source, /<ToastProvider>/)
+  }
+  // The collector («مسؤول التحصيل») pays only: the payment and void under
+  // the payments key, invoices and balances under manage.
+  assert.match(account, /\{canPay && \(\n\s+<ReceivablePaymentDialog/)
+  assert.match(account, /\{canPay && \(\n\s+<ReceivableVoidDialog/)
+  assert.match(account, /\{canManage && \(\n\s+<ReceivableBalanceDialog/)
+
+  const dialogs = DIALOG_FILES.map((parts) => read(...parts)).join('\n')
+  // «شيل الاوصاف اللي تحت الحقول», «شيل كلمة اختياري».
+  assert.doesNotMatch(dialogs, /\bhint=/)
+  assert.doesNotMatch(dialogs, /t\('\w*Optional\w*'\)/)
+  const invoice = read(...DIALOG_FILES[1])
+  assert.match(invoice, /label=\{t\('rcvProject'\)\} required/)
+  assert.match(invoice, /<WorkMonthSelect/)
+  const balance = read(...DIALOG_FILES[2])
+  // The project is optional on a balance (no star), and the existing one opens.
+  assert.match(balance, /label=\{t\('rcvProject'\)\} \{\.\.\.control/)
+  assert.match(balance, /fetchReceivableOpeningBalance/)
+  const payment = read(...DIALOG_FILES[3])
+  assert.match(payment, /distributePayment/)
+  assert.match(payment, /totals\.difference !== 0/)
+  assert.match(payment, /rcvFromBalanceChoice/)
+  const voiding = read(...DIALOG_FILES[4])
+  assert.match(voiding, /receivableVoidSchema/)
+
+  const schemas = read('src', 'lib', 'formValidation.ts')
+  for (const name of [
+    'receivableInvoiceSchema',
+    'receivableBalanceSchema',
+    'receivableBalanceLineSchema',
+    'receivablePaymentSchema',
+    'receivableVoidSchema',
+  ])
+    assert.match(schemas, new RegExp(`export const ${name} =`), name)
 })
 
 test('the copy: Arabic and English together, plain alif, his words', () => {
@@ -306,7 +470,7 @@ test('the copy: Arabic and English together, plain alif, his words', () => {
   const second = source.indexOf('    receivables: ', start + 1)
   assert.ok(start > 0 && second > start)
   const keysOf = (from) => {
-    const end = source.indexOf("    rcvOnInvoices: ", from)
+    const end = source.indexOf('    rcvErrItemsLoad: ', from)
     const block = source.slice(from, source.indexOf('\n', end))
     return new Map(
       [...block.matchAll(/^ {4}(\w+): '([^']*)',$/gm)].map((m) => [m[1], m[2]]),
@@ -318,6 +482,7 @@ test('the copy: Arabic and English together, plain alif, his words', () => {
   assert.deepEqual([...ar.keys()], [...en.keys()])
   for (const [key, value] of ar) {
     assert.doesNotMatch(value, /[أإآ]/, key)
+    assert.doesNotMatch(value, /اختياري/, key)
     assert.doesNotMatch(value, /بنجاح|يرجى|حدث خطا|لم يتم|اضغط|انقر|^تم /, key)
   }
   assert.equal(ar.get('receivables'), 'مديونيات العملاء')
@@ -328,7 +493,16 @@ test('the copy: Arabic and English together, plain alif, his words', () => {
   assert.equal(ar.get('rcvNoProject'), 'بدون مشروع')
   // Every rcv key the screens use is in the block.
   const used = new Set()
-  for (const parts of [...SCREEN_FILES, ['src', 'lib', 'receivables.ts']])
+  for (const parts of [
+    ...SCREEN_FILES,
+    ...DIALOG_FILES,
+    ['src', 'lib', 'receivables.ts'],
+    ['src', 'lib', 'receivablesData.ts'],
+    ['src', 'lib', 'formValidation.ts'],
+  ])
     for (const match of read(...parts).matchAll(/'(rcv\w+)'/g)) used.add(match[1])
+  const all = blockOf(source, start)
+  for (const key of ['salesInvoiceErrHasReceivablePayments', 'salesInvoiceErrBelowReceivablePaid'])
+    assert.ok(all.includes(`    ${key}:`), key)
   for (const key of used) assert.ok(ar.has(key), key)
 })

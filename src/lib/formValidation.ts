@@ -2177,3 +2177,99 @@ export const supplierInvoiceFormSchema = supplierInvoiceEditSchema.extend({
   month: selected('supplierInvErrMonthRequired'),
 })
 // supplier-invoices (0239) — end
+
+// receivables (0276) — start
+// «مديونيات العملاء»: the old invoice, the opening balance, the payment and
+// its void. Amounts are typed text; the totals and the shares are the
+// dialogs' own checks.
+
+const RECEIVABLE_AMOUNT_TOP = 999999999999
+
+/** A typed amount: Arabic digits and thousands commas accepted, two
+ *  decimals at most. */
+function receivableAmountValue(text: string): number | null {
+  const clean = text
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[,\s٬]/g, '')
+    .replace('٫', '.')
+  if (clean === '') return null
+  if (!/^\d+(\.\d{1,2})?$/.test(clean)) return Number.NaN
+  return Number(clean)
+}
+
+/** A positive amount, required. */
+const receivableAmount = (requiredKey: TranslationKey) =>
+  z
+    .string()
+    .trim()
+    .min(1, message(requiredKey))
+    .refine((text) => {
+      const value = receivableAmountValue(text)
+      return (
+        value === null ||
+        (!Number.isNaN(value) && value > 0 && value <= RECEIVABLE_AMOUNT_TOP)
+      )
+    }, message('rcvErrAmount'))
+
+/** «اضافة فاتورة سابقة» / «تعديل الفاتورة». */
+export const receivableInvoiceSchema = z
+  .object({
+    company_id: selected('rcvErrClientRequired'),
+    project_id: selected('rcvErrProjectRequired'),
+    invoice_number: requiredText('rcvErrNumberRequired', {
+      max: 50,
+      lengthKey: 'rcvErrNumberLength',
+    }),
+    issue_date: selected('rcvErrIssueDate'),
+    work_month: z.string(),
+    amount_before_vat: receivableAmount('rcvErrAmountRequired'),
+    vat_amount: z.string().trim(),
+    note: optionalText({ max: 500, lengthKey: 'rcvErrNote' }),
+  })
+  .superRefine((form, context) => {
+    const before = receivableAmountValue(form.amount_before_vat)
+    const vat = receivableAmountValue(form.vat_amount)
+    if (vat !== null && (Number.isNaN(vat) || (before !== null && vat > before)))
+      context.addIssue({
+        code: 'custom',
+        path: ['vat_amount'],
+        message: 'rcvErrVat',
+      })
+  })
+
+/** «رصيد افتتاحي»: the project is optional («بدون مشروع»). */
+export const receivableBalanceSchema = z.object({
+  company_id: selected('rcvErrClientRequired'),
+  project_id: z.string(),
+  balance_date: selected('rcvErrBalanceDate'),
+  amount: receivableAmount('rcvErrAmountRequired'),
+  note: optionalText({ max: 500, lengthKey: 'rcvErrNote' }),
+})
+
+/** One invoice listed under an opening balance. */
+export const receivableBalanceLineSchema = z.object({
+  invoice_number: requiredText('rcvErrNumberRequired', {
+    max: 50,
+    lengthKey: 'rcvErrNumberLength',
+  }),
+  total: receivableAmount('rcvErrAmountRequired'),
+})
+
+/** «تسجيل سداد». */
+export const receivablePaymentSchema = z.object({
+  company_id: selected('rcvErrClientRequired'),
+  amount: receivableAmount('rcvErrAmountRequired'),
+  paid_on: selected('rcvErrPaymentDate'),
+  method: selected('rcvErrMethod'),
+  reference: optionalText({ max: 100, lengthKey: 'rcvErrReference' }),
+  note: optionalText({ max: 500, lengthKey: 'rcvErrNote' }),
+})
+
+/** «الغاء السداد»: the reason is required. */
+export const receivableVoidSchema = z.object({
+  reason: requiredText('rcvErrReasonRequired', {
+    max: 500,
+    lengthKey: 'rcvErrReasonLength',
+  }),
+})
+// receivables (0276) — end
