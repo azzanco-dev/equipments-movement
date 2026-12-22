@@ -1720,6 +1720,8 @@ export const translations = {
     permissionGroupSales: 'المبيعات',
     // 0203: installments.view / installments.manage.
     permissionGroupInstallments: 'الاقساط',
+    // 0276: receivables.view / receivables.payments / receivables.manage.
+    permissionGroupReceivables: 'مديونيات العملاء',
     permissionGroupOperations: 'التشغيل',
     permissionScopeAll: 'الكل',
     permissionScopeSite: 'المشاريع',
@@ -7010,6 +7012,8 @@ export const translations = {
     permissionGroupSales: 'Sales',
     // 0203: installments.view / installments.manage.
     permissionGroupInstallments: 'Installments',
+    // 0276: receivables.view / receivables.payments / receivables.manage.
+    permissionGroupReceivables: 'Receivables',
     permissionGroupOperations: 'Operations',
     permissionScopeAll: 'All',
     permissionScopeSite: 'Projects',

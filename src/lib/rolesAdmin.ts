@@ -363,6 +363,9 @@ export const PERMISSION_GROUP_LABEL_KEYS: Record<string, TranslationKey> = {
   operations: 'permissionGroupOperations',
   // 0203: installments.view / installments.manage.
   installments: 'permissionGroupInstallments',
+  // 0276: receivables.view / receivables.payments / receivables.manage
+  // («مديونيات العملاء»).
+  receivables: 'permissionGroupReceivables',
 }
 
 // --- Database errors ------------------------------------------------------------
