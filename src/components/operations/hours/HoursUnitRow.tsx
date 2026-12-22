@@ -840,7 +840,16 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
       className={cn(
         'scroll-mt-24 rounded-xl border px-[14px] py-3 transition-[background-color,box-shadow] duration-1000 ease-out',
         HOURS_ROW_CONTAINER,
-        highlighted ? 'bg-info-soft ring-2 ring-info' : 'bg-bg',
+        // Owner 2026-12-22 («طلبت بوردر للصف الي عليه ملاحظة»): a row that
+        // carries a note is outlined in the note's own blue (red while the
+        // note is too long), so it is found without reading every row.
+        highlighted
+          ? 'bg-info-soft ring-2 ring-info'
+          : noteText
+            ? noteInvalid
+              ? 'border-danger bg-bg ring-1 ring-danger'
+              : 'border-info bg-bg ring-1 ring-info'
+            : 'bg-bg',
       )}
     >
       {/* From xl: one row, the columns of the header. */}
