@@ -550,6 +550,10 @@ test('the column sorts: server-side orders over the view\'s real columns, each e
   assert.deepEqual(order('due_amount', 'desc'), ['due_amount desc', ...tail])
   assert.deepEqual(order('project', 'asc'), ['company_name_ar asc', 'project_name_ar asc', ...tail])
   assert.deepEqual(order('project', 'desc'), ['company_name_ar desc', 'project_name_ar desc', ...tail])
+  // «PO المورد» has its own column and sort since 2026-12-22: by the number,
+  // the units with no PO last in both directions.
+  assert.deepEqual(order('supplier_po', 'asc'), ['supplier_po_number asc', ...tail])
+  assert.deepEqual(order('supplier_po', 'desc'), ['supplier_po_number desc', ...tail])
   // Owner 2026-12-15 («اذا مافي رقم ليش مايعطيني اياه؟»): ascending, the units
   // without a sales invoice first; descending, they are last.
   assert.deepEqual(order('sales_invoice', 'asc'), ['sales_invoice_number asc nullsfirst', ...tail])
@@ -596,8 +600,8 @@ test('the column sorts: server-side orders over the view\'s real columns, each e
     const block = between(configs, `export const ${name}: DataListConfig = {`, '\n}\n')
     return [...block.slice(block.indexOf('sortableFields')).matchAll(/key: '(\w+)'/g)].map((m) => m[1])
   }
-  assert.deepEqual(keysOf('supplierDuesWaitingListConfig'), ['equipment_code', 'project', 'due_amount', 'sales_invoice', 'actions'])
-  assert.deepEqual(keysOf('supplierDuesInvoicedListConfig'), ['supplier_invoice_number', 'equipment_code', 'project', 'due_amount', 'payment'])
+  assert.deepEqual(keysOf('supplierDuesWaitingListConfig'), ['equipment_code', 'project', 'supplier_po', 'due_amount', 'sales_invoice', 'actions'])
+  assert.deepEqual(keysOf('supplierDuesInvoicedListConfig'), ['supplier_invoice_number', 'equipment_code', 'project', 'supplier_po', 'due_amount', 'payment'])
   for (const key of [...keysOf('supplierDuesWaitingListConfig'), ...keysOf('supplierDuesInvoicedListConfig')])
     assert.ok(dues.SUPPLIER_DUES_SORTS.includes(key), key)
   const waiting = between(SCREEN, 'const waitingColumns: DataTableColumn', 'const invoicedColumns')
