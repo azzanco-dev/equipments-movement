@@ -841,17 +841,17 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
         'scroll-mt-24 rounded-xl border px-[14px] py-3 transition-[background-color,box-shadow] duration-1000 ease-out',
         HOURS_ROW_CONTAINER,
         // Owner 2026-12-22 («طلبت بوردر للصف الي عليه ملاحظة», then «جرب
-        // تعطي الصف لون خفيف», then «جرب تشيل البوردر»): a row that carries
-        // a note is a light fill of the note's own blue with NO border line
-        // (red while the note is too long), so it is found without reading
-        // every row. The border stays in the box, transparent, so the row
-        // keeps its size. The mark of a searched unit is the ring.
+        // تعطي الصف لون خفيف»): a row that carries a note has the note's
+        // own blue as a thin border and a light fill (red while the note is
+        // too long), so it is found without reading every row. The fill
+        // alone was tried («جرب تشيل البوردر») and the border came back
+        // («رجع البوردر»). The mark of a searched unit is the thicker ring.
         highlighted
           ? 'bg-info-soft ring-2 ring-info'
           : noteText
             ? noteInvalid
-              ? 'border-transparent bg-danger-soft'
-              : 'border-transparent bg-info-soft'
+              ? 'border-danger bg-danger-soft'
+              : 'border-info bg-info-soft'
             : 'bg-bg',
       )}
     >

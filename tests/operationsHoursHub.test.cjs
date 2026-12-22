@@ -667,12 +667,13 @@ test('the row renders the checkbox and the note control; the panel the bulk line
   assert.match(row, /noteControl\('wide'\)/)
   assert.match(row, /noteControl\('phone'\)/)
   // Owner 2026-12-22 («بوردر للصف الي عليه ملاحظة», then «جرب تعطي الصف لون
-  // خفيف», then «جرب تشيل البوردر»): the card of a row with a note is a
-  // light fill of the note's blue with no border line, red while the note
-  // is too long; the mark of a searched unit (the ring) still wins.
+  // خفيف»): the card of a row with a note has the note's blue as a thin
+  // border and a light fill, red while the note is too long; the fill alone
+  // was tried and the border came back («رجع البوردر»). The mark of a
+  // searched unit (the thicker ring) still wins.
   assert.match(
     row,
-    /highlighted\s+\? 'bg-info-soft ring-2 ring-info'\s+: noteText\s+\? noteInvalid\s+\? 'border-transparent bg-danger-soft'\s+: 'border-transparent bg-info-soft'\s+: 'bg-bg',/,
+    /highlighted\s+\? 'bg-info-soft ring-2 ring-info'\s+: noteText\s+\? noteInvalid\s+\? 'border-danger bg-danger-soft'\s+: 'border-info bg-info-soft'\s+: 'bg-bg',/,
   )
   // No new fixed column: the checkbox sits inside the unit column and the
   // note under the «…» menu, so the unit column keeps its room at 1440 px
