@@ -10,6 +10,7 @@ import {
   FolderKanban,
   MoreHorizontal,
   Pencil,
+  Printer,
   Trash2,
   Undo2,
   Wallet,
@@ -24,6 +25,7 @@ import {
   ReceivableInvoiceDialog,
 } from '@/components/receivables/ReceivableInvoiceDialog'
 import { ReceivablePaymentDialog } from '@/components/receivables/ReceivablePaymentDialog'
+import { ReceivableStatementDialog } from '@/components/receivables/ReceivableStatementDialog'
 import {
   ReceivableVoidDialog,
   type VoidTarget,
@@ -283,6 +285,15 @@ function ReceivableAccount({
           message === 'rcvFileAttached' ? done(message) : toast({ title: t(message), tone: 'danger' })
         }
       />
+      <ReceivableStatementDialog
+        open={dialog?.kind === 'statement'}
+        onOpenChange={close}
+        companyId={line.company_id}
+        projectId={line.project_id}
+        client={client ?? ''}
+        project={project ?? ''}
+        bands={bandsOfItems(data.items)}
+      />
       {canPay && (
         <ReceivablePaymentDialog
           open={dialog?.kind === 'payment'}
@@ -334,6 +345,7 @@ function ReceivableAccount({
 
 /** The dialog the client + project page has open. */
 export type AccountDialog =
+  | { kind: 'statement' }
   | { kind: 'payment'; itemId: string | null }
   | { kind: 'void'; target: VoidTarget }
   | { kind: 'balance' }
@@ -423,8 +435,15 @@ export function ReceivableAccountView({
               : t('rcvProjectNamed').replace('{project}', project ?? '')}
           </p>
         </div>
-        {(canManage || canPay) && onAction && (
+        {onAction && (
           <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              icon={<Printer size={16} aria-hidden="true" />}
+              onClick={() => onAction({ kind: 'statement' })}
+            >
+              {t('rcvStatementTitle')}
+            </Button>
             {canManage && (
               <Button
                 variant="outline"

@@ -19,6 +19,7 @@ import {
   receivableFilePath,
   type ReceivableFileKind,
   type ReceivablePaymentMethod,
+  type ReceivableStatementRow,
 } from '@/lib/receivables'
 import { buildSearchFilter, COMPANY_PROJECT_SEARCH_FIELDS } from '@/lib/search'
 import { supabase } from '@/lib/supabase'
@@ -670,4 +671,24 @@ export async function openReceivableFile(path: string): Promise<boolean> {
     tab?.close()
     return false
   }
+}
+
+// --- Stage 4: «كشف حساب» ---------------------------------------------------
+
+/** `receivable_statement` of a client + project (project null = «بدون
+ *  مشروع»), from / to optional. Throws on a failed read. */
+export async function fetchReceivableStatement(
+  companyId: string,
+  projectId: string | null,
+  from: string | null,
+  to: string | null,
+): Promise<ReceivableStatementRow[]> {
+  const { data, error } = await supabase.rpc('receivable_statement', {
+    p_company_id: companyId,
+    p_project_id: projectId,
+    p_from: from,
+    p_to: to,
+  })
+  if (error) throw error
+  return (data as ReceivableStatementRow[] | null) ?? []
 }

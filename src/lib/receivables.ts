@@ -669,3 +669,92 @@ export function receivableErrorField<Field extends string>(
     if (text.includes(token)) return field
   return null
 }
+
+// --- Stage 4: «كشف حساب» -----------------------------------------------------
+
+/** 0277 `receivable_statement`: «رصيد اول الفترة» (seq 0), then by date the
+ *  items (debit) and the payments' shares (credit), each with the balance. */
+export interface ReceivableStatementRow {
+  seq: number
+  row_kind: 'opening' | 'invoice' | 'payment'
+  row_date: string | null
+  item_id: string | null
+  item_kind: ReceivableKind | null
+  from_balance: boolean
+  payment_id: string | null
+  reference: string | null
+  work_month_from: string | null
+  work_month_to: string | null
+  method: ReceivablePaymentMethod | null
+  debit: number | string
+  credit: number | string
+  balance: number | string
+}
+
+/** «البيان» of a statement row. */
+export function statementRowLabel(
+  row: ReceivableStatementRow,
+  t: (key: TranslationKey) => string,
+): string {
+  if (row.row_kind === 'opening') return t('rcvStatementOpening')
+  if (row.row_kind === 'payment')
+    return t('rcvStatementRowPayment').replace(
+      '{method}',
+      row.method ? t(RECEIVABLE_METHOD_LABEL[row.method]) : '',
+    )
+  if (row.item_kind === 'sales') return t('rcvStatementRowSales')
+  if (row.item_kind === 'balance') return t('rcvStatementRowBalance')
+  return row.from_balance ? t('rcvStatementRowListed') : t('rcvStatementRowOld')
+}
+
+/** «المرجع»: the invoice an item is or a share paid; «من الرصيد» for the
+ *  balance's unlisted part. */
+export function statementReference(
+  row: ReceivableStatementRow,
+  t: (key: TranslationKey) => string,
+): string {
+  if (row.row_kind === 'opening') return ''
+  if (row.item_kind === 'balance')
+    return row.row_kind === 'payment' ? t('rcvFromBalanceChoice') : ''
+  return row.reference ?? ''
+}
+
+/** The totals under the statement: the period's debit and credit, and the
+ *  closing balance (the last row's, or the opening one alone). */
+export function statementTotals(rows: readonly ReceivableStatementRow[]): {
+  opening: number
+  debit: number
+  credit: number
+  closing: number
+} {
+  const opening = amountOf(rows.find((row) => row.row_kind === 'opening')?.balance)
+  let debit = 0
+  let credit = 0
+  for (const row of rows) {
+    if (row.row_kind === 'opening') continue
+    debit += amountOf(row.debit)
+    credit += amountOf(row.credit)
+  }
+  const last = rows.at(-1)
+  return {
+    opening,
+    debit: round2(debit),
+    credit: round2(credit),
+    closing: last ? amountOf(last.balance) : 0,
+  }
+}
+
+/** The suggested PDF name: «كشف حساب - client - project - date». */
+export function statementFileName(
+  title: string,
+  client: string,
+  project: string,
+  date: string,
+): string {
+  return [title, client, project, date]
+    .filter(Boolean)
+    .join(' - ')
+    .replace(/[\\/:*?"<>|]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}

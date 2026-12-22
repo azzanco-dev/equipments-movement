@@ -56,6 +56,9 @@ const DIALOG_FILES = [
   ['src', 'components', 'receivables', 'ReceivableBalanceDialog.tsx'],
   ['src', 'components', 'receivables', 'ReceivablePaymentDialog.tsx'],
   ['src', 'components', 'receivables', 'ReceivableVoidDialog.tsx'],
+  // Stage 4: «كشف حساب».
+  ['src', 'components', 'receivables', 'ReceivableStatementDialog.tsx'],
+  ['src', 'components', 'receivables', 'ReceivableStatementSheet.tsx'],
 ]
 const MIGRATION_0276 = read(
   'supabase',
@@ -462,6 +465,64 @@ test('the dialogs: his rules — keys, stars, no hints, one balance, the shares'
     'receivableVoidSchema',
   ])
     assert.match(schemas, new RegExp(`export const ${name} =`), name)
+})
+
+test('the statement: the 0277 rows, «رصيد اول الفترة», the totals, the sheet', () => {
+  const t = (key) => key
+  const rows = [
+    { seq: 0, row_kind: 'opening', balance: '1000.00', debit: 0, credit: 0 },
+    { seq: 1, row_kind: 'invoice', item_kind: 'old', from_balance: true, reference: 'INV-1', debit: '500', credit: 0, balance: '1500' },
+    { seq: 2, row_kind: 'invoice', item_kind: 'balance', from_balance: true, reference: null, debit: '200', credit: 0, balance: '1700' },
+    { seq: 3, row_kind: 'payment', item_kind: 'balance', method: 'cheque', reference: null, debit: 0, credit: '200', balance: '1500' },
+    { seq: 4, row_kind: 'payment', item_kind: 'sales', method: 'transfer', reference: 'SI-9', debit: 0, credit: '300.50', balance: '1199.50' },
+  ]
+  assert.deepEqual({ ...lib.statementTotals(rows) }, {
+    opening: 1000,
+    debit: 700,
+    credit: 500.5,
+    closing: 1199.5,
+  })
+  assert.equal(lib.statementRowLabel(rows[0], t), 'rcvStatementOpening')
+  assert.equal(lib.statementRowLabel(rows[1], t), 'rcvStatementRowListed')
+  assert.equal(lib.statementRowLabel(rows[2], t), 'rcvStatementRowBalance')
+  assert.equal(lib.statementRowLabel(rows[3], t), 'rcvStatementRowPayment')
+  assert.equal(lib.statementReference(rows[3], t), 'rcvFromBalanceChoice')
+  assert.equal(lib.statementReference(rows[4], t), 'SI-9')
+  assert.equal(
+    lib.statementFileName('كشف حساب', 'شركة / الخليج', 'مشروع', '22/12/2026'),
+    'كشف حساب - شركة الخليج - مشروع - 22 12 2026',
+  )
+
+  // The read passes the 0277 parameters; the rows carry its columns.
+  const migration0277 = read(
+    'supabase',
+    'migrations',
+    fs
+      .readdirSync(path.join(ROOT, 'supabase', 'migrations'))
+      .find((name) => name.includes('_0277_')),
+  )
+  const data = read('src', 'lib', 'receivablesData.ts')
+  for (const param of ['p_company_id', 'p_project_id', 'p_from', 'p_to'])
+    assert.match(data, new RegExp(`${param}:`), param)
+  const lib0 = read('src', 'lib', 'receivables.ts')
+  const fields = lib0.slice(lib0.indexOf('export interface ReceivableStatementRow'))
+  for (const column of ['seq', 'row_kind', 'row_date', 'item_kind', 'from_balance', 'reference', 'work_month_from', 'method', 'debit', 'credit', 'balance']) {
+    assert.match(migration0277, new RegExp(`\\n  ${column} [a-z]`), column)
+    assert.match(fields, new RegExp(`\\n  ${column}: `), column)
+  }
+
+  // Printed like the installments sheet: portaled, hidden on screen, the
+  // only thing printed, Arabic only; the button on the account page.
+  const sheet = read('src', 'components', 'receivables', 'ReceivableStatementSheet.tsx')
+  assert.match(sheet, /createPortal\(/)
+  assert.match(sheet, /receivable-statement-sheet print-export hidden/)
+  assert.match(sheet, /translations\.ar\[key\]/)
+  assert.match(sheet, /addEventListener\('afterprint', finish\)/)
+  const css = read('src', 'index.css')
+  assert.match(css, /html:has\(\.receivable-statement-sheet\) body > :not\(\.receivable-statement-sheet\)/)
+  const account = read('src', 'screens', 'receivables', 'ReceivableAccountScreen.tsx')
+  assert.match(account, /onAction\(\{ kind: 'statement' \}\)/)
+  assert.match(account, /<ReceivableStatementDialog/)
 })
 
 test('the copy: Arabic and English together, plain alif, his words', () => {

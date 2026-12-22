@@ -818,6 +818,20 @@ textarea::placeholder {
 }
 /* ===== installments: installment print sheet — end ===== */
 
+/* ===== receivables: receivable statement sheet — start =====
+   «كشف حساب» (2026-12-22) prints from the client + project page as the
+   installment sheet does: while mounted (portaled to body, hidden on screen)
+   it is the only child of body that prints. */
+@media print {
+  html:has(.receivable-statement-sheet) body > :not(.receivable-statement-sheet) {
+    display: none !important;
+  }
+  .receivable-statement-sheet {
+    display: block !important;
+  }
+}
+/* ===== receivables: receivable statement sheet — end ===== */
+
 /* Inquiry page background (owner 2026-10-27: «تقدر تسوي gradient للخلفية
    حق الصفحة؟»): the one gradient of the page, behind everything; the cards
    on it stay flat. In use: the two glows at the top corners, blue on the

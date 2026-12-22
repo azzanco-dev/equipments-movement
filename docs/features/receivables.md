@@ -7,7 +7,7 @@ Current state. The rules for every task are in `AGENTS.md`. A new decision is wr
 - What each client owes the company, per client and then per project: the program's own sales invoices («فواتير المبيعات») with their totals, invoices of the accounting program typed by hand («فاتورة سابقة»), and an opening balance («رصيد افتتاحي»); a payment («تسجيل سداد») is one received amount spread over several invoices.
 - Drawn and approved in Figma (file `h8ZAUlsIzInbEiAURqdmcM`, page «مديونيات العملاء» `569:20328`, 2026-12-20 .. 22); the build began on 2026-12-22 on the owner's word «طيب خلي جلسة المديونيات ترفع شغل المديونيات على اللوكل», the drawing as it stands that day being the reference.
 - Stage 1 (database): migrations 0276 (tables, rules, writers, keys, role, bucket) and 0277 (readers), APPLIED on production on 2026-12-22 (owner «جرب وطبق على اللوكل», then «حلو طبق وخلي الشاشات لوكل»).
-- Stages 2 (the screens that read) and 3 (the dialogs that write and the files) are built and committed LOCALLY: the page with its three tabs, the client + project page, «اضافة فاتورة سابقة», «رصيد افتتاحي», «تسجيل سداد» over several invoices and «الغاء السداد». Nothing of the screens is pushed until the owner says («خلي الشاشات لوكل»). One piece may go up before the rest if he agrees: the roles page's group label (commit `9476f3b5`), since the live roles page shows the raw key `receivables`.
+- Stages 2 (the screens that read), 3 (the dialogs that write and the files) and 4 (the statement sheet) are built and committed LOCALLY: the page with its three tabs, the client + project page, «اضافة فاتورة سابقة», «رصيد افتتاحي», «تسجيل سداد» over several invoices, «الغاء السداد» and «كشف حساب». Nothing of the screens is pushed until the owner says («خلي الشاشات لوكل»). One piece may go up before the rest if he agrees: the roles page's group label (commit `9476f3b5`), since the live roles page shows the raw key `receivables`.
 - Keys `receivables.view`, `receivables.payments`, `receivables.manage`; the new role «مسؤول التحصيل» (`collector`).
 
 ## Owner rules in force
@@ -135,22 +135,27 @@ All security_invoker / SECURITY INVOKER: the 0276 RLS decides the rows.
 - Code: the writers and file functions in `src/lib/receivablesData.ts` (only there: no screen calls `supabase`), the pure rules (amount parsing, the spread, the months, the file path) in `src/lib/receivables.ts`, the shared pickers in `src/components/receivables/dialogParts.tsx`.
 - Not seen with a signed-in account (checked only on a temporary page with sample rows): the payment table with real open items, the client and project searches, the uploads and every save.
 
+### Built (stage 4, «كشف حساب»)
+
+- The button «كشف حساب» on the client + project page (every reader: `receivables.view`), also on a «بدون مشروع» line (the lead's reading: its own statement, like a project). Its dialog (`ReceivableStatementDialog`) asks the period «من تاريخ» / «الى تاريخ», both without a star (empty = the whole account; the start after the end is refused), reads `receivable_statement` and prints.
+- The sheet (`ReceivableStatementSheet`, Figma `576:35489` and `589:32904`): a clone of the approved installments sheet — Arabic only, A4, the brand colours, «كشف حساب» with the logo; one line of facts (العميل, المشروع, الفترة, تاريخ الكشف); the ledger التاريخ · البيان · المرجع · شهر الاعمال · مدين · دائن · الرصيد, opened by «رصيد اول الفترة» (what was owed before the start; 0 without one) and closed by «المجموع»; «البيان» reads فاتورة / فاتورة مبيعات / فاتورة · رصيد افتتاحي / رصيد افتتاحي · غير مفصل / سداد · method (green), «المرجع» the invoice (a payment shows the invoice it covered, «من الرصيد» for the unlisted part); under it the ages of what is open TODAY (from the page's items; past 30 days in red) and the amber box «الرصيد المستحق» = the closing balance; the electronic-issue line. Printed like that sheet: portaled to body, hidden on screen, the only thing printed (`src/index.css`, «receivable statement sheet»), unmounted on `afterprint`; the PDF name «كشف حساب - client - project - date».
+- Not seen with a signed-in account: the statement read on real data (checked on a temporary page with the drawing's sample, which ends at 316,900.00 as drawn).
+
 ### To build
 
-- Stage 4: the statement sheet («كشف حساب»).
 - Stage 5: Excel import of old invoices, only if the owner asks.
 
 ## Tests
 
 - `tests/receivables0276.test.cjs`, `tests/receivables0277.test.cjs` (source checks).
 - `tests/receivablesRolesLabel.test.cjs` (the roles page's group label).
-- `tests/receivablesScreens.test.cjs` (stages 2 and 3: the lib's rules run — routes, status, bands, the amount parsing, the spread oldest first, the months, the file path — the reads, the list configs against the 0277 views, every 0276 token mapped, the writers' parameter names against 0276, the keys on the buttons, his field rules, the wiring, the look, the copy). The sidebar and landing tests (`sidebarInvoices`, `sidebarClientsUsers`, `wave23Shell`) list the new item.
+- `tests/receivablesScreens.test.cjs` (stages 2 to 4: the lib's rules run — routes, status, bands, the amount parsing, the spread oldest first, the months, the file path — the reads, the list configs against the 0277 views, every 0276 token mapped, the writers' parameter names against 0276, the keys on the buttons, his field rules, the statement's rows, totals and print wiring against 0277, the wiring, the look, the copy). The sidebar and landing tests (`sidebarInvoices`, `sidebarClientsUsers`, `wave23Shell`) list the new item.
 - 0276 and 0277 are in `KNOWN_LATER` of `tests/movementEditMovesPo0238.test.cjs`.
 
 ## Rollout order
 
 1. 0276, then 0277: applied 2026-12-22.
-2. Then the screens of stages 2 and 3 and later (local until the owner says), the sales invoice screens' two messages with them.
+2. Then the screens of stages 2 to 4 and later (local until the owner says), the sales invoice screens' two messages with them.
 
 ## Not built, deferred
 

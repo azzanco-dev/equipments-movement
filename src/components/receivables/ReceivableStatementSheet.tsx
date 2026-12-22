@@ -1,0 +1,315 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { Price } from '@/components/purchasing/Price'
+import { translations, type TranslationKey } from '@/i18n/translations'
+import { COMPANY_PROFILE } from '@/lib/companyProfile'
+import { formatDate } from '@/lib/dateFormat'
+import { printIssuedAtLabel, quotationPageCss } from '@/lib/quotationPrint'
+import {
+  amountOf,
+  RECEIVABLE_AGE_BAND_LABEL,
+  RECEIVABLE_AGE_BANDS,
+  statementFileName,
+  statementReference,
+  statementRowLabel,
+  statementTotals,
+  type ReceivableAgeBand,
+  type ReceivableStatementRow,
+} from '@/lib/receivables'
+import { invoiceMonthsRange } from '@/lib/salesInvoices'
+import { saudiDateKey } from '@/lib/saudiTime'
+
+/** If the browser never reports the dialog closed, the sheet leaves anyway. */
+const AFTERPRINT_FALLBACK_MS = 120_000
+
+/** The sheet is Arabic only, as the installments sheet it is cloned from. */
+const ar = (key: TranslationKey) => translations.ar[key]
+
+const BRAND = 'text-[var(--brand-charcoal)]'
+const CELL = 'border px-1.5 py-[3px] align-middle'
+const HEAD = `${CELL} border-[var(--brand-charcoal)] bg-[var(--brand-charcoal)] font-medium text-bg`
+const TABLE =
+  'w-full table-fixed border-collapse border-t-[3px] border-t-[var(--brand-amber)]'
+const AMBER_TINT = 'bg-[color-mix(in_srgb,var(--brand-amber)_16%,transparent)]'
+
+function Fact({ label, children }: { label: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex gap-1.5">
+      <dt className="shrink-0 text-muted">{label}:</dt>
+      <dd className="m-0 font-medium">{children}</dd>
+    </div>
+  )
+}
+
+/** An amount with the riyal sign at its left; a zero shows as a dash. */
+function Amount({
+  value,
+  dashZero = false,
+}: {
+  value: number | string | null
+  dashZero?: boolean
+}) {
+  if (dashZero && amountOf(value) === 0)
+    return <span className="text-muted">—</span>
+  return (
+    <span dir="rtl" className="inline-block whitespace-nowrap">
+      <Price value={value} />
+    </span>
+  )
+}
+
+export interface ReceivableStatementSheetProps {
+  client: string
+  /** The project's name, or «بدون مشروع». */
+  project: string
+  from: string | null
+  to: string | null
+  rows: readonly ReceivableStatementRow[]
+  /** The ages of what is open today (the page's own figures). */
+  bands: Readonly<Record<ReceivableAgeBand, number>>
+  /** The print dialog closed (or never opened): the sheet is unmounted. */
+  onDone: () => void
+}
+
+/**
+ * «كشف حساب» of a client + project (Figma `576:35489`, and `589:32904` with
+ * an opening balance): a clone of the approved installments sheet — the
+ * title and the logo, one line of facts (client, project, period, date),
+ * the ledger التاريخ · البيان · المرجع · شهر الاعمال · مدين · دائن · الرصيد
+ * opened by «رصيد اول الفترة» and closed by the totals, then the ages of
+ * what is open and «الرصيد المستحق», and the electronic-issue line. It
+ * prints the way that sheet does: portaled to `document.body` only while
+ * printing, hidden on screen and the only thing printed (`src/index.css`,
+ * «receivable statement sheet»), unmounted on `afterprint`.
+ */
+export function ReceivableStatementSheet({
+  client,
+  project,
+  from,
+  to,
+  rows,
+  bands,
+  onDone,
+}: ReceivableStatementSheetProps) {
+  const logoRef = useRef<HTMLImageElement>(null)
+  const [logoSettled, setLogoSettled] = useState(false)
+  const printed = useRef(false)
+  const doneRef = useRef(onDone)
+  doneRef.current = onDone
+  const [issuedAt] = useState(() => printIssuedAtLabel(new Date()))
+  const [today] = useState(() => saudiDateKey())
+  const title = ar('rcvStatementTitle')
+  const fileName = statementFileName(title, client, project, formatDate(today))
+
+  useEffect(() => {
+    // Once per mount: the ref survives React's development double-mount.
+    if (printed.current) return
+    if (!logoSettled && !logoRef.current?.complete) return
+    printed.current = true
+    const previousTitle = document.title
+    let finished = false
+    const finish = () => {
+      if (finished) return
+      finished = true
+      window.removeEventListener('afterprint', finish)
+      window.clearTimeout(fallback)
+      document.title = previousTitle
+      doneRef.current()
+    }
+    const fallback = window.setTimeout(finish, AFTERPRINT_FALLBACK_MS)
+    window.addEventListener('afterprint', finish)
+    // The suggested PDF file name.
+    document.title = fileName
+    const fontsReady =
+      typeof document.fonts?.ready?.then === 'function'
+        ? document.fonts.ready
+        : Promise.resolve()
+    void fontsReady.then(() =>
+      window.requestAnimationFrame(() => window.print()),
+    )
+    // No cleanup on purpose: once the print started, the listener and the
+    // fallback belong to it.
+  }, [logoSettled, fileName])
+
+  const totals = statementTotals(rows)
+  const period =
+    from || to
+      ? `${from ? formatDate(from) : '…'} - ${to ? formatDate(to) : formatDate(today)}`
+      : ar('rcvStatementAllPeriod')
+
+  return createPortal(
+    <div
+      className="receivable-statement-sheet print-export hidden bg-bg text-fg [-webkit-print-color-adjust:exact] [print-color-adjust:exact]"
+      dir="rtl"
+      lang="ar"
+      aria-hidden="true"
+    >
+      <style>{quotationPageCss(issuedAt, 'ar')}</style>
+      <div className="mx-auto max-w-[210mm] px-[10mm] pb-[2mm] pt-[10mm] text-[11.5px] leading-[16px] [-webkit-box-decoration-break:clone] [box-decoration-break:clone]">
+        {/* 1. The title and the logo. */}
+        <header className="mb-[10px] flex items-start justify-between gap-4">
+          <div className="flex flex-col items-start">
+            <h1 className={`text-[27px] font-bold leading-[34px] ${BRAND}`}>
+              {title}
+            </h1>
+            <span
+              aria-hidden="true"
+              className="my-1 block h-1 w-12 rounded-sm bg-[var(--brand-amber)]"
+            />
+          </div>
+          <img
+            ref={logoRef}
+            onLoad={() => setLogoSettled(true)}
+            onError={() => setLogoSettled(true)}
+            src="/azzanco-logo-full.png"
+            alt=""
+            className="h-[15mm] w-auto object-contain"
+          />
+        </header>
+
+        {/* 2. The account on one line. */}
+        <dl className="m-0 mb-[10px] flex flex-wrap gap-x-6 gap-y-0.5 text-[10.5px] leading-[15px]">
+          <Fact label={ar('rcvClient')}>{client}</Fact>
+          <Fact label={ar('rcvProject')}>{project}</Fact>
+          <Fact label={ar('rcvStatementPeriod')}>
+            <bdi dir="ltr">{period}</bdi>
+          </Fact>
+          <Fact label={ar('rcvStatementDate')}>
+            <bdi dir="ltr">{formatDate(today)}</bdi>
+          </Fact>
+        </dl>
+
+        {/* 3. The ledger. */}
+        <table className={`${TABLE} text-[11px] leading-[14px]`}>
+          <colgroup>
+            <col style={{ width: '11%' }} />
+            <col />
+            <col style={{ width: '15%' }} />
+            <col style={{ width: '12%' }} />
+            <col style={{ width: '13%' }} />
+            <col style={{ width: '13%' }} />
+            <col style={{ width: '14%' }} />
+          </colgroup>
+          <thead className="[display:table-header-group]">
+            <tr>
+              {(
+                [
+                  'rcvDate',
+                  'rcvStatementDescription',
+                  'rcvStatementReference',
+                  'rcvWorkMonth',
+                  'rcvStatementDebit',
+                  'rcvStatementCredit',
+                  'rcvStatementBalance',
+                ] as const
+              ).map((key) => (
+                <th key={key} scope="col" className={`${HEAD} text-start`}>
+                  {ar(key)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, index) => {
+              const opening = row.row_kind === 'opening'
+              const payment = row.row_kind === 'payment'
+              return (
+                <tr
+                  key={`${row.seq}-${row.item_id ?? ''}-${row.payment_id ?? ''}`}
+                  className={`break-inside-avoid ${
+                    opening ? 'bg-surface-hover font-bold' : index % 2 ? 'bg-surface' : ''
+                  }`}
+                >
+                  <td className={CELL}>
+                    {row.row_date ? (
+                      <bdi dir="ltr">{formatDate(row.row_date)}</bdi>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
+                  <td className={`${CELL} break-words ${payment ? 'text-success' : ''}`}>
+                    {statementRowLabel(row, ar)}
+                  </td>
+                  <td className={`${CELL} break-words`}>
+                    <bdi dir="auto">{statementReference(row, ar) || '—'}</bdi>
+                  </td>
+                  <td className={`${CELL} break-words`}>
+                    {row.work_month_from
+                      ? invoiceMonthsRange(row.work_month_from, row.work_month_to, 'ar')
+                      : '—'}
+                  </td>
+                  <td className={CELL}>
+                    {opening ? '' : <Amount value={row.debit} dashZero />}
+                  </td>
+                  <td className={`${CELL} ${payment ? 'text-success' : ''}`}>
+                    {opening ? '' : <Amount value={row.credit} dashZero />}
+                  </td>
+                  <td className={`${CELL} font-medium`}>
+                    <Amount value={row.balance} />
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+          <tfoot className="[display:table-row-group]">
+            <tr className="break-inside-avoid bg-surface-hover font-bold">
+              <th scope="row" colSpan={4} className={`${CELL} text-start`}>
+                {ar('rcvStatementTotals')}
+              </th>
+              <td className={CELL}>
+                <Amount value={totals.debit} />
+              </td>
+              <td className={`${CELL} text-success`}>
+                <Amount value={totals.credit} />
+              </td>
+              <td className={CELL}>
+                <Amount value={totals.closing} />
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+
+        {/* 4. The ages of what is open, and what is due. */}
+        <div className="mt-1.5 flex break-inside-avoid items-stretch justify-between gap-3">
+          <dl className="m-0 flex min-w-0 gap-5 rounded-md border px-3 py-1.5">
+            {RECEIVABLE_AGE_BANDS.map((band) => (
+              <div key={band}>
+                <dt className="text-[10.5px] text-muted">
+                  {ar(RECEIVABLE_AGE_BAND_LABEL[band])}
+                </dt>
+                <dd
+                  className={`m-0 text-[12px] font-bold ${
+                    band !== '0_30' && bands[band] > 0 ? 'text-danger' : ''
+                  }`}
+                >
+                  <Amount value={bands[band]} dashZero />
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <div
+            className={`shrink-0 rounded-md border-[1.5px] border-[var(--brand-amber)] px-3 py-1.5 text-end ${AMBER_TINT}`}
+          >
+            <p className="text-[10.5px] font-medium text-muted">
+              {ar('rcvStatementDue')}
+            </p>
+            <p className={`text-[19px] font-bold leading-[26px] ${BRAND}`}>
+              <Amount value={totals.closing} />
+            </p>
+          </div>
+        </div>
+
+        {/* 5. The electronic-issue line closes the sheet. */}
+        <footer className="mt-[10px] break-inside-avoid border-t pt-1.5 text-[9.5px] leading-[13px] text-muted">
+          <p className="text-start">
+            {ar('quotationPrintElectronic').replace(
+              '{company}',
+              COMPANY_PROFILE.nameAr,
+            )}
+          </p>
+        </footer>
+      </div>
+    </div>,
+    document.body,
+  )
+}
