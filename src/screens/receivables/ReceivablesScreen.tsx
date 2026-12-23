@@ -197,7 +197,11 @@ function ReceivablesScreenInner() {
           )}
         </TabsContent>
         <TabsContent value="payments" className="mt-0">
-          <ReceivablesPaymentsTab version={version} />
+          <ReceivablesPaymentsTab
+            version={version}
+            canPay={canPay}
+            onSaved={saved}
+          />
         </TabsContent>
       </Tabs>
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Button, Dialog, Field, Textarea } from '@/components/ui'
+import { Button, ConfirmDialog, Dialog, Field, Textarea } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
 import { formatDate } from '@/lib/dateFormat'
@@ -14,7 +14,10 @@ import {
   RECEIVABLE_REASON_MAX,
   receivableErrorMessage,
 } from '@/lib/receivables'
-import { voidReceivablePayment } from '@/lib/receivablesData'
+import {
+  deleteReceivablePayment,
+  voidReceivablePayment,
+} from '@/lib/receivablesData'
 import { formatAmount } from './parts'
 import { DialogMessage } from './dialogParts'
 
@@ -25,9 +28,72 @@ export interface VoidTarget {
   paidOn: string
 }
 
+/** The payment «حذف السداد» names: its amount and client. */
+export interface DeletePaymentTarget {
+  paymentId: string
+  amount: number | string
+  client: string
+}
+
+/**
+ * «حذف السداد» (`receivables.payments`, 0284, 2026-12-23 «حذف سداد وتعديل
+ * سداد»): the payment and its shares go for good
+ * (`delete_receivable_payment`), its invoices get the amount back as
+ * remaining, the log keeps the deletion, and its file is removed after.
+ */
+export function DeleteReceivablePaymentDialog({
+  target,
+  onOpenChange,
+  onDeleted,
+}: {
+  target: DeletePaymentTarget | null
+  onOpenChange: (open: boolean) => void
+  onDeleted: () => void
+}) {
+  const { t } = useI18n()
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<TranslationKey | null>(null)
+  const open = target !== null
+  useEffect(() => {
+    if (open) {
+      setBusy(false)
+      setMessage(null)
+    }
+  }, [open])
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && busy) return
+        onOpenChange(next)
+      }}
+      tone="danger"
+      title={t('rcvDeletePaymentTitle')
+        .replace('{amount}', formatAmount(amountOf(target?.amount)))
+        .replace('{client}', target?.client ?? '')}
+      description={message ? t(message) : t('rcvDeletePaymentBody')}
+      confirmLabel={t('rcvDeletePaymentAction')}
+      cancelLabel={t('cancel')}
+      loading={busy}
+      onConfirm={async () => {
+        if (!target || busy) return
+        setBusy(true)
+        const result = await deleteReceivablePayment(target.paymentId)
+        setBusy(false)
+        if (result.error) {
+          setMessage(receivableErrorMessage(result.error, 'rcvErrDeleteFailed'))
+          return
+        }
+        onDeleted()
+      }}
+    />
+  )
+}
+
 /**
  * «الغاء السداد» (`receivables.payments`): a payment is voided with a
- * reason, never deleted (`void_receivable_payment`). Its shares stop
+ * reason; the row stays (`void_receivable_payment`). «حذف السداد» above
+ * removes one instead (0284). Its shares stop
  * counting on every invoice it was spread over; the line stays, struck,
  * with the reason.
  */

@@ -35,17 +35,23 @@ import {
   RECEIVABLE_NOTE_MAX,
   RECEIVABLE_REFERENCE_MAX,
   receivableErrorField,
+  receivableErrorItem,
   receivableErrorMessage,
   receivableFileError,
   round2,
+  withOwnShares,
   type ReceivableItemRow,
+  type ReceivablePaymentListRow,
   type ReceivablePaymentMethod,
   type ReceivableProjectRow,
 } from '@/lib/receivables'
 import {
+  clearReceivableFile,
   fetchReceivableOpenItems,
+  fetchReceivablePayment,
   fetchReceivableProjects,
   recordReceivablePayment,
+  updateReceivablePayment,
   uploadReceivableFile,
 } from '@/lib/receivablesData'
 import { saudiDateKey } from '@/lib/saudiTime'
@@ -55,7 +61,7 @@ import {
   ReceivableClientSelect,
   type NamedPick,
 } from './dialogParts'
-import { projectName } from './parts'
+import { clientName, projectName } from './parts'
 
 interface Values {
   company_id: string
@@ -98,12 +104,20 @@ const NO_PROJECT_LINE = 'none'
  * main page the client and his line are picked first; from the client +
  * project page they are fixed. Saved through `record_receivable_payment`;
  * the file is uploaded after.
+ *
+ * «تعديل السداد» (0284, 2026-12-23, «حذف سداد وتعديل سداد»): the same
+ * dialog opened on a posted payment (`paymentId`): its client + project
+ * stay, its fields, items and shares are filled in, and each item offers
+ * its remaining plus this payment's own share on it. Saved through
+ * `update_receivable_payment`; a new file replaces the stored one, a
+ * removed one is cleared.
  */
 export function ReceivablePaymentDialog({
   open,
   onOpenChange,
   fixed,
   preselect,
+  paymentId = null,
   onSaved,
 }: {
   open: boolean
@@ -112,6 +126,8 @@ export function ReceivablePaymentDialog({
   fixed?: { client: NamedPick; projectId: string | null; projectLabel: string } | null
   /** An item to pay («تسديد» on its card): the only one picked at first. */
   preselect?: string | null
+  /** «تعديل السداد»: the posted payment to change. */
+  paymentId?: string | null
   onSaved: (message: TranslationKey) => void
 }) {
   const { t, lang } = useI18n()
@@ -131,7 +147,11 @@ export function ReceivablePaymentDialog({
   const [errors, setErrors] = useState<FieldErrors<Values>>({})
   const [message, setMessage] = useState<TranslationKey | null>(null)
   const [saving, setSaving] = useState(false)
+  /** «تعديل السداد»: the payment as stored, and its file taken off. */
+  const [editing, setEditing] = useState<ReceivablePaymentListRow | null>(null)
+  const [storedCleared, setStoredCleared] = useState(false)
   const ticket = useRef(0)
+  const isEdit = Boolean(paymentId)
 
   const projectOfAccount = (value: string): string | null =>
     value === NO_PROJECT_LINE ? null : value
@@ -157,6 +177,61 @@ export function ReceivablePaymentDialog({
       setPicked(start)
       setShares({})
       setSharesTouched(false)
+      setShareErrors({})
+    } catch {
+      if (mine === ticket.current) setLoadError(true)
+    }
+    if (mine === ticket.current) setLoading(false)
+  }
+
+  /** «تعديل السداد»: the payment, then its line's open items and the ones
+   *  it covers, each offering its remaining plus this payment's share. */
+  const loadPayment = async (id: string) => {
+    const mine = (ticket.current += 1)
+    setLoading(true)
+    setLoadError(false)
+    setItems(null)
+    try {
+      const payment = await fetchReceivablePayment(id)
+      if (mine !== ticket.current) return
+      if (!payment || payment.status !== 'posted') {
+        setMessage(payment ? 'rcvErrAlreadyVoided' : 'rcvErrNotFound')
+        setLoading(false)
+        return
+      }
+      const own = (payment.shares ?? []).map((share) => ({
+        item_id: share.item_id,
+        amount: share.amount,
+      }))
+      const rows = withOwnShares(
+        await fetchReceivableOpenItems(
+          payment.company_id,
+          payment.project_id,
+          own.map((share) => share.item_id),
+        ),
+        own,
+      )
+      if (mine !== ticket.current) return
+      setEditing(payment)
+      setAccount(payment.project_id ?? NO_PROJECT_LINE)
+      setValues({
+        company_id: payment.company_id,
+        amount: amountText(amountOf(payment.amount)),
+        paid_on: payment.paid_on,
+        method: payment.method,
+        reference: payment.reference ?? '',
+        note: payment.note ?? '',
+      })
+      setItems(rows)
+      const ownIds = new Set(own.map((share) => share.item_id))
+      setPicked(rows.filter((row) => ownIds.has(row.id)).map((row) => row.id))
+      setShares(
+        Object.fromEntries(
+          own.map((share) => [share.item_id, amountText(amountOf(share.amount))]),
+        ),
+      )
+      // His shares stay as typed: no spread oldest first over them.
+      setSharesTouched(true)
       setShareErrors({})
     } catch {
       if (mine === ticket.current) setLoadError(true)
@@ -214,7 +289,10 @@ export function ReceivablePaymentDialog({
     setSaving(false)
     setLoading(false)
     setLoadError(false)
-    if (fixed?.client)
+    setEditing(null)
+    setStoredCleared(false)
+    if (paymentId) void loadPayment(paymentId)
+    else if (fixed?.client)
       void loadItems(fixed.client.value, fixed.projectId, preselect ?? null)
     // The dialog fills once per opening.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -299,6 +377,44 @@ export function ReceivablePaymentDialog({
     }
 
     setSaving(true)
+    if (editing) {
+      const updated = await updateReceivablePayment({
+        paymentId: editing.id,
+        amount,
+        paidOn: values.paid_on,
+        method: values.method as ReceivablePaymentMethod,
+        reference: values.reference.trim() || null,
+        note: values.note.trim() || null,
+        allocations,
+      })
+      if (updated.error) {
+        setSaving(false)
+        const field = receivableErrorField(updated.error, FIELD_OF_TOKEN)
+        const key = receivableErrorMessage(updated.error)
+        const itemId = receivableErrorItem(updated.error)
+        if (field) {
+          setErrors({ [field]: key })
+          requestAnimationFrame(() => focusFieldControl(`rcv-payment-${field}`))
+        } else if (itemId && picked.includes(itemId))
+          setShareErrors({ [itemId]: key })
+        else setMessage(key)
+        return
+      }
+      try {
+        if (file) await uploadReceivableFile('payment', editing.id, file)
+        else if (storedCleared && editing.file_path) {
+          const cleared = await clearReceivableFile('payment', editing.id)
+          if (cleared.error) throw cleared.error
+        }
+      } catch {
+        setSaving(false)
+        onSaved('rcvPaymentSavedFileFailed')
+        return
+      }
+      setSaving(false)
+      onSaved('rcvPaymentSaved')
+      return
+    }
     const result = await recordReceivablePayment({
       companyId: values.company_id,
       projectId: projectOfAccount(account),
@@ -346,11 +462,13 @@ export function ReceivablePaymentDialog({
         if (!next && saving) return
         onOpenChange(next)
       }}
-      title={t('rcvPaymentTitle')}
+      title={isEdit ? t('rcvEditPaymentTitle') : t('rcvPaymentTitle')}
       description={
-        fixed?.client
-          ? `${fixed.client.label} · ${fixed.projectLabel}`
-          : undefined
+        editing
+          ? `${clientName(lang, editing)} · ${projectName(lang, t, editing)}`
+          : fixed?.client
+            ? `${fixed.client.label} · ${fixed.projectLabel}`
+            : undefined
       }
       size="lg"
       footer={
@@ -365,17 +483,17 @@ export function ReceivablePaymentDialog({
           <Button
             variant="primary"
             loading={saving}
-            disabled={loading || !items}
+            disabled={loading || !items || (isEdit && !editing)}
             onClick={() => void save()}
           >
-            {t('rcvRecordPayment')}
+            {isEdit ? t('save') : t('rcvRecordPayment')}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
         <DialogMessage message={message} />
-        {!fixed && (
+        {!fixed && !isEdit && (
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t('rcvClient')} required {...control('company_id')}>
               {(props) => (
@@ -485,6 +603,11 @@ export function ReceivablePaymentDialog({
               <SalesInvoiceFileField
                 id={props.id}
                 file={file}
+                stored={
+                  editing?.file_name && !storedCleared
+                    ? { name: editing.file_name, size: editing.file_size ?? null }
+                    : null
+                }
                 invalid={props.invalid}
                 disabled={busy}
                 onPick={(next) => {
@@ -492,7 +615,9 @@ export function ReceivablePaymentDialog({
                   setFileError(receivableFileError(next))
                 }}
                 onRemove={() => {
-                  setFile(null)
+                  // A picked file goes first; then the stored one.
+                  if (file) setFile(null)
+                  else if (editing?.file_name) setStoredCleared(true)
                   setFileError(null)
                 }}
               />

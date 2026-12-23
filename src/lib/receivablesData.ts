@@ -93,6 +93,20 @@ export async function fetchReceivableItemPage(
 const PAYMENT_SELECT =
   'id,company_id,company_name_ar,company_name_en,project_id,project_name_ar,project_name_en,amount,paid_on,method,reference,note,status,void_reason,file_path,file_name,created_by_name,created_at,shares'
 
+/** One payment of `receivable_payment_list` with its shares («تعديل
+ *  السداد»); null when it is gone. Throws on a failed query. */
+export async function fetchReceivablePayment(
+  paymentId: string,
+): Promise<ReceivablePaymentListRow | null> {
+  const { data, error } = await supabase
+    .from('receivable_payment_list')
+    .select(`${PAYMENT_SELECT},file_size`)
+    .eq('id', paymentId)
+    .maybeSingle()
+  if (error) throw error
+  return (data as unknown as ReceivablePaymentListRow | null) ?? null
+}
+
 /** «السدادات»: one page of `receivable_payment_list`, searched, filtered,
  *  sorted and paged in the database. Throws on a failed query. */
 export async function fetchReceivablePaymentPage(
@@ -261,7 +275,7 @@ export async function fetchReceivableAllocations(
   let request = supabase
     .from('receivable_allocation_list')
     .select(
-      'id, item_id, payment_id, amount, paid_on, method, reference, status, void_reason, file_path, file_name',
+      'id, item_id, payment_id, amount, payment_amount, paid_on, method, reference, status, void_reason, file_path, file_name',
     )
     .in('item_id', [...itemIds])
     .order('paid_on', { ascending: true })
@@ -430,12 +444,18 @@ export function mergeProjectMatches(
 export async function fetchReceivableOpenItems(
   companyId: string,
   projectId: string | null,
+  /** «تعديل السداد»: the items the payment covers, open or not. */
+  alsoIds: readonly string[] = [],
 ): Promise<ReceivableItemRow[]> {
   let request = supabase
     .from('receivable_item_list')
     .select(ITEM_SELECT)
     .eq('company_id', companyId)
-    .eq('is_open', true)
+  request =
+    alsoIds.length > 0
+      ? request.or(`is_open.eq.true,id.in.(${alsoIds.join(',')})`)
+      : request.eq('is_open', true)
+  request = request
     .order('issue_date', { ascending: true })
     .order('created_at', { ascending: true })
     .order('id', { ascending: true })
@@ -621,7 +641,44 @@ export async function recordReceivablePayment(input: {
   )
 }
 
-/** `void_receivable_payment`: voided with a reason, never deleted. */
+/** `update_receivable_payment` (0284): a posted payment's fields and
+ *  spread; `data` is false when nothing changed (nothing was written). */
+export async function updateReceivablePayment(input: {
+  paymentId: string
+  amount: number
+  paidOn: string
+  method: ReceivablePaymentMethod
+  reference: string | null
+  note: string | null
+  allocations: readonly { item_id: string; amount: number }[]
+}): Promise<RpcResult<boolean>> {
+  return asResult<boolean>(
+    await supabase.rpc('update_receivable_payment', {
+      p_payment_id: input.paymentId,
+      p_amount: input.amount,
+      p_paid_on: input.paidOn,
+      p_method: input.method,
+      p_reference: input.reference,
+      p_note: input.note,
+      p_allocations: input.allocations,
+    }),
+  )
+}
+
+/** `delete_receivable_payment` (0284): the payment and its shares go for
+ *  good (the log keeps the deletion); then its file's object is removed. */
+export async function deleteReceivablePayment(
+  paymentId: string,
+): Promise<RpcResult<null>> {
+  const result = asResult<string | null>(
+    await supabase.rpc('delete_receivable_payment', { p_payment_id: paymentId }),
+  )
+  if (result.error) return result
+  await removeReceivableObject(result.data)
+  return { data: null, error: null }
+}
+
+/** `void_receivable_payment`: voided with a reason; the row stays. */
 export async function voidReceivablePayment(
   paymentId: string,
   reason: string,

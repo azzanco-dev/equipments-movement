@@ -253,6 +253,8 @@ export interface ReceivableAllocationRow {
   item_id: string
   payment_id: string
   amount: number | string
+  /** The whole payment's amount (the share is `amount`). */
+  payment_amount: number | string
   paid_on: string
   method: ReceivablePaymentMethod
   reference: string | null
@@ -291,9 +293,30 @@ export interface ReceivablePaymentListRow {
   void_reason: string | null
   file_path: string | null
   file_name: string | null
+  /** Read by «تعديل السداد» only. */
+  file_size?: number | null
   created_by_name: string | null
   created_at: string
   shares: ReceivablePaymentShare[] | null
+}
+
+/**
+ * «تعديل السداد»: what each item can take from the payment being edited —
+ * its remaining plus the payment's own share on it (0284 gives that share
+ * back while it checks). The items keep their order.
+ */
+export function withOwnShares<Item extends { id: string; remaining: number | string }>(
+  items: readonly Item[],
+  shares: readonly { item_id: string; amount: number | string }[],
+): Item[] {
+  const own = new Map<string, number>()
+  for (const share of shares)
+    own.set(share.item_id, (own.get(share.item_id) ?? 0) + amountOf(share.amount))
+  return items.map((item) =>
+    own.has(item.id)
+      ? { ...item, remaining: round2(amountOf(item.remaining) + (own.get(item.id) ?? 0)) }
+      : item,
+  )
 }
 
 /** Up to this many invoice numbers are named on a payment's row. */
@@ -339,6 +362,8 @@ export type ReceivableEventType =
   | 'balance_deleted'
   | 'payment_recorded'
   | 'payment_voided'
+  | 'payment_updated'
+  | 'payment_deleted'
 
 /** 0277 `receivable_event_list`. */
 export interface ReceivableEventRow {
@@ -742,6 +767,14 @@ export function receivableErrorLine(
 ): number | null {
   const found = /\bline=(\d+)\b/.exec(error?.details ?? '')
   return found ? Number(found[1]) : null
+}
+
+/** The item a refusal of «تعديل السداد» names (0284: `DETAIL 'item=<id>'`). */
+export function receivableErrorItem(
+  error: { details?: string | null } | null,
+): string | null {
+  const found = /\bitem=([0-9a-f-]{36})\b/i.exec(error?.details ?? '')
+  return found ? found[1] : null
 }
 
 /** «رصيد افتتاحي للشركة» (0282): at most this many lines in one save. */
