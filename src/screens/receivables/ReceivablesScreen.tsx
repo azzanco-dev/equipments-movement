@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import {
+  Banknote,
   FilePlus2,
   FileText,
   LayoutDashboard,
@@ -14,6 +15,7 @@ import { ReceivablePaymentDialog } from '@/components/receivables/ReceivablePaym
 import { ReceivablesClientsTab } from '@/components/receivables/ReceivablesClientsTab'
 import { ReceivablesInvoicesTab } from '@/components/receivables/ReceivablesInvoicesTab'
 import { ReceivablesOverviewTab } from '@/components/receivables/ReceivablesOverviewTab'
+import { ReceivablesPaymentsTab } from '@/components/receivables/ReceivablesPaymentsTab'
 import { clientName, projectName } from '@/components/receivables/parts'
 import { useReceivablesUrl } from '@/components/receivables/useReceivablesUrl'
 import {
@@ -41,8 +43,8 @@ import { fetchReceivablesBoard } from '@/lib/receivablesData'
 /**
  * «مديونيات العملاء» (/receivables, migrations 0276 / 0277; the Figma page
  * `569:20328` the owner approved, built on his word of 2026-12-22): ONE page
- * with three tabs — «نظرة عامة» (the default; «لوحة» until 2026-12-23),
- * «الفواتير», «العملاء» — over the 0277 / 0279 readers, gated on
+ * with four tabs — «نظرة عامة» (the default; «لوحة» until 2026-12-23),
+ * «الفواتير», «العملاء», «السدادات» — over the 0277 / 0279 readers, gated on
  * `receivables.view`. The tab and each list's search,
  * filters, sort and page live in the URL, so Back restores them.
  */
@@ -151,6 +153,10 @@ function ReceivablesScreenInner() {
               <Users size={16} aria-hidden="true" />
               {t('rcvTabClients')}
             </TabsTrigger>
+            <TabsTrigger value="payments">
+              <Banknote size={16} aria-hidden="true" />
+              {t('rcvTabPayments')}
+            </TabsTrigger>
           </TabsList>
         </div>
 
@@ -189,6 +195,9 @@ function ReceivablesScreenInner() {
           ) : (
             <ReceivablesClientsTab board={board.data} version={version} />
           )}
+        </TabsContent>
+        <TabsContent value="payments" className="mt-0">
+          <ReceivablesPaymentsTab version={version} />
         </TabsContent>
       </Tabs>
 

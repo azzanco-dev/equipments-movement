@@ -49,6 +49,8 @@ const SCREEN_FILES = [
   ['src', 'screens', 'receivables', 'ReceivableAccountScreen.tsx'],
   // «نظرة عامة» (2026-12-23).
   ['src', 'components', 'receivables', 'overviewParts.tsx'],
+  // «السدادات» (2026-12-23).
+  ['src', 'components', 'receivables', 'ReceivablesPaymentsTab.tsx'],
 ]
 
 /** Stage 3: the dialogs of the writes. */
@@ -196,6 +198,7 @@ test('the reads: the 0277 readers, server-side lists, bounded, failing loudly', 
     "from('receivable_project_list')",
     "from('receivable_allocation_list')",
     "from('receivable_event_list')",
+    "from('receivable_payment_list')",
   ])
     assert.ok(data.includes(reader), reader)
   assert.ok(!data.includes("select('*')"))
@@ -245,10 +248,12 @@ test('the list configs name only columns of the 0277 views', () => {
   for (const [config, view] of [
     ['receivableInvoicesListConfig', 'receivable_item_list'],
     ['receivableClientsListConfig', 'receivable_client_list'],
+    ['receivablePaymentsListConfig', 'receivable_payment_list'],
   ]) {
+    const searchBlock = /searchFields: \[([^\]]*)\]/.exec(block(config))[1]
     const fields = [
       ...block(config).matchAll(/key: '(\w+)'/g),
-      ...block(config).matchAll(/searchFields: \['(\w+)'\]/g),
+      ...searchBlock.matchAll(/'(\w+)'/g),
     ].map((m) => m[1])
     assert.ok(fields.length >= 4, config)
     const body = viewBody(view)
@@ -673,6 +678,74 @@ test('«رصيد افتتاحي»: ONE dialog per company, one call, lines with 
   assert.match(dialog, /void look\(fixed\.client\.value, fixed\.project\)/)
 })
 
+test('«السدادات»: every payment, voided ones marked, the client page on a press', () => {
+  assert.deepEqual([...lib.RECEIVABLES_TABS], ['board', 'invoices', 'clients', 'payments'])
+  assert.equal(lib.readReceivablesTab('payments'), 'payments')
+  assert.equal(lib.RECEIVABLE_PAYMENTS_PREFIX, 'p')
+  const share = (kind, number) => ({ item_id: number ?? 'b', kind, number, issue_date: null, amount: 1 })
+  assert.deepEqual(JSON.parse(JSON.stringify(lib.paymentShareSummary(null))), {
+    invoices: 0,
+    numbers: null,
+    fromBalance: false,
+  })
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(lib.paymentShareSummary([share('old', 'A1'), share('sales', 'S2'), share('balance', null)]))),
+    { invoices: 2, numbers: ['A1', 'S2'], fromBalance: true },
+  )
+  // More than three: the count alone.
+  assert.equal(
+    lib.paymentShareSummary(['1', '2', '3', '4'].map((n) => share('old', n))).numbers,
+    null,
+  )
+  const data = read('src', 'lib', 'receivablesData.ts')
+  const reader = data.slice(
+    data.indexOf('export async function fetchReceivablePaymentPage'),
+    data.indexOf('/** The counts of the chips of «الفواتير»'),
+  )
+  assert.match(reader, /\{ count: 'exact' \}/)
+  assert.match(reader, /\.range\(/)
+  assert.match(reader, /order\('id'/)
+  assert.match(reader, /applyListFilters\(/)
+  // Voided payments are not hidden.
+  assert.doesNotMatch(reader, /status/)
+  const tab = read('src', 'components', 'receivables', 'ReceivablesPaymentsTab.tsx')
+  assert.match(tab, /useDataListState\(\s*receivablePaymentsListConfig,\s*RECEIVABLE_PAYMENTS_PREFIX/)
+  assert.match(tab, /rowHref=\{paymentPath\}/)
+  assert.match(tab, /receivableAccountPath\(row\.company_id, row\.project_id\)/)
+  assert.match(tab, /cellClassName="py-2"/)
+  assert.match(tab, /line-through/)
+  assert.match(tab, /<StoredFileButton/)
+  assert.match(tab, /t\('rcvFromBalance'\)/)
+  const screen = read('src', 'screens', 'receivables', 'ReceivablesScreen.tsx')
+  assert.match(screen, /<TabsTrigger value="payments">/)
+  assert.match(screen, /<ReceivablesPaymentsTab version=\{version\} \/>/)
+})
+
+test('the project search finds every project, the client\'s own first', () => {
+  const data = read('src', 'lib', 'receivablesData.ts')
+  const search = data.slice(
+    data.indexOf('export async function searchReceivableProjects'),
+    data.indexOf('/** The open items of one client + project'),
+  )
+  // The client's links and every project, both searched by the same filter.
+  assert.match(search, /company_projects!inner\(company_id\)/)
+  assert.match(search, /own = own\.or\(filter\)/)
+  assert.match(search, /every = every\.or\(filter\)/)
+  assert.doesNotMatch(search, /rows\.length > 0 \|\| filter/)
+  // The merge (pure): own first, each once, 20 at most.
+  const merge = search.slice(search.indexOf('export function mergeProjectMatches'))
+  const js = ts.transpileModule(merge, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText
+  const exports = {}
+  vm.runInContext(`(function (exports) {const NAMED_LIMIT = 20;\n${js}\n})`, vm.createContext({}))(exports)
+  const row = (id) => ({ id, name_ar: id, name_en: null })
+  const merged = exports.mergeProjectMatches([row('p2')], [row('p1'), row('p2'), row('p3')])
+  assert.deepEqual(Array.from(merged, (r) => r.id), ['p2', 'p1', 'p3'])
+  const many = Array.from({ length: 30 }, (_, i) => row(`x${i}`))
+  assert.equal(exports.mergeProjectMatches([], many).length, 20)
+})
+
 test('the copy: Arabic and English together, plain alif, his words', () => {
   const source = read('src', 'i18n', 'translations.ts')
   const start = source.indexOf('    receivables: ')
@@ -700,6 +773,7 @@ test('the copy: Arabic and English together, plain alif, his words', () => {
   assert.equal(ar.get('rcvStatusLate'), 'متاخرة')
   assert.equal(ar.get('rcvHasOverdue'), 'عليه متاخر')
   assert.equal(ar.get('rcvNoProject'), 'بدون مشروع')
+  assert.equal(ar.get('rcvTabPayments'), 'السدادات')
   // Every rcv key the screens use is in the block.
   const used = new Set()
   for (const parts of [

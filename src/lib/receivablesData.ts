@@ -7,6 +7,7 @@ import type {
   ReceivableInvoiceChip,
   ReceivableItemRow,
   ReceivableMonthColumnRow,
+  ReceivablePaymentListRow,
   ReceivableProjectRow,
   ReceivablesBoard,
   ReceivableStatus,
@@ -85,6 +86,35 @@ export async function fetchReceivableItemPage(
   if (error) throw error
   return {
     rows: (data as unknown as ReceivableItemRow[] | null) ?? [],
+    count: count ?? 0,
+  }
+}
+
+const PAYMENT_SELECT =
+  'id,company_id,company_name_ar,company_name_en,project_id,project_name_ar,project_name_en,amount,paid_on,method,reference,note,status,void_reason,file_path,file_name,created_by_name,created_at,shares'
+
+/** «السدادات»: one page of `receivable_payment_list`, searched, filtered,
+ *  sorted and paged in the database. Throws on a failed query. */
+export async function fetchReceivablePaymentPage(
+  query: ReceivableListQuery,
+  signal?: AbortSignal,
+): Promise<{ rows: ReceivablePaymentListRow[]; count: number }> {
+  const ascending = query.direction === 'asc'
+  let request = supabase
+    .from('receivable_payment_list')
+    .select(PAYMENT_SELECT, { count: 'exact' })
+    .order(query.sort, { ascending })
+    .order('created_at', { ascending })
+    .order('id', { ascending })
+    .range((query.page - 1) * query.pageSize, query.page * query.pageSize - 1)
+  const searchFilter = buildSearchFilter(query.searchFields, query.search)
+  if (searchFilter) request = request.or(searchFilter)
+  request = applyListFilters(request, query.filters, query.allowedFilterFields)
+  if (signal) request = request.abortSignal(signal)
+  const { data, error, count } = await request
+  if (error) throw error
+  return {
+    rows: (data as unknown as ReceivablePaymentListRow[] | null) ?? [],
     count: count ?? 0,
   }
 }
@@ -341,41 +371,58 @@ export async function searchReceivableClients(
 }
 
 /**
- * The projects of a client (`company_projects`); a client linked to none
- * gets every project, so an old debt can still be placed. The first 20
- * matches. Throws on a failed query.
+ * The projects for a client's line: every project matching the search, the
+ * client's own (`company_projects`) first, 20 at most. Not limited to the
+ * client's links (2026-12-23, «اذا بحثت عن المشروع في الرصيد الافتتاحي مايظهر
+ * المشروع»): the links are incomplete — an entry never needed one — and the
+ * search used to look in them alone, and found nothing at all once a client
+ * linked to none typed a name. Throws on a failed query.
  */
 export async function searchReceivableProjects(
   companyId: string,
   query: string,
 ): Promise<ReceivableNamedRow[]> {
   const filter = buildSearchFilter(COMPANY_PROJECT_SEARCH_FIELDS, query)
-  let linked = supabase
+  let own = supabase
     .from('projects')
     .select('id,name_ar,name_en,company_projects!inner(company_id)')
     .eq('company_projects.company_id', companyId)
     .order('name_ar')
     .order('id')
     .limit(NAMED_LIMIT)
-  if (filter) linked = linked.or(filter)
-  const first = await linked
-  if (first.error) throw first.error
-  const rows = (first.data as ReceivableNamedRow[] | null) ?? []
-  if (rows.length > 0 || filter) return rows.map(({ id, name_ar, name_en }) => ({ id, name_ar, name_en }))
-  const { count, error: countError } = await supabase
-    .from('company_projects')
-    .select('project_id', { count: 'exact', head: true })
-    .eq('company_id', companyId)
-  if (countError) throw countError
-  if ((count ?? 0) > 0) return []
-  const all = await supabase
+  let every = supabase
     .from('projects')
     .select('id,name_ar,name_en')
     .order('name_ar')
     .order('id')
     .limit(NAMED_LIMIT)
-  if (all.error) throw all.error
-  return (all.data as ReceivableNamedRow[] | null) ?? []
+  if (filter) {
+    own = own.or(filter)
+    every = every.or(filter)
+  }
+  const [first, second] = await Promise.all([own, every])
+  if (first.error) throw first.error
+  if (second.error) throw second.error
+  return mergeProjectMatches(
+    (first.data as ReceivableNamedRow[] | null) ?? [],
+    (second.data as ReceivableNamedRow[] | null) ?? [],
+  )
+}
+
+/** The client's own matches first, then the other matches, each once, 20 at
+ *  most. */
+export function mergeProjectMatches(
+  own: readonly ReceivableNamedRow[],
+  every: readonly ReceivableNamedRow[],
+): ReceivableNamedRow[] {
+  const seen = new Set<string>()
+  const merged: ReceivableNamedRow[] = []
+  for (const { id, name_ar, name_en } of [...own, ...every]) {
+    if (seen.has(id) || merged.length >= NAMED_LIMIT) continue
+    seen.add(id)
+    merged.push({ id, name_ar, name_en })
+  }
+  return merged
 }
 
 /** The open items of one client + project, oldest first (the payment

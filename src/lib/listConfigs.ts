@@ -1713,6 +1713,78 @@ export const receivableInvoicesListConfig: DataListConfig = {
 }
 
 /**
+ * «مديونيات العملاء» › «السدادات» (0277 `receivable_payment_list`, 2026-12-23,
+ * «ابغى استعرض السدادات»): every recorded client payment, voided ones kept
+ * and marked. Searched by the client, the project and the reference;
+ * filtered by client, project, day, method and status; the newest day first.
+ */
+export const receivablePaymentsListConfig: DataListConfig = {
+  id: 'receivable-payments',
+  searchPlaceholder: 'rcvPaymentsSearch',
+  searchFields: [
+    'company_name_ar',
+    'company_name_en',
+    'project_name_ar',
+    'project_name_en',
+    'reference',
+  ],
+  defaultSort: 'paid_on',
+  defaultDirection: 'desc',
+  filterFields: [
+    {
+      key: 'company_id',
+      label: 'rcvClient',
+      type: 'select',
+      operators: ['in'],
+      options: [],
+      multiple: true,
+    },
+    {
+      key: 'project_id',
+      label: 'rcvProject',
+      type: 'select',
+      operators: ['in'],
+      options: [],
+      multiple: true,
+    },
+    {
+      key: 'paid_on',
+      label: 'rcvPaidOn',
+      type: 'date',
+      operators: dateOps,
+    },
+    {
+      key: 'method',
+      label: 'rcvMethod',
+      type: 'select',
+      operators: ['in'],
+      multiple: true,
+      options: [
+        { value: 'transfer', label: 'تحويل بنكي', labelI18n: 'rcvMethodTransfer' },
+        { value: 'cheque', label: 'شيك', labelI18n: 'rcvMethodCheque' },
+        { value: 'cash', label: 'نقدي', labelI18n: 'rcvMethodCash' },
+      ],
+    },
+    {
+      key: 'status',
+      label: 'rcvStatus',
+      type: 'select',
+      operators: ['eq'],
+      options: [
+        { value: 'posted', label: 'قائم', labelI18n: 'rcvPaymentPosted' },
+        { value: 'voided', label: 'ملغى', labelI18n: 'rcvPaymentVoidedShort' },
+      ],
+    },
+  ],
+  sortableFields: [
+    { key: 'paid_on', label: 'rcvPaidOn' },
+    { key: 'amount', label: 'rcvAmount' },
+    { key: 'company_name_ar', label: 'rcvClient' },
+    { key: 'created_at', label: 'rcvRecordedAt' },
+  ],
+}
+
+/**
  * «مديونيات العملاء» › «العملاء» (0277 `receivable_client_list`, the Figma
  * frame `570:27372`): one row per client, opened to his project lines.
  * Searched by the client or one of his projects through `search_text`; the

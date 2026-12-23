@@ -7,11 +7,12 @@ import type { TranslationKey } from '@/i18n/translations'
  */
 
 /** The page's tabs; «لوحة» is the default (no `tab` in the URL). */
-export type ReceivablesTab = 'board' | 'invoices' | 'clients'
+export type ReceivablesTab = 'board' | 'invoices' | 'clients' | 'payments'
 export const RECEIVABLES_TABS: readonly ReceivablesTab[] = [
   'board',
   'invoices',
   'clients',
+  'payments',
 ]
 
 export const RECEIVABLES_PATH = '/receivables'
@@ -25,6 +26,8 @@ export const RECEIVABLES_URL_KEYS = {
 
 export const RECEIVABLE_INVOICES_PREFIX = 'i'
 export const RECEIVABLE_CLIENTS_PREFIX = 'c'
+/** «السدادات»: its list's URL keys carry the prefix `p`. */
+export const RECEIVABLE_PAYMENTS_PREFIX = 'p'
 
 export function readReceivablesTab(value: string | null): ReceivablesTab {
   return RECEIVABLES_TABS.includes(value as ReceivablesTab)
@@ -260,6 +263,64 @@ export interface ReceivableAllocationRow {
 }
 
 export type ReceivablePaymentMethod = 'transfer' | 'cheque' | 'cash'
+
+/** A share of a payment as `receivable_payment_list.shares` gives it. */
+export interface ReceivablePaymentShare {
+  item_id: string
+  kind: ReceivableKind
+  number: string | null
+  issue_date: string | null
+  amount: number | string
+}
+
+/** 0277 `receivable_payment_list`: one client payment, voided ones kept. */
+export interface ReceivablePaymentListRow {
+  id: string
+  company_id: string
+  company_name_ar: string | null
+  company_name_en: string | null
+  project_id: string | null
+  project_name_ar: string | null
+  project_name_en: string | null
+  amount: number | string
+  paid_on: string
+  method: ReceivablePaymentMethod
+  reference: string | null
+  note: string | null
+  status: 'posted' | 'voided'
+  void_reason: string | null
+  file_path: string | null
+  file_name: string | null
+  created_by_name: string | null
+  created_at: string
+  shares: ReceivablePaymentShare[] | null
+}
+
+/** Up to this many invoice numbers are named on a payment's row. */
+export const PAYMENT_NUMBERS_SHOWN = 3
+
+/**
+ * What a payment covered: how many invoices (the unlisted part of a balance
+ * is not one), their numbers when they are few, and whether part of it went
+ * to the unlisted balance («من الرصيد»).
+ */
+export function paymentShareSummary(
+  shares: readonly ReceivablePaymentShare[] | null | undefined,
+): { invoices: number; numbers: string[] | null; fromBalance: boolean } {
+  const list = shares ?? []
+  const numbered = list.filter((share) => share.kind !== 'balance')
+  const numbers = numbered
+    .map((share) => share.number)
+    .filter((number): number is string => Boolean(number))
+  return {
+    invoices: numbered.length,
+    numbers:
+      numbered.length > 0 && numbered.length <= PAYMENT_NUMBERS_SHOWN
+        ? numbers
+        : null,
+    fromBalance: list.some((share) => share.kind === 'balance'),
+  }
+}
 
 export const RECEIVABLE_METHOD_LABEL: Readonly<
   Record<ReceivablePaymentMethod, TranslationKey>

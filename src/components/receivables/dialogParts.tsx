@@ -65,8 +65,8 @@ export function ReceivableClientSelect({
   )
 }
 
-/** «المشروع»: the client's projects (every project for a client linked to
- *  none), searched in the database. Disabled until a client is picked. */
+/** «المشروع»: every project, the client's own first, searched in the
+ *  database. Disabled until a client is picked. */
 export function ReceivableProjectSelect({
   id,
   companyId,
