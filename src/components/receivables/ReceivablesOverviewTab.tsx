@@ -28,7 +28,6 @@ import {
   INVOICE_COUNT_KEYS,
   LATE_INVOICE_COUNT_KEYS,
   monthColumns,
-  OPEN_INVOICE_COUNT_KEYS,
   percentOf,
   RECEIVABLE_AGE_BAND_LABEL,
   RECEIVABLE_AGE_BANDS,
@@ -127,13 +126,13 @@ export function ReceivablesOverviewTab({
         <FigureCard
           tone="info"
           icon={<Wallet />}
-          title={t('rcvRemaining')}
-          sub={countWords(board.open_invoices, OPEN_INVOICE_COUNT_KEYS, t)}
-          value={<Price value={remaining} />}
-          foot={t('rcvRemainingRecent').replace(
-            '{amount}',
-            formatAmount(amountOf(board.remaining_recent)),
-          )}
+          // Owner 2026-12-23, «في الكرت خليه اجمالي الفواتير / في باقي
+          // الاماكن خليها المتبقي»: every item (sales invoices, typed
+          // invoices, opening balances), the remaining at its foot. No count
+          // line: the board counts only the open and the late invoices.
+          title={t('rcvInvoicesTotal')}
+          value={<Price value={total} />}
+          foot={t('rcvRemainingIs').replace('{amount}', formatAmount(remaining))}
         />
         <FigureCard
           tone="success"

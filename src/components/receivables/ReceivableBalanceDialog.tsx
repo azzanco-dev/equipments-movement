@@ -135,7 +135,7 @@ const newKey = () => `balance-${(keySeq += 1)}`
  * («تفصيل الرصيد»), its file and note. Picking the client loads his
  * balances as lines (project fixed); a line may be removed (not one with a
  * payment). With two lines or more «اجمالي رصيد الشركة» appears and the
- * lines must add up to it («الباقي للتوزيع» live). The whole dialog is one
+ * lines must add up to it («المتبقي للتوزيع» live). The whole dialog is one
  * call, `save_receivable_company_balances`, all or nothing; the picked
  * files are uploaded after. Opened from a client + project page it starts
  * on that client with that project's line first and open.

@@ -135,7 +135,7 @@ export const RECEIVABLE_ACCOUNT_SORTS: readonly ReceivableAccountSort[] = [
   'remaining',
 ]
 
-/** The age bands of the board and of «اعمار الباقي» (0277 `receivables_board`). */
+/** The age bands of the board and of «اعمار المتبقي» (0277 `receivables_board`). */
 export type ReceivableAgeBand = '0_30' | '31_60' | '61_90' | '90_plus'
 export const RECEIVABLE_AGE_BANDS: readonly ReceivableAgeBand[] = [
   '0_30',

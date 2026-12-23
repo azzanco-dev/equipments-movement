@@ -131,7 +131,7 @@ export interface ReceivableAccountScreenProps {
  * The client + project page of «مديونيات العملاء»
  * (/receivables/<company>/<project | none>, the Figma frame `570:29642`): the
  * header card with the client, the project, «عليه متاخر» and four figures;
- * «بيانات الحساب», «اعمار الباقي» and «سجل الحساب»; the invoices as wide cards
+ * «بيانات الحساب», «اعمار المتبقي» and «سجل الحساب»; the invoices as wide cards
  * with their payment lines, the chips المفتوحة / متاخرة / مسددة / الكل (the
  * paid ones folded under «المفتوحة») and the sort. The writes by key:
  * «تسجيل سداد» and «تسديد» on an open card and «الغاء» on a payment line

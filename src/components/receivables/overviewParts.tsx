@@ -58,7 +58,7 @@ const compact = new Intl.NumberFormat('en-US', {
  * A card of «اقدم المديونيات»: the client with his tile and a badge (late
  * or within the limit), the project with its open invoices beside the ring
  * of the share paid, the box of the oldest open invoice (red when late,
- * with the late part), «فتح الحساب» and «تسديد», and «الباقي» at the foot.
+ * with the late part), «فتح الحساب» and «تسديد», and «المتبقي» at the foot.
  */
 export function ReceivableAccountCard({
   line,

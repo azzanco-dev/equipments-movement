@@ -860,3 +860,18 @@ test('«رصيد افتتاحي»: each project line on a light fill, its fields
   const parts = read('src', 'components', 'receivables', 'dialogParts.tsx')
   assert.match(parts, /className=\{className\}\s+invalid=\{invalid\}/)
 })
+
+test('«نظرة عامة»: the first card is «اجمالي الفواتير», «المتبقي» everywhere else', () => {
+  // Owner 2026-12-23, «في الكرت خليه اجمالي الفواتير / في باقي الاماكن خليها المتبقي».
+  const tab = read('src', 'components', 'receivables', 'ReceivablesOverviewTab.tsx')
+  const first = tab.slice(tab.indexOf('<FigureCard'), tab.indexOf('<FigureCard', tab.indexOf('<FigureCard') + 1))
+  assert.match(first, /title=\{t\('rcvInvoicesTotal'\)\}/)
+  assert.match(first, /value=\{<Price value=\{total\} \/>\}/)
+  assert.match(first, /foot=\{t\('rcvRemainingIs'\)\.replace\('\{amount\}', formatAmount\(remaining\)\)\}/)
+  assert.ok(!first.includes('sub='))
+  const ar = read('src', 'i18n', 'translations.ts')
+  const block = ar.slice(ar.indexOf("    receivables: 'مديونيات العملاء'"), ar.indexOf('    rcvErrItemsLoad:'))
+  assert.ok(!/الباقي|مبلغ باقي/.test(block))
+  assert.match(block, /rcvRemaining: 'المتبقي',/)
+  assert.match(block, /rcvRemainingIs: 'المتبقي \{amount\}',/)
+})
