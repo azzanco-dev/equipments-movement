@@ -2237,15 +2237,6 @@ export const receivableInvoiceSchema = z
       })
   })
 
-/** «رصيد افتتاحي»: the project is optional («بدون مشروع»). */
-export const receivableBalanceSchema = z.object({
-  company_id: selected('rcvErrClientRequired'),
-  project_id: z.string(),
-  balance_date: selected('rcvErrBalanceDate'),
-  amount: receivableAmount('rcvErrAmountRequired'),
-  note: optionalText({ max: 500, lengthKey: 'rcvErrNote' }),
-})
-
 /** One invoice listed under an opening balance. */
 export const receivableBalanceLineSchema = z.object({
   invoice_number: requiredText('rcvErrNumberRequired', {
@@ -2255,19 +2246,23 @@ export const receivableBalanceLineSchema = z.object({
   total: receivableAmount('rcvErrAmountRequired'),
 })
 
-/** «رصيد افتتاحي للشركة» (0282): the company, the date and the total; the
- *  lines adding up to it is the dialog's own check. */
+/** «رصيد افتتاحي» (0282, one dialog per company): the client, and the
+ *  company total when the dialog holds two lines or more (the lines adding
+ *  up to it is the dialog's own check). */
 export const receivableCompanyBalanceSchema = z.object({
   company_id: selected('rcvErrClientRequired'),
-  balance_date: selected('rcvErrBalanceDate'),
+})
+export const receivableCompanyTotalSchema = z.object({
   total: receivableAmount('rcvErrAmountRequired'),
 })
 
-/** One line of it: a project (or «بدون مشروع», sent as its own mark) and
- *  an amount. */
+/** One line of it, a whole balance: a project (or «بدون مشروع», sent as its
+ *  own mark), the date, the amount and the note. */
 export const receivableCompanyBalanceLineSchema = z.object({
   project_id: selected('rcvErrProjectRequired'),
+  balance_date: selected('rcvErrBalanceDate'),
   amount: receivableAmount('rcvErrAmountRequired'),
+  note: optionalText({ max: 500, lengthKey: 'rcvErrNote' }),
 })
 
 /** «تسجيل سداد». */

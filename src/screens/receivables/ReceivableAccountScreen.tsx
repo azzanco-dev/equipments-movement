@@ -8,7 +8,6 @@ import {
   Files,
   FileText,
   FolderKanban,
-  Layers,
   MoreHorizontal,
   Pencil,
   Printer,
@@ -21,7 +20,6 @@ import { useTabTitle } from '@/components/TabTitle'
 import { useLoad } from '@/components/installments/useLoad'
 import { Price } from '@/components/purchasing/Price'
 import { ReceivableBalanceDialog } from '@/components/receivables/ReceivableBalanceDialog'
-import { ReceivableCompanyBalanceDialog } from '@/components/receivables/ReceivableCompanyBalanceDialog'
 import {
   DeleteReceivableInvoiceDialog,
   ReceivableInvoiceDialog,
@@ -324,14 +322,6 @@ function ReceivableAccount({
           onSaved={done}
         />
       )}
-      {canManage && (
-        <ReceivableCompanyBalanceDialog
-          open={dialog?.kind === 'companyBalance'}
-          onOpenChange={close}
-          fixedClient={fixedClient}
-          onSaved={done}
-        />
-      )}
       {canManage && line.project_id !== null && (
         <ReceivableInvoiceDialog
           open={dialog?.kind === 'invoice'}
@@ -359,8 +349,6 @@ export type AccountDialog =
   | { kind: 'payment'; itemId: string | null }
   | { kind: 'void'; target: VoidTarget }
   | { kind: 'balance' }
-  /** «رصيد افتتاحي للشركة» (0282): the client's balance by project. */
-  | { kind: 'companyBalance' }
   /** item null = a new typed invoice of this line. */
   | { kind: 'invoice'; item: ReceivableItemRow | null }
   | { kind: 'delete'; item: ReceivableItemRow }
@@ -463,15 +451,6 @@ export function ReceivableAccountView({
                 onClick={() => onAction({ kind: 'balance' })}
               >
                 {line.has_balance ? t('rcvEditBalanceTitle') : t('rcvOpeningBalance')}
-              </Button>
-            )}
-            {canManage && (
-              <Button
-                variant="outline"
-                icon={<Layers size={16} aria-hidden="true" />}
-                onClick={() => onAction({ kind: 'companyBalance' })}
-              >
-                {t('rcvCompanyBalance')}
               </Button>
             )}
             {canManage && line.project_id !== null && (

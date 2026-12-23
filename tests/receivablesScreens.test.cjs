@@ -61,8 +61,6 @@ const DIALOG_FILES = [
   // Stage 4: «كشف حساب».
   ['src', 'components', 'receivables', 'ReceivableStatementDialog.tsx'],
   ['src', 'components', 'receivables', 'ReceivableStatementSheet.tsx'],
-  // «رصيد افتتاحي للشركة» (0282).
-  ['src', 'components', 'receivables', 'ReceivableCompanyBalanceDialog.tsx'],
 ]
 const MIGRATION_0276 = read(
   'supabase',
@@ -397,11 +395,9 @@ test('the data layer: the 0276 writers with their own parameter names', () => {
   const data = read('src', 'lib', 'receivablesData.ts')
   for (const [writer, params] of [
     ['save_receivable_invoice', ['p_id', 'p_company_id', 'p_project_id', 'p_invoice_number', 'p_issue_date', 'p_work_month', 'p_amount_before_vat', 'p_vat_amount', 'p_note']],
-    ['save_receivable_opening_balance', ['p_id', 'p_company_id', 'p_project_id', 'p_balance_date', 'p_amount', 'p_note', 'p_lines']],
     ['record_receivable_payment', ['p_company_id', 'p_project_id', 'p_amount', 'p_paid_on', 'p_method', 'p_reference', 'p_note', 'p_allocations']],
     ['void_receivable_payment', ['p_payment_id', 'p_reason']],
     ['delete_receivable_invoice', ['p_id']],
-    ['delete_receivable_opening_balance', ['p_id']],
   ]) {
     const call = data.indexOf(`rpc('${writer}'`)
     assert.ok(call > 0, writer)
@@ -450,9 +446,10 @@ test('the dialogs: his rules — keys, stars, no hints, one balance, the shares'
   assert.match(invoice, /label=\{t\('rcvProject'\)\} required/)
   assert.match(invoice, /<WorkMonthSelect/)
   const balance = read(...DIALOG_FILES[2])
-  // The project is optional on a balance (no star), and the existing one opens.
-  assert.match(balance, /label=\{t\('rcvProject'\)\} \{\.\.\.control/)
-  assert.match(balance, /fetchReceivableOpeningBalance/)
+  // A new project line is starred; «بدون مشروع» and an existing balance are
+  // fixed (no star); the client's balances open as lines.
+  assert.match(balance, /required=\{!line\.noProject && !line\.id\}/)
+  assert.match(balance, /fetchReceivableCompanyBalances/)
   const payment = read(...DIALOG_FILES[3])
   assert.match(payment, /distributePayment/)
   assert.match(payment, /totals\.difference !== 0/)
@@ -463,7 +460,9 @@ test('the dialogs: his rules — keys, stars, no hints, one balance, the shares'
   const schemas = read('src', 'lib', 'formValidation.ts')
   for (const name of [
     'receivableInvoiceSchema',
-    'receivableBalanceSchema',
+    'receivableCompanyBalanceSchema',
+    'receivableCompanyTotalSchema',
+    'receivableCompanyBalanceLineSchema',
     'receivableBalanceLineSchema',
     'receivablePaymentSchema',
     'receivableVoidSchema',
@@ -601,7 +600,7 @@ test('«نظرة عامة»: the month columns, the links, the oldest cards, the
   assert.match(layout, /activePage\.startsWith\('installments'\) \|\|\s*activePage\.startsWith\('receivables'\)/)
 })
 
-test('«رصيد افتتاحي للشركة»: the lines add up, all or nothing, the existing balances', () => {
+test('«رصيد افتتاحي»: ONE dialog per company, one call, lines with their invoices', () => {
   // The live sums: what the lines add up to and what is left to split.
   assert.deepEqual({ ...lib.companySplitSums('1,200,000', ['700000', '500,000']) }, { lines: 1200000, left: 0 })
   assert.deepEqual({ ...lib.companySplitSums('1000', ['300.10', '', 'x']) }, { lines: 300.1, left: 699.9 })
@@ -609,6 +608,7 @@ test('«رصيد افتتاحي للشركة»: the lines add up, all or nothing
   assert.equal(lib.companySplitSums('100', ['60', '50']).left, -10)
   // A line's refusal carries its place.
   assert.equal(lib.receivableErrorLine({ details: 'line=2' }), 2)
+  assert.equal(lib.receivableErrorLine({ details: 'remove=0' }), null)
   assert.equal(lib.receivableErrorLine({ details: null }), null)
   assert.equal(lib.receivableErrorMessage({ message: 'split_total_mismatch' }), 'rcvErrSplitMismatch')
   assert.equal(lib.receivableErrorMessage({ message: 'duplicate_project' }), 'rcvErrDuplicateProject')
@@ -621,39 +621,56 @@ test('«رصيد افتتاحي للشركة»: the lines add up, all or nothing
   for (const [, token] of migration.matchAll(/RAISE EXCEPTION '([a-z_]+)'/g))
     assert.ok(mapped.has(token), token)
 
-  // The data layer: the 0282 reader and writer with their parameter names.
+  // The data layer: the 0282 reader and writer with their parameter names;
+  // no screen calls 0276's balance writers any more.
   const data = read('src', 'lib', 'receivablesData.ts')
   assert.match(data, /rpc\('receivable_company_balances', \{\n\s+p_company_id: companyId,/)
+  assert.doesNotMatch(data, /rpc\('save_receivable_opening_balance'/)
+  assert.doesNotMatch(data, /rpc\('delete_receivable_opening_balance'/)
   const call = data.indexOf("rpc('save_receivable_company_balances'")
   assert.ok(call > 0)
-  const body = data.slice(call, data.indexOf('}),\n  )', call))
-  for (const param of ['p_company_id', 'p_balance_date', 'p_total', 'p_note', 'p_lines'])
+  const body = data.slice(call, data.indexOf('p_remove', call) + 40)
+  const signature = migration.slice(
+    migration.indexOf('CREATE FUNCTION public.save_receivable_company_balances('),
+    migration.indexOf('RETURNS', migration.indexOf('CREATE FUNCTION public.save_receivable_company_balances(')),
+  )
+  for (const param of ['p_company_id', 'p_total', 'p_lines', 'p_remove']) {
     assert.ok(body.includes(`${param}:`), param)
+    assert.ok(signature.includes(param), `signature ${param}`)
+  }
+  // Each line carries its invoices in 0276's keys; the removed files go.
+  for (const key of ['balance_date:', 'amount:', 'note:', 'invoices:', 'invoice_number:', 'issue_date:', 'work_month:', 'total:'])
+    assert.ok(body.includes(key), key)
+  assert.match(data, /for \(const path of result\.data\.removed_files \?\? \[\]\) await removeReceivableObject\(path\)/)
 
-  // The dialog: one call, the lines must add up, existing balances kept.
-  const dialog = read(...DIALOG_FILES.at(-1))
+  // The dialog: one call, the lines add up when there are two or more,
+  // removals with a confirm, a balance with a payment kept, the files after.
+  const dialog = read(...DIALOG_FILES[2])
   assert.match(dialog, /saveReceivableCompanyBalances\(/)
-  assert.doesNotMatch(dialog, /saveReceivableOpeningBalance\(/)
-  assert.match(dialog, /receivableCompanyBalanceSchema/)
-  assert.match(dialog, /receivableCompanyBalanceLineSchema/)
+  assert.match(dialog, /total: many \? totalValue : null/)
   assert.match(dialog, /found\.total = 'rcvErrSplitMismatch'/)
   assert.match(dialog, /rcvErrDuplicateProject/)
-  assert.match(dialog, /value < line\.min/)
-  assert.match(dialog, /disabled=\{busy \|\| Boolean\(line\.id\)\}/)
+  assert.match(dialog, /next\.amount = 'rcvErrBreakdownAbove'/)
+  assert.match(dialog, /next\.amount = 'rcvErrBelowPaid'/)
+  assert.match(dialog, /disabled=\{busy \|\| line\.paid > 0\}/)
+  assert.match(dialog, /setRemoved\(\(current\) => \[\.\.\.current, line\]\)/)
   assert.match(dialog, /receivableErrorLine\(result\.error\)/)
+  assert.match(dialog, /uploadReceivableFile\('balance', id, line\.file\)/)
   // A failed read (0282 not applied included) is a visible error, not an
   // empty list, and the save stays off.
   assert.match(dialog, /rcvErrCompanyBalancesLoad/)
   assert.match(dialog, /const ready = Boolean\(client\) && !looking && !lookError/)
-  // Beside the single balance on both pages, under the manage key.
+  // One dialog, one button: no second balance dialog anywhere.
+  assert.ok(!fs.existsSync(path.join(ROOT, 'src', 'components', 'receivables', 'ReceivableCompanyBalanceDialog.tsx')))
   const screen = read('src', 'screens', 'receivables', 'ReceivablesScreen.tsx')
   const account = read('src', 'screens', 'receivables', 'ReceivableAccountScreen.tsx')
-  assert.match(screen, /\{canManage && \(\n\s+<ReceivableCompanyBalanceDialog/)
-  assert.match(account, /\{canManage && \(\n\s+<ReceivableCompanyBalanceDialog/)
-  assert.match(account, /fixedClient=\{fixedClient\}/)
-  const schemas = read('src', 'lib', 'formValidation.ts')
-  assert.match(schemas, /export const receivableCompanyBalanceSchema =/)
-  assert.match(schemas, /export const receivableCompanyBalanceLineSchema =/)
+  for (const source of [screen, account]) {
+    assert.doesNotMatch(source, /CompanyBalance/)
+    assert.equal(source.match(/<ReceivableBalanceDialog/g).length, 1)
+  }
+  // From the client + project page: that client, that project's line first.
+  assert.match(account, /fixed=\{\{ client: fixedClient, project: fixedProject \}\}/)
+  assert.match(dialog, /void look\(fixed\.client\.value, fixed\.project\)/)
 })
 
 test('the copy: Arabic and English together, plain alif, his words', () => {

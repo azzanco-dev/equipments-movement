@@ -402,53 +402,6 @@ export async function fetchReceivableOpenItems(
   return (data as unknown as ReceivableItemRow[] | null) ?? []
 }
 
-/** An opening balance and the invoices listed under it. */
-export interface ReceivableOpeningBalance {
-  id: string
-  company_id: string
-  project_id: string | null
-  balance_date: string
-  amount: number | string
-  note: string | null
-  file_path: string | null
-  file_name: string | null
-  file_size: number | null
-  lines: ReceivableItemRow[]
-}
-
-/** The opening balance of a client + project, or null. Throws on a failed
- *  query. */
-export async function fetchReceivableOpeningBalance(
-  companyId: string,
-  projectId: string | null,
-): Promise<ReceivableOpeningBalance | null> {
-  let request = supabase
-    .from('receivable_opening_balances')
-    .select('id,company_id,project_id,balance_date,amount,note,file_path,file_name,file_size')
-    .eq('company_id', companyId)
-  request =
-    projectId === null
-      ? request.is('project_id', null)
-      : request.eq('project_id', projectId)
-  const { data, error } = await request.maybeSingle()
-  if (error) throw error
-  if (!data) return null
-  const balance = data as Omit<ReceivableOpeningBalance, 'lines'>
-  const lines = await supabase
-    .from('receivable_item_list')
-    .select(ITEM_SELECT)
-    .eq('opening_balance_id', balance.id)
-    .eq('kind', 'old')
-    .order('issue_date', { ascending: true })
-    .order('id', { ascending: true })
-    .limit(500)
-  if (lines.error) throw lines.error
-  return {
-    ...balance,
-    lines: (lines.data as unknown as ReceivableItemRow[] | null) ?? [],
-  }
-}
-
 /** `save_receivable_invoice`: a typed («سابقة») invoice, new or changed. */
 export async function saveReceivableInvoice(input: {
   id: string | null
@@ -488,8 +441,61 @@ export async function deleteReceivableInvoice(
   return { data: null, error: null }
 }
 
-/** One invoice listed under an opening balance. */
-export interface ReceivableBalanceLineInput {
+/** One opening balance of a company with the invoices listed under it,
+ *  as `receivable_company_balances` (0282) and `receivable_item_list` give
+ *  it. */
+export interface ReceivableCompanyBalance {
+  id: string
+  project_id: string | null
+  project_name_ar: string | null
+  project_name_en: string | null
+  balance_date: string
+  amount: number | string
+  note: string | null
+  file_path: string | null
+  file_name: string | null
+  file_size: number | null
+  listed: number | string
+  /** Posted shares on all its items: a balance with any is not deleted. */
+  paid: number | string
+  /** Posted shares on its unlisted part («من الرصيد»). */
+  balance_paid: number | string
+  invoices: number
+  lines: ReceivableItemRow[]
+}
+
+/** The opening balances of a company with their listed invoices (0282).
+ *  Throws on a failed read, 0282 not applied included. */
+export async function fetchReceivableCompanyBalances(
+  companyId: string,
+): Promise<ReceivableCompanyBalance[]> {
+  const { data, error } = await supabase.rpc('receivable_company_balances', {
+    p_company_id: companyId,
+  })
+  if (error) throw error
+  const balances = (data as Omit<ReceivableCompanyBalance, 'lines'>[] | null) ?? []
+  const ids = balances.filter((row) => row.invoices > 0).map((row) => row.id)
+  let listed: ReceivableItemRow[] = []
+  if (ids.length > 0) {
+    const lines = await supabase
+      .from('receivable_item_list')
+      .select(ITEM_SELECT)
+      .in('opening_balance_id', ids)
+      .eq('kind', 'old')
+      .order('issue_date', { ascending: true })
+      .order('id', { ascending: true })
+      .limit(2000)
+    if (lines.error) throw lines.error
+    listed = (lines.data as unknown as ReceivableItemRow[] | null) ?? []
+  }
+  return balances.map((row) => ({
+    ...row,
+    lines: listed.filter((line) => line.opening_balance_id === row.id),
+  }))
+}
+
+/** One invoice listed under a balance, as 0276's writer takes it. */
+export interface ReceivableBalanceInvoiceInput {
   id: string | null
   invoice_number: string
   issue_date: string | null
@@ -497,97 +503,50 @@ export interface ReceivableBalanceLineInput {
   total: number
 }
 
-/** `save_receivable_opening_balance`: the balance and its listed invoices,
- *  replaced as a whole. */
-export async function saveReceivableOpeningBalance(input: {
+/** One line of «رصيد افتتاحي»: an existing balance (id) or a new one of a
+ *  project (null = «بدون مشروع»). */
+export interface ReceivableBalanceLineInput {
   id: string | null
-  companyId: string
   projectId: string | null
   balanceDate: string
   amount: number
   note: string | null
-  lines: readonly ReceivableBalanceLineInput[]
-}): Promise<RpcResult<string>> {
-  return asResult<string>(
-    await supabase.rpc('save_receivable_opening_balance', {
-      p_id: input.id,
-      p_company_id: input.companyId,
-      p_project_id: input.projectId,
-      p_balance_date: input.balanceDate,
-      p_amount: input.amount,
-      p_note: input.note,
-      p_lines: input.lines.map((line) => ({
-        ...(line.id ? { id: line.id } : {}),
-        invoice_number: line.invoice_number,
-        issue_date: line.issue_date,
-        work_month: line.work_month,
-        total: line.total,
-      })),
-    }),
-  )
+  invoices: readonly ReceivableBalanceInvoiceInput[]
 }
 
-/** One existing opening balance of a company, as
- *  `receivable_company_balances` (0282) gives it. */
-export interface ReceivableCompanyBalanceRow {
-  id: string
-  project_id: string | null
-  project_name_ar: string | null
-  project_name_en: string | null
-  balance_date: string
-  amount: number | string
-  listed: number | string
-  paid: number | string
-  /** The least amount it may take: its listed invoices plus what is paid
-   *  on its unlisted part. */
-  min_amount: number | string
-  invoices: number
-}
-
-/** The opening balances of a company (0282). Throws on a failed read,
- *  0282 not applied included. */
-export async function fetchReceivableCompanyBalances(
-  companyId: string,
-): Promise<ReceivableCompanyBalanceRow[]> {
-  const { data, error } = await supabase.rpc('receivable_company_balances', {
-    p_company_id: companyId,
-  })
-  if (error) throw error
-  return (data as ReceivableCompanyBalanceRow[] | null) ?? []
-}
-
-/** `save_receivable_company_balances` (0282): a company's balance split
- *  over its projects, all or nothing. Returns the balances written. */
+/** `save_receivable_company_balances` (0282): the whole dialog in one call,
+ *  all or nothing; then the removed balances' file objects. Returns the
+ *  balance of each line, in line order. */
 export async function saveReceivableCompanyBalances(input: {
   companyId: string
-  balanceDate: string
-  total: number
-  lines: readonly { project_id: string | null; amount: number }[]
-}): Promise<RpcResult<number>> {
-  return asResult<number>(
+  /** null = no total to match (a single line). */
+  total: number | null
+  lines: readonly ReceivableBalanceLineInput[]
+  remove: readonly string[]
+}): Promise<RpcResult<string[]>> {
+  const result = asResult<{ ids: string[]; removed_files: string[] }>(
     await supabase.rpc('save_receivable_company_balances', {
       p_company_id: input.companyId,
-      p_balance_date: input.balanceDate,
       p_total: input.total,
-      p_note: null,
       p_lines: input.lines.map((line) => ({
-        project_id: line.project_id,
+        ...(line.id ? { id: line.id } : { project_id: line.projectId }),
+        balance_date: line.balanceDate,
         amount: line.amount,
+        note: line.note,
+        invoices: line.invoices.map((invoice) => ({
+          ...(invoice.id ? { id: invoice.id } : {}),
+          invoice_number: invoice.invoice_number,
+          issue_date: invoice.issue_date,
+          work_month: invoice.work_month,
+          total: invoice.total,
+        })),
       })),
+      p_remove: [...input.remove],
     }),
   )
-}
-
-/** `delete_receivable_opening_balance`, then its file's object. */
-export async function deleteReceivableOpeningBalance(
-  id: string,
-): Promise<RpcResult<null>> {
-  const result = asResult<string | null>(
-    await supabase.rpc('delete_receivable_opening_balance', { p_id: id }),
-  )
   if (result.error) return result
-  await removeReceivableObject(result.data)
-  return { data: null, error: null }
+  for (const path of result.data.removed_files ?? []) await removeReceivableObject(path)
+  return { data: result.data.ids ?? [], error: null }
 }
 
 /** `record_receivable_payment`: one amount over several items. */
