@@ -79,6 +79,25 @@ test('0282 writer: one call for the whole dialog, checked first, 0276 does the r
   assert.ok(WRITER.includes("v_note := CASE WHEN v_line ? 'note' THEN v_line ->> 'note' ELSE v_old.note END;"))
   assert.ok(WRITER.includes("WHERE r.opening_balance_id = v_id AND r.kind = 'old';"))
   assert.ok(WRITER.includes('v_id, p_company_id, v_old.project_id, v_date, v_amount, v_note, v_invoices'))
+  // An existing line that changes nothing is not written: a three-line save
+  // where one amount changes calls 0276's writer (one event) once.
+  assert.ok(WRITER.includes('v_same := v_amount = v_old.amount AND v_date IS NOT DISTINCT FROM v_old.balance_date AND public.receivable_clean_note(v_note) IS NOT DISTINCT FROM v_old.note;'))
+  assert.ok(WRITER.includes("IF v_same AND v_line ? 'invoices' AND jsonb_typeof(v_line -> 'invoices') = 'array' THEN"))
+  assert.ok(WRITER.includes("AND r.id = NULLIF(e.value ->> 'id', '')::uuid"))
+  assert.ok(WRITER.includes("AND r.issue_date = COALESCE(NULLIF(e.value ->> 'issue_date', '')::date, v_date)"))
+  assert.ok(WRITER.includes("public.receivable_work_month(NULLIF(e.value ->> 'work_month', '')::date)"))
+  assert.ok(WRITER.includes("AND r.total = round((e.value ->> 'total')::numeric, 2)"))
+  assert.ok(WRITER.includes("count(DISTINCT NULLIF(e.value ->> 'id', ''))"))
+  assert.ok(WRITER.includes('EXCEPTION WHEN OTHERS THEN v_same := false; END;'))
+  assert.ok(WRITER.includes('IF v_same THEN v_saved := v_saved || v_id; ELSE v_saved := v_saved || public.save_receivable_opening_balance('))
+  // 0276's writer, re-saving the same thing, would still write and log.
+  const m0276 = fs.readFileSync(path.join(MIGRATIONS, fs.readdirSync(MIGRATIONS).find((f) => f.includes('_0276_'))), 'utf8')
+  const writer0276 = m0276.slice(m0276.indexOf('CREATE FUNCTION public.save_receivable_opening_balance('), m0276.indexOf('COMMENT ON FUNCTION public.save_receivable_opening_balance'))
+  assert.match(writer0276, /UPDATE public\.receivable_opening_balances\s+SET company_id = p_company_id/)
+  assert.match(writer0276, /INSERT INTO public\.receivable_events/)
+  // The writer is called once per line at most: on the new-line and the
+  // changed-line paths only.
+  assert.equal((WRITER.match(/public\.save_receivable_opening_balance\(/g) || []).length, 2)
   // Refusals keep their token and state, tagged with their line or removal.
   assert.equal((WRITER.match(/GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT, v_state = RETURNED_SQLSTATE, v_hint = PG_EXCEPTION_HINT;/g) || []).length, 2)
   assert.ok(WRITER.includes("DETAIL = 'remove=' || (v_index - 1);"))

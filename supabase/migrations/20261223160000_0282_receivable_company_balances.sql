@@ -34,7 +34,11 @@
 --     receivable_item_has_payments, duplicate_invoice_number,
 --     receivable_invoice_number_taken, invalid_issue_date, invalid_note …,
 --     balance_added / balance_updated / balance_deleted). A balance of the
---     company in neither list stays as it is. A refusal raised for a line
+--     company in neither list stays as it is, and so does an existing line
+--     that changes nothing (amount, date and note as stored, its invoices
+--     left out or the same by id, number, date, work month and total): it
+--     is not written, so no updated_at moves and no balance_updated is
+--     logged for the lines nobody touched. A refusal raised for a line
 --     keeps its token and gets DETAIL 'line=<index from 0>'; for a removal
 --     DETAIL 'remove=<index from 0>'; nothing of the call stays. Returns
 --     {"ids": [the balance of each line, in line order], "removed_files":
@@ -155,6 +159,7 @@ DECLARE
   v_date date;
   v_note text;
   v_invoices jsonb;
+  v_same boolean;
   v_saved uuid[] := '{}';
   v_files text[] := '{}';
   v_file text;
@@ -300,6 +305,48 @@ BEGIN
                        THEN NULLIF(v_line ->> 'balance_date', '')::date
                        ELSE v_old.balance_date END;
         v_note := CASE WHEN v_line ? 'note' THEN v_line ->> 'note' ELSE v_old.note END;
+        -- Unchanged (its amount, date and note as stored, its invoices left
+        -- out or the same): not written. 0276's writer would update the
+        -- balance and its items (moving updated_at) and log balance_updated
+        -- for every untouched line of the dialog. Its id still returns, so
+        -- the screen can attach a file to it.
+        v_same := v_amount = v_old.amount
+          AND v_date IS NOT DISTINCT FROM v_old.balance_date
+          AND public.receivable_clean_note(v_note) IS NOT DISTINCT FROM v_old.note;
+        IF v_same AND v_line ? 'invoices' AND jsonb_typeof(v_line -> 'invoices') = 'array' THEN
+          -- The same invoices: as many as stored, each with a distinct id of
+          -- a stored one and its number, date (none = the balance date),
+          -- work month and total. A new one (no id) or a missing one is a
+          -- change; a malformed one too (the writer then names it).
+          BEGIN
+            SELECT
+              jsonb_array_length(v_line -> 'invoices') = (
+                SELECT count(*) FROM public.receivable_items r
+                WHERE r.opening_balance_id = v_id AND r.kind = 'old'
+              )
+              AND jsonb_array_length(v_line -> 'invoices') = (
+                SELECT count(DISTINCT NULLIF(e.value ->> 'id', ''))
+                FROM jsonb_array_elements(v_line -> 'invoices') e
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM jsonb_array_elements(v_line -> 'invoices') e
+                WHERE NOT EXISTS (
+                  SELECT 1 FROM public.receivable_items r
+                  WHERE r.opening_balance_id = v_id
+                    AND r.kind = 'old'
+                    AND r.id = NULLIF(e.value ->> 'id', '')::uuid
+                    AND r.invoice_number = btrim(e.value ->> 'invoice_number')
+                    AND r.issue_date = COALESCE(NULLIF(e.value ->> 'issue_date', '')::date, v_date)
+                    AND r.work_month_from IS NOT DISTINCT FROM
+                        public.receivable_work_month(NULLIF(e.value ->> 'work_month', '')::date)
+                    AND r.total = round((e.value ->> 'total')::numeric, 2)
+                )
+              )
+            INTO v_same;
+          EXCEPTION WHEN OTHERS THEN
+            v_same := false;
+          END;
+        END IF;
         IF v_line ? 'invoices' AND jsonb_typeof(v_line -> 'invoices') = 'array' THEN
           v_invoices := v_line -> 'invoices';
         ELSE
@@ -316,9 +363,13 @@ BEGIN
           WHERE r.opening_balance_id = v_id
             AND r.kind = 'old';
         END IF;
-        v_saved := v_saved || public.save_receivable_opening_balance(
-          v_id, p_company_id, v_old.project_id, v_date, v_amount, v_note, v_invoices
-        );
+        IF v_same THEN
+          v_saved := v_saved || v_id;
+        ELSE
+          v_saved := v_saved || public.save_receivable_opening_balance(
+            v_id, p_company_id, v_old.project_id, v_date, v_amount, v_note, v_invoices
+          );
+        END IF;
       END IF;
     EXCEPTION WHEN OTHERS THEN
       -- The line's own refusal, with its place; the whole call is undone.
@@ -337,7 +388,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION public.save_receivable_company_balances(uuid, numeric, jsonb, uuid[]) IS
-  '0282: «رصيد افتتاحي» of one company as a whole, all or nothing: p_lines = [{id?, project_id?, balance_date?, amount, note?, invoices?}] (an id = an existing balance of the company, its project kept, a left-out date / note / invoices kept; no id = a new balance of project_id, NULL = «بدون مشروع»), p_remove = balances of the company to delete, p_total NULL or what the lines add up to (split_total_mismatch). Checked first: invalid_company, invalid_amount, invalid_balance_date, invalid_lines, duplicate_project. Then removals through delete_receivable_opening_balance and lines through save_receivable_opening_balance (0276), with all their rules, tokens and events; a refusal gets DETAIL line=<n> or remove=<n>. A balance in neither list stays. Returns {ids: per line, removed_files}. Needs receivables.manage.';
+  '0282: «رصيد افتتاحي» of one company as a whole, all or nothing: p_lines = [{id?, project_id?, balance_date?, amount, note?, invoices?}] (an id = an existing balance of the company, its project kept, a left-out date / note / invoices kept; no id = a new balance of project_id, NULL = «بدون مشروع»), p_remove = balances of the company to delete, p_total NULL or what the lines add up to (split_total_mismatch). Checked first: invalid_company, invalid_amount, invalid_balance_date, invalid_lines, duplicate_project. Then removals through delete_receivable_opening_balance and lines through save_receivable_opening_balance (0276), with all their rules, tokens and events; a refusal gets DETAIL line=<n> or remove=<n>. A balance in neither list stays; an existing line that changes nothing is not written (no updated_at, no event). Returns {ids: per line, unchanged ones included, removed_files}. Needs receivables.manage.';
 
 REVOKE ALL ON FUNCTION public.save_receivable_company_balances(uuid, numeric, jsonb, uuid[]) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.save_receivable_company_balances(uuid, numeric, jsonb, uuid[]) TO authenticated;
