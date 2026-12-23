@@ -109,11 +109,11 @@ export function parseInstallmentRate(value: string): number | null {
 // --- The division of the installments (0287) ---------------------------------------------
 
 /**
- * An installment's amount typed by hand, keyed by its number (`seq`) as the
- * database stores it (`installment_contracts.fixed_installments`, 0287).
- * Owner 2026-12-23, «عطني خيار التعديل على القسط, واذا عدلت عليه يقسم
- * الباقي»: the seller rounds the installment and puts the difference on one
- * of them, so one or more installments are typed and the rest is divided.
+ * Installment amounts keyed by their number (`seq`). Owner 2026-12-23,
+ * «عطني خيار التعديل على القسط, واذا عدلت عليه يقسم الباقي» then «خلي
+ * التعديل بعد ما احط تاريخ اول قسط / ويكون في صفحة العقد»: on a scheduled
+ * contract's page an installment is typed (`installment_schedule.
+ * amount_fixed`, 0287) and the rest is divided.
  */
 export type InstallmentFixedAmounts = Readonly<Record<string, number>>
 
@@ -327,10 +327,6 @@ export interface InstallmentPlanInput {
   frequencyMonths: number
   /** null = waiting: the amounts are known, the days are not. */
   firstDueDate: string | null
-  /** 0287: the installments typed by hand. */
-  fixedAmounts?: InstallmentFixedAmounts
-  /** 0287: the installments with money on them (the edit page). */
-  lockedAmounts?: InstallmentFixedAmounts
 }
 
 export type InstallmentPlanError =
@@ -343,7 +339,6 @@ export type InstallmentPlanError =
   | 'invalid_installment_count'
   | 'invalid_frequency'
   | 'invalid_balloon'
-  | InstallmentDivisionError['code']
 
 export interface InstallmentPlanRow {
   seq: number
@@ -376,13 +371,8 @@ export interface InstallmentPlan {
 }
 
 export type InstallmentPlanResult =
-  | { plan: InstallmentPlan; error: null; division?: undefined }
-  | {
-      plan: null
-      error: InstallmentPlanError
-      /** 0287: the refused division, with its row or its difference. */
-      division?: InstallmentDivisionError
-    }
+  | { plan: InstallmentPlan; error: null }
+  | { plan: null; error: InstallmentPlanError }
 
 export function buildInstallmentPlan(
   input: InstallmentPlanInput,
@@ -458,15 +448,14 @@ export function buildInstallmentPlan(
   // assert_installment_division: the equal share is at least one halala.
   if (Math.floor((divided - final) / regularCount) <= 0)
     return fail('invalid_amount')
+  // The automatic division: a new contract types no installment (0287:
+  // that is done on the contract's page, once it is scheduled).
   const division = divideInstallments({
     amount: fromHalalas(divided),
     balloon: fromHalalas(final),
     count,
-    fixed: input.fixedAmounts,
-    locked: input.lockedAmounts,
   })
-  if (!division.rows)
-    return { plan: null, error: division.error.code, division: division.error }
+  if (!division.rows) return fail('invalid_amount')
 
   const dayOf = (seq: number) =>
     input.firstDueDate
@@ -521,7 +510,6 @@ export function planDivision(
     | 'vat_mode'
     | 'vat_due'
     | 'vat_due_date'
-    | 'fixed_installments'
   >,
   firstDueDate: string | null,
   installmentCount: number,
@@ -540,9 +528,6 @@ export function planDivision(
     installmentCount,
     frequencyMonths,
     firstDueDate,
-    // 0287: the installments he typed stay as typed. A waiting contract has
-    // no installment rows, so none carries money.
-    fixedAmounts: contract.fixed_installments ?? undefined,
   })
   if (!result.plan) return result
   const last = result.plan.rows[result.plan.rows.length - 1]
@@ -695,11 +680,6 @@ export interface InstallmentContractFormValues {
   /** 0208: the contract's own account; both empty = the financier's. */
   bank_name: string
   iban: string
-  /** 0287: the installments typed by hand, seq → the typed text. */
-  fixed_installments: Record<string, string>
-  /** 0287: the stored installments with money on them, seq → amount; not
-   *  edited, they stay as they are. */
-  paid_installments: Record<string, number>
 }
 
 export const INSTALLMENT_CONTRACT_FIELD_ORDER: readonly (keyof InstallmentContractFormValues)[] =
@@ -718,7 +698,6 @@ export const INSTALLMENT_CONTRACT_FIELD_ORDER: readonly (keyof InstallmentContra
     'frequency_months',
     'first_due_date',
     'balloon_amount',
-    'fixed_installments',
     'bank_name',
     'iban',
     'equipment',
@@ -754,12 +733,6 @@ export const INSTALLMENT_CONTRACT_TOKEN_FIELDS: Readonly<
   invalid_items: 'items',
   invalid_item_name: 'items',
   invalid_item_quantity: 'items',
-  // 0287
-  invalid_fixed_installment: 'fixed_installments',
-  installment_amount_locked: 'fixed_installments',
-  fixed_installments_exceed: 'fixed_installments',
-  fixed_installments_mismatch: 'fixed_installments',
-  fixed_installments_leave_none: 'fixed_installments',
 }
 
 const ORDINAL_KEYS: readonly TranslationKey[] = [
@@ -828,8 +801,6 @@ export function emptyContractForm(): InstallmentContractFormValues {
     items: [],
     bank_name: '',
     iban: '',
-    fixed_installments: {},
-    paid_installments: {},
   }
 }
 
@@ -899,19 +870,6 @@ export function contractFormValues(
       })),
     bank_name: contract.contract_bank_name ?? '',
     iban: contract.contract_iban ? formatIban(contract.contract_iban) : '',
-    fixed_installments: Object.fromEntries(
-      Object.entries(contract.fixed_installments ?? {}).map(([seq, amount]) => [
-        seq,
-        amountInputText(amount),
-      ]),
-    ),
-    paid_installments: Object.fromEntries(
-      schedule
-        .filter(
-          (row) => row.kind === 'installment' && amountOf(row.paid_amount) > 0,
-        )
-        .map((row) => [String(row.seq), amountOf(row.amount)]),
-    ),
   }
 }
 
@@ -1041,42 +999,8 @@ export function planInputOf(
       installmentCount: Number(count),
       frequencyMonths: Number(values.frequency_months),
       firstDueDate: values.first_due_date || null,
-      fixedAmounts: fixedAmountsOf(values.fixed_installments ?? {}),
-      lockedAmounts: values.paid_installments ?? {},
     },
   }
-}
-
-/**
- * 0287: the typed installments as the plan and the save take them. A text
- * that is no amount goes as 0, so the division refuses it under its row
- * («اكتب مبلغا اكبر من صفر») instead of leaving it out.
- */
-export function fixedAmountsOf(
-  typed: Readonly<Record<string, string>>,
-): Record<string, number> {
-  return Object.fromEntries(
-    Object.entries(typed).map(([seq, text]) => [
-      seq,
-      parseInstallmentAmount(text) ?? 0,
-    ]),
-  )
-}
-
-/**
- * 0287: what the save sends as `p_fixed_installments`: the typed amounts,
- * or undefined when none is typed and none is stored — the parameter is
- * then left out, so the call also resolves on a database without 0287.
- */
-export function fixedInstallmentsPayload(
-  values: Pick<InstallmentContractFormValues, 'fixed_installments'>,
-  storedFixed: Readonly<Record<string, number>> | null | undefined,
-): Record<string, number> | undefined {
-  const typed = fixedAmountsOf(values.fixed_installments)
-  return Object.keys(typed).length > 0 ||
-    Object.keys(storedFixed ?? {}).length > 0
-    ? typed
-    : undefined
 }
 
 // --- What the save sends ----------------------------------------------------------------

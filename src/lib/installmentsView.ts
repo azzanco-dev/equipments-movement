@@ -149,9 +149,6 @@ export interface InstallmentContractRow {
   next_due_seq: number | null
   first_due_set_at: string | null
   first_due_set_by_name: string | null
-  /** 0287: the installments typed by hand, seq → amount; read from
-   *  `installment_contracts` (not the summary view). Empty = none. */
-  fixed_installments?: Readonly<Record<string, number>> | null
 }
 
 /** The account a contract is paid to (0208): the contract's own when it
@@ -204,6 +201,8 @@ export interface InstallmentScheduleItem {
   /** 0213: the last move of an installment's due day by hand. */
   due_date_edited_at?: string | null
   due_date_edited_by_name?: string | null
+  /** 0287: the amount was typed by hand (`set_installment_amount`). */
+  amount_fixed?: boolean
 }
 
 /** `installment_payment_list`: a payment with the two names. */

@@ -18,10 +18,6 @@ import {
 import { InstallmentContractItems } from '@/components/installments/InstallmentContractItems'
 import { InstallmentFirstPayments } from '@/components/installments/InstallmentFirstPayments'
 import { InstallmentPlanSummary } from '@/components/installments/InstallmentPlanSummary'
-import {
-  InstallmentScheduleAmounts,
-  type StoredInstallmentDivision,
-} from '@/components/installments/InstallmentScheduleAmounts'
 import { InstallmentVatRow } from '@/components/installments/InstallmentVatRow'
 import {
   AmountHint,
@@ -80,7 +76,6 @@ import {
   contractFormValues,
   emptyContractForm,
   firstPaymentsPayload,
-  fixedInstallmentsPayload,
   itemsPayload,
   mergeStoredForm,
   planInputOf,
@@ -303,26 +298,6 @@ function ContractForm({
   const vatSettled = !!stored?.schedule.some(
     (row) => row.kind === 'vat' && isSchedulePaid(row),
   )
-  // 0287: the stored division, so «مبالغ الاقساط» shows the stored days
-  // while the terms divide the same way.
-  const storedDivision = useMemo<StoredInstallmentDivision | null>(
-    () =>
-      contract && stored
-        ? {
-            installmentsAmount: amountOf(contract.installments_amount),
-            balloon: amountOf(contract.balloon_amount),
-            count: contract.installment_count,
-            frequency: contract.frequency_months,
-            firstDueDate: contract.first_due_date,
-            days: Object.fromEntries(
-              stored.schedule
-                .filter((row) => row.kind === 'installment' && row.due_date)
-                .map((row) => [String(row.seq), row.due_date as string]),
-            ),
-          }
-        : null,
-    [contract, stored],
-  )
 
   const dirty = useMemo(
     () =>
@@ -490,10 +465,6 @@ function ContractForm({
       items: itemsPayload(values.items),
       bankName: values.bank_name,
       iban: values.iban,
-      fixedInstallments: fixedInstallmentsPayload(
-        values,
-        contract?.fixed_installments,
-      ),
     })
     if (result.error || !result.data) {
       setSaving(false)
@@ -913,13 +884,6 @@ function ContractForm({
                 {t('instAwaitingSaveNotice')}
               </Notice>
             )}
-            <InstallmentScheduleAmounts
-              values={values}
-              onChange={(fixed) => set('fixed_installments', fixed)}
-              stored={storedDivision}
-              submitError={errorOf('fixed_installments')}
-              disabled={saving}
-            />
           </Card>
 
           {contractId ? (

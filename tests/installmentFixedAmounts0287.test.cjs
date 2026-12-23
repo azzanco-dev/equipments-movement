@@ -192,62 +192,6 @@ test('a paid installment is locked as it is; the rest goes over the unpaid ones'
   assert.deepEqual(amounts(balloon), [2250, 2250, 2250, 2250, 1000])
 })
 
-test('the plan carries the typed amounts, and a refusal with its row', () => {
-  const base = {
-    totalAmount: 100000, prepaid: 0, vatMode: 'none', vatAmount: null,
-    vatDue: 'undecided', vatDueDate: null, payments: [], balloonAmount: 0,
-    installmentCount: 36, frequencyMonths: 1, firstDueDate: '2027-01-31',
-  }
-  const { plan, error } = plain(lib.buildInstallmentPlan({ ...base, fixedAmounts: { 1: 2805 } }))
-  assert.equal(error, null)
-  assert.equal(plan.regular, 2777)
-  assert.deepEqual(
-    [plan.rows[0].amount, plan.rows[0].fixed, plan.rows[0].dueDate, plan.rows[1].dueDate],
-    [2805, true, '2027-01-31', '2027-02-28'],
-  )
-  const refused = plain(lib.buildInstallmentPlan({ ...base, fixedAmounts: { 2: 0 } }))
-  assert.equal(refused.error, 'invalid_fixed_installment')
-  assert.deepEqual(refused.division, { code: 'invalid_fixed_installment', seq: 2 })
-  // The form field every 0287 token belongs to.
-  assert.equal(lib.INSTALLMENT_CONTRACT_TOKEN_FIELDS.fixed_installments_exceed, 'fixed_installments')
-})
-
-test('the form: typed text to amounts, and the save leaves the parameter out when nothing is typed', () => {
-  assert.deepEqual(plain(lib.fixedAmountsOf({ 1: '2805', 3: '', 4: 'x' })), { 1: 2805, 3: 0, 4: 0 })
-  assert.equal(lib.fixedInstallmentsPayload({ fixed_installments: {} }, {}), undefined)
-  assert.equal(lib.fixedInstallmentsPayload({ fixed_installments: {} }, null), undefined)
-  // Cleared on a contract that had some: {} is sent, so they go.
-  assert.deepEqual(plain(lib.fixedInstallmentsPayload({ fixed_installments: {} }, { 1: 2805 })), {})
-  assert.deepEqual(plain(lib.fixedInstallmentsPayload({ fixed_installments: { 1: '2,805' } }, null)), { 1: 2805 })
-  const values = {
-    ...lib.emptyContractForm(),
-    total_amount: '100000', vat_mode: 'none', installment_count: '36',
-    fixed_installments: { 1: '2805' },
-  }
-  const { plan } = plain(lib.buildInstallmentPlan(lib.planInputOf(values).input))
-  assert.equal(plan.rows[35].amount, 2777)
-})
-
-test('a stored contract: its typed amounts and its paid installments', () => {
-  const contract = {
-    description: 'x', financier_id: 'f', total_amount: '100000.00', down_payment: '0.00',
-    balloon_amount: '0.00', installment_count: 36, frequency_months: 1,
-    first_due_date: '2027-01-01', notes: null, vat_mode: 'none', vat_due: null,
-    vat_amount: '0.00', vat_due_date: null, contract_bank_name: null, contract_iban: null,
-    fixed_installments: { 1: 2805 },
-  }
-  const row = (seq, paid) => ({
-    id: `r${seq}`, seq, kind: 'installment', amount: seq === 1 ? '2805.00' : '2777.00',
-    paid_amount: paid, due_date: '2027-01-01', title: null, note: null, rate: null, is_balloon: false,
-  })
-  const values = plain(lib.contractFormValues(contract, [row(1, '2805.00'), row(2, '100.00'), row(3, '0.00')], []))
-  assert.deepEqual(values.fixed_installments, { 1: '2805' })
-  assert.deepEqual(values.paid_installments, { 1: 2805, 2: 2777 })
-  const { input } = lib.planInputOf(values)
-  assert.deepEqual(plain(input.lockedAmounts), { 1: 2805, 2: 2777 })
-  assert.equal(lib.buildInstallmentPlan(input).error, null)
-})
-
 test('the messages say the row or the difference', () => {
   const t = (key) => key
   assert.equal(lib.installmentDivisionMessage({ code: 'invalid_fixed_installment', seq: 2 }, t, 36), 'instErrFixedAmount')
@@ -261,14 +205,19 @@ test('the messages say the row or the difference', () => {
 
 // --- Migration 0287 ---------------------------------------------------------------
 
-test('0287: the typed amounts live on the contract, {} for every existing one', () => {
+// --- Migration 0287 ---------------------------------------------------------------
+
+test('0287: the mark lives on the schedule row, false for every existing one', () => {
   assert.match(
     CODE,
-    /ALTER TABLE public\.installment_contracts\s+ADD COLUMN fixed_installments jsonb NOT NULL DEFAULT '\{\}'::jsonb\s+CONSTRAINT installment_contracts_fixed_installments_check\s+CHECK \(jsonb_typeof\(fixed_installments\) = 'object'\);/,
+    /ALTER TABLE public\.installment_schedule\s+ADD COLUMN amount_fixed boolean NOT NULL DEFAULT false,\s+ADD COLUMN amount_edited_at timestamptz,\s+ADD COLUMN amount_edited_by uuid REFERENCES public\.profiles\(id\) ON DELETE SET NULL,\s+ADD COLUMN amount_edited_by_name text,\s+ADD CONSTRAINT installment_schedule_amount_fixed_check\s+CHECK \(NOT amount_fixed OR \(kind = 'installment' AND NOT is_balloon\)\);/,
   )
-  // No data written: no UPDATE of a contract or a row outside the writers.
+  // The contract, its save and its edit key are untouched.
+  assert.ok(!/ALTER TABLE public\.installment_contracts/.test(CODE))
+  assert.ok(!/save_installment_contract|installment_contract_edit_key|redivide_installment_rows/.test(CODE))
+  // No data written outside the functions.
   const outside = CODE.replace(/CREATE (OR REPLACE )?FUNCTION[\s\S]*?\n\$\$;/g, '')
-  assert.ok(!/\bUPDATE\b|\bINSERT\b|\bDELETE\b/.test(outside))
+  assert.ok(!/^\s*(UPDATE|INSERT|DELETE)\b/m.test(outside))
   assert.ok(!SQL.includes('\r'))
   assert.match(SQL.trimEnd(), /NOTIFY pgrst, 'reload schema';$/)
 })
@@ -292,99 +241,67 @@ test('0287: the division helper, its tokens, and nobody may call it', () => {
   assert.ok(!/GRANT[^;]*installment_division_amounts/.test(CODE))
 })
 
-test('0287: the schedule is built from the helper, re-divided in place without touching paid rows', () => {
-  const gen = fn(CODE, 'generate_installment_schedule')
+test('0287: a rebuild is 0210 word for word, refused while a row is typed', () => {
+  const gen = fn(SQL, 'generate_installment_schedule')
   assert.match(gen, /^CREATE OR REPLACE FUNCTION public\.generate_installment_schedule\(p_contract_id uuid\)/)
-  assert.match(gen, /SECURITY DEFINER\s+SET search_path = public, pg_temp/)
-  assert.match(gen, /installment_division_amounts\(\s+c\.installments_amount, v_final, c\.installment_count, c\.fixed_installments, '\{\}'::jsonb/)
-  assert.ok(gen.includes("RAISE EXCEPTION 'contract_has_payments'"), 'the guard stays')
-  assert.ok(gen.includes('v_notes->>v_i::text'), 'the names stay')
-  assert.ok(!gen.includes('v_each'))
-
-  const redo = fn(CODE, 'redivide_installment_rows')
-  assert.match(redo, /SECURITY DEFINER\s+SET search_path = public, pg_temp/)
-  assert.match(redo, /FILTER \(WHERE s\.paid_amount > 0\)/)
-  assert.match(redo, /AND s\.paid_amount = 0\s+AND s\.amount IS DISTINCT FROM v_amounts\[s\.seq\];/)
-  assert.ok(!/due_date|note\s*=/.test(redo.split('UPDATE')[1]), 'days and names untouched')
-  assert.match(CODE, /REVOKE ALL ON FUNCTION public\.redivide_installment_rows\(uuid\)\s+FROM PUBLIC, anon, authenticated;/)
-  assert.ok(!/GRANT[^;]*redivide_installment_rows/.test(CODE))
+  const guard =
+    "  -- 0287: a typed amount is never dropped silently.\n" +
+    '  IF EXISTS (\n' +
+    '    SELECT 1 FROM public.installment_schedule s\n' +
+    "    WHERE s.contract_id = c.id AND s.kind = 'installment' AND s.amount_fixed\n" +
+    '  ) THEN\n' +
+    "    RAISE EXCEPTION 'installment_amounts_fixed' USING ERRCODE = '55000';\n" +
+    '  END IF;\n'
+  assert.ok(gen.includes(guard), 'the refusal')
+  assert.equal(gen.replace(guard, ''), fn(SQL_0210, 'generate_installment_schedule'))
+  // It comes after the payments guard, before the delete.
+  assert.ok(gen.indexOf('contract_has_payments') < gen.indexOf('installment_amounts_fixed'))
+  assert.ok(gen.indexOf('installment_amounts_fixed') < gen.indexOf('DELETE FROM'))
+  assert.equal(installments.INSTALLMENT_ERROR_TOKENS.includes('installment_amounts_fixed'), true)
 })
 
-test('0287: the save takes a trailing default, so the live sixteen-parameter call still resolves', () => {
-  assert.match(
-    CODE,
-    /DROP FUNCTION public\.save_installment_contract\(\s+uuid, text, uuid, numeric, numeric, numeric, integer, integer, date, text, uuid\[\], jsonb, jsonb, jsonb, text, jsonb\s+\);/,
-  )
-  const save = fn(CODE, 'save_installment_contract')
-  const params = save.slice(save.indexOf('(') + 1, save.indexOf('\n)\nRETURNS'))
-  const names = [...params.matchAll(/^\s+(p_[a-z_]+) /gm)].map((m) => m[1])
-  assert.equal(names.length, 17)
-  assert.equal(names[16], 'p_fixed_installments')
-  assert.match(params, /p_fixed_installments jsonb DEFAULT NULL$/)
-  // Every parameter after the nine of 0203 has a default.
-  for (const name of names.slice(9))
-    assert.match(params, new RegExp(`${name} [a-z\\[\\]]+ DEFAULT `), `${name} has a default`)
-  // The names the live screen sends are all there.
-  const data = read('src', 'lib', 'installmentsData.ts')
-  const call = data.slice(data.indexOf("supabase.rpc('save_installment_contract'"))
-  const sent = [...call.slice(0, call.indexOf('}),')).matchAll(/\b(p_[a-z_]+):/g)].map((m) => m[1])
-  assert.ok(sent.length >= 16)
-  for (const name of sent) assert.ok(names.includes(name), `${name} resolves`)
-  assert.match(save, /SECURITY DEFINER\s+SET search_path = public, pg_temp/)
-  assert.match(save, /BEGIN\n  PERFORM public\.assert_installments_manage\(\);/)
-  const sig = 'uuid, text, uuid, numeric, numeric, numeric, integer, integer, date, text, uuid[], jsonb, jsonb, jsonb, text, jsonb, jsonb'
-  const esc = sig.replace(/[[\]()]/g, '\\$&')
-  assert.match(CODE, new RegExp(`REVOKE ALL ON FUNCTION public\\.save_installment_contract\\(${esc}\\)\\s+FROM PUBLIC, anon, authenticated;`))
-  assert.match(CODE, new RegExp(`GRANT EXECUTE ON FUNCTION public\\.save_installment_contract\\(${esc}\\)\\s+TO authenticated;`))
-})
-
-test('0287: the save is 0210 word for word, plus the typed amounts after the locks', () => {
-  const norm = (text) =>
-    text
-      .replace(/--[^\n]*/g, '')
-      .split('\n')
-      .map((line) => line.trim().replace(/,$/, ''))
-      .filter(Boolean)
-  const before = norm(fn(SQL_0210, 'save_installment_contract'))
-  const after = norm(fn(SQL, 'save_installment_contract'))
-  let at = 0
-  for (const line of before) {
-    const found = after.indexOf(line, at)
-    assert.ok(found >= 0, `0210 line kept in order: ${line}`)
-    at = found + 1
+test('0287: set_installment_amount locks like set_installment_due_date and divides with the helper', () => {
+  const body = fn(CODE, 'set_installment_amount')
+  assert.match(body, /^CREATE FUNCTION public\.set_installment_amount\(p_schedule_id uuid, p_amount numeric\)\s+RETURNS void\s+LANGUAGE plpgsql\s+SECURITY DEFINER\s+SET search_path = public, pg_temp/)
+  // The assert first, then the contract lock before the rows.
+  assert.match(body, /BEGIN\s+PERFORM public\.assert_installments_manage\(\);/)
+  assert.ok(body.indexOf('PERFORM public.assert_installments_manage();') < body.indexOf('FOR UPDATE'))
+  assert.match(body, /FROM public\.installment_contracts WHERE id = v_row\.contract_id FOR UPDATE;\s+PERFORM 1 FROM public\.installment_schedule s\s+WHERE s\.contract_id = c\.id AND s\.kind = 'installment'\s+ORDER BY s\.seq\s+FOR UPDATE;/)
+  for (const [token, code] of [
+    ['invalid_fixed_installment', '22023'],
+    ['invalid_schedule_row', '22023'],
+    ['contract_not_active', '55000'],
+    ['installments_not_scheduled', '22023'],
+    ['installment_amount_locked', '55000'],
+  ]) {
+    assert.match(body, new RegExp(`RAISE EXCEPTION '${token}' USING ERRCODE = '${code}'`))
   }
-  const save = fn(CODE, 'save_installment_contract')
-  const lastLock = save.lastIndexOf("RAISE EXCEPTION 'contract_has_payments'")
-  assert.ok(save.indexOf('installment_division_amounts') > lastLock, 'checked after the existing locks')
-  assert.match(save, /v_fixed := CASE WHEN v_new THEN '\{\}'::jsonb ELSE c\.fixed_installments END;/)
-  assert.match(save, /ELSIF v_fixed IS DISTINCT FROM c\.fixed_installments THEN\s+PERFORM public\.redivide_installment_rows\(v_id\);/)
-  assert.match(save, /fixed_installments = v_fixed,/)
-  // A row with money keeps the mark it had.
-  assert.match(save, /WHERE NOT \(v_locked \? \(e\.key::integer::text\)\);/)
+  assert.match(body, /IF v_row\.paid_amount > 0 THEN\s+RAISE EXCEPTION 'installment_amount_locked'/)
+  assert.match(body, /IF v_row\.is_balloon THEN\s+RAISE EXCEPTION 'invalid_fixed_installment'/)
+  assert.match(body, /installment_division_amounts\(\s+c\.installments_amount, c\.balloon_amount, c\.installment_count, v_fixed, v_locked\s+\)/)
+  // Rows with money keep their amount; the final payment keeps its own.
+  assert.match(body, /SET amount = v_amounts\[s\.seq\]\s+WHERE s\.contract_id = c\.id AND s\.kind = 'installment' AND s\.paid_amount = 0\s+AND NOT s\.is_balloon/)
+  assert.match(body, /SET amount_fixed = \(p_amount IS NOT NULL\),\s+amount_edited_at = now\(\),\s+amount_edited_by = auth\.uid\(\),/)
+  assert.match(body, /UPDATE public\.installment_contracts SET updated_at = now\(\) WHERE id = c\.id;/)
+  assert.match(CODE, /REVOKE ALL ON FUNCTION public\.set_installment_amount\(uuid, numeric\)\s+FROM PUBLIC, anon, authenticated;\s+GRANT EXECUTE ON FUNCTION public\.set_installment_amount\(uuid, numeric\)\s+TO authenticated;/)
 })
 
-test('0287: the edit key of a contract without typed amounts does not change', () => {
-  const key = fn(CODE, 'installment_contract_edit_key')
-  assert.match(key, /'contract', to_jsonb\(c\) - 'updated_at'\s+- CASE WHEN c\.fixed_installments = '\{\}'::jsonb THEN 'fixed_installments' ELSE '' END,/)
-  assert.match(key, /SECURITY INVOKER/)
-  // The rest of 0210's key, as it was.
-  const norm = (text) =>
-    text
-      .replace(/--[^\n]*/g, '')
-      .replace(/\s*- CASE WHEN c\.fixed_installments = '\{\}'::jsonb THEN 'fixed_installments' ELSE '' END/, '')
-      .replace(/\s+/g, ' ')
-      .trim()
-  assert.equal(norm(fn(SQL, 'installment_contract_edit_key')), norm(fn(SQL_0210, 'installment_contract_edit_key')))
-})
-
-test('the screens: the amounts are typed in the schedule, the save sends them', () => {
+test('the screens: «تعديل المبلغ» on the contract page only, the form unchanged', () => {
   const data = read('src', 'lib', 'installmentsData.ts')
-  assert.match(data, /p_fixed_installments: input\.fixedInstallments/)
-  const screen = read('src', 'screens', 'installments', 'InstallmentContractFormScreen.tsx')
-  assert.match(screen, /InstallmentScheduleAmounts/)
-  assert.match(screen, /fixedInstallmentsPayload\(/)
-  const list = read('src', 'components', 'installments', 'InstallmentScheduleAmounts.tsx')
-  assert.match(list, /installmentDivisionMessage\(/)
-  assert.match(list, /instFixedResetAll/)
-  assert.match(list, /instFixedPaidBadge/)
+  assert.match(data, /supabase\.rpc\('set_installment_amount', \{\s+p_schedule_id: scheduleId,\s+p_amount: amount,/)
+  // Read apart, so the page works before the apply.
+  assert.match(data, /\.eq\('amount_fixed', true\)/)
+  assert.match(data, /code === '42703'\) return new Set\(\)/)
+  assert.ok(!/amount_fixed/.test(data.match(/export const INSTALLMENT_SCHEDULE_SELECT =[^\n]*\n[^\n]*/)[0]))
+  const table = read('src', 'components', 'installments', 'ContractPaymentTable.tsx')
+  assert.match(table, /amountOf\(row\.paid_amount\) === 0 &&\s+!!contract\.first_due_date/)
+  assert.match(table, /row\.amount_fixed && \(/)
+  const dialog = read('src', 'components', 'installments', 'InstallmentAmountDialog.tsx')
+  assert.match(dialog, /divideInstallments\(/)
+  assert.match(dialog, /instFixedPreviewLast/)
+  assert.match(dialog, /setInstallmentAmount\(row\.id, value\)/)
+  const detail = read('src', 'screens', 'installments', 'InstallmentContractDetail.tsx')
+  assert.match(detail, /onEditAmount=\{\(row\) => open\(\{ kind: 'amount', row \}\)\}/)
+  const form = read('src', 'screens', 'installments', 'InstallmentContractFormScreen.tsx')
+  assert.ok(!/fixed|InstallmentAmountDialog/.test(form))
 })

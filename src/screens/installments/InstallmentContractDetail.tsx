@@ -31,6 +31,7 @@ import {
   SetPaymentDateDialog,
 } from '@/components/installments/InstallmentDateDialogs'
 import { ContractPaymentTable } from '@/components/installments/ContractPaymentTable'
+import { InstallmentAmountDialog } from '@/components/installments/InstallmentAmountDialog'
 import {
   EditInstallmentPaymentDialog,
   SetInstallmentDueDateDialog,
@@ -144,6 +145,8 @@ export type InstallmentContractDialogKind =
   /** 0213: «تعديل السداد» and «تعديل تاريخ الاستحقاق». */
   | { kind: 'edit_payment'; payment: InstallmentPaymentRow }
   | { kind: 'due_date'; row: InstallmentScheduleItem }
+  /** 0287: «تعديل المبلغ». */
+  | { kind: 'amount'; row: InstallmentScheduleItem }
 
 export const PAYMENTS_PREVIEW_ROWS = 10
 export const EVENTS_PREVIEW_ROWS = 20
@@ -956,6 +959,7 @@ function InstallmentContractDetailInner({
             onSetDate={(row) => open({ kind: 'payment_date', row })}
             onName={(row) => open({ kind: 'row_name', row })}
             onEditDueDate={(row) => open({ kind: 'due_date', row })}
+            onEditAmount={(row) => open({ kind: 'amount', row })}
             onSetFirstDue={() => open({ kind: 'first_due' })}
           />
 
@@ -1148,6 +1152,14 @@ function InstallmentContractDetailInner({
             row={dialog?.kind === 'due_date' ? dialog.row : null}
             onOpenChange={closeDialog}
             onDone={() => done('instToastDueDateSet')}
+            onStale={refresh}
+          />
+          <InstallmentAmountDialog
+            contract={contract}
+            schedule={schedule}
+            row={dialog?.kind === 'amount' ? dialog.row : null}
+            onOpenChange={closeDialog}
+            onDone={() => done('instToastAmountSet')}
             onStale={refresh}
           />
           <SetPaymentDateDialog

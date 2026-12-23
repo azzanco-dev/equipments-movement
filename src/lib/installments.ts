@@ -395,6 +395,7 @@ export const INSTALLMENT_ERROR_KEYS: Readonly<Record<string, TranslationKey>> =
     fixed_installments_exceed: 'instErrFixedExceedDb',
     fixed_installments_mismatch: 'instErrFixedMismatchDb',
     fixed_installments_leave_none: 'instErrFixedLeaveNone',
+    installment_amounts_fixed: 'instErrAmountsFixed',
   }
 
 /** Every stable token of the installments functions, for the tests. */

@@ -82,6 +82,11 @@ const EDITS_MIGRATION = read(
   'migrations',
   '20261125100000_0213_installment_payment_and_due_date_edits.sql',
 )
+const AMOUNTS_MIGRATION = read(
+  'supabase',
+  'migrations',
+  '20261223210000_0287_installment_fixed_amounts.sql',
+)
 const DATA = read('src', 'lib', 'installmentsData.ts')
 const APP = read('src', 'App.tsx')
 
@@ -392,6 +397,7 @@ function sqlParameters(name) {
     `CREATE (?:OR REPLACE )?FUNCTION public\\.${name}\\(([\\s\\S]*?)\\)\\s*RETURNS`,
   )
   const match =
+    created.exec(AMOUNTS_MIGRATION.replace(/--[^\n]*/g, '')) ??
     created.exec(EDITS_MIGRATION.replace(/--[^\n]*/g, '')) ??
     created.exec(ITEMS_MIGRATION.replace(/--[^\n]*/g, '')) ??
     created.exec(PLAN_MIGRATION.replace(/--[^\n]*/g, '')) ??
@@ -422,6 +428,7 @@ test('the four functions are called with the exact parameter names of 0203', () 
     'set_installment_row_note',
     'update_installment_payment',
     'set_installment_due_date',
+    'set_installment_amount',
   ]
   for (const name of functions)
     assert.deepEqual(rpcArguments(name), sqlParameters(name), name)

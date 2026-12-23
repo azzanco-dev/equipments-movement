@@ -593,13 +593,14 @@ type AllocationEmbedRow = {
   } | null
 }
 
-/** A contract's schedule, in its order. */
+/** A contract's schedule, in its order, with the rows typed by hand
+ *  (0287) marked. */
 async function fetchSchedule(
   contractId: string,
   signal?: AbortSignal,
 ): Promise<InstallmentScheduleItem[]> {
-  return rowsOf<InstallmentScheduleItem>(
-    await withSignal(
+  const [rows, fixed] = await Promise.all([
+    withSignal(
       supabase
         .from('installment_schedule')
         .select(INSTALLMENT_SCHEDULE_SELECT)
@@ -609,57 +610,49 @@ async function fetchSchedule(
         .limit(SCHEDULE_ROWS_CAP),
       signal,
     ),
+    fetchFixedScheduleIds(contractId, signal),
+  ])
+  return rowsOf<InstallmentScheduleItem>(rows).map((row) =>
+    fixed.has(row.id) ? { ...row, amount_fixed: true } : row,
   )
+}
+
+/** The ids of a contract's rows typed by hand (0287). Read apart so the page
+ *  keeps working before 0287 is applied: a missing column (42703) reads as
+ *  none. */
+async function fetchFixedScheduleIds(
+  contractId: string,
+  signal?: AbortSignal,
+): Promise<Set<string>> {
+  const result = await withSignal(
+    supabase
+      .from('installment_schedule')
+      .select('id')
+      .eq('contract_id', contractId)
+      .eq('amount_fixed', true)
+      .limit(SCHEDULE_ROWS_CAP),
+    signal,
+  )
+  if (result.error) {
+    if ((result.error as { code?: string }).code === '42703') return new Set()
+    throw new SupabaseLoadError()
+  }
+  return new Set(((result.data ?? []) as Array<{ id: string }>).map((row) => row.id))
 }
 
 async function fetchContractRow(
   contractId: string,
   signal?: AbortSignal,
 ): Promise<InstallmentContractRow | null> {
-  const [result, fixed] = await Promise.all([
-    withSignal(
-      supabase
-        .from('installment_contract_summary')
-        .select(INSTALLMENT_CONTRACT_SELECT)
-        .eq('id', contractId),
-      signal,
-    ).maybeSingle(),
-    fetchFixedInstallments(contractId, signal),
-  ])
-  if (result.error) throw new SupabaseLoadError()
-  const row = (result.data as unknown as InstallmentContractRow | null) ?? null
-  return row ? { ...row, fixed_installments: fixed } : null
-}
-
-/**
- * 0287: a contract's installments typed by hand, seq → amount, read from
- * the table (the summary view does not carry them). Before 0287 is applied
- * the column does not exist (42703): none is typed then.
- */
-async function fetchFixedInstallments(
-  contractId: string,
-  signal?: AbortSignal,
-): Promise<Record<string, number>> {
   const result = await withSignal(
     supabase
-      .from('installment_contracts')
-      .select('fixed_installments')
+      .from('installment_contract_summary')
+      .select(INSTALLMENT_CONTRACT_SELECT)
       .eq('id', contractId),
     signal,
   ).maybeSingle()
-  if (result.error) {
-    if ((result.error as { code?: string }).code === '42703') return {}
-    throw new SupabaseLoadError()
-  }
-  const stored = (result.data as { fixed_installments?: unknown } | null)
-    ?.fixed_installments
-  if (!stored || typeof stored !== 'object') return {}
-  return Object.fromEntries(
-    Object.entries(stored as Record<string, unknown>).map(([seq, amount]) => [
-      seq,
-      amountOf(amount as number),
-    ]),
-  )
+  if (result.error) throw new SupabaseLoadError()
+  return (result.data as unknown as InstallmentContractRow | null) ?? null
 }
 
 /** A contract's files (0209), the oldest first. */
@@ -904,9 +897,6 @@ export interface InstallmentContractInput {
   /** 0208: the contract's own account; both empty = the financier's. */
   bankName: string
   iban: string
-  /** 0287: the installments typed by hand, seq → amount; undefined = the
-   *  parameter is left out (the stored ones stay; none on a new contract). */
-  fixedInstallments?: Readonly<Record<string, number>>
 }
 
 /**
@@ -940,11 +930,6 @@ export async function saveInstallmentContract(
       p_expected_key: input.expectedKey,
       // 0210: always sent, the whole list.
       p_items: input.items,
-      // 0287: only when something is typed or was stored, so the call also
-      // resolves on a database without 0287.
-      ...(input.fixedInstallments
-        ? { p_fixed_installments: input.fixedInstallments }
-        : {}),
     }),
   )
 }
@@ -1007,6 +992,21 @@ export async function setInstallmentDueDate(
     await supabase.rpc('set_installment_due_date', {
       p_schedule_id: scheduleId,
       p_due_date: dueDate,
+    }),
+  )
+}
+
+/** `set_installment_amount` (0287): types the amount of an installment
+ *  without money and divides the rest; null returns it to the automatic
+ *  division. */
+export async function setInstallmentAmount(
+  scheduleId: string,
+  amount: number | null,
+): Promise<RpcResult<null>> {
+  return asResult<null>(
+    await supabase.rpc('set_installment_amount', {
+      p_schedule_id: scheduleId,
+      p_amount: amount,
     }),
   )
 }

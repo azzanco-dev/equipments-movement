@@ -5,6 +5,7 @@ import {
   CalendarDays,
   ChevronDown,
   ChevronUp,
+  Coins,
   MoreHorizontal,
   Pencil,
 } from 'lucide-react'
@@ -83,6 +84,7 @@ export function ContractPaymentTable({
   onSetDate,
   onName,
   onEditDueDate,
+  onEditAmount,
   onSetFirstDue,
 }: {
   contract: InstallmentContractRow
@@ -102,6 +104,9 @@ export function ContractPaymentTable({
   onName: (row: InstallmentScheduleItem) => void
   /** 0213: «تعديل تاريخ الاستحقاق» of an installment not fully paid. */
   onEditDueDate: (row: InstallmentScheduleItem) => void
+  /** 0287: «تعديل المبلغ» of an installment without money, once the
+   *  contract has its first due date. */
+  onEditAmount?: (row: InstallmentScheduleItem) => void
   onSetFirstDue: () => void
 }) {
   const { t, lang } = useI18n()
@@ -356,6 +361,7 @@ export function ContractPaymentTable({
                       onSetDate={onSetDate}
                       onName={onName}
                       onEditDueDate={onEditDueDate}
+                      onEditAmount={onEditAmount}
                     />
                   ))}
                 </ul>
@@ -481,6 +487,7 @@ function PaymentRow({
   onSetDate,
   onName,
   onEditDueDate,
+  onEditAmount,
 }: {
   contract: InstallmentContractRow
   row: InstallmentScheduleItem
@@ -492,6 +499,7 @@ function PaymentRow({
   onSetDate: (row: InstallmentScheduleItem) => void
   onName: (row: InstallmentScheduleItem) => void
   onEditDueDate: (row: InstallmentScheduleItem) => void
+  onEditAmount?: (row: InstallmentScheduleItem) => void
 }) {
   const { t, lang } = useI18n()
   const running = contract.status !== 'cancelled'
@@ -557,7 +565,16 @@ function PaymentRow({
   const canRename = canName && row.kind === 'installment'
   // 0213: an installment not fully paid takes a new due day.
   const canMoveDue = canAct && !paid && row.kind === 'installment'
-  const menu = canSetDate || canRename || canMoveDue
+  // 0287: a regular installment without money, once the contract is
+  // scheduled, takes an amount typed by hand.
+  const canEditAmount =
+    !!onEditAmount &&
+    canAct &&
+    row.kind === 'installment' &&
+    !row.is_balloon &&
+    amountOf(row.paid_amount) === 0 &&
+    !!contract.first_due_date
+  const menu = canSetDate || canRename || canMoveDue || canEditAmount
 
   return (
     <li
@@ -584,13 +601,11 @@ function PaymentRow({
               {t('instBalloonBadge')}
             </Badge>
           )}
-          {/* 0287: an amount typed by hand on the contract's page. */}
-          {row.kind === 'installment' &&
-            String(row.seq) in (contract.fixed_installments ?? {}) && (
-              <Badge size="sm" tone="neutral">
-                {t('instFixedBadge')}
-              </Badge>
-            )}
+          {row.amount_fixed && (
+            <Badge size="sm" tone="neutral">
+              {t('instFixedBadge')}
+            </Badge>
+          )}
         </p>
         {sub.map((line) => (
           <p key={line} className="break-words text-[11px] text-muted">
@@ -671,6 +686,14 @@ function PaymentRow({
                   onSelect={() => onEditDueDate(row)}
                 >
                   {t('instDueDateAction')}
+                </DropdownMenuItem>
+              )}
+              {canEditAmount && onEditAmount && (
+                <DropdownMenuItem
+                  icon={<Coins size={14} />}
+                  onSelect={() => onEditAmount(row)}
+                >
+                  {t('instFixedAction')}
                 </DropdownMenuItem>
               )}
             </DropdownMenuContent>

@@ -12,7 +12,6 @@ import {
 import {
   buildInstallmentPlan,
   firstPaymentPlanValue,
-  installmentDivisionMessage,
   planInputOf,
   rateBaseOf,
   type InstallmentContractFormValues,
@@ -82,19 +81,10 @@ export function InstallmentPlanSummary({
       </p>
     )
   }
-  const { plan, error, division } = buildInstallmentPlan(planned.input)
+  const { plan, error } = buildInstallmentPlan(planned.input)
   if (!plan)
     return (
-      <p className="text-sm text-danger">
-        {division
-          ? installmentDivisionMessage(
-              division,
-              t,
-              planned.input.installmentCount -
-                (planned.input.balloonAmount > 0 ? 1 : 0),
-            )
-          : t(INSTALLMENT_ERROR_KEYS[error])}
-      </p>
+      <p className="text-sm text-danger">{t(INSTALLMENT_ERROR_KEYS[error])}</p>
     )
 
   const inside = values.vat_mode === 'inside'
@@ -109,9 +99,6 @@ export function InstallmentPlanSummary({
   const rateBase = rateBaseOf(values)
   const count = planned.input.installmentCount
   const last = plan.rows[plan.rows.length - 1]
-  // 0287: the installments typed by hand; «القسط» is then the one the
-  // others share.
-  const fixedCount = plan.rows.filter((row) => row.fixed).length
 
   return (
     <div className="space-y-3">
@@ -249,23 +236,10 @@ export function InstallmentPlanSummary({
                 )}`}
           </dt>
           <dd>
-            {/* Every installment typed: none is shared out. */}
-            {plan.regular > 0 ? (
-              <Money value={plan.regular} className="text-base font-bold" />
-            ) : (
-              <span className="text-base font-bold">—</span>
-            )}
+            <Money value={plan.regular} className="text-base font-bold" />
           </dd>
         </div>
-        {fixedCount > 0 && (
-          <div className="flex items-center justify-between gap-2">
-            <dt className="text-muted">{t('instFixedTitle')}</dt>
-            <dd className="font-semibold">
-              {t('instFixedCount').replace('{count}', String(fixedCount))}
-            </dd>
-          </div>
-        )}
-        {plan.lastRegular !== plan.regular && plan.lastRegular > 0 && (
+        {plan.lastRegular !== plan.regular && (
           <div className="flex items-center justify-between gap-2">
             <dt className="text-muted">{t('instCalcLast')}</dt>
             <dd>
