@@ -5,7 +5,7 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 ## Summary
 
 - «الاقساط»: contracts bought on credit from a financier («الجهة التمويلية»), with first payments, a generated schedule, an optional VAT row, payments with a transfer receipt, contract files, and a daily WhatsApp reminder.
-- Migrations 0203, 0205–0210, 0213 and 0215, all applied, and 0255 (contract files 50 MB), written, not applied (0204, 0211, 0212 and 0214 belong to other features); screens and reminder are on `main`. Keys `installments.view` / `installments.manage`.
+- Migrations 0203, 0205–0210, 0213 and 0215, all applied, and 0255 (contract files 50 MB) and 0287 (an installment's amount typed by hand), written, not applied (0204, 0211, 0212 and 0214 belong to other features); screens and reminder are on `main`, the 0287 screens on `main-home` only. Keys `installments.view` / `installments.manage`.
 - Pages: `/installments` (five tabs), `/installments/:id`, `/installments/new`, `/installments/:id/edit`.
 
 ## Owner rules in force
@@ -33,7 +33,18 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 - The first due date may be unknown («الدفعة الاولى ممكن تندفع, لكن تاريخ اول قسط مايتحدد»): the contract waits («بانتظار تاريخ اول قسط») with no installment rows, accepts payments on its existing rows only (`installments_not_scheduled`) and never becomes paid off by them.
 - Limits: 1–360 installments; frequency 1, 2, 3, 6 or 12 months; payment method transfer / cheque / auto_debit / cash; contract status active / paid_off / cancelled; item name 1–120 characters, quantity > 0; an installment's note ≤ 200.
 - Marking a first payment or the VAT «مدفوعة» in the form also asks the payment method, so the payment it records is true (agent's choice).
-- Installments: equal amounts truncated to the halala, the remainder on the last regular one, the final payment last; months added to the FIRST due date, so a 31st stays the month end. `seq` counts inside a kind, so every order by seq orders by kind first.
+- Installments: the final payment last; every regular installment typed by hand keeps its amount and the others share what is left EQUALLY, truncated to the halala, the leftover on the LAST of them (with nothing typed: equal amounts, the remainder on the last regular one, as since 0203). Months are added to the FIRST due date, so a 31st stays the month end. `seq` counts inside a kind, so every order by seq orders by kind first.
+
+### An installment's amount typed by hand (migration 0287, owner 2026-12-23)
+
+- His problem: «في الاقساط, مرات يجي القسط الاول مختلف, زايد كم ريال, مجبور من كسور الاقساط» (the seller rounds the installment and puts the difference on one of them: 100,000 over 36 = the first 2,805, the other 35 × 2,777). Offered a typed «قيمة القسط», he chose: «عطني خيار التعديل على القسط, واذا عدلت عليه يقسم الباقي».
+- «مبالغ الاقساط» in the «الاقساط» card of the new-contract and edit pages (`InstallmentScheduleAmounts`): every installment with its day and its amount in a field. A typed one is marked «معدل» and has its own way back («رجوع القسط N للتقسيم التلقائي»); the others are re-divided live after every keystroke, and «حسبة العقد» counts «اقساط معدلة». Only the REGULAR installments: the final payment, the first payments and the VAT row keep their own fields; dates are untouched. The list opens by itself when something is typed or refused.
+- Refused under the row (or above the list when the refusal is of the whole division): an amount of zero or less or no amount, a typed installment past the count, typed amounts above «الباقي للتقسيط» (by how much), every installment typed with a sum that is not «الباقي للتقسيط» (over or short, by how much), and typed amounts that would leave zero for the others.
+- Agent's choice, to be told to the owner: a change of the total, the count or the first payments that makes the typed amounts impossible does NOT drop them; the list opens with the refusal, the save is refused, and «رجوع كل الاقساط للتقسيم التلقائي» drops them on his press.
+- An installment with money on it (the edit page) is locked as it is («عليه سداد») and keeps its mark; a typed unpaid one divides the rest over the unpaid installments he did not type. The other locks of «Locks and edits» stand: with money on an installment the total, count, final payment and dates stay fixed, but the amounts of the unpaid installments may now be typed.
+- Stored on the contract, `installment_contracts.fixed_installments` (`{"<seq>": amount}`, `{}` = automatic), not on the rows: a contract waiting for its first due date has no installment rows, and the typed amounts wait with it. The edit page and «تحديد تاريخ اول قسط» divide with them; that dialog refuses (with the generic token messages) a new count that leaves a typed installment out.
+- A save that changes only the typed amounts re-divides the rows IN PLACE (`redivide_installment_rows`): their days (a day moved by hand included), names and payments stay. A change of the division (total, first payments, count, frequency, first due date, final payment) rebuilds the rows as before, with the typed amounts.
+- The contract page's schedule marks a typed installment «معدل».
 
 ### Locks and edits
 
@@ -109,7 +120,7 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 
 | Function | Latest | Trap |
 | --- | --- | --- |
-| `save_installment_contract` (16 parameters, ending `p_account`, `p_vat`, `p_first_payments`, `p_expected_key`, `p_items`) | 0210 | The 11-, 12- and 15-parameter versions are DROPPED. SQL NULL keeps the account / VAT / first payments / items; for the account JSON null or `{}` clears it; `[]` removes items or first payments. A row sent with `paid_on` records an ordinary payment and keeps its agreed day (or none, then it shows on the day paid); a void leaves a day-less row undated. |
+| `save_installment_contract` (17 parameters, ending `p_account`, `p_vat`, `p_first_payments`, `p_expected_key`, `p_items`, `p_fixed_installments`) | 0287 | The 11-, 12-, 15- and 16-parameter versions are DROPPED; every parameter after `p_first_due_date` has a default, so a call without `p_fixed_installments` resolves (and keeps the typed amounts). SQL NULL keeps the account / VAT / first payments / items / typed amounts; for the account JSON null or `{}` clears it; `[]` removes items or first payments, `{}` returns every installment to the automatic division. The typed amounts are checked after the existing locks. A row sent with `paid_on` records an ordinary payment and keeps its agreed day (or none, then it shows on the day paid); a void leaves a day-less row undated. The screen leaves `p_fixed_installments` out while nothing is typed or stored, so it also works before 0287 is applied. |
 | `record_installment_payment(…, p_schedule_id)` | 0209 | Allocates to `p_schedule_id` first, then the oldest due by `(due_date, seq)`, then the undated; never past what remains; not after the Saudi today. |
 | `void_installment_payment` | 0209 | Reopens a paid-off contract; a separate VAT returns to its chosen day. |
 | `update_installment_payment(p_payment_id, p_paid_on, p_amount)` | 0213 | Reallocates; pays off or reopens to match. |
@@ -117,18 +128,23 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 | `delete_installment_contract` | 0210 | Cancelled only (`contract_not_cancelled`; `contract_has_payments` kept as a guard). |
 | `cancel_installment_contract` | 0203 | |
 | `add_installment_contract_file` | 0255 | The 0209 body with a 50 MB ceiling (`installment_contract_files_size_check` too). |
-| `generate_installment_schedule` | 0210 | Executable by nobody; rebuilds installment rows only, keeping names. |
+| `generate_installment_schedule` | 0287 | Executable by nobody; rebuilds installment rows only, keeping names, with the contract's typed amounts. |
+| `installment_division_amounts(amount, final, count, fixed, locked)` | 0287 | IMMUTABLE, executable by nobody: THE division (`divideInstallments` in `src/lib/installmentPlan.ts` mirrors it). |
+| `redivide_installment_rows` | 0287 | Executable by nobody; new amounts in place, rows with money untouched. |
+| `installment_contract_edit_key` | 0287 | Leaves `fixed_installments` out while it is `{}`, so the keys read before 0287 still match. |
 | `next_installment_contract_number` | 0215 | Executable by nobody. |
 
 ### Error tokens
 
-- The screens map every token through `INSTALLMENT_ERROR_KEYS` (`src/lib/installments.ts`) and never show the raw text. 42501: `installments_manage_required`. 55000: `contract_not_active`, `contract_has_payments`, `payment_already_voided`, `contract_not_cancelled`, `first_payment_locked`, `contract_changed`, `contract_file_missing`, `contract_file_not_found`, `installment_already_paid`, `receipt_file_missing`, `receipt_not_found`. Everything else is 22023 (`invalid_*`, `reason_required`, `payment_exceeds_balance`, `installments_not_scheduled`).
+- The screens map every token through `INSTALLMENT_ERROR_KEYS` (`src/lib/installments.ts`) and never show the raw text. 42501: `installments_manage_required`. 55000: `contract_not_active`, `contract_has_payments`, `payment_already_voided`, `contract_not_cancelled`, `first_payment_locked`, `contract_changed`, `contract_file_missing`, `contract_file_not_found`, `installment_already_paid`, `receipt_file_missing`, `receipt_not_found`, `installment_amount_locked` (0287). Everything else is 22023 (`invalid_*`, `reason_required`, `payment_exceeds_balance`, `installments_not_scheduled`, and 0287's `invalid_fixed_installment`, `fixed_installments_exceed`, `fixed_installments_mismatch`, `fixed_installments_leave_none`).
+- The form says the 0287 refusals itself with the row and the amount (`installmentDivisionMessage`); the token messages are the fallback of a refused save and of «تحديد تاريخ اول قسط».
 - `invalid_receipt` and `receipt_file_missing` have no key of their own: `receiptErrorKey` (`src/lib/installmentReceipts.ts`) falls back to `instReceiptSaveFailed`.
 - A direct financier write is mapped by constraint name (`installment_financiers_name_unique`, `installment_contracts_financier_id_fkey`, `installment_financiers_iban_check`, `installment_financiers_bank_name_fkey`).
 
 ## Code notes
 
-- `src/lib/installments.ts`, `installmentPlan.ts` and `installmentsBoard.ts` mirror the SQL in halalas for previews; the database decides.
+- `src/lib/installments.ts`, `installmentPlan.ts` and `installmentsBoard.ts` mirror the SQL in halalas for previews; the database decides. The division is ONE function, `divideInstallments` (tests: `tests/installmentFixedAmounts0287.test.cjs`).
+- The typed amounts are read from `installment_contracts` beside the summary row (`fetchFixedInstallments`); a missing column (42703, before 0287) reads as none typed.
 - The tabs read bounded sets: contract figures cap 5000, calendar 1500 rows a month, the months chart 2000 rows (with a partial notice), the dues feed 60 a page.
 - «تخلص قريب» = an active contract whose last row is within `ENDING_SOON_DAYS` = 90 days (agent's choice, told to the owner).
 - Opt-in props added for this section that leave every other screen unchanged: `Tabs` variants `buttons` / `chips`, `SoftBarChart` `valueLabel` / `flat`, `StatCard size="sm"`, `DescriptionList dense`, `BankAccountLine` `compact`.

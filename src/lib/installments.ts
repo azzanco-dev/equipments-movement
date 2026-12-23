@@ -389,6 +389,12 @@ export const INSTALLMENT_ERROR_KEYS: Readonly<Record<string, TranslationKey>> =
     // 0213
     installment_already_paid: 'instErrInstallmentAlreadyPaid',
     invalid_due_date: 'instErrDueDate',
+    // 0287
+    invalid_fixed_installment: 'instErrFixedInstallment',
+    installment_amount_locked: 'instErrFixedLocked',
+    fixed_installments_exceed: 'instErrFixedExceedDb',
+    fixed_installments_mismatch: 'instErrFixedMismatchDb',
+    fixed_installments_leave_none: 'instErrFixedLeaveNone',
   }
 
 /** Every stable token of the installments functions, for the tests. */

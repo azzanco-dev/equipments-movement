@@ -1704,6 +1704,9 @@ export function installmentContractFormSchema(today: string) {
       items: z.custom<InstallmentItemFormRow[]>(Array.isArray).optional(),
       bank_name: z.string().optional(),
       iban: installmentIban.optional(),
+      // 0287: the installments typed by hand, checked by the plan below.
+      fixed_installments: z.record(z.string(), z.string()).optional(),
+      paid_installments: z.record(z.string(), z.number()).optional(),
     })
     .superRefine((form, context) => {
       const refuse = (

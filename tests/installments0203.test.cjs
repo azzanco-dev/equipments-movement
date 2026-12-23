@@ -292,6 +292,14 @@ test('the client maps exactly the tokens the SQL raises', () => {
     )
     .replace(/--[^\n]*/g, '')
   for (const match of edits.matchAll(/RAISE EXCEPTION '([a-z_]+)'/g)) raised.add(match[1])
+  // 0287 adds the installments typed by hand.
+  const fixed = fs
+    .readFileSync(
+      path.join(MIGRATIONS, '20261223210000_0287_installment_fixed_amounts.sql'),
+      'utf8',
+    )
+    .replace(/--[^\n]*/g, '')
+  for (const match of fixed.matchAll(/RAISE EXCEPTION '([a-z_]+)'/g)) raised.add(match[1])
   assert.deepEqual([...raised].sort(), [...lib.INSTALLMENT_ERROR_TOKENS].sort())
 })
 

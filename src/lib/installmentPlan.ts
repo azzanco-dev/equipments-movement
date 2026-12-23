@@ -1,6 +1,7 @@
 import type { TranslationKey } from '@/i18n/translations'
 import {
   addMonths,
+  formatInstallmentAmount,
   fromHalalas,
   toHalalas,
   INSTALLMENT_AMOUNT_MAX,
@@ -105,6 +106,200 @@ export function parseInstallmentRate(value: string): number | null {
   return rate > 0 && rate < 100 ? rate : null
 }
 
+// --- The division of the installments (0287) ---------------------------------------------
+
+/**
+ * An installment's amount typed by hand, keyed by its number (`seq`) as the
+ * database stores it (`installment_contracts.fixed_installments`, 0287).
+ * Owner 2026-12-23, «عطني خيار التعديل على القسط, واذا عدلت عليه يقسم
+ * الباقي»: the seller rounds the installment and puts the difference on one
+ * of them, so one or more installments are typed and the rest is divided.
+ */
+export type InstallmentFixedAmounts = Readonly<Record<string, number>>
+
+export interface InstallmentDivisionInput {
+  /** What the installments add up to, the final payment included. */
+  amount: number
+  /** The final payment («الدفعة الاخيرة»), 0 = none. */
+  balloon: number
+  count: number
+  /** The installments typed by hand: each stays as typed. */
+  fixed?: InstallmentFixedAmounts
+  /** The installments with money on them: each stays as it is. */
+  locked?: InstallmentFixedAmounts
+}
+
+export interface InstallmentDivisionRow {
+  seq: number
+  amount: number
+  isBalloon: boolean
+  /** Typed by hand. */
+  fixed: boolean
+  /** Money on it: its amount does not move. */
+  locked: boolean
+}
+
+/**
+ * Why a division is refused; the codes are the tokens 0287 raises.
+ * `difference` is in riyals: what the typed amounts pass the amount to
+ * divide by (positive) or fall short of it (negative).
+ */
+export type InstallmentDivisionError =
+  | { code: 'invalid_fixed_installment'; seq: number }
+  | { code: 'installment_amount_locked'; seq: number }
+  | { code: 'fixed_installments_exceed'; difference: number }
+  | { code: 'fixed_installments_mismatch'; difference: number }
+  | { code: 'fixed_installments_leave_none' }
+
+export type InstallmentDivisionResult =
+  | {
+      rows: InstallmentDivisionRow[]
+      /** The installment of the rows that were divided, and the last of
+       *  them (it takes the halalas); both 0 when every row is typed. */
+      regular: number
+      lastRegular: number
+      error: null
+    }
+  | { rows: null; error: InstallmentDivisionError }
+
+/**
+ * THE division of a contract's installments, mirroring
+ * `installment_division_amounts` (0287) halala for halala: the final payment
+ * last; every installment typed by hand (`fixed`) or with money on it
+ * (`locked`) stays as it is; what is left is divided EQUALLY over the
+ * others, truncated to the halala, the leftover on the last of them. With
+ * nothing typed it is the 0203 rule: equal amounts, the remainder on the
+ * last regular installment. 100,000 over 36 with the first typed 2,805 →
+ * the other 35 are 2,777.
+ *
+ * The count and the final payment are checked by the plan before.
+ */
+export function divideInstallments(
+  input: InstallmentDivisionInput,
+): InstallmentDivisionResult {
+  const total = toHalalas(input.amount)
+  const final = toHalalas(input.balloon)
+  const count = input.count
+  const regularCount = count - (final > 0 ? 1 : 0)
+  const regularTotal = total - final
+  const max = toHalalas(INSTALLMENT_AMOUNT_MAX)
+  const seqOf = (key: string) => (/^[0-9]{1,3}$/.test(key) ? Number(key) : 0)
+
+  const locked = new Map<number, number>()
+  for (const [key, value] of Object.entries(input.locked ?? {})) {
+    const seq = seqOf(key)
+    // The final payment has its own field.
+    if (seq >= 1 && seq <= regularCount) locked.set(seq, toHalalas(value))
+  }
+  const taken = new Map(locked)
+  const fixed = new Set<number>()
+  for (const [key, value] of Object.entries(input.fixed ?? {})) {
+    const seq = seqOf(key)
+    const amount = toHalalas(value)
+    if (
+      seq < 1 ||
+      seq > regularCount ||
+      !Number.isFinite(amount) ||
+      amount <= 0 ||
+      amount > max
+    )
+      return { rows: null, error: { code: 'invalid_fixed_installment', seq } }
+    if (locked.has(seq) && locked.get(seq) !== amount)
+      return { rows: null, error: { code: 'installment_amount_locked', seq } }
+    taken.set(seq, amount)
+    fixed.add(seq)
+  }
+
+  let sum = 0
+  taken.forEach((amount) => {
+    sum += amount
+  })
+  const free: number[] = []
+  for (let seq = 1; seq <= regularCount; seq += 1)
+    if (!taken.has(seq)) free.push(seq)
+
+  let each = 0
+  let last = 0
+  if (free.length === 0) {
+    if (sum !== regularTotal)
+      return {
+        rows: null,
+        error: {
+          code: 'fixed_installments_mismatch',
+          difference: fromHalalas(sum - regularTotal),
+        },
+      }
+  } else {
+    if (sum > regularTotal)
+      return {
+        rows: null,
+        error: {
+          code: 'fixed_installments_exceed',
+          difference: fromHalalas(sum - regularTotal),
+        },
+      }
+    each = Math.floor((regularTotal - sum) / free.length)
+    if (each <= 0)
+      return { rows: null, error: { code: 'fixed_installments_leave_none' } }
+    last = regularTotal - sum - each * (free.length - 1)
+  }
+  const lastFree = free[free.length - 1]
+
+  const rows = Array.from({ length: count }, (_, index) => {
+    const seq = index + 1
+    const isBalloon = seq > regularCount
+    const amount = isBalloon
+      ? final
+      : (taken.get(seq) ?? (seq === lastFree ? last : each))
+    return {
+      seq,
+      amount: fromHalalas(amount),
+      isBalloon,
+      fixed: fixed.has(seq),
+      locked: locked.has(seq),
+    }
+  })
+  return {
+    rows,
+    regular: fromHalalas(free.length === 1 ? last : each),
+    lastRegular: fromHalalas(last),
+    error: null,
+  }
+}
+
+/**
+ * The message of a refused division, said under the row it belongs to:
+ * which amount is wrong, or by how much the typed amounts pass or fall
+ * short of what there is to divide. `count` is the number of rows shown: a
+ * typed installment past it is named by its number.
+ */
+export function installmentDivisionMessage(
+  error: InstallmentDivisionError,
+  t: (key: TranslationKey) => string,
+  count: number,
+): string {
+  const amount = (value: number) => formatInstallmentAmount(Math.abs(value))
+  switch (error.code) {
+    case 'invalid_fixed_installment':
+      return error.seq >= 1 && error.seq <= count
+        ? t('instErrFixedAmount')
+        : t('instErrFixedOutOfRange').replace('{seq}', String(error.seq))
+    case 'installment_amount_locked':
+      return t('instErrFixedLocked')
+    case 'fixed_installments_exceed':
+      return t('instErrFixedExceed').replace(
+        '{amount}',
+        amount(error.difference),
+      )
+    case 'fixed_installments_mismatch':
+      return t(
+        error.difference > 0 ? 'instErrFixedOver' : 'instErrFixedShort',
+      ).replace('{amount}', amount(error.difference))
+    case 'fixed_installments_leave_none':
+      return t('instErrFixedLeaveNone')
+  }
+}
+
 // --- The plan ---------------------------------------------------------------------------
 
 export interface InstallmentPlanPayment {
@@ -132,6 +327,10 @@ export interface InstallmentPlanInput {
   frequencyMonths: number
   /** null = waiting: the amounts are known, the days are not. */
   firstDueDate: string | null
+  /** 0287: the installments typed by hand. */
+  fixedAmounts?: InstallmentFixedAmounts
+  /** 0287: the installments with money on them (the edit page). */
+  lockedAmounts?: InstallmentFixedAmounts
 }
 
 export type InstallmentPlanError =
@@ -144,12 +343,17 @@ export type InstallmentPlanError =
   | 'invalid_installment_count'
   | 'invalid_frequency'
   | 'invalid_balloon'
+  | InstallmentDivisionError['code']
 
 export interface InstallmentPlanRow {
   seq: number
   dueDate: string | null
   amount: number
   isBalloon: boolean
+  /** 0287: typed by hand. */
+  fixed: boolean
+  /** 0287: money on it. */
+  locked: boolean
 }
 
 export interface InstallmentPlan {
@@ -172,8 +376,13 @@ export interface InstallmentPlan {
 }
 
 export type InstallmentPlanResult =
-  | { plan: InstallmentPlan; error: null }
-  | { plan: null; error: InstallmentPlanError }
+  | { plan: InstallmentPlan; error: null; division?: undefined }
+  | {
+      plan: null
+      error: InstallmentPlanError
+      /** 0287: the refused division, with its row or its difference. */
+      division?: InstallmentDivisionError
+    }
 
 export function buildInstallmentPlan(
   input: InstallmentPlanInput,
@@ -246,26 +455,27 @@ export function buildInstallmentPlan(
   )
     return fail('invalid_balloon')
   const regularCount = count - (final > 0 ? 1 : 0)
-  const each = Math.floor((divided - final) / regularCount)
-  if (each <= 0) return fail('invalid_amount')
-  const lastRegular = divided - final - each * (regularCount - 1)
+  // assert_installment_division: the equal share is at least one halala.
+  if (Math.floor((divided - final) / regularCount) <= 0)
+    return fail('invalid_amount')
+  const division = divideInstallments({
+    amount: fromHalalas(divided),
+    balloon: fromHalalas(final),
+    count,
+    fixed: input.fixedAmounts,
+    locked: input.lockedAmounts,
+  })
+  if (!division.rows)
+    return { plan: null, error: division.error.code, division: division.error }
 
   const dayOf = (seq: number) =>
     input.firstDueDate
       ? addMonths(input.firstDueDate, (seq - 1) * input.frequencyMonths)
       : null
-  const rows = Array.from({ length: count }, (_, index) => {
-    const seq = index + 1
-    const isBalloon = seq > regularCount
-    return {
-      seq,
-      dueDate: dayOf(seq),
-      amount: fromHalalas(
-        isBalloon ? final : seq === regularCount ? lastRegular : each,
-      ),
-      isBalloon,
-    }
-  })
+  const rows = division.rows.map((row) => ({
+    ...row,
+    dueDate: dayOf(row.seq),
+  }))
   const dividedVat = inside ? vatInsideHalalas(divided) : 0
 
   return {
@@ -282,8 +492,8 @@ export function buildInstallmentPlan(
         amount: fromHalalas(divided),
       },
       rows,
-      regular: fromHalalas(regularCount === 1 ? lastRegular : each),
-      lastRegular: fromHalalas(lastRegular),
+      regular: division.regular,
+      lastRegular: division.lastRegular,
       balloon: fromHalalas(final),
       vatDueDate: !separate
         ? null
@@ -311,6 +521,7 @@ export function planDivision(
     | 'vat_mode'
     | 'vat_due'
     | 'vat_due_date'
+    | 'fixed_installments'
   >,
   firstDueDate: string | null,
   installmentCount: number,
@@ -329,6 +540,9 @@ export function planDivision(
     installmentCount,
     frequencyMonths,
     firstDueDate,
+    // 0287: the installments he typed stay as typed. A waiting contract has
+    // no installment rows, so none carries money.
+    fixedAmounts: contract.fixed_installments ?? undefined,
   })
   if (!result.plan) return result
   const last = result.plan.rows[result.plan.rows.length - 1]
@@ -481,6 +695,11 @@ export interface InstallmentContractFormValues {
   /** 0208: the contract's own account; both empty = the financier's. */
   bank_name: string
   iban: string
+  /** 0287: the installments typed by hand, seq → the typed text. */
+  fixed_installments: Record<string, string>
+  /** 0287: the stored installments with money on them, seq → amount; not
+   *  edited, they stay as they are. */
+  paid_installments: Record<string, number>
 }
 
 export const INSTALLMENT_CONTRACT_FIELD_ORDER: readonly (keyof InstallmentContractFormValues)[] =
@@ -499,6 +718,7 @@ export const INSTALLMENT_CONTRACT_FIELD_ORDER: readonly (keyof InstallmentContra
     'frequency_months',
     'first_due_date',
     'balloon_amount',
+    'fixed_installments',
     'bank_name',
     'iban',
     'equipment',
@@ -534,6 +754,12 @@ export const INSTALLMENT_CONTRACT_TOKEN_FIELDS: Readonly<
   invalid_items: 'items',
   invalid_item_name: 'items',
   invalid_item_quantity: 'items',
+  // 0287
+  invalid_fixed_installment: 'fixed_installments',
+  installment_amount_locked: 'fixed_installments',
+  fixed_installments_exceed: 'fixed_installments',
+  fixed_installments_mismatch: 'fixed_installments',
+  fixed_installments_leave_none: 'fixed_installments',
 }
 
 const ORDINAL_KEYS: readonly TranslationKey[] = [
@@ -602,6 +828,8 @@ export function emptyContractForm(): InstallmentContractFormValues {
     items: [],
     bank_name: '',
     iban: '',
+    fixed_installments: {},
+    paid_installments: {},
   }
 }
 
@@ -671,6 +899,19 @@ export function contractFormValues(
       })),
     bank_name: contract.contract_bank_name ?? '',
     iban: contract.contract_iban ? formatIban(contract.contract_iban) : '',
+    fixed_installments: Object.fromEntries(
+      Object.entries(contract.fixed_installments ?? {}).map(([seq, amount]) => [
+        seq,
+        amountInputText(amount),
+      ]),
+    ),
+    paid_installments: Object.fromEntries(
+      schedule
+        .filter(
+          (row) => row.kind === 'installment' && amountOf(row.paid_amount) > 0,
+        )
+        .map((row) => [String(row.seq), amountOf(row.amount)]),
+    ),
   }
 }
 
@@ -800,8 +1041,42 @@ export function planInputOf(
       installmentCount: Number(count),
       frequencyMonths: Number(values.frequency_months),
       firstDueDate: values.first_due_date || null,
+      fixedAmounts: fixedAmountsOf(values.fixed_installments ?? {}),
+      lockedAmounts: values.paid_installments ?? {},
     },
   }
+}
+
+/**
+ * 0287: the typed installments as the plan and the save take them. A text
+ * that is no amount goes as 0, so the division refuses it under its row
+ * («اكتب مبلغا اكبر من صفر») instead of leaving it out.
+ */
+export function fixedAmountsOf(
+  typed: Readonly<Record<string, string>>,
+): Record<string, number> {
+  return Object.fromEntries(
+    Object.entries(typed).map(([seq, text]) => [
+      seq,
+      parseInstallmentAmount(text) ?? 0,
+    ]),
+  )
+}
+
+/**
+ * 0287: what the save sends as `p_fixed_installments`: the typed amounts,
+ * or undefined when none is typed and none is stored — the parameter is
+ * then left out, so the call also resolves on a database without 0287.
+ */
+export function fixedInstallmentsPayload(
+  values: Pick<InstallmentContractFormValues, 'fixed_installments'>,
+  storedFixed: Readonly<Record<string, number>> | null | undefined,
+): Record<string, number> | undefined {
+  const typed = fixedAmountsOf(values.fixed_installments)
+  return Object.keys(typed).length > 0 ||
+    Object.keys(storedFixed ?? {}).length > 0
+    ? typed
+    : undefined
 }
 
 // --- What the save sends ----------------------------------------------------------------

@@ -584,6 +584,13 @@ function PaymentRow({
               {t('instBalloonBadge')}
             </Badge>
           )}
+          {/* 0287: an amount typed by hand on the contract's page. */}
+          {row.kind === 'installment' &&
+            String(row.seq) in (contract.fixed_installments ?? {}) && (
+              <Badge size="sm" tone="neutral">
+                {t('instFixedBadge')}
+              </Badge>
+            )}
         </p>
         {sub.map((line) => (
           <p key={line} className="break-words text-[11px] text-muted">

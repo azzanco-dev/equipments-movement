@@ -149,6 +149,9 @@ export interface InstallmentContractRow {
   next_due_seq: number | null
   first_due_set_at: string | null
   first_due_set_by_name: string | null
+  /** 0287: the installments typed by hand, seq → amount; read from
+   *  `installment_contracts` (not the summary view). Empty = none. */
+  fixed_installments?: Readonly<Record<string, number>> | null
 }
 
 /** The account a contract is paid to (0208): the contract's own when it
