@@ -1,6 +1,6 @@
--- 0284: a client payment can be EDITED and DELETED (2026-12-23, owner «حذف
--- سداد وتعديل سداد», after he was told a payment was only voided with a
--- reason). This reverses 0276's «never deleted» for payments.
+-- 0284: a client payment can be EDITED (2026-12-23, owner «حذف سداد وتعديل
+-- سداد», then, on deletion, «لا صح ينلغي قصدي»: a payment is still voided
+-- with a reason and never deleted, so 0276's void stays the only way out).
 --
 -- * update_receivable_payment(id, amount, paid_on, method, reference, note,
 --   allocations): a POSTED payment only (receivable_payment_not_found;
@@ -19,24 +19,14 @@
 --   and it returns true. The transfer file stays as it is: the screen
 --   replaces or clears it after, through 0276's set_receivable_payment_file,
 --   as «تسجيل سداد» attaches it.
--- * delete_receivable_payment(id): removes a payment, posted or voided, and
---   its shares for good; the items it covered get their remaining back.
---   ONE event payment_deleted stays in the append-only log (no foreign key
---   on receivable_events.payment_id) with the actor, the client + project
---   and what the payment was. Returns the transfer file's path (or NULL),
---   which no row stores any more, so the screen removes the object
---   (can_delete_receivable_object allows it to receivables.payments).
--- * receivable_events_type_check gains payment_updated and payment_deleted.
+-- * receivable_events_type_check gains payment_updated.
 --
 -- Key: receivables.payments, the key that records and voids. Locks: the
 -- payment row first (as the void and the file writer), then its old and new
 -- items in id order (as the recorder), so every path takes them in one order.
 --
--- The readers need no change: receivable_payment_list, receivable_
--- allocation_list, receivable_item_paid, receivable_item_list, the board,
--- the statement and the month columns all read the payments through their
--- rows and shares, so a deleted payment simply leaves them; receivable_
--- event_list does not join the payments.
+-- The readers need no change: they read a payment through its row and
+-- shares, which an edit changes in place.
 
 -- ===========================================================================
 -- 1. The log's event types
@@ -49,7 +39,7 @@ ALTER TABLE public.receivable_events
       'invoice_added', 'invoice_updated', 'invoice_deleted',
       'balance_added', 'balance_updated', 'balance_deleted',
       'payment_recorded', 'payment_voided',
-      'payment_updated', 'payment_deleted'
+      'payment_updated'
     )
   );
 
@@ -247,62 +237,5 @@ COMMENT ON FUNCTION public.update_receivable_payment(uuid, numeric, date, text, 
 
 REVOKE ALL ON FUNCTION public.update_receivable_payment(uuid, numeric, date, text, text, text, jsonb) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.update_receivable_payment(uuid, numeric, date, text, text, text, jsonb) TO authenticated;
-
--- ===========================================================================
--- 3. delete_receivable_payment
--- ===========================================================================
-CREATE FUNCTION public.delete_receivable_payment(p_payment_id uuid)
-RETURNS text
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public, pg_temp
-AS $$
-DECLARE
-  v_old public.receivable_payments%ROWTYPE;
-  v_items jsonb;
-BEGIN
-  PERFORM public.assert_receivables_payments();
-
-  SELECT * INTO v_old FROM public.receivable_payments p WHERE p.id = p_payment_id FOR UPDATE;
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'receivable_payment_not_found' USING ERRCODE = 'P0002';
-  END IF;
-
-  -- Its items, in id order (as the recorder): their remaining comes back.
-  PERFORM 1
-  FROM public.receivable_items r
-  WHERE r.id IN (SELECT a.item_id FROM public.receivable_payment_allocations a
-                 WHERE a.payment_id = p_payment_id)
-  ORDER BY r.id
-  FOR UPDATE;
-
-  SELECT COALESCE(jsonb_agg(jsonb_build_object(
-           'item_id', r.id, 'kind', r.kind, 'number', r.invoice_number, 'amount', a.amount)
-           ORDER BY r.issue_date, r.id), '[]'::jsonb)
-  INTO v_items
-  FROM public.receivable_payment_allocations a
-  JOIN public.receivable_items r ON r.id = a.item_id
-  WHERE a.payment_id = p_payment_id;
-
-  INSERT INTO public.receivable_events (company_id, project_id, event_type, payment_id, payload, actor_id)
-  VALUES (v_old.company_id, v_old.project_id, 'payment_deleted', p_payment_id,
-          jsonb_build_object('amount', v_old.amount, 'paid_on', v_old.paid_on,
-                             'method', v_old.method, 'reference', v_old.reference,
-                             'status', v_old.status, 'void_reason', v_old.void_reason,
-                             'items', v_items),
-          auth.uid());
-
-  DELETE FROM public.receivable_payment_allocations a WHERE a.payment_id = p_payment_id;
-  DELETE FROM public.receivable_payments p WHERE p.id = p_payment_id;
-
-  RETURN v_old.file_path;
-END;
-$$;
-
-COMMENT ON FUNCTION public.delete_receivable_payment(uuid) IS
-  '0284: «حذف السداد» — removes a client payment, posted or voided, and its shares for good (receivable_payment_not_found); the items it covered get their remaining back. The payment row is locked, then its items in id order. One event payment_deleted {amount, paid_on, method, reference, status, void_reason, items} stays in the log. Returns the transfer file''s path (or NULL) for the screen to remove. Needs receivables.payments.';
-
-REVOKE ALL ON FUNCTION public.delete_receivable_payment(uuid) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.delete_receivable_payment(uuid) TO authenticated;
 
 NOTIFY pgrst, 'reload schema';

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Banknote, Pencil, Trash2 } from 'lucide-react'
+import { Banknote, Pencil, Undo2 } from 'lucide-react'
 import { DataListPagination } from '@/components/data-list/DataListPagination'
 import { DataListToolbar } from '@/components/data-list/DataListToolbar'
 import { useCompanyProjectFilters } from '@/components/data-list/relationFilters'
@@ -32,10 +32,7 @@ import {
 } from '@/lib/receivables'
 import { fetchReceivablePaymentPage } from '@/lib/receivablesData'
 import { ReceivablePaymentDialog } from './ReceivablePaymentDialog'
-import {
-  DeleteReceivablePaymentDialog,
-  type DeletePaymentTarget,
-} from './ReceivableVoidDialog'
+import { ReceivableVoidDialog, type VoidTarget } from './ReceivableVoidDialog'
 import { StoredFileButton } from './dialogParts'
 import { clientName, projectName } from './parts'
 
@@ -53,8 +50,10 @@ const paymentPath = (row: ReceivablePaymentListRow) =>
  * database. A voided payment stays, marked «ملغى» with its amount struck.
  * A row opens the client + project page, where the payment sits under the
  * invoices it covered; on a phone the rows are cards. With
- * `receivables.payments` each row has «تعديل السداد» (a posted one: the
- * payment dialog opened on it) and «حذف السداد» (0284).
+ * `receivables.payments` a posted row has «تعديل السداد» (the payment
+ * dialog opened on it, 0284) and «الغاء السداد» (0276's void with a
+ * reason), on the table only: a phone card is a link to the client page,
+ * which carries both.
  */
 export function ReceivablesPaymentsTab({
   version,
@@ -63,7 +62,7 @@ export function ReceivablesPaymentsTab({
 }: {
   version: number
   canPay?: boolean
-  /** A payment was changed or deleted: the page reads again and says so. */
+  /** A payment was changed or voided: the page reads again and says so. */
   onSaved?: (message: TranslationKey) => void
 }) {
   const { t, lang } = useI18n()
@@ -77,11 +76,11 @@ export function ReceivablesPaymentsTab({
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
-  const [deleting, setDeleting] = useState<DeletePaymentTarget | null>(null)
+  const [voiding, setVoiding] = useState<VoidTarget | null>(null)
   const actions = canPay && Boolean(onSaved)
   const after = (message: TranslationKey) => {
     setEditId(null)
-    setDeleting(null)
+    setVoiding(null)
     onSaved?.(message)
   }
 
@@ -264,9 +263,9 @@ export function ReceivablesPaymentsTab({
             key: 'actions',
             header: <span className="sr-only">{t('actions')}</span>,
             align: 'end' as const,
-            cell: (row: ReceivablePaymentListRow) => (
-              <span className="flex items-center justify-end gap-1">
-                {!voided(row) && (
+            cell: (row: ReceivablePaymentListRow) =>
+              voided(row) ? null : (
+                <span className="flex items-center justify-end gap-1">
                   <IconButton
                     size="sm"
                     variant="ghost"
@@ -277,23 +276,22 @@ export function ReceivablesPaymentsTab({
                       setEditId(row.id)
                     }}
                   />
-                )}
-                <IconButton
-                  size="sm"
-                  variant="ghost"
-                  label={t('rcvDeletePaymentAction')}
-                  icon={<Trash2 size={14} aria-hidden="true" />}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    setDeleting({
-                      paymentId: row.id,
-                      amount: row.amount,
-                      client: clientName(lang, row),
-                    })
-                  }}
-                />
-              </span>
-            ),
+                  <IconButton
+                    size="sm"
+                    variant="ghost"
+                    label={t('rcvVoidTitle')}
+                    icon={<Undo2 size={14} aria-hidden="true" />}
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      setVoiding({
+                        paymentId: row.id,
+                        amount: row.amount,
+                        paidOn: row.paid_on,
+                      })
+                    }}
+                  />
+                </span>
+              ),
           },
         ]
       : []),
@@ -411,12 +409,12 @@ export function ReceivablesPaymentsTab({
             paymentId={editId}
             onSaved={after}
           />
-          <DeleteReceivablePaymentDialog
-            target={deleting}
+          <ReceivableVoidDialog
+            target={voiding}
             onOpenChange={(open) => {
-              if (!open) setDeleting(null)
+              if (!open) setVoiding(null)
             }}
-            onDeleted={() => after('rcvPaymentDeleted')}
+            onVoided={() => after('rcvPaymentVoidedDone')}
           />
         </>
       )}

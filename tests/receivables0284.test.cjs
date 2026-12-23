@@ -3,14 +3,15 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
 
-// Migration 0284: a client payment edited and deleted (owner 2026-12-23,
-// «حذف سداد وتعديل سداد»). Source checks only: the two writers take
-// receivables.payments, lock the payment then its items in id order, check
-// everything before they write, log one event each, and leave 0276 alone.
+// Migration 0284: a client payment edited (owner 2026-12-23, «حذف سداد
+// وتعديل سداد», then «لا صح ينلغي قصدي»: no deletion, the void stays).
+// Source checks only: the writer takes receivables.payments, locks the
+// payment then its items in id order, checks everything before it writes,
+// logs one event or none, and leaves 0276 alone.
 
 const ROOT = path.join(__dirname, '..')
 const MIGRATIONS = path.join(ROOT, 'supabase', 'migrations')
-const FILE = '20261223180000_0284_receivable_payment_edit_delete.sql'
+const FILE = '20261223180000_0284_receivable_payment_edit.sql'
 const SQL = fs.readFileSync(path.join(MIGRATIONS, FILE), 'utf8').replace(/\r\n/g, '\n')
 const CODE = SQL.replace(/--[^\n]*/g, '')
 const FLAT = CODE.replace(/\s+/g, ' ')
@@ -20,17 +21,19 @@ const body = (name) =>
     FLAT.indexOf(`COMMENT ON FUNCTION public.${name}(`),
   )
 const UPDATE = body('update_receivable_payment')
-const DELETE = body('delete_receivable_payment')
 
 test('0284 sorts after 0283, quotes the owner, only adds', () => {
   const files = fs.readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).sort()
   assert.equal(files[files.indexOf(FILE) - 1], '20261223170000_0283_equipment_document_rows.sql')
   assert.ok(!SQL.includes('\r'))
-  assert.ok(SQL.includes('«حذف\n-- سداد وتعديل سداد»'))
+  assert.ok(SQL.includes('«حذف سداد وتعديل\n-- سداد»'))
+  assert.ok(SQL.includes('لا صح ينلغي قصدي'))
+  // No deletion of a payment.
+  assert.ok(!/delete_receivable_payment|payment_deleted|DELETE FROM public\.receivable_payments\b/.test(CODE))
   assert.ok(!/CREATE OR REPLACE FUNCTION/.test(CODE))
   // The only change to a 0276 object: the log's event types grow by two.
   assert.ok(FLAT.includes('ALTER TABLE public.receivable_events DROP CONSTRAINT receivable_events_type_check;'))
-  assert.ok(FLAT.includes("'payment_recorded', 'payment_voided', 'payment_updated', 'payment_deleted'"))
+  assert.ok(FLAT.includes("'payment_recorded', 'payment_voided', 'payment_updated' )"))
   for (const old of ['invoice_added', 'invoice_updated', 'invoice_deleted', 'balance_added', 'balance_updated', 'balance_deleted'])
     assert.ok(FLAT.includes(`'${old}'`), old)
   assert.match(SQL.trimEnd(), /NOTIFY pgrst, 'reload schema';$/)
@@ -39,7 +42,6 @@ test('0284 sorts after 0283, quotes the owner, only adds', () => {
 test('0284 grants: authenticated only, the payments key inside', () => {
   for (const [name, args, fn] of [
     ['update_receivable_payment', 'uuid, numeric, date, text, text, text, jsonb', UPDATE],
-    ['delete_receivable_payment', 'uuid', DELETE],
   ]) {
     assert.ok(fn.includes('LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp'), name)
     assert.ok(fn.indexOf('PERFORM public.assert_receivables_payments();') > 0, name)
@@ -80,20 +82,4 @@ test('0284 update: a posted payment, checked first, own shares given back, one e
   assert.ok(UPDATE.includes('RETURN true;'))
   // The file is left to 0276's writer.
   assert.ok(!UPDATE.includes('file_path'))
-})
-
-test('0284 delete: posted or voided, its items locked, one event, the file path back', () => {
-  assert.ok(DELETE.includes('RETURNS text'))
-  assert.ok(DELETE.includes("'receivable_payment_not_found'"))
-  assert.ok(!DELETE.includes("'payment_already_voided'"))
-  const lockPayment = DELETE.indexOf('WHERE p.id = p_payment_id FOR UPDATE;')
-  const lockItems = DELETE.indexOf('ORDER BY r.id FOR UPDATE;')
-  const event = DELETE.indexOf('INSERT INTO public.receivable_events')
-  const removeShares = DELETE.indexOf('DELETE FROM public.receivable_payment_allocations')
-  const removePayment = DELETE.indexOf('DELETE FROM public.receivable_payments')
-  assert.ok(lockPayment < lockItems && lockItems < event && event < removeShares && removeShares < removePayment)
-  assert.ok(DELETE.includes("'payment_deleted'"))
-  for (const key of ["'amount', v_old.amount", "'status', v_old.status", "'void_reason', v_old.void_reason", "'items', v_items"])
-    assert.ok(DELETE.includes(key), key)
-  assert.ok(DELETE.includes('RETURN v_old.file_path;'))
 })

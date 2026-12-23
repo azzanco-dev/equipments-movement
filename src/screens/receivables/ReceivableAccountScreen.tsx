@@ -27,7 +27,6 @@ import {
 import { ReceivablePaymentDialog } from '@/components/receivables/ReceivablePaymentDialog'
 import { ReceivableStatementDialog } from '@/components/receivables/ReceivableStatementDialog'
 import {
-  DeleteReceivablePaymentDialog,
   ReceivableVoidDialog,
   type VoidTarget,
 } from '@/components/receivables/ReceivableVoidDialog'
@@ -317,21 +316,6 @@ function ReceivableAccount({
         />
       )}
       {canPay && (
-        <DeleteReceivablePaymentDialog
-          target={
-            dialog?.kind === 'deletePayment'
-              ? {
-                  paymentId: dialog.paymentId,
-                  amount: dialog.amount,
-                  client: client ?? '',
-                }
-              : null
-          }
-          onOpenChange={close}
-          onDeleted={() => done('rcvPaymentDeleted')}
-        />
-      )}
-      {canPay && (
         <ReceivableVoidDialog
           target={dialog?.kind === 'void' ? dialog.target : null}
           onOpenChange={close}
@@ -372,9 +356,8 @@ export type AccountDialog =
   | { kind: 'statement' }
   | { kind: 'payment'; itemId: string | null }
   | { kind: 'void'; target: VoidTarget }
-  /** «تعديل السداد» / «حذف السداد» (0284). */
+  /** «تعديل السداد» (0284). */
   | { kind: 'editPayment'; paymentId: string }
-  | { kind: 'deletePayment'; paymentId: string; amount: number | string }
   | { kind: 'balance' }
   /** item null = a new typed invoice of this line. */
   | { kind: 'invoice'; item: ReceivableItemRow | null }
@@ -944,22 +927,6 @@ function ItemCard({
                       }
                     />
                   )}
-                  {canPay && onAction && (
-                    <IconButton
-                      size="sm"
-                      variant="ghost"
-                      label={t('rcvDeletePaymentAction')}
-                      icon={<Trash2 size={14} aria-hidden="true" />}
-                      className="text-muted"
-                      onClick={() =>
-                        onAction({
-                          kind: 'deletePayment',
-                          paymentId: share.payment_id,
-                          amount: share.payment_amount,
-                        })
-                      }
-                    />
-                  )}
                   {!voided && canPay && onAction && (
                     <IconButton
                       size="sm"
@@ -1006,7 +973,6 @@ const EVENT_LABEL: Record<ReceivableEventRow['event_type'], TranslationKey> = {
   payment_recorded: 'rcvEventPaymentRecorded',
   payment_voided: 'rcvEventPaymentVoided',
   payment_updated: 'rcvEventPaymentUpdated',
-  payment_deleted: 'rcvEventPaymentDeleted',
 }
 
 const payloadText = (value: unknown) =>
@@ -1044,15 +1010,13 @@ function timelineItems(
         .join(' · ')
     } else if (event.event_type === 'payment_voided')
       detail = payloadText(payload.reason) || null
-    // 0284: an edit keeps the amount before; a deletion its day.
+    // 0284: an edit keeps the amount before.
     else if (event.event_type === 'payment_updated')
       detail =
         amountOf(payload.old_amount as number | string | null) !==
         amountOf(payload.amount as number | string | null)
           ? t('rcvWasAmount').replace('{amount}', payloadAmount(payload.old_amount))
           : null
-    else if (event.event_type === 'payment_deleted')
-      detail = payload.paid_on ? formatDate(payloadText(payload.paid_on)) : null
     else if (event.event_type.startsWith('balance'))
       detail = payloadAmount(payload.amount)
     return {

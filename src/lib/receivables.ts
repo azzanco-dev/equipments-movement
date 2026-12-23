@@ -253,8 +253,6 @@ export interface ReceivableAllocationRow {
   item_id: string
   payment_id: string
   amount: number | string
-  /** The whole payment's amount (the share is `amount`). */
-  payment_amount: number | string
   paid_on: string
   method: ReceivablePaymentMethod
   reference: string | null
@@ -363,7 +361,7 @@ export type ReceivableEventType =
   | 'payment_recorded'
   | 'payment_voided'
   | 'payment_updated'
-  | 'payment_deleted'
+
 
 /** 0277 `receivable_event_list`. */
 export interface ReceivableEventRow {

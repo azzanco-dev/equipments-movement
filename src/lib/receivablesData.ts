@@ -275,7 +275,7 @@ export async function fetchReceivableAllocations(
   let request = supabase
     .from('receivable_allocation_list')
     .select(
-      'id, item_id, payment_id, amount, payment_amount, paid_on, method, reference, status, void_reason, file_path, file_name',
+      'id, item_id, payment_id, amount, paid_on, method, reference, status, void_reason, file_path, file_name',
     )
     .in('item_id', [...itemIds])
     .order('paid_on', { ascending: true })
@@ -665,20 +665,7 @@ export async function updateReceivablePayment(input: {
   )
 }
 
-/** `delete_receivable_payment` (0284): the payment and its shares go for
- *  good (the log keeps the deletion); then its file's object is removed. */
-export async function deleteReceivablePayment(
-  paymentId: string,
-): Promise<RpcResult<null>> {
-  const result = asResult<string | null>(
-    await supabase.rpc('delete_receivable_payment', { p_payment_id: paymentId }),
-  )
-  if (result.error) return result
-  await removeReceivableObject(result.data)
-  return { data: null, error: null }
-}
-
-/** `void_receivable_payment`: voided with a reason; the row stays. */
+/** `void_receivable_payment`: voided with a reason, never deleted. */
 export async function voidReceivablePayment(
   paymentId: string,
   reason: string,

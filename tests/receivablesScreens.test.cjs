@@ -721,29 +721,30 @@ test('«السدادات»: every payment, voided ones marked, the client page o
   assert.match(screen, /<ReceivablesPaymentsTab\s+version=\{version\}\s+canPay=\{canPay\}\s+onSaved=\{saved\}/)
 })
 
-test('«تعديل السداد» / «حذف السداد» (0284): the same dialog, a confirm, the log', () => {
+test('«تعديل السداد» (0284): the same dialog on both pages, the void beside it, no deletion', () => {
   const data = read('src', 'lib', 'receivablesData.ts')
   const sql = read(
     'supabase',
     'migrations',
-    '20261223180000_0284_receivable_payment_edit_delete.sql',
+    '20261223180000_0284_receivable_payment_edit.sql',
   )
-  for (const [writer, params] of [
-    ['update_receivable_payment', ['p_payment_id', 'p_amount', 'p_paid_on', 'p_method', 'p_reference', 'p_note', 'p_allocations']],
-    ['delete_receivable_payment', ['p_payment_id']],
-  ]) {
-    const call = data.indexOf(`rpc('${writer}'`)
-    assert.ok(call > 0, writer)
-    const body = data.slice(call, data.indexOf('})', call))
-    const at = sql.indexOf(`CREATE FUNCTION public.${writer}(`)
-    const signature = sql.slice(at, sql.indexOf('RETURNS', at))
-    for (const param of params) {
-      assert.ok(body.includes(`${param}:`), `${writer} ${param}`)
-      assert.ok(signature.includes(param), `${writer} signature ${param}`)
-    }
+  const call = data.indexOf("rpc('update_receivable_payment'")
+  assert.ok(call > 0)
+  const body = data.slice(call, data.indexOf('})', call))
+  const at = sql.indexOf('CREATE FUNCTION public.update_receivable_payment(')
+  const signature = sql.slice(at, sql.indexOf('RETURNS', at))
+  for (const param of ['p_payment_id', 'p_amount', 'p_paid_on', 'p_method', 'p_reference', 'p_note', 'p_allocations']) {
+    assert.ok(body.includes(`${param}:`), param)
+    assert.ok(signature.includes(param), `signature ${param}`)
   }
-  // The deleted payment's file goes after the row.
-  assert.match(data, /rpc\('delete_receivable_payment'[\s\S]{0,160}if \(result\.error\) return result\s+await removeReceivableObject\(result\.data\)/)
+  // The owner: a payment is voided, never deleted («لا صح ينلغي قصدي»).
+  for (const file of [
+    data,
+    read('src', 'components', 'receivables', 'ReceivableVoidDialog.tsx'),
+    read('src', 'screens', 'receivables', 'ReceivableAccountScreen.tsx'),
+    read('src', 'components', 'receivables', 'ReceivablesPaymentsTab.tsx'),
+  ])
+    assert.ok(!/delete_receivable_payment|deleteReceivablePayment|DeleteReceivablePayment|payment_deleted/.test(file))
   // The item a refusal names, and the own shares given back.
   assert.equal(lib.receivableErrorItem({ details: 'item=0f8fad5b-d9cb-469f-a165-70867728950e' }), '0f8fad5b-d9cb-469f-a165-70867728950e')
   assert.equal(lib.receivableErrorItem({ details: 'line=2' }), null)
@@ -766,25 +767,20 @@ test('«تعديل السداد» / «حذف السداد» (0284): the same dia
   assert.match(dialog, /receivableErrorItem\(updated\.error\)/)
   assert.match(dialog, /clearReceivableFile\('payment', editing\.id\)/)
   assert.match(dialog, /onSaved\('rcvPaymentSaved'\)/)
-  // Delete: the shared danger confirm, amount and client in the title.
-  const actions = read('src', 'components', 'receivables', 'ReceivableVoidDialog.tsx')
-  assert.match(actions, /export function DeleteReceivablePaymentDialog/)
-  assert.match(actions, /<ConfirmDialog[\s\S]*tone="danger"/)
-  assert.match(actions, /\.replace\('\{client\}'/)
-  // Both pages carry the two actions under receivables.payments.
+  // The client + project page: the pencil beside the void, the log line.
   const account = read('src', 'screens', 'receivables', 'ReceivableAccountScreen.tsx')
   assert.match(account, /kind: 'editPayment'; paymentId: string/)
-  assert.match(account, /<DeleteReceivablePaymentDialog/)
-  assert.match(account, /payment_updated: 'rcvEventPaymentUpdated'/)
-  assert.match(account, /payment_deleted: 'rcvEventPaymentDeleted'/)
-  // «الغاء السداد» stays for now.
+  assert.match(account, /label=\{t\('rcvEditPaymentTitle'\)\}/)
   assert.match(account, /label=\{t\('rcvVoidTitle'\)\}/)
+  assert.match(account, /payment_updated: 'rcvEventPaymentUpdated'/)
+  // «السدادات»: edit and void on a posted row, the row link left alone.
   const tab = read('src', 'components', 'receivables', 'ReceivablesPaymentsTab.tsx')
+  assert.match(tab, /voided\(row\) \? null : \(/)
+  assert.match(tab, /label=\{t\('rcvEditPaymentTitle'\)\}/)
+  assert.match(tab, /label=\{t\('rcvVoidTitle'\)\}/)
   assert.match(tab, /<ReceivablePaymentDialog[\s\S]*paymentId=\{editId\}/)
-  assert.match(tab, /<DeleteReceivablePaymentDialog/)
-  assert.match(tab, /event\.stopPropagation\(\)/)
-  // The payment's whole amount names the deletion, not its share.
-  assert.match(data, /payment_amount, paid_on/)
+  assert.match(tab, /<ReceivableVoidDialog[\s\S]*onVoided=\{\(\) => after\('rcvPaymentVoidedDone'\)\}/)
+  assert.equal((tab.match(/event\.stopPropagation\(\)/g) || []).length, 2)
 })
 
 test('the project search finds every project, the client\'s own first', () => {
