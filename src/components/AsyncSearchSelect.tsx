@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -55,8 +56,18 @@ interface AsyncSearchSelectProps {
   value: string
   selectedOption?: AsyncSearchSelectOption | null
   onChange: (value: string, option: AsyncSearchSelectOption | null) => void
-  loadOptions: (query: string) => Promise<AsyncSearchSelectOption[]>
+  /** The server search (20 results at most, after ~300 ms). */
+  loadOptions?: (query: string) => Promise<AsyncSearchSelectOption[]>
+  /**
+   * Local mode, instead of `loadOptions`: the options come from the browser,
+   * matched on every key with no delay, no loading state and no cap (the
+   * matcher keeps its list short). First «شهر الاعمال» of the receivables
+   * (owner 2026-12-23, «شهر الاعمال خلي فيه بحث»).
+   */
+  matchOptions?: (query: string) => AsyncSearchSelectOption[]
   placeholder?: string
+  /** The search box's hint while open (`searchInList` by default). */
+  searchPlaceholder?: string
   className?: string
   disabled?: boolean
   createLabel?: string
@@ -127,7 +138,9 @@ export function AsyncSearchSelect({
   selectedOption,
   onChange,
   loadOptions,
+  matchOptions,
   placeholder = '—',
+  searchPlaceholder,
   className = '',
   disabled = false,
   createLabel,
@@ -154,7 +167,7 @@ export function AsyncSearchSelect({
   const requestRef = useRef(0)
 
   useEffect(() => {
-    if (!open) return
+    if (!open || !loadOptions) return
     const requestId = ++requestRef.current
     setLoading(true)
     setLoadError(false)
@@ -180,6 +193,16 @@ export function AsyncSearchSelect({
       requestRef.current = requestId + 1
     }
   }, [open, query, loadOptions, retry])
+
+  /** Local mode: the matcher's options for what is typed, right away. */
+  const matched = useMemo(
+    () => (open && matchOptions ? matchOptions(query.trim()) : null),
+    [open, matchOptions, query],
+  )
+  const shownOptions = matched ?? options
+  const shownLoading = matched ? false : loading
+  const shownError = matched ? false : loadError
+  const searchHint = searchPlaceholder ?? t('searchInList')
 
   const showCreateAction = Boolean(
     onCreate && (alwaysShowCreate || query.trim()),
@@ -292,12 +315,12 @@ export function AsyncSearchSelect({
         )
       }}
     >
-      {loading ? (
+      {shownLoading ? (
         <div className="flex items-center justify-center gap-2 px-3 py-5 text-sm text-muted">
           <Loader2 size={16} className="animate-spin" />
           {t('loading')}
         </div>
-      ) : loadError ? (
+      ) : shownError ? (
         <div
           role="alert"
           className="space-y-2 px-3 py-4 text-center text-sm text-muted"
@@ -311,12 +334,12 @@ export function AsyncSearchSelect({
             {t('retry')}
           </Button>
         </div>
-      ) : options.length === 0 ? (
+      ) : shownOptions.length === 0 ? (
         <div className="px-3 py-5 text-center text-sm text-muted">
           {t('noResults')}
         </div>
       ) : (
-        options.map((option) => (
+        shownOptions.map((option) => (
           <button
             key={option.value}
             type="button"
@@ -412,7 +435,7 @@ export function AsyncSearchSelect({
             value={open ? query : (selectedOption?.label ?? '')}
             title={open ? undefined : optionTitle(selectedOption)}
             placeholder={
-              open ? (selectedOption?.label ?? t('searchInList')) : placeholder
+              open ? (selectedOption?.label ?? searchHint) : placeholder
             }
             onChange={(event) => setQuery(event.target.value)}
             onFocus={() => setOpen(true)}
@@ -576,7 +599,7 @@ export function AsyncSearchSelect({
                 moveFocus(null, 1)
               }
             }}
-            placeholder={t('searchInList')}
+            placeholder={searchHint}
             className="w-full bg-transparent py-2 ps-9 pe-3 text-sm outline-none"
           />
         </div>

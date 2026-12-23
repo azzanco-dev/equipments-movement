@@ -818,6 +818,7 @@ function BalanceLine({
                         <WorkMonthSelect
                           id={props.id}
                           value={row.work_month}
+                          className="rounded-lg bg-bg"
                           disabled={busy}
                           onChange={(value) => onInvoice(row.key, { work_month: value })}
                         />

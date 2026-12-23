@@ -624,6 +624,92 @@ export function recentWorkMonths(today: string, count = 24): string[] {
   return months
 }
 
+/**
+ * The first year the «شهر الاعمال» search reaches (owner 2026-12-23, «لو
+ * دخلت 2018 يعطيني كل الاشهر حقها»): the database takes any month (0276
+ * stores its first day, no bound), the list stops here for old invoices.
+ */
+export const WORK_MONTH_FIRST_YEAR = 2000
+/** The most months the search shows at a time. */
+export const WORK_MONTH_SHOWN = 24
+
+/** The month names typed in the search, by month (1..12), written without
+ *  hamza (the typed text loses it too), the common other spellings beside. */
+const WORK_MONTH_NAMES: readonly (readonly string[])[] = [
+  ['يناير', 'january'],
+  ['فبراير', 'february'],
+  ['مارس', 'march'],
+  ['ابريل', 'april'],
+  ['مايو', 'may'],
+  ['يونيو', 'يونيه', 'june'],
+  ['يوليو', 'يوليه', 'july'],
+  ['اغسطس', 'august'],
+  ['سبتمبر', 'september'],
+  ['اكتوبر', 'october'],
+  ['نوفمبر', 'november'],
+  ['ديسمبر', 'december'],
+]
+
+/** Lower case, Latin digits (Arabic-Indic and Persian too), no hamza seat,
+ *  no tatweel, and a space wherever digits meet letters («nov2018»). */
+function normaliseMonthQuery(query: string): string {
+  return query
+    .toLowerCase()
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ـ/g, '')
+    .replace(/(\d)(?=\D)|(\D)(?=\d)/g, '$1$2 ')
+}
+
+/**
+ * «شهر الاعمال» search, in the browser: the months (YYYY-MM-01, newest
+ * first, at most `WORK_MONTH_SHOWN`) from the current Saudi month back to
+ * `WORK_MONTH_FIRST_YEAR`; never a month after this one. A four-digit
+ * number is a year («2018»: its twelve months), a shorter one 1..12 a month
+ * number, any other number the start of a year («201»); a word is the start
+ * of a month name in Arabic or English; the parts may come in any order and
+ * with any separator («2018-11», «11/2018», «11 2018», «نوفمبر 2018»,
+ * «nov 2018», «201811»). Nothing typed = the recent months. A part that
+ * names nothing, or two parts that disagree, find nothing.
+ */
+export function matchWorkMonths(query: string, today: string): string[] {
+  const [lastYear, lastMonth] = today.split('-').map(Number)
+  const tokens = normaliseMonthQuery(query)
+    .split(/[^0-9a-z\u0621-\u064a]+/)
+    .filter(Boolean)
+  if (!tokens.length) return recentWorkMonths(today, WORK_MONTH_SHOWN)
+
+  const yearTests: ((year: number) => boolean)[] = []
+  const monthTests: ((month: number) => boolean)[] = []
+  for (const token of tokens) {
+    if (/^\d+$/.test(token)) {
+      if (token.length === 6) {
+        yearTests.push((year) => year === Number(token.slice(0, 4)))
+        monthTests.push((month) => month === Number(token.slice(4)))
+      } else if (token.length <= 2 && Number(token) >= 1 && Number(token) <= 12)
+        monthTests.push((month) => month === Number(token))
+      else yearTests.push((year) => String(year).startsWith(token))
+    } else {
+      const months = WORK_MONTH_NAMES.flatMap((names, index) =>
+        names.some((name) => name.startsWith(token)) ? [index + 1] : [],
+      )
+      monthTests.push((month) => months.includes(month))
+    }
+  }
+
+  const found: string[] = []
+  for (let year = lastYear; year >= WORK_MONTH_FIRST_YEAR; year -= 1) {
+    if (!yearTests.every((test) => test(year))) continue
+    for (let month = year === lastYear ? lastMonth : 12; month >= 1; month -= 1) {
+      if (!monthTests.every((test) => test(month))) continue
+      found.push(`${year}-${String(month).padStart(2, '0')}-01`)
+      if (found.length === WORK_MONTH_SHOWN) return found
+    }
+  }
+  return found
+}
+
 /** The kinds of a stored file and the folder of each (0276 paths). */
 export type ReceivableFileKind = 'invoice' | 'balance' | 'payment'
 export const RECEIVABLE_BUCKET = 'receivables'

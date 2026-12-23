@@ -895,3 +895,88 @@ test('the client + project page: the shared trail and the ONE back rule', () => 
   const trail = read('src', 'lib', 'pageTrail.ts')
   assert.match(trail, /'receivables\/:id': \{ parents: \[RECEIVABLES\] \}/)
 })
+
+test('«شهر الاعمال» is searched: a year, a month, both in any order (owner 2026-12-23)', () => {
+  // «شهر الاعمال خلي فيه بحث, لو دخلت 2018 يعطيني كل الاشهر حقها وهكذا».
+  const today = '2026-12-23'
+  const match = (query) => Array.from(lib.matchWorkMonths(query, today))
+  const months = (year) =>
+    Array.from({ length: 12 }, (_, i) => `${year}-${String(12 - i).padStart(2, '0')}-01`)
+
+  // Nothing typed: the recent months, as the list was.
+  assert.deepEqual(match(''), Array.from(lib.recentWorkMonths(today, 24)))
+  assert.deepEqual(match('   '), match(''))
+  // A year: its twelve months, newest first; Arabic-Indic digits too.
+  assert.deepEqual(match('2018'), months(2018))
+  assert.deepEqual(match('٢٠١٨'), months(2018))
+  // A year and a month, in each order and form.
+  for (const query of [
+    '2018-11',
+    '11/2018',
+    '11 2018',
+    '2018 11',
+    '١١/٢٠١٨',
+    '201811',
+    'نوفمبر 2018',
+    '2018 نوفمبر',
+    'November 2018',
+    'nov2018',
+  ])
+    assert.deepEqual(match(query), ['2018-11-01'], query)
+  // A month alone: that month across the years, newest first, 24 at most.
+  const november = match('نوفمبر')
+  assert.equal(november.length, lib.WORK_MONTH_SHOWN)
+  assert.deepEqual(november.slice(0, 3), ['2026-11-01', '2025-11-01', '2024-11-01'])
+  assert.deepEqual(match('11'), november)
+  assert.deepEqual(match('nov'), november)
+  // Written with hamza or without it.
+  assert.deepEqual(match('أبريل 2020'), ['2020-04-01'])
+  assert.deepEqual(match('اغسطس 2019'), ['2019-08-01'])
+  // The current year stops at the current month; a later month is never offered.
+  assert.deepEqual(match('2026').slice(0, 2), ['2026-12-01', '2026-11-01'])
+  assert.deepEqual(match('2027'), [])
+  assert.deepEqual(match('1 2027'), [])
+  assert.deepEqual(match('12 2026'), ['2026-12-01'])
+  // The first year reached for old invoices, and nothing before it.
+  assert.equal(lib.WORK_MONTH_FIRST_YEAR, 2000)
+  assert.deepEqual(match('2000').at(-1), '2000-01-01')
+  assert.deepEqual(match('1999'), [])
+  // A part that names nothing, or two that disagree, find nothing.
+  assert.deepEqual(match('xyz'), [])
+  assert.deepEqual(match('2018 2019'), [])
+  assert.deepEqual(match('13 2018'), [])
+
+  // The field: the shared search select in its local mode (no server call),
+  // «بدون شهر» as the empty field with the X to clear, the same stored value.
+  const parts = read('src', 'components', 'receivables', 'dialogParts.tsx')
+  const field = parts.slice(parts.indexOf('export function WorkMonthSelect'))
+  assert.match(field, /<AsyncSearchSelect/)
+  assert.match(field, /matchOptions=\{match\}/)
+  assert.doesNotMatch(field.slice(0, field.indexOf('/** An amount field')), /loadOptions/)
+  assert.match(field, /matchWorkMonths\(query, saudiDateKey\(\)\)/)
+  assert.match(field, /onChange=\{\(next\) => onChange\(next \|\| NO_WORK_MONTH\)\}/)
+  assert.match(field, /placeholder=\{t\('rcvNoWorkMonth'\)\}/)
+  assert.match(field, /searchPlaceholder=\{t\('rcvWorkMonthSearch'\)\}/)
+  assert.match(field, /label: invoiceMonthLabel\(month, lang\)/)
+  // Both dialogs use it; the balance lines give it the white fill.
+  assert.match(read(...DIALOG_FILES[1]), /<WorkMonthSelect/)
+  assert.match(
+    read(...DIALOG_FILES[2]),
+    /<WorkMonthSelect[\s\S]{0,200}className="rounded-lg bg-bg"/,
+  )
+
+  // The shared control: the local mode skips the server search and its
+  // states, the server mode is unchanged.
+  const select = read('src', 'components', 'AsyncSearchSelect.tsx')
+  assert.match(select, /matchOptions\?: \(query: string\) => AsyncSearchSelectOption\[\]/)
+  assert.match(select, /if \(!open \|\| !loadOptions\) return/)
+  assert.match(select, /setOptions\(next\.slice\(0, 20\)\)/)
+  assert.match(select, /query \? 300 : 0/)
+  assert.match(select, /const shownLoading = matched \? false : loading/)
+
+  const source = read('src', 'i18n', 'translations.ts')
+  const ar = blockOf(source, source.indexOf("rcvWorkMonthSearch: 'اكتب"))
+  assert.match(ar, /rcvWorkMonthSearch: 'اكتب سنة او شهر، مثل 2018'/)
+  assert.match(source, /rcvWorkMonthSearch: 'Type a year or a month, e\.g\. 2018'/)
+  assert.doesNotMatch("اكتب سنة او شهر، مثل 2018", /[أإآ]/)
+})

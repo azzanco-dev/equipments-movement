@@ -4,11 +4,11 @@ import {
   AsyncSearchSelect,
   type AsyncSearchSelectOption,
 } from '@/components/AsyncSearchSelect'
-import { Button, Input, Notice, Select } from '@/components/ui'
+import { Button, Input, Notice } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
 import { localizedName } from '@/lib/localizedName'
-import { RECEIVABLE_FILE_TYPES, recentWorkMonths } from '@/lib/receivables'
+import { matchWorkMonths, RECEIVABLE_FILE_TYPES } from '@/lib/receivables'
 import {
   openReceivableFile,
   ReceivableFileError,
@@ -118,42 +118,55 @@ export function ReceivableProjectSelect({
 /** The «no month» choice of «شهر الاعمال». */
 export const NO_WORK_MONTH = 'none'
 
-/** «شهر الاعمال»: the last 24 months, or none. */
+/**
+ * «شهر الاعمال», searched in the browser (owner 2026-12-23, «شهر الاعمال
+ * خلي فيه بحث, لو دخلت 2018 يعطيني كل الاشهر حقها»): nothing typed = the
+ * recent months; a year, a month or both in any order and form
+ * (`matchWorkMonths`). Optional: «بدون شهر» is the empty field, its X clears
+ * a chosen month. Stored as before (YYYY-MM-01 or `NO_WORK_MONTH`).
+ */
 export function WorkMonthSelect({
   id,
   value,
   onChange,
   disabled,
-  size,
+  className,
 }: {
   id?: string
   value: string
   onChange: (value: string) => void
   disabled?: boolean
-  size?: 'sm' | 'md'
+  /** The box around the trigger (a fill on a tinted card). */
+  className?: string
 }) {
   const { t, lang } = useI18n()
-  const options = useMemo(() => {
-    const months = recentWorkMonths(saudiDateKey())
-    // A stored month older than the list stays choosable.
-    if (value && value !== NO_WORK_MONTH && !months.includes(value))
-      months.push(value)
-    return [
-      { value: NO_WORK_MONTH, label: t('rcvNoWorkMonth') },
-      ...months.map((month) => ({
+  const match = useCallback(
+    (query: string) =>
+      matchWorkMonths(query, saudiDateKey()).map((month) => ({
         value: month,
         label: invoiceMonthLabel(month, lang),
       })),
-    ]
-  }, [lang, t, value])
+    [lang],
+  )
+  const picked = useMemo(
+    () =>
+      value && value !== NO_WORK_MONTH
+        ? { value, label: invoiceMonthLabel(value, lang) }
+        : null,
+    [lang, value],
+  )
   return (
-    <Select
+    <AsyncSearchSelect
       id={id}
-      value={value || NO_WORK_MONTH}
-      onValueChange={onChange}
-      options={options}
+      value={picked?.value ?? ''}
+      selectedOption={picked}
+      onChange={(next) => onChange(next || NO_WORK_MONTH)}
+      matchOptions={match}
+      placeholder={t('rcvNoWorkMonth')}
+      searchPlaceholder={t('rcvWorkMonthSearch')}
+      className={className}
       disabled={disabled}
-      size={size}
+      size="md"
     />
   )
 }
