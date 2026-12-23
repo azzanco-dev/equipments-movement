@@ -1096,3 +1096,45 @@ export function paidPercent(
 ): number {
   return percentOf(amountOf(paid), amountOf(total))
 }
+
+// --- «مسؤول الحسابات» on the client + project page ---------------------------
+
+/** The persons of a client the page lists (0285 `department` = accounts). */
+export interface ReceivableAccountsPerson {
+  id: string
+  name: string
+  contact_number: string | null
+  email: string | null
+  department: string | null
+  projects: readonly { id: string }[]
+}
+
+/**
+ * «مسؤول الحسابات» of a client + project page (owner 2026-12-23, «ايوه»):
+ * the client's persons of the accounts department who answer for this
+ * project — assigned to every project (no project), or to this one. The
+ * client's «بدون مشروع» page lists every accounts person.
+ */
+export function accountsPersonsFor<T extends ReceivableAccountsPerson>(
+  persons: readonly T[],
+  projectId: string | null,
+): T[] {
+  return persons.filter(
+    (person) =>
+      person.department === 'accounts' &&
+      (projectId === null ||
+        person.projects.length === 0 ||
+        person.projects.some((project) => project.id === projectId)),
+  )
+}
+
+/** A `tel:` link of a typed number: digits and a leading + only. */
+export function telHref(number: string): string | null {
+  const trimmed = number.trim()
+  const digits = trimmed
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (digit) => String(digit.charCodeAt(0) - 0x06f0))
+    .replace(/\D/g, '')
+  if (!digits) return null
+  return `tel:${trimmed.startsWith('+') ? '+' : ''}${digits}`
+}

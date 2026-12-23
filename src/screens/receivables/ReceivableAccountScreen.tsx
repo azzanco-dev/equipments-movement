@@ -19,6 +19,7 @@ import { usePermissions } from '@/auth/PermissionsContext'
 import { useTabTitle } from '@/components/TabTitle'
 import { useLoad } from '@/components/installments/useLoad'
 import { Price } from '@/components/purchasing/Price'
+import { ReceivableAccountsPerson } from '@/components/receivables/ReceivableAccountsPerson'
 import { ReceivableBalanceDialog } from '@/components/receivables/ReceivableBalanceDialog'
 import {
   DeleteReceivableInvoiceDialog,
@@ -578,6 +579,10 @@ export function ReceivableAccountView({
                 ),
               },
             ]}
+          />
+          <ReceivableAccountsPerson
+            companyId={line.company_id}
+            projectId={line.project_id}
           />
         </Card>
 
