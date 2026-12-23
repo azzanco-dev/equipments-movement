@@ -17,7 +17,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
 export type AdminRequestResult =
-  | { ok: true; supabase: SupabaseClient }
+  | { ok: true; supabase: SupabaseClient; userId: string }
   | { ok: false; error: 'unauthorized' | 'forbidden' }
 
 /**
@@ -48,7 +48,8 @@ function authenticatedClient(accessToken: string): SupabaseClient {
 async function resolveCaller(
   request: Request,
 ): Promise<
-  { ok: true; supabase: SupabaseClient } | { ok: false; error: 'unauthorized' }
+  | { ok: true; supabase: SupabaseClient; userId: string }
+  | { ok: false; error: 'unauthorized' }
 > {
   const authorization = request.headers.get('authorization')
   if (!authorization?.startsWith('Bearer ')) {
@@ -61,7 +62,7 @@ async function resolveCaller(
   if (authError || !claimsData?.claims.sub) {
     return { ok: false, error: 'unauthorized' }
   }
-  return { ok: true, supabase }
+  return { ok: true, supabase, userId: claimsData.claims.sub }
 }
 
 /** Throws only when the Supabase variables are missing (the route's 500). */
@@ -70,12 +71,12 @@ export async function requireAdmin(
 ): Promise<AdminRequestResult> {
   const caller = await resolveCaller(request)
   if (!caller.ok) return caller
-  const { supabase } = caller
+  const { supabase, userId } = caller
   const { data: isAdmin, error: roleError } = await supabase.rpc('is_admin')
   if (roleError || isAdmin !== true) {
     return { ok: false, error: 'forbidden' }
   }
-  return { ok: true, supabase }
+  return { ok: true, supabase, userId }
 }
 
 /**
@@ -88,7 +89,7 @@ export async function requirePermission(
 ): Promise<AdminRequestResult> {
   const caller = await resolveCaller(request)
   if (!caller.ok) return caller
-  const { supabase } = caller
+  const { supabase, userId } = caller
   const { data: allowed, error: permissionError } = await supabase.rpc(
     'has_permission',
     { p_key: key },
@@ -96,5 +97,5 @@ export async function requirePermission(
   if (permissionError || allowed !== true) {
     return { ok: false, error: 'forbidden' }
   }
-  return { ok: true, supabase }
+  return { ok: true, supabase, userId }
 }

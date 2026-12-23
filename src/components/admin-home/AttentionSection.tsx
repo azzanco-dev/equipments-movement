@@ -9,9 +9,9 @@ import {
   visibleAttentionItems,
   type AttentionId,
 } from '@/lib/adminAttention'
+import { fetchAwaitingApprovalCount } from '@/lib/adminHomeData'
 import { availableEquipmentHref } from '@/lib/adminHomeLinks'
 import type { OwnerStateMatrix } from '@/lib/adminHomeStats'
-import { supabase } from '@/lib/supabase'
 import { HomeBlock } from './HomeBlock'
 import { ListRowsSkeleton } from './HomeSkeletons'
 import {
@@ -39,15 +39,6 @@ const ITEM: Record<
   },
 }
 
-/** A head count; throws on a failed query so it is never read as zero. */
-async function headCount(
-  query: PromiseLike<{ count: number | null; error: unknown }>,
-): Promise<number> {
-  const { count, error } = await query
-  if (error) throw error
-  return count ?? 0
-}
-
 export interface AttentionSectionProps {
   /** The page's snapshot over every owner: the available Al-Azani units. */
   matrix: AdminHomeSectionState<OwnerStateMatrix>
@@ -65,7 +56,8 @@ export interface AttentionSectionProps {
  * filtered. Since the owner's review of 2026-11-10 it was three items; since
  * migration 0189 (owner 2026-11-11: a card is neither open nor ended) TWO:
  * the supplier POs awaiting approval (`purchasing.view`; every draft with
- * all its lines priced — a PO has no open / closed state) and the Al-Azani
+ * all its lines priced — a PO has no open / closed state — counted in one
+ * pass by 0280) and the Al-Azani
  * units available now — the last from the page's ONE snapshot (`matrix`),
  * no request of its own. An item shows
  * only above zero and only for its readers. A failed count says so with a
@@ -83,15 +75,9 @@ export function AttentionSection({
 
   const loadCounts = useCallback(
     async (signal: AbortSignal) => {
+      // 0280: one pass instead of the computed column once per draft PO.
       const awaiting = canPurchasing
-        ? await headCount(
-            supabase
-              .from('supplier_pos')
-              .select('id', { count: 'exact', head: true })
-              .eq('approval_status', 'draft')
-              .eq('unpriced_count', 0)
-              .abortSignal(signal),
-          )
+        ? await fetchAwaitingApprovalCount(signal)
         : 0
       return {
         awaiting_approval: awaiting,

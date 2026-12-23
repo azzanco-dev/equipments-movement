@@ -906,6 +906,33 @@ export function parseOwnerStateMatrix(source: unknown): OwnerStateMatrix {
 }
 
 /**
+ * The snapshot over every owner narrowed to some owners (empty = every
+ * owner): what `get_admin_owner_state_matrix(p_owners)` returns for them,
+ * since that function only filters the same rows by owner before grouping
+ * them by owner and state. «الورشة حسب الغرض» reads its owners from the
+ * page's ONE snapshot this way instead of a second request (owner
+ * 2026-12-23, «ابدأ بالرئيسية»).
+ */
+export function ownerStateMatrixFor(
+  matrix: OwnerStateMatrix,
+  owners: readonly string[],
+): OwnerStateMatrix {
+  if (!owners.length) return matrix
+  const picked = new Set(owners)
+  return {
+    total: Array.from(picked).reduce(
+      (sum, owner) =>
+        sum +
+        FLEET_STATES.reduce((n, state) => n + matrix.count(owner, state), 0),
+      0,
+    ),
+    count: (owner, state) =>
+      picked.has(owner) ? matrix.count(owner, state) : 0,
+    owners: matrix.owners.filter((owner) => picked.has(owner)),
+  }
+}
+
+/**
  * The «الاسطول» / «في المشاريع» cards of the admin home (owner 2026-10-29):
  * every owner of `ALL_OWNERS` in that order with its count — the whole active
  * fleet, or only one state (`inside_site`) — and their total. Unlike the rest

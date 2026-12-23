@@ -247,6 +247,35 @@ export async function fetchEntriesYearly(
   return parseYearlySeries(data)
 }
 
+/**
+ * «يحتاج انتباهك» › «اوامر شراء موردين بانتظار الاعتماد»: the draft supplier
+ * POs with every line priced, in ONE pass (0280
+ * `supplier_pos_awaiting_approval_count`, owner 2026-12-23 «ابدأ
+ * بالرئيسية»). It replaced a head count filtered by the computed column
+ * `unpriced_count = 0`, which ran once per draft PO (about 0.9 ms each); the
+ * number is the same. While the function is not in the database yet
+ * (PGRST202: the owner's local site before the apply) the old head count
+ * answers. Throws on a failed read, never reads it as zero.
+ */
+export async function fetchAwaitingApprovalCount(
+  signal: AbortSignal,
+): Promise<number> {
+  const { data, error } = await supabase
+    .rpc('supplier_pos_awaiting_approval_count')
+    .abortSignal(signal)
+  if (!error) return typeof data === 'number' ? data : Number(data ?? 0)
+  if ((error as { code?: string }).code !== 'PGRST202')
+    fail('awaitingApproval', error)
+  const { count, error: countError } = await supabase
+    .from('supplier_pos')
+    .select('id', { count: 'exact', head: true })
+    .eq('approval_status', 'draft')
+    .eq('unpriced_count', 0)
+    .abortSignal(signal)
+  if (countError) fail('awaitingApproval', countError)
+  return count ?? 0
+}
+
 /** The same snapshot over EVERY owner (`p_owners` NULL), for the owner
  *  totals cards (owner 2026-10-29), not limited to the home's three; or over
  *  the given owners («حالات المتبقي»'s filter; empty = every owner). */

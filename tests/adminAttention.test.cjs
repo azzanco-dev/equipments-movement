@@ -157,9 +157,15 @@ test('0189: no cards awaiting their end — two items, no sales read', () => {
     section,
     /sales_cards_awaiting_end|awaiting_end|canSales|adminAttentionAwaitingEnd/,
   )
-  // The approval count: every draft with all its lines priced (no status).
+  // The approval count: every draft with all its lines priced (no status),
+  // in one pass since 0280; the old head count answers only while the
+  // function is missing (PGRST202).
+  assert.match(section, /await fetchAwaitingApprovalCount\(signal\)/)
+  const data = read('src', 'lib', 'adminHomeData.ts')
+  assert.match(data, /\.rpc\('supplier_pos_awaiting_approval_count'\)/)
+  assert.match(data, /code !== 'PGRST202'/)
   assert.match(
-    section,
+    data,
     /\.from\('supplier_pos'\)\s+\.select\('id', \{ count: 'exact', head: true \}\)\s+\.eq\('approval_status', 'draft'\)\s+\.eq\('unpriced_count', 0\)/,
   )
   assert.doesNotMatch(section, /\.eq\('status', 'open'\)/)

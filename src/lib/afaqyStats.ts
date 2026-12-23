@@ -34,7 +34,9 @@ export interface FleetEquipment {
   code: string
   type: string | null
   trackerUnitId: string | null
-  state: ProgramEquipmentState | null
+  /** Not read by the figures; the route no longer sends it (2026-12-23: the
+   *  computed field cost a query per unit for nothing). */
+  state?: ProgramEquipmentState | null
 }
 
 /** One row of the section's mini tables. */

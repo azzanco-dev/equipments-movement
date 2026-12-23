@@ -41,6 +41,13 @@ import {
   fetchPreviousCodeMatchIds,
   previousCodeOrPart,
 } from '@/lib/equipmentCodeHistory'
+import {
+  STATE_ROW_EMBED,
+  STATE_ROW_ORDER,
+  applyStateRowFilters,
+  equipmentStatePlan,
+  isMissingStateRow,
+} from '@/lib/equipmentStateRow'
 import { supabase } from '@/lib/supabase'
 import type { Equipment } from '@/lib/types'
 import { EquipmentImportDialog } from './EquipmentImportDialog'
@@ -162,12 +169,6 @@ export function EquipmentListScreen(_props: EquipmentListScreenProps = {}) {
     const signal = startListRequest()
     setLoading(true)
     setLoadError(null)
-    let query = supabase
-      .from('equipment')
-      .select(LIST_SELECT, { count: 'exact' })
-      .order(list.sort, { ascending: list.direction === 'asc' })
-      .order('id', { ascending: list.direction === 'asc' })
-      .range((list.page - 1) * list.pageSize, list.page * list.pageSize - 1)
     const term = toLatinDigits(sanitizeSearchTerm(list.search))
     let previousIds: string[] = []
     if (term) {
@@ -192,15 +193,48 @@ export function EquipmentListScreen(_props: EquipmentListScreenProps = {}) {
       equipmentListConfig.searchFields,
       list.search,
     )
-    if (searchFilter) {
-      const previousPart = previousCodeOrPart(previousIds)
-      query = query.or(
-        previousPart ? `${searchFilter},${previousPart}` : searchFilter,
-      )
+    // A state filter or the sort by state reads the state through the view
+    // `equipment_state_rows` (0281, owner 2026-12-23 «ابدأ بالرئيسية»): one
+    // plan instead of the computed field once per unit, for the page and its
+    // count. Same rows, same order. While 0281 is not in the database the
+    // computed field answers as before.
+    const plan = equipmentStatePlan(list.filters, list.sort, ALLOWED_FILTERS)
+    const ascending = list.direction === 'asc'
+    const buildQuery = (viaStateRow: boolean) => {
+      let query = supabase
+        .from('equipment')
+        .select(
+          viaStateRow ? `${LIST_SELECT},${STATE_ROW_EMBED}` : LIST_SELECT,
+          {
+            count: 'exact',
+          },
+        )
+        .order(
+          viaStateRow && list.sort === 'equipment_state'
+            ? STATE_ROW_ORDER
+            : list.sort,
+          { ascending },
+        )
+        .order('id', { ascending })
+        .range((list.page - 1) * list.pageSize, list.page * list.pageSize - 1)
+      if (searchFilter) {
+        const previousPart = previousCodeOrPart(previousIds)
+        query = query.or(
+          previousPart ? `${searchFilter},${previousPart}` : searchFilter,
+        )
+      }
+      if (!viaStateRow)
+        return applyListFilters(query, list.filters, ALLOWED_FILTERS)
+      query = applyListFilters(query, plan.otherFilters, ALLOWED_FILTERS)
+      return applyStateRowFilters(query, plan.stateFilters)
     }
-    query = applyListFilters(query, list.filters, ALLOWED_FILTERS)
-    const { data, error, count } = await query.abortSignal(signal)
+    let result = await buildQuery(plan.viaStateRow).abortSignal(signal)
     if (signal.aborted) return
+    if (plan.viaStateRow && result.error && isMissingStateRow(result.error)) {
+      result = await buildQuery(false).abortSignal(signal)
+      if (signal.aborted) return
+    }
+    const { data, error, count } = result
     if (error) setLoadError(t('equipmentLoadError'))
     const rows = (data as unknown as Equipment[]) ?? []
     const previousSet = new Set(previousIds)

@@ -6,7 +6,7 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 
 - Home v2, owner 2026-11-09 («اعتمد الرئيسية الي في ui-kit», variant «ب بمسافات الحالية»: the /ui-kit `HomeDashboardV2Mockup` on the earlier spacing; EM-252). Shown at `dashboard` to a shell holding `home.admin`.
 - Order: greeting; eight KPI tiles; fleet, «المتاحة الان», «الورشة حسب الغرض»; «يحتاج انتباهك», «اخر الحركات», «في الورشة الان»; «التوفر حسب التصنيف», Afaqy, daily entries and exits; last, across the width, «توزيع المعدات على المشاريع».
-- Each block has its own read and failure state with a retry. The KPI strip, the fleet card, «يحتاج انتباهك», the workshop tab counts and the owners list under the workshop ring share ONE `get_admin_owner_state_matrix` snapshot over every owner.
+- Each block has its own read and failure state with a retry. The KPI strip, the fleet card, «يحتاج انتباهك», the workshop tab counts and «الورشة حسب الغرض» (its ring and its owners list) share ONE `get_admin_owner_state_matrix` snapshot over every owner; the ring narrows it to the card's owners (`ownerStateMatrixFor`, the same cells as the function's `p_owners`, which only filters by owner) instead of a second request per load and per owner change (owner 2026-12-23, «ابدأ بالرئيسية»; equal read-only that day for Al-Azani and for Takween + F).
 
 ## Owner rules in force
 
@@ -43,7 +43,7 @@ Population of every state figure: `admin_equipment_state` rows with `is_active A
 | متاحة (tile, attention item, available card) | No open visit in either context, or never moved | same; the card through `get_admin_fleet_equipment` (0195) |
 | دخول اليوم | `entry_exit_logs` entries of the Saudi today, both contexts, any Al-Azani unit; chip = exits; bars = 14 days | `get_admin_entries_series` (0156) |
 | Entries chart | Same rule over 30 days / 12 months; years via `get_admin_entries_yearly` (0156), not by raising the 400-day cap | same |
-| اوامر شراء بانتظار الاعتماد | `supplier_pos` with `approval_status = 'draft'` and `unpriced_count = 0`, no open / closed filter | head count; `unpriced_count(supplier_pos)` (0138) |
+| اوامر شراء بانتظار الاعتماد | `supplier_pos` with `approval_status = 'draft'` and no line without a price (`unpriced_count = 0`), no open / closed filter | `supplier_pos_awaiting_approval_count()` (0280, one NOT EXISTS pass, as the caller; WRITTEN, NOT applied, NOT pushed); while it is missing (PGRST202) the old head count on `unpriced_count(supplier_pos)` (0138), which ran once per draft PO: 90 ms against 2 ms, equal 97 = 97 read-only on 2026-12-23 |
 | التوفر حسب التصنيف | The same population grouped by the category of its type (`equipment_types.category_id`; none = «بدون تصنيف»): `inside_site`, the four workshop states together, `available`, the total; largest first; on 2026-12-22 Al-Azani had 266 units in ten categories (رافعات 77, بوم ترك 62, رافعات شوكية 42, حفارات 33, شيولات 26 ...) | `get_admin_availability_by_category` (0274) over `admin_equipment_state`; an opened row: its types, `get_admin_category_types` (0275) |
 | توزيع المعدات على المشاريع | Open SITE visits of `movement_visits` (0198), one read capped at 2000, grouped by project; a visit without a project left out | `fetchOpenProjectVisits`, `topProjects` |
 

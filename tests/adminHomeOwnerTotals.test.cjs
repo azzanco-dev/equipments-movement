@@ -226,7 +226,9 @@ test('the workshop block keeps the remaining-states filter and export', () => {
   // Its own owner filter over all five, Al-Azani by default.
   assert.match(card, /useState<AdminHomeOwner\[\]>\(\['alazani'\]\)/)
   assert.match(card, /<OwnerFilter\s/)
-  assert.match(card, /fetchAllOwnersStateMatrix\(signal, owners\)/)
+  // 2026-12-23: from the page's ONE snapshot, narrowed to those owners.
+  assert.match(card, /ownerStateMatrixFor\(pageMatrix\.data, owners\)/)
+  assert.doesNotMatch(card, /fetchAllOwnersStateMatrix/)
   // The Excel export of the units outside a project, for those owners.
   assert.match(card, /restUnitExcelColumns\(/)
   assert.match(card, /fetchRestUnitsPage\(owners, page, size/)

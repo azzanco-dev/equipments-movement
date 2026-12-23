@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Download } from 'lucide-react'
 import { Button, cn } from '@/components/ui'
 import { SoftDonut } from '@/components/charts/lazy'
@@ -6,7 +6,7 @@ import type { FleetDonutSlice } from '@/components/charts/lazy'
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
 import { percentOf } from '@/components/charts/chartShared'
-import { fetchAllOwnersStateMatrix, fetchRestUnitsPage } from '@/lib/adminHomeData'
+import { fetchRestUnitsPage } from '@/lib/adminHomeData'
 import {
   REST_EXPORT_PAGE_SIZE,
   collectAllPages,
@@ -15,6 +15,7 @@ import {
 import { openWorkshopVisitsHref } from '@/lib/adminHomeLinks'
 import {
   FLEET_STATES,
+  ownerStateMatrixFor,
   ownerTotals,
   type AdminHomeOwner,
   type OwnerStateMatrix,
@@ -25,10 +26,7 @@ import { OWNER_SHADE, STATE_SHADE } from './FleetStateCard'
 import { HomeBlock, ViewAllAction } from './HomeBlock'
 import { DonutSkeleton } from './HomeSkeletons'
 import { OwnerFilter, useOwnerLabel } from './OwnerFilter'
-import {
-  useAdminHomeSection,
-  type AdminHomeSectionState,
-} from './useAdminHomeSection'
+import type { AdminHomeSectionState } from './useAdminHomeSection'
 
 const PURPOSES: {
   state: (typeof FLEET_STATES)[number]
@@ -61,7 +59,8 @@ export function WorkshopPurposeCard({
   matrix: pageMatrix,
   canOpenLogs,
 }: {
-  /** The page's snapshot over every owner, for the owners list. */
+  /** The page's snapshot over every owner: the owners list, and the ring
+   *  narrowed to the card's owners. */
   matrix: AdminHomeSectionState<OwnerStateMatrix>
   canOpenLogs: boolean
 }) {
@@ -70,13 +69,18 @@ export function WorkshopPurposeCard({
   const [owners, setOwners] = useState<AdminHomeOwner[]>(['alazani'])
   const [exporting, setExporting] = useState(false)
   const [exportNote, setExportNote] = useState<'failed' | 'capped' | null>(null)
-  const load = useCallback(
-    async (signal: AbortSignal) => ({
-      matrix: await fetchAllOwnersStateMatrix(signal, owners),
-    }),
-    [owners],
+  // The ring and the export count read the page's ONE snapshot narrowed to
+  // the chosen owners (owner 2026-12-23, «ابدأ بالرئيسية»): the same
+  // numbers as `get_admin_owner_state_matrix(owners)`, without a second
+  // request per load and per owner change.
+  const { loading, failed, retry } = pageMatrix
+  const data = useMemo(
+    () =>
+      pageMatrix.data
+        ? { matrix: ownerStateMatrixFor(pageMatrix.data, owners) }
+        : null,
+    [pageMatrix.data, owners],
   )
-  const { data, loading, failed, retry } = useAdminHomeSection(load)
 
   const runExport = async () => {
     setExporting(true)
