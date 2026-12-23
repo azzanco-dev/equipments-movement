@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import {
   FilePlus2,
   FileText,
+  Layers,
   LayoutDashboard,
   Users,
   Wallet,
@@ -9,6 +10,7 @@ import {
 import { usePermissions } from '@/auth/PermissionsContext'
 import { useLoad } from '@/components/installments/useLoad'
 import { ReceivableBalanceDialog } from '@/components/receivables/ReceivableBalanceDialog'
+import { ReceivableCompanyBalanceDialog } from '@/components/receivables/ReceivableCompanyBalanceDialog'
 import { ReceivableInvoiceDialog } from '@/components/receivables/ReceivableInvoiceDialog'
 import { ReceivablePaymentDialog } from '@/components/receivables/ReceivablePaymentDialog'
 import { ReceivablesClientsTab } from '@/components/receivables/ReceivablesClientsTab'
@@ -56,7 +58,7 @@ export function ReceivablesScreen() {
   )
 }
 
-type PageDialog = 'invoice' | 'balance' | 'payment'
+type PageDialog = 'invoice' | 'balance' | 'companyBalance' | 'payment'
 
 function ReceivablesScreenInner() {
   const { t, lang } = useI18n()
@@ -107,6 +109,15 @@ function ReceivablesScreenInner() {
                   onClick={() => setDialog('balance')}
                 >
                   {t('rcvOpeningBalance')}
+                </Button>
+              )}
+              {canManage && (
+                <Button
+                  variant="outline"
+                  icon={<Layers size={16} aria-hidden="true" />}
+                  onClick={() => setDialog('companyBalance')}
+                >
+                  {t('rcvCompanyBalance')}
                 </Button>
               )}
               {canPay && (
@@ -204,6 +215,13 @@ function ReceivablesScreenInner() {
         <ReceivableBalanceDialog
           open={dialog === 'balance'}
           onOpenChange={(open) => setDialog(open ? 'balance' : null)}
+          onSaved={saved}
+        />
+      )}
+      {canManage && (
+        <ReceivableCompanyBalanceDialog
+          open={dialog === 'companyBalance'}
+          onOpenChange={(open) => setDialog(open ? 'companyBalance' : null)}
           onSaved={saved}
         />
       )}

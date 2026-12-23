@@ -2255,6 +2255,21 @@ export const receivableBalanceLineSchema = z.object({
   total: receivableAmount('rcvErrAmountRequired'),
 })
 
+/** «رصيد افتتاحي للشركة» (0282): the company, the date and the total; the
+ *  lines adding up to it is the dialog's own check. */
+export const receivableCompanyBalanceSchema = z.object({
+  company_id: selected('rcvErrClientRequired'),
+  balance_date: selected('rcvErrBalanceDate'),
+  total: receivableAmount('rcvErrAmountRequired'),
+})
+
+/** One line of it: a project (or «بدون مشروع», sent as its own mark) and
+ *  an amount. */
+export const receivableCompanyBalanceLineSchema = z.object({
+  project_id: selected('rcvErrProjectRequired'),
+  amount: receivableAmount('rcvErrAmountRequired'),
+})
+
 /** «تسجيل سداد». */
 export const receivablePaymentSchema = z.object({
   company_id: selected('rcvErrClientRequired'),

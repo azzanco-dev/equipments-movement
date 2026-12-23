@@ -636,6 +636,10 @@ export const RECEIVABLE_ERROR_MESSAGES: readonly (readonly [
   ['invalid_items', 'rcvErrSaveFailed'],
   ['reason_required', 'rcvErrReasonRequired'],
   ['invalid_file', 'rcvErrFileType'],
+  // 0282: «رصيد افتتاحي للشركة».
+  ['split_total_mismatch', 'rcvErrSplitMismatch'],
+  ['duplicate_project', 'rcvErrDuplicateProject'],
+  ['invalid_lines', 'rcvErrSaveFailed'],
 ]
 
 /** The message of a refusal, by its token; a fallback for the rest. */
@@ -668,6 +672,37 @@ export function receivableErrorField<Field extends string>(
   for (const [token, field] of Object.entries(fields))
     if (text.includes(token)) return field
   return null
+}
+
+/** The line a refusal of `save_receivable_company_balances` belongs to
+ *  (its DETAIL `line=<index from 0>`, 0282), or null. */
+export function receivableErrorLine(
+  error: { details?: string | null } | null,
+): number | null {
+  const found = /\bline=(\d+)\b/.exec(error?.details ?? '')
+  return found ? Number(found[1]) : null
+}
+
+/** «رصيد افتتاحي للشركة» (0282): at most this many lines in one save. */
+export const RECEIVABLE_COMPANY_LINES_MAX = 200
+
+/** The live sums of «رصيد افتتاحي للشركة»: what the lines add up to and
+ *  what is left to split (null while the total is empty or not a number). */
+export function companySplitSums(
+  totalText: string,
+  amountTexts: readonly string[],
+): { lines: number; left: number | null } {
+  const lines = round2(
+    amountTexts.reduce((sum, text) => {
+      const value = parseReceivableAmount(text)
+      return sum + (value !== null && !Number.isNaN(value) ? value : 0)
+    }, 0),
+  )
+  const total = parseReceivableAmount(totalText)
+  return {
+    lines,
+    left: total !== null && !Number.isNaN(total) ? round2(total - lines) : null,
+  }
 }
 
 // --- Stage 4: «كشف حساب» -----------------------------------------------------

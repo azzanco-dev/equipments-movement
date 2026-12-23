@@ -61,6 +61,8 @@ const DIALOG_FILES = [
   // Stage 4: «كشف حساب».
   ['src', 'components', 'receivables', 'ReceivableStatementDialog.tsx'],
   ['src', 'components', 'receivables', 'ReceivableStatementSheet.tsx'],
+  // «رصيد افتتاحي للشركة» (0282).
+  ['src', 'components', 'receivables', 'ReceivableCompanyBalanceDialog.tsx'],
 ]
 const MIGRATION_0276 = read(
   'supabase',
@@ -597,6 +599,61 @@ test('«نظرة عامة»: the month columns, the links, the oldest cards, the
   // The receivables pages sit on the white page, as the installments.
   const layout = read('src', 'components', 'Layout.tsx')
   assert.match(layout, /activePage\.startsWith\('installments'\) \|\|\s*activePage\.startsWith\('receivables'\)/)
+})
+
+test('«رصيد افتتاحي للشركة»: the lines add up, all or nothing, the existing balances', () => {
+  // The live sums: what the lines add up to and what is left to split.
+  assert.deepEqual({ ...lib.companySplitSums('1,200,000', ['700000', '500,000']) }, { lines: 1200000, left: 0 })
+  assert.deepEqual({ ...lib.companySplitSums('1000', ['300.10', '', 'x']) }, { lines: 300.1, left: 699.9 })
+  assert.deepEqual({ ...lib.companySplitSums('', ['5']) }, { lines: 5, left: null })
+  assert.equal(lib.companySplitSums('100', ['60', '50']).left, -10)
+  // A line's refusal carries its place.
+  assert.equal(lib.receivableErrorLine({ details: 'line=2' }), 2)
+  assert.equal(lib.receivableErrorLine({ details: null }), null)
+  assert.equal(lib.receivableErrorMessage({ message: 'split_total_mismatch' }), 'rcvErrSplitMismatch')
+  assert.equal(lib.receivableErrorMessage({ message: 'duplicate_project' }), 'rcvErrDuplicateProject')
+  const migration = read(
+    'supabase',
+    'migrations',
+    fs.readdirSync(path.join(ROOT, 'supabase', 'migrations')).find((name) => name.includes('_0282_')),
+  )
+  const mapped = new Set(lib.RECEIVABLE_ERROR_MESSAGES.map(([token]) => token))
+  for (const [, token] of migration.matchAll(/RAISE EXCEPTION '([a-z_]+)'/g))
+    assert.ok(mapped.has(token), token)
+
+  // The data layer: the 0282 reader and writer with their parameter names.
+  const data = read('src', 'lib', 'receivablesData.ts')
+  assert.match(data, /rpc\('receivable_company_balances', \{\n\s+p_company_id: companyId,/)
+  const call = data.indexOf("rpc('save_receivable_company_balances'")
+  assert.ok(call > 0)
+  const body = data.slice(call, data.indexOf('}),\n  )', call))
+  for (const param of ['p_company_id', 'p_balance_date', 'p_total', 'p_note', 'p_lines'])
+    assert.ok(body.includes(`${param}:`), param)
+
+  // The dialog: one call, the lines must add up, existing balances kept.
+  const dialog = read(...DIALOG_FILES.at(-1))
+  assert.match(dialog, /saveReceivableCompanyBalances\(/)
+  assert.doesNotMatch(dialog, /saveReceivableOpeningBalance\(/)
+  assert.match(dialog, /receivableCompanyBalanceSchema/)
+  assert.match(dialog, /receivableCompanyBalanceLineSchema/)
+  assert.match(dialog, /found\.total = 'rcvErrSplitMismatch'/)
+  assert.match(dialog, /rcvErrDuplicateProject/)
+  assert.match(dialog, /value < line\.min/)
+  assert.match(dialog, /disabled=\{busy \|\| Boolean\(line\.id\)\}/)
+  assert.match(dialog, /receivableErrorLine\(result\.error\)/)
+  // A failed read (0282 not applied included) is a visible error, not an
+  // empty list, and the save stays off.
+  assert.match(dialog, /rcvErrCompanyBalancesLoad/)
+  assert.match(dialog, /const ready = Boolean\(client\) && !looking && !lookError/)
+  // Beside the single balance on both pages, under the manage key.
+  const screen = read('src', 'screens', 'receivables', 'ReceivablesScreen.tsx')
+  const account = read('src', 'screens', 'receivables', 'ReceivableAccountScreen.tsx')
+  assert.match(screen, /\{canManage && \(\n\s+<ReceivableCompanyBalanceDialog/)
+  assert.match(account, /\{canManage && \(\n\s+<ReceivableCompanyBalanceDialog/)
+  assert.match(account, /fixedClient=\{fixedClient\}/)
+  const schemas = read('src', 'lib', 'formValidation.ts')
+  assert.match(schemas, /export const receivableCompanyBalanceSchema =/)
+  assert.match(schemas, /export const receivableCompanyBalanceLineSchema =/)
 })
 
 test('the copy: Arabic and English together, plain alif, his words', () => {
