@@ -902,6 +902,7 @@ function AppContent() {
             key={`${segments[1] ?? ''}/${segments[2] ?? ''}`}
             companyId={segments[1] ?? ''}
             projectSegment={segments[2]}
+            onBack={goBackTo('/receivables')}
           />
         ) : page === 'installments/:id' ? (
           <InstallmentContractDetail

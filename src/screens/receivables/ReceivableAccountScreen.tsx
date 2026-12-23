@@ -57,6 +57,7 @@ import {
   EmptyState,
   ErrorState,
   IconButton,
+  PageTrailBar,
   Select,
   Skeleton,
   StatCard,
@@ -125,6 +126,9 @@ export interface ReceivableAccountScreenProps {
   /** The project segment of the URL: an id, «none», or missing (the
    *  client's project with the largest remaining opens). */
   projectSegment?: string
+  /** The ONE back rule (`goBackTo('/receivables')`): the tab it came from
+   *  with its list state, else the remembered or plain `/receivables`. */
+  onBack: () => void
 }
 
 /**
@@ -141,15 +145,27 @@ export interface ReceivableAccountScreenProps {
 export function ReceivableAccountScreen({
   companyId,
   projectSegment,
+  onBack,
 }: ReceivableAccountScreenProps) {
+  const { t } = useI18n()
   const project = projectOfSegment(projectSegment)
-  if (project === undefined) return <ReceivableTopProject companyId={companyId} />
-  // The successes show their Toasts through this provider; no shell
-  // provides one.
+  // Owner 2026-12-23, «ونسيت زر الرجوع كنك؟»: the shared trail on every
+  // state of the page (loading, failed, not found, the account): back +
+  // «مديونيات العملاء › <client · project>» from 768 px, one back line on a
+  // phone; the record's crumb is the tab title, a placeholder until it loads.
   return (
-    <ToastProvider>
-      <ReceivableAccount companyId={companyId} projectId={project} />
-    </ToastProvider>
+    <div className="space-y-3">
+      <PageTrailBar onBack={onBack} fallbackLabel={t('receivables')} />
+      {project === undefined ? (
+        <ReceivableTopProject companyId={companyId} />
+      ) : (
+        // The successes show their Toasts through this provider; no shell
+        // provides one.
+        <ToastProvider>
+          <ReceivableAccount companyId={companyId} projectId={project} />
+        </ToastProvider>
+      )}
+    </div>
   )
 }
 

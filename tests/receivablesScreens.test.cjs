@@ -875,3 +875,23 @@ test('«نظرة عامة»: the first card is «اجمالي الفواتير»
   assert.match(block, /rcvRemaining: 'المتبقي',/)
   assert.match(block, /rcvRemainingIs: 'المتبقي \{amount\}',/)
 })
+
+test('the client + project page: the shared trail and the ONE back rule', () => {
+  // Owner 2026-12-23, «ونسيت زر الرجوع كنك؟».
+  const screen = read('src', 'screens', 'receivables', 'ReceivableAccountScreen.tsx')
+  const outer = screen.slice(
+    screen.indexOf('export function ReceivableAccountScreen('),
+    screen.indexOf('function ReceivableTopProject('),
+  )
+  assert.match(outer, /onBack: \(\) => void|onBack,/)
+  // Above every state, the redirect of /receivables/<company> included.
+  assert.ok(outer.indexOf('<PageTrailBar onBack={onBack} fallbackLabel={t(\'receivables\')} />') < outer.indexOf('<ReceivableTopProject'))
+  assert.ok(!/BackButton/.test(screen))
+  // The record's crumb is the tab title.
+  assert.match(screen, /useTabTitle\(client && project \? `\$\{client\} · \$\{project\}` : null\)/)
+  const app = read('src', 'App.tsx')
+  const branch = app.slice(app.indexOf("page === 'receivables/:id' ?"), app.indexOf("page === 'installments/:id' ?"))
+  assert.match(branch, /onBack=\{goBackTo\('\/receivables'\)\}/)
+  const trail = read('src', 'lib', 'pageTrail.ts')
+  assert.match(trail, /'receivables\/:id': \{ parents: \[RECEIVABLES\] \}/)
+})
