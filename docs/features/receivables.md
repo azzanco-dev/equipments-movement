@@ -7,7 +7,8 @@ Current state. The rules for every task are in `AGENTS.md`. A new decision is wr
 - What each client owes the company, per client and then per project: the program's own sales invoices («فواتير المبيعات») with their totals, invoices of the accounting program typed by hand («فاتورة سابقة»), and an opening balance («رصيد افتتاحي»); a payment («تسجيل سداد») is one received amount spread over several invoices.
 - Drawn and approved in Figma (file `h8ZAUlsIzInbEiAURqdmcM`, page «مديونيات العملاء» `569:20328`, 2026-12-20 .. 22); the build began on 2026-12-22 on the owner's word «طيب خلي جلسة المديونيات ترفع شغل المديونيات على اللوكل», the drawing as it stands that day being the reference.
 - Stage 1 (database): migrations 0276 (tables, rules, writers, keys, role, bucket) and 0277 (readers), APPLIED on production on 2026-12-22 (owner «جرب وطبق على اللوكل», then «حلو طبق وخلي الشاشات لوكل»).
-- Stages 2 (the screens that read), 3 (the dialogs that write and the files) and 4 (the statement sheet) are built and committed LOCALLY: the page with its three tabs, the client + project page, «اضافة فاتورة سابقة», «رصيد افتتاحي», «تسجيل سداد» over several invoices, «الغاء السداد» and «كشف حساب». Nothing of the screens is pushed until the owner says («خلي الشاشات لوكل»). One piece may go up before the rest if he agrees: the roles page's group label (commit `9476f3b5`), since the live roles page shows the raw key `receivables`.
+- Stages 2 (the screens that read), 3 (the dialogs that write and the files) and 4 (the statement sheet) are LIVE since 2026-12-23 (pushed with `93823a7a` on his «طيب ارفع المديونيات لين نطور ونحسن»): the page with its three tabs, the client + project page, «اضافة فاتورة سابقة», «رصيد افتتاحي», «تسجيل سداد» over several invoices, «الغاء السداد» and «كشف حساب».
+- «نظرة عامة» (2026-12-23, «نظرة عامة بدال لوحة», built on the local site without a Figma step on his «ابنها على اللوكل»): the first tab reworked, the receivables pages on the white page; built and committed LOCALLY with migration 0279 (written, NOT applied: the lead rehearses it and applies it on his word). Until 0279 is applied the chart of the local site shows its error state.
 - Keys `receivables.view`, `receivables.payments`, `receivables.manage`; the new role «مسؤول التحصيل» (`collector`).
 
 ## Owner rules in force
@@ -47,7 +48,7 @@ The drawing carried these proposals; they are built as drawn and were listed to 
 
 - A statement per client + project. For «بدون مشروع» the statement is the lead's reading (not the owner's word yet): the same statement over the client's «بدون مشروع» line.
 
-## Database (0276, 0277)
+## Database (0276, 0277, 0279)
 
 ### Keys and the role (0276)
 
@@ -102,8 +103,13 @@ All security_invoker / SECURITY INVOKER: the 0276 RLS decides the rows.
 - `receivable_item_list`: one row per item with paid, remaining, `age_days`, `status` (`paid` / `late` / `partial` / `unpaid`, late before partial), `is_open`, names, creator, `search_text`; a balance listed in full is left out.
 - `receivable_project_list` (client + project, NULL = «بدون مشروع») and `receivable_client_list`: the «العملاء» tab.
 - `receivable_allocation_list`, `receivable_payment_list` (with its shares), `receivable_event_list` (with the actor's name).
-- `receivables_board()` jsonb: totals, overdue, counts, the four age bands, the top five clients.
+- `receivables_board()` jsonb: totals, overdue, counts, the four age bands, the top five clients (the five are no longer shown: «نظرة عامة» lists every client).
 - `receivable_statement(company, project, from, to)`: the opening line, then the items (debit) and the posted shares (credit) by date with the running balance, ordered by `seq`.
+
+### Readers (0279, «نظرة عامة»)
+
+- `receivable_month_columns()` (SECURITY INVOKER, over `receivable_item_list`): 13 rows by `seq` — 0 = «اقدم» (`month` NULL: the items issued before the twelve months AND every opening balance's unlisted part, kind `balance`; the invoices listed under a balance keep their own dates), 1..12 = the twelve months up to the Saudi current month (a later-dated item counts in the current month, an empty month at zero), each with total, paid, remaining, overdue (the remaining of `late` items) and the item count.
+- Nothing else was needed: the cards read `receivable_project_list` (`open_items > 0`, `oldest_open_age` desc, then the remaining, six), the clients breakdown `receivable_client_list` (`remaining > 0`, the largest first, at most 500) and a client's projects `receivable_project_list` when his row opens.
 
 ### Rehearsal results (2026-12-22, by the lead, before applying)
 
@@ -116,10 +122,14 @@ All security_invoker / SECURITY INVOKER: the 0276 RLS decides the rows.
 
 ### Built (stage 2, the reads)
 
-- **«مديونيات العملاء»** `/receivables` (`src/screens/receivables/ReceivablesScreen.tsx`): page header, then three page tabs (`TabsList variant="buttons"`): «لوحة» (default), «الفواتير», «العملاء». The tab is `?tab=`; only the open tab is mounted.
-  - «لوحة» (`ReceivablesBoardTab`, Figma `570:22917`, from `receivables_board()`): three `FigureCard`s (الباقي with the open invoices and the part under 30 days; المسدد with its share of the total and the last payment; المتاخر with the late invoices and the oldest age), «اعمار الديون» (a thin bar in four bands with the 30-day limit, each band's amount, share and invoices), «العملاء الاعلى في الباقي» (five clients, a bar scaled to the largest, its late part red and the rest blue, each opening `/receivables/<company>`).
-  - «الفواتير» (`ReceivablesInvoicesTab`, Figma `570:25189`, over `receivable_item_list`): the chips الكل / غير مسددة / مسددة جزئيا / متاخرة / مسددة with their counts (`?ichip=`), then the unified list (prefix `i`: search by number, client, project; filters client and project; sorts issue date (default, newest first), number, age, total, remaining). Columns: number (with «سابقة»; a balance row reads «رصيد افتتاحي / غير مفصل»), client, project, issue date, «شهر الاعمال», age (red when late), total, paid, remaining, status. Cards on a phone. A row opens its client + project page.
-  - «العملاء» (`ReceivablesClientsTab`, Figma `570:27372`, over `receivable_client_list` and `receivable_project_list`): one row per client (prefix `c`: search by client or project; filter client; sorts remaining (default), overdue, total, paid, name), the plus opening his project rows (and his «بدون مشروع» row) in the same columns, several open at once; a totals row from the board with the counts of clients, projects and invoices.
+- **«مديونيات العملاء»** `/receivables` (`src/screens/receivables/ReceivablesScreen.tsx`): page header, then three page tabs (`TabsList variant="buttons"`): «نظرة عامة» (default; the URL value stays `board`), «الفواتير», «العملاء». The tab is `?tab=`; only the open tab is mounted. The receivables pages (`receivables`, `receivables/:id`) sit on the white page like the installments («وخلي الخلفية بيضاء», `Layout.tsx`).
+  - «نظرة عامة» (`ReceivablesOverviewTab` + `overviewParts.tsx`; it replaced «لوحة», Figma `570:22917`, on 2026-12-23), top to bottom — each part reads on its own and shows its own error state:
+    - the three `FigureCard`s of `receivables_board()` (الباقي with the open invoices and the part under 30 days; المسدد with its share of the total and the last payment; المتاخر with the late invoices and the oldest age);
+    - «اقدم المديونيات»: six cards, one per client + project account («بدون مشروع» its own), the oldest open invoice first, built as the installments' contract card and sharing its `ProgressRing` and `FinancierTile` (`src/components/installments/boardParts.tsx`, unchanged; the tile's colour from the client id): the client and a badge «عليه متاخر» / «ضمن المهلة», the project with its open invoices beside the ring of «مسدد» (paid of total), the box of the oldest open invoice (its number, or «رصيد افتتاحي» for a balance part, and its age; red with the late part when something is late), «فتح الحساب» and «تسديد» (`receivables.payments`: the page's payment dialog fixed on that account), «الباقي» at the foot. «عرض الكل» opens «العملاء» sorted by the oldest open invoice (`csort=oldest_open_age`, a client with nothing open last);
+    - «الفواتير حسب الشهر» (0279) beside «اعمار الديون»: CSS columns (no Recharts), «اقدم» first then the twelve months in short English names (the year under the first month and every January), each column as tall as its invoices' total, split paid (`--chart-1`), within the limit (`--chart-3`) and late (a light red mixed from `--danger`), its total in compact figures over it; a month's column opens «الفواتير» on that month through the list's new issue-date filter (`ifilters`, `between` the month's first and last day); «اقدم» mixes ages and balances and opens nothing. The ages card lists the four bands one under the other with the 30-day limit;
+    - «حسب العميل» (as «حسب الجهة التمويلية» of the installments): every client with a remaining, the largest first, name, projects and invoices, the late part in red and the remaining, over a thin bar scaled to the largest (late red, the rest blue); the plus opens his projects (read then; its own error with a retry), each with its open invoices, late part and remaining, opening its account page.
+  - «الفواتير» (`ReceivablesInvoicesTab`, Figma `570:25189`, over `receivable_item_list`): the chips الكل / غير مسددة / مسددة جزئيا / متاخرة / مسددة with their counts (`?ichip=`), then the unified list (prefix `i`: search by number, client, project; filters client, project and issue date (the date added for the chart's columns); sorts issue date (default, newest first), number, age, total, remaining). Columns: number (with «سابقة»; a balance row reads «رصيد افتتاحي / غير مفصل»), client, project, issue date, «شهر الاعمال», age (red when late), total, paid, remaining, status. Cards on a phone. A row opens its client + project page.
+  - «العملاء» (`ReceivablesClientsTab`, Figma `570:27372`, over `receivable_client_list` and `receivable_project_list`): one row per client (prefix `c`: search by client or project; filter client; sorts remaining (default), overdue, total, paid, name, and the oldest open invoice for «عرض الكل»), the plus opening his project rows (and his «بدون مشروع» row) in the same columns, several open at once; a totals row from the board with the counts of clients, projects and invoices.
 - **The client + project page** `/receivables/<company>/<project | none>` (`ReceivableAccountScreen.tsx`, Figma `570:29642`; `/receivables/<company>` opens the client's line with the largest remaining): the header card (client, «عليه متاخر», the project, four figures), «بيانات الحساب», «اعمار الباقي», «سجل الحساب» (the 0276 log plus the line's sales invoices), and the invoices as wide cards (number with «سابقة» / «من فواتير المبيعات», which opens the sales invoice for a `sales.view` reader; issue date, work month and age; before VAT and VAT for a sales invoice; the remaining in the end block; its payment lines), sorted «الاقدم اولا» / «الاحدث اولا» / «الباقي الاكبر», chips المفتوحة / متاخرة / مسددة / الكل, the paid ones folded under «المفتوحة». At most 500 items and 15 log lines per line.
 - Wiring: the sidebar item under «المالية» after «الاقساط» (icon wallet) on `receivables.view`; the page gate `receivables/:id` on `receivables.view`; tab titles «مديونيات العملاء» and «client · project · مديونيات العملاء»; the trail «مديونيات العملاء › …». The roles page labels the group `receivables` «مديونيات العملاء» (commit `9476f3b5`).
 - Code: `src/lib/receivables.ts` (pure rules: routes, status, bands, chips, Arabic counts), `src/lib/receivablesData.ts` (reads, all throwing), `src/components/receivables/`, the two list configs in `src/lib/listConfigs.ts`, keys `receivables`, `receivablesDesc` and `rcv*`.
@@ -147,15 +157,16 @@ All security_invoker / SECURITY INVOKER: the 0276 RLS decides the rows.
 
 ## Tests
 
-- `tests/receivables0276.test.cjs`, `tests/receivables0277.test.cjs` (source checks).
+- `tests/receivables0276.test.cjs`, `tests/receivables0277.test.cjs`, `tests/receivables0279.test.cjs` (source checks).
 - `tests/receivablesRolesLabel.test.cjs` (the roles page's group label).
-- `tests/receivablesScreens.test.cjs` (stages 2 to 4: the lib's rules run — routes, status, bands, the amount parsing, the spread oldest first, the months, the file path — the reads, the list configs against the 0277 views, every 0276 token mapped, the writers' parameter names against 0276, the keys on the buttons, his field rules, the statement's rows, totals and print wiring against 0277, the wiring, the look, the copy). The sidebar and landing tests (`sidebarInvoices`, `sidebarClientsUsers`, `wave23Shell`) list the new item.
-- 0276 and 0277 are in `KNOWN_LATER` of `tests/movementEditMovesPo0238.test.cjs`.
+- `tests/receivablesScreens.test.cjs` (stages 2 to 4: the lib's rules run — routes, status, bands, the amount parsing, the spread oldest first, the months, the file path — the reads, the list configs against the 0277 views, every 0276 token mapped, the writers' parameter names against 0276, the keys on the buttons, his field rules, the statement's rows, totals and print wiring against 0277, «نظرة عامة» — the month columns, the links to the two lists, the oldest cards' read, the shared ring and tile, the error states, the white page —, the wiring, the look, the copy). The sidebar and landing tests (`sidebarInvoices`, `sidebarClientsUsers`, `wave23Shell`) list the new item.
+- 0276, 0277 and 0279 are in `KNOWN_LATER` of `tests/movementEditMovesPo0238.test.cjs`.
 
 ## Rollout order
 
 1. 0276, then 0277: applied 2026-12-22.
-2. Then the screens of stages 2 to 4 and later (local until the owner says), the sales invoice screens' two messages with them.
+2. Then the screens of stages 2 to 4, the sales invoice screens' two messages with them: pushed 2026-12-23 (`93823a7a`).
+3. 0279 (written, not applied), then «نظرة عامة» (local until the owner says): the chart needs 0279 on the database before the screens go up.
 
 ## Not built, deferred
 

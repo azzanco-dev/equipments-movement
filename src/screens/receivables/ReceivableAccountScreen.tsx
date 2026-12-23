@@ -30,13 +30,13 @@ import {
   ReceivableVoidDialog,
   type VoidTarget,
 } from '@/components/receivables/ReceivableVoidDialog'
-import { formatAmount } from '@/components/receivables/ReceivablesBoardTab'
 import {
   AttachPaymentFileButton,
   StoredFileButton,
 } from '@/components/receivables/dialogParts'
 import {
   clientName,
+  formatAmount,
   projectName,
   ReceivableChips,
   RECEIVABLE_BAND_FILL,

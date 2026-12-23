@@ -23,7 +23,7 @@ function load(name) {
   const exports = {}
   vm.runInContext(
     `(function (exports, require) {${output}\n})`,
-    vm.createContext({}),
+    vm.createContext({ URLSearchParams }),
     { filename: file },
   )(exports, (requested) => {
     throw new Error(`Unexpected module: ${requested}`)
@@ -41,12 +41,14 @@ function blockOf(source, from) {
 
 const SCREEN_FILES = [
   ['src', 'components', 'receivables', 'parts.tsx'],
-  ['src', 'components', 'receivables', 'ReceivablesBoardTab.tsx'],
+  ['src', 'components', 'receivables', 'ReceivablesOverviewTab.tsx'],
   ['src', 'components', 'receivables', 'ReceivablesInvoicesTab.tsx'],
   ['src', 'components', 'receivables', 'ReceivablesClientsTab.tsx'],
   ['src', 'components', 'receivables', 'useReceivablesUrl.ts'],
   ['src', 'screens', 'receivables', 'ReceivablesScreen.tsx'],
   ['src', 'screens', 'receivables', 'ReceivableAccountScreen.tsx'],
+  // «نظرة عامة» (2026-12-23).
+  ['src', 'components', 'receivables', 'overviewParts.tsx'],
 ]
 
 /** Stage 3: the dialogs of the writes. */
@@ -525,6 +527,76 @@ test('the statement: the 0277 rows, «رصيد اول الفترة», the totals
   assert.match(account, /<ReceivableStatementDialog/)
 })
 
+test('«نظرة عامة»: the month columns, the links, the oldest cards, the clients', () => {
+  // The columns: «اقدم» first, the late part never above the remaining.
+  const cols = lib.monthColumns([
+    { seq: 2, month: '2026-02-01', total: '100', paid: '40', remaining: '60', overdue: '60', items: 1 },
+    { seq: 0, month: null, total: '500', paid: '0', remaining: '500', overdue: '450', items: 3 },
+    { seq: 12, month: '2026-12-01', total: '80', paid: '0', remaining: '80', overdue: '0', items: 1 },
+  ])
+  assert.deepEqual([...cols].map((c) => c.seq), [0, 2, 12])
+  assert.deepEqual(
+    { paid: cols[0].paid, notLate: cols[0].notLate, late: cols[0].late },
+    { paid: 0, notLate: 50, late: 450 },
+  )
+  assert.equal(cols[2].notLate, 80)
+  assert.deepEqual({ ...lib.monthColumnLabel('2026-01-01', false) }, { label: 'Jan', year: '2026' })
+  assert.deepEqual({ ...lib.monthColumnLabel('2026-05-01', false) }, { label: 'May', year: null })
+  assert.deepEqual({ ...lib.monthColumnLabel('2026-05-01', true) }, { label: 'May', year: '2026' })
+  assert.deepEqual({ ...lib.monthBounds('2026-02-01') }, { from: '2026-02-01', to: '2026-02-28' })
+  assert.deepEqual({ ...lib.monthBounds('2024-02-01') }, { from: '2024-02-01', to: '2024-02-29' })
+  // A column opens «الفواتير» on the list's own issue-date filter.
+  const href = new URL(lib.receivableInvoicesMonthHref('2026-11-01'), 'http://x')
+  assert.equal(href.pathname, '/receivables')
+  assert.equal(href.searchParams.get('tab'), 'invoices')
+  assert.deepEqual(JSON.parse(href.searchParams.get('ifilters')), [
+    { id: 'issue-month', field: 'issue_date', operator: 'between', value: '2026-11-01', valueTo: '2026-11-30' },
+  ])
+  const oldest = new URL(lib.receivableOldestClientsHref(), 'http://x')
+  assert.equal(oldest.searchParams.get('tab'), 'clients')
+  assert.equal(oldest.searchParams.get('csort'), 'oldest_open_age')
+  assert.equal(oldest.searchParams.get('cdir'), 'desc')
+  const tone = lib.clientTone('3f0c8d1e-0000-4000-8000-000000000001')
+  assert.ok(tone >= 1 && tone <= 6)
+  assert.equal(lib.clientTone('3f0c8d1e-0000-4000-8000-000000000001'), tone)
+
+  // The list configs allow those links.
+  const configs = read('src', 'lib', 'listConfigs.ts')
+  const invoicesConfig = configs.slice(configs.indexOf('export const receivableInvoicesListConfig'))
+  assert.match(invoicesConfig.slice(0, invoicesConfig.indexOf('\n}\n')), /key: 'issue_date',\s*label: 'rcvIssueDate',\s*type: 'date',\s*operators: dateOps/)
+  const clientsConfig = configs.slice(configs.indexOf('export const receivableClientsListConfig'))
+  assert.match(clientsConfig.slice(0, clientsConfig.indexOf('\n}\n')), /key: 'oldest_open_age'/)
+
+  // The reads: 0279 for the months, the 0277 views for the rest, bounded,
+  // sorted in the database, a client without an open item last.
+  const data = read('src', 'lib', 'receivablesData.ts')
+  assert.match(data, /rpc\('receivable_month_columns'\)/)
+  const oldestRead = data.slice(data.indexOf('export async function fetchReceivableOldestAccounts'))
+  assert.match(oldestRead, /\.gt\('open_items', 0\)\s*\.order\('oldest_open_age', \{ ascending: false, nullsFirst: false \}\)/)
+  assert.match(oldestRead, /\.limit\(limit\)/)
+  assert.match(data, /\.gt\('remaining', 0\)[\s\S]*?\.limit\(OVERVIEW_CLIENTS_LIMIT\)/)
+  assert.match(data, /\.order\(query\.sort, \{ ascending, nullsFirst: false \}\)\s*\.order\('company_id'/)
+
+  // The tab: each part with its own error state; six cards; no Recharts;
+  // the installments' ring and tile shared, not copied.
+  const tab = read('src', 'components', 'receivables', 'ReceivablesOverviewTab.tsx')
+  for (const key of ['rcvOldestLoadError', 'rcvMonthsLoadError', 'rcvClientsLoadError'])
+    assert.match(tab, new RegExp(`<ErrorState\\s*description=\\{t\\('${key}'\\)\\}`), key)
+  assert.match(tab, /OLDEST_ACCOUNTS = 6/)
+  const parts = read('src', 'components', 'receivables', 'overviewParts.tsx')
+  assert.match(parts, /import \{\s*FinancierTile,\s*ProgressRing,\s*\} from '@\/components\/installments\/boardParts'/)
+  assert.doesNotMatch(parts + tab, /recharts/)
+  assert.doesNotMatch(parts, /function ProgressRing|function FinancierTile/)
+  assert.match(parts, /rcvProjectsLoadError/)
+  // «تسديد» of a card opens the page's payment on that account.
+  const screen = read('src', 'screens', 'receivables', 'ReceivablesScreen.tsx')
+  assert.match(screen, /setPayFor\(line\)/)
+  assert.match(screen, /projectId: payFor\.project_id/)
+  // The receivables pages sit on the white page, as the installments.
+  const layout = read('src', 'components', 'Layout.tsx')
+  assert.match(layout, /activePage\.startsWith\('installments'\) \|\|\s*activePage\.startsWith\('receivables'\)/)
+})
+
 test('the copy: Arabic and English together, plain alif, his words', () => {
   const source = read('src', 'i18n', 'translations.ts')
   const start = source.indexOf('    receivables: ')
@@ -547,7 +619,7 @@ test('the copy: Arabic and English together, plain alif, his words', () => {
     assert.doesNotMatch(value, /بنجاح|يرجى|حدث خطا|لم يتم|اضغط|انقر|^تم /, key)
   }
   assert.equal(ar.get('receivables'), 'مديونيات العملاء')
-  assert.equal(ar.get('rcvTabBoard'), 'لوحة')
+  assert.equal(ar.get('rcvTabBoard'), 'نظرة عامة')
   assert.equal(ar.get('rcvKindOld'), 'سابقة')
   assert.equal(ar.get('rcvStatusLate'), 'متاخرة')
   assert.equal(ar.get('rcvHasOverdue'), 'عليه متاخر')

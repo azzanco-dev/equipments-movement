@@ -350,8 +350,11 @@ export function Layout({
       className="min-h-screen"
       style={{
         // The installments pages sit on a white page (owner 2026-11-21,
-        // «خليه ابيض لصفحة الاقساط فقط»); every other page keeps the grey.
-        background: activePage.startsWith('installments')
+        // «خليه ابيض لصفحة الاقساط فقط»), and the receivables pages
+        // (2026-12-23, «وخلي الخلفية بيضاء»); every other page keeps the grey.
+        background:
+          activePage.startsWith('installments') ||
+          activePage.startsWith('receivables')
           ? 'var(--bg)'
           : 'var(--surface)',
         color: 'var(--fg)',

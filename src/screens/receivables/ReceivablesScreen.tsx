@@ -11,9 +11,10 @@ import { useLoad } from '@/components/installments/useLoad'
 import { ReceivableBalanceDialog } from '@/components/receivables/ReceivableBalanceDialog'
 import { ReceivableInvoiceDialog } from '@/components/receivables/ReceivableInvoiceDialog'
 import { ReceivablePaymentDialog } from '@/components/receivables/ReceivablePaymentDialog'
-import { ReceivablesBoardTab } from '@/components/receivables/ReceivablesBoardTab'
 import { ReceivablesClientsTab } from '@/components/receivables/ReceivablesClientsTab'
 import { ReceivablesInvoicesTab } from '@/components/receivables/ReceivablesInvoicesTab'
+import { ReceivablesOverviewTab } from '@/components/receivables/ReceivablesOverviewTab'
+import { clientName, projectName } from '@/components/receivables/parts'
 import { useReceivablesUrl } from '@/components/receivables/useReceivablesUrl'
 import {
   Button,
@@ -32,6 +33,7 @@ import type { TranslationKey } from '@/i18n/translations'
 import {
   readReceivablesTab,
   RECEIVABLES_URL_KEYS,
+  type ReceivableProjectRow,
   type ReceivablesTab,
 } from '@/lib/receivables'
 import { fetchReceivablesBoard } from '@/lib/receivablesData'
@@ -39,8 +41,9 @@ import { fetchReceivablesBoard } from '@/lib/receivablesData'
 /**
  * «مديونيات العملاء» (/receivables, migrations 0276 / 0277; the Figma page
  * `569:20328` the owner approved, built on his word of 2026-12-22): ONE page
- * with three tabs — «لوحة» (the default), «الفواتير», «العملاء» — over the
- * 0277 readers, gated on `receivables.view`. The tab and each list's search,
+ * with three tabs — «نظرة عامة» (the default; «لوحة» until 2026-12-23),
+ * «الفواتير», «العملاء» — over the 0277 / 0279 readers, gated on
+ * `receivables.view`. The tab and each list's search,
  * filters, sort and page live in the URL, so Back restores them.
  */
 export function ReceivablesScreen() {
@@ -56,7 +59,7 @@ export function ReceivablesScreen() {
 type PageDialog = 'invoice' | 'balance' | 'payment'
 
 function ReceivablesScreenInner() {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const toast = useToast()
   const { can } = usePermissions()
   // Fail closed: `can` answers false until the permissions are ready.
@@ -67,9 +70,12 @@ function ReceivablesScreenInner() {
   // Bumped after every write: each read of the page runs again.
   const [version, setVersion] = useState(0)
   const [dialog, setDialog] = useState<PageDialog | null>(null)
+  // «تسديد» on a card of «اقدم المديونيات»: the payment of that account.
+  const [payFor, setPayFor] = useState<ReceivableProjectRow | null>(null)
 
   const saved = (message: TranslationKey) => {
     setDialog(null)
+    setPayFor(null)
     setVersion((current) => current + 1)
     toast({
       title: t(message),
@@ -158,7 +164,15 @@ function ReceivablesScreenInner() {
           ) : !board.data ? (
             <BoardSkeleton />
           ) : (
-            <ReceivablesBoardTab board={board.data} />
+            <ReceivablesOverviewTab
+              board={board.data}
+              version={version}
+              canPay={canPay}
+              onPay={(line) => {
+                setPayFor(line)
+                setDialog('payment')
+              }}
+            />
           )}
         </TabsContent>
         <TabsContent value="invoices" className="mt-0">
@@ -196,7 +210,22 @@ function ReceivablesScreenInner() {
       {canPay && (
         <ReceivablePaymentDialog
           open={dialog === 'payment'}
-          onOpenChange={(open) => setDialog(open ? 'payment' : null)}
+          onOpenChange={(open) => {
+            setDialog(open ? 'payment' : null)
+            if (!open) setPayFor(null)
+          }}
+          fixed={
+            payFor
+              ? {
+                  client: {
+                    value: payFor.company_id,
+                    label: clientName(lang, payFor),
+                  },
+                  projectId: payFor.project_id,
+                  projectLabel: projectName(lang, t, payFor),
+                }
+              : null
+          }
           onSaved={saved}
         />
       )}
@@ -216,7 +245,11 @@ function BoardSkeleton() {
           <Skeleton key={index} className="h-24 w-full" />
         ))}
       </div>
-      <Skeleton className="h-40 w-full" />
+      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+        {[0, 1, 2].map((index) => (
+          <Skeleton key={index} className="h-56 w-full" />
+        ))}
+      </div>
       <Skeleton className="h-64 w-full" />
     </div>
   )

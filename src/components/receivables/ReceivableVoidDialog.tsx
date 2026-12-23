@@ -15,7 +15,7 @@ import {
   receivableErrorMessage,
 } from '@/lib/receivables'
 import { voidReceivablePayment } from '@/lib/receivablesData'
-import { formatAmount } from './ReceivablesBoardTab'
+import { formatAmount } from './parts'
 import { DialogMessage } from './dialogParts'
 
 /** The payment a void names: its amount and date. */

@@ -172,3 +172,11 @@ export const RECEIVABLE_BAND_INK: Record<ReceivableAgeBand, string> = {
   '61_90': 'text-danger',
   '90_plus': 'text-danger',
 }
+
+/** An amount in a sentence (no riyal sign: the sentence says it). */
+export function formatAmount(value: number): string {
+  return new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value)
+}

@@ -6,6 +6,7 @@ import type {
   ReceivableEventRow,
   ReceivableInvoiceChip,
   ReceivableItemRow,
+  ReceivableMonthColumnRow,
   ReceivableProjectRow,
   ReceivablesBoard,
   ReceivableStatus,
@@ -140,7 +141,8 @@ export async function fetchReceivableClientPage(
   let request = supabase
     .from('receivable_client_list')
     .select(CLIENT_SELECT, { count: 'exact' })
-    .order(query.sort, { ascending })
+    // A client with nothing open has no oldest age: last either way.
+    .order(query.sort, { ascending, nullsFirst: false })
     .order('company_id', { ascending })
     .range((query.page - 1) * query.pageSize, query.page * query.pageSize - 1)
   const searchFilter = buildSearchFilter(query.searchFields, query.search)
@@ -691,4 +693,58 @@ export async function fetchReceivableStatement(
   })
   if (error) throw error
   return (data as ReceivableStatementRow[] | null) ?? []
+}
+
+// --- «نظرة عامة» (owner 2026-12-23) ----------------------------------------
+
+/** The cards of «اقدم المديونيات»: the client + project lines with an open
+ *  item, the oldest open item first (then the larger remaining). */
+export async function fetchReceivableOldestAccounts(
+  limit: number,
+  signal?: AbortSignal,
+): Promise<ReceivableProjectRow[]> {
+  let request = supabase
+    .from('receivable_project_list')
+    .select(PROJECT_SELECT)
+    .gt('open_items', 0)
+    .order('oldest_open_age', { ascending: false, nullsFirst: false })
+    .order('remaining', { ascending: false })
+    .order('company_id', { ascending: true })
+    .order('project_id', { ascending: true, nullsFirst: false })
+    .limit(limit)
+  if (signal) request = request.abortSignal(signal)
+  const { data, error } = await request
+  if (error) throw error
+  return (data as unknown as ReceivableProjectRow[] | null) ?? []
+}
+
+/** 0279 `receivable_month_columns()`: the chart's thirteen columns. */
+export async function fetchReceivableMonthColumns(
+  signal?: AbortSignal,
+): Promise<ReceivableMonthColumnRow[]> {
+  let request = supabase.rpc('receivable_month_columns')
+  if (signal) request = request.abortSignal(signal)
+  const { data, error } = await request
+  if (error) throw error
+  return (data as ReceivableMonthColumnRow[] | null) ?? []
+}
+
+/** The clients breakdown: every client with a remaining, the largest first
+ *  (the clients are few; a ceiling keeps the read bounded). */
+export const OVERVIEW_CLIENTS_LIMIT = 500
+
+export async function fetchReceivableClientsWithRemaining(
+  signal?: AbortSignal,
+): Promise<ReceivableClientRow[]> {
+  let request = supabase
+    .from('receivable_client_list')
+    .select(CLIENT_SELECT)
+    .gt('remaining', 0)
+    .order('remaining', { ascending: false })
+    .order('company_id', { ascending: true })
+    .limit(OVERVIEW_CLIENTS_LIMIT)
+  if (signal) request = request.abortSignal(signal)
+  const { data, error } = await request
+  if (error) throw error
+  return (data as unknown as ReceivableClientRow[] | null) ?? []
 }

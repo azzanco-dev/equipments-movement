@@ -758,3 +758,135 @@ export function statementFileName(
     .replace(/\s+/g, ' ')
     .trim()
 }
+
+// --- «نظرة عامة» (owner 2026-12-23) ------------------------------------------
+
+/** 0279 `receivable_month_columns()`: seq 0 = «اقدم» (month null), then the
+ *  twelve months up to the Saudi current month. */
+export interface ReceivableMonthColumnRow {
+  seq: number
+  month: string | null
+  total: number | string
+  paid: number | string
+  remaining: number | string
+  overdue: number | string
+  items: number
+}
+
+/** A column of the chart: its three parts, paid / not late / late. */
+export interface ReceivableMonthColumn {
+  seq: number
+  month: string | null
+  paid: number
+  notLate: number
+  late: number
+  total: number
+  items: number
+}
+
+export function monthColumns(
+  rows: readonly ReceivableMonthColumnRow[],
+): ReceivableMonthColumn[] {
+  return [...rows]
+    .sort((a, b) => a.seq - b.seq)
+    .map((row) => {
+      const remaining = amountOf(row.remaining)
+      const late = Math.min(amountOf(row.overdue), remaining)
+      return {
+        seq: row.seq,
+        month: row.month,
+        paid: amountOf(row.paid),
+        notLate: round2(Math.max(0, remaining - late)),
+        late,
+        total: amountOf(row.total),
+        items: row.items,
+      }
+    })
+}
+
+/** The months are short English names in both languages, as the
+ *  installments chart («خلي الاشهر بالانقليزي»). */
+const MONTH_SHORT_EN = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+]
+
+/** A column's label and, under the first month and every January, its year. */
+export function monthColumnLabel(
+  month: string,
+  first: boolean,
+): { label: string; year: string | null } {
+  const index = Number(month.slice(5, 7)) - 1
+  return {
+    label: MONTH_SHORT_EN[index] ?? month,
+    year: first || index === 0 ? month.slice(0, 4) : null,
+  }
+}
+
+/** The first and last day of a month (`YYYY-MM-01`). */
+export function monthBounds(month: string): { from: string; to: string } {
+  const year = Number(month.slice(0, 4))
+  const index = Number(month.slice(5, 7))
+  const last = new Date(Date.UTC(year, index, 0)).getUTCDate()
+  return {
+    from: `${month.slice(0, 7)}-01`,
+    to: `${month.slice(0, 7)}-${String(last).padStart(2, '0')}`,
+  }
+}
+
+/** «الفواتير» filtered to the invoices issued in a month (a press on a
+ *  column): the list's own date filter on the issue date. */
+export function receivableInvoicesMonthHref(month: string): string {
+  const { from, to } = monthBounds(month)
+  const filters = [
+    {
+      id: 'issue-month',
+      field: 'issue_date',
+      operator: 'between',
+      value: from,
+      valueTo: to,
+    },
+  ]
+  const params = new URLSearchParams({
+    [RECEIVABLES_URL_KEYS.tab]: 'invoices',
+    [`${RECEIVABLE_INVOICES_PREFIX}filters`]: JSON.stringify(filters),
+  })
+  return `${RECEIVABLES_PATH}?${params.toString()}`
+}
+
+/** «عرض الكل» of the oldest accounts: «العملاء» sorted by the oldest open
+ *  invoice. */
+export function receivableOldestClientsHref(): string {
+  const params = new URLSearchParams({
+    [RECEIVABLES_URL_KEYS.tab]: 'clients',
+    [`${RECEIVABLE_CLIENTS_PREFIX}sort`]: 'oldest_open_age',
+    [`${RECEIVABLE_CLIENTS_PREFIX}dir`]: 'desc',
+  })
+  return `${RECEIVABLES_PATH}?${params.toString()}`
+}
+
+/** A client's colour on the overview (1…6, the chart tokens), stable for
+ *  his id. */
+export function clientTone(companyId: string): number {
+  let hash = 0
+  for (const char of companyId) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  return (hash % 6) + 1
+}
+
+/** The share paid of an account or a client, whole percent. */
+export function paidPercent(
+  paid: number | string,
+  total: number | string,
+): number {
+  return percentOf(amountOf(paid), amountOf(total))
+}

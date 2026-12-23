@@ -1695,6 +1695,13 @@ export const receivableInvoicesListConfig: DataListConfig = {
       options: [],
       multiple: true,
     },
+    // «نظرة عامة»: a press on a month's column opens the list on it.
+    {
+      key: 'issue_date',
+      label: 'rcvIssueDate',
+      type: 'date',
+      operators: dateOps,
+    },
   ],
   sortableFields: [
     { key: 'issue_date', label: 'rcvIssueDate' },
@@ -1733,6 +1740,8 @@ export const receivableClientsListConfig: DataListConfig = {
     { key: 'total', label: 'rcvTotal' },
     { key: 'paid', label: 'rcvPaid' },
     { key: 'company_name_ar', label: 'rcvClient' },
+    // «عرض الكل» of the oldest accounts on «نظرة عامة».
+    { key: 'oldest_open_age', label: 'rcvOldestOpen' },
   ],
 }
 
