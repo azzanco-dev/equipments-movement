@@ -58,6 +58,7 @@ function previewText(
   result: InstallmentDivisionResult,
   t: (key: TranslationKey) => string,
   count: number,
+  reset = false,
 ): { text: string; error: boolean } {
   if (result.error) {
     return { text: installmentDivisionMessage(result.error, t, count), error: true }
@@ -67,14 +68,14 @@ function previewText(
   const last = free[free.length - 1]
   if (free.length === 1 || result.regular === result.lastRegular) {
     return {
-      text: t('instFixedPreview')
+      text: t(reset ? 'instFixedResetPreview' : 'instFixedPreview')
         .replace('{count}', String(free.length))
         .replace('{amount}', formatInstallmentAmount(result.regular)),
       error: false,
     }
   }
   return {
-    text: t('instFixedPreviewLast')
+    text: t(reset ? 'instFixedResetPreviewLast' : 'instFixedPreviewLast')
       .replace('{count}', String(free.length))
       .replace('{amount}', formatInstallmentAmount(result.regular))
       .replace('{seq}', String(last.seq))
@@ -129,7 +130,7 @@ export function InstallmentAmountDialog({
   const preview = division ? previewText(division, t, count) : null
   const reset =
     row?.amount_fixed ? divisionWithRow(contract, schedule, row, null) : null
-  const resetPreview = reset ? previewText(reset, t, count) : null
+  const resetPreview = reset ? previewText(reset, t, count, true) : null
   const unchanged =
     row !== null && !!row.amount_fixed && parsed === amountOf(row.amount)
 
@@ -235,7 +236,7 @@ export function InstallmentAmountDialog({
                   resetPreview.error ? 'text-xs text-danger' : 'text-xs text-muted'
                 }
               >
-                {t('instFixedResetHint')} {resetPreview.text}
+                {resetPreview.text}
               </p>
             )}
             <Button

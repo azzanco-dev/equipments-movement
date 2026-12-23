@@ -271,7 +271,7 @@ test('0287: set_installment_amount locks like set_installment_due_date and divid
     ['invalid_fixed_installment', '22023'],
     ['invalid_schedule_row', '22023'],
     ['contract_not_active', '55000'],
-    ['installments_not_scheduled', '22023'],
+    ['installments_not_scheduled', '55000'],
     ['installment_amount_locked', '55000'],
   ]) {
     assert.match(body, new RegExp(`RAISE EXCEPTION '${token}' USING ERRCODE = '${code}'`))

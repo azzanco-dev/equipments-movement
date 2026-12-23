@@ -299,7 +299,7 @@ BEGIN
     RAISE EXCEPTION 'contract_not_active' USING ERRCODE = '55000';
   END IF;
   IF c.first_due_date IS NULL THEN
-    RAISE EXCEPTION 'installments_not_scheduled' USING ERRCODE = '22023';
+    RAISE EXCEPTION 'installments_not_scheduled' USING ERRCODE = '55000';
   END IF;
   IF v_row.is_balloon THEN
     RAISE EXCEPTION 'invalid_fixed_installment' USING ERRCODE = '22023';
