@@ -2212,30 +2212,20 @@ const receivableAmount = (requiredKey: TranslationKey) =>
     }, message('rcvErrAmount'))
 
 /** «اضافة فاتورة سابقة» / «تعديل الفاتورة». */
-export const receivableInvoiceSchema = z
-  .object({
-    company_id: selected('rcvErrClientRequired'),
-    project_id: selected('rcvErrProjectRequired'),
-    invoice_number: requiredText('rcvErrNumberRequired', {
-      max: 50,
-      lengthKey: 'rcvErrNumberLength',
-    }),
-    issue_date: selected('rcvErrIssueDate'),
-    work_month: z.string(),
-    amount_before_vat: receivableAmount('rcvErrAmountRequired'),
-    vat_amount: z.string().trim(),
-    note: optionalText({ max: 500, lengthKey: 'rcvErrNote' }),
-  })
-  .superRefine((form, context) => {
-    const before = receivableAmountValue(form.amount_before_vat)
-    const vat = receivableAmountValue(form.vat_amount)
-    if (vat !== null && (Number.isNaN(vat) || (before !== null && vat > before)))
-      context.addIssue({
-        code: 'custom',
-        path: ['vat_amount'],
-        message: 'rcvErrVat',
-      })
-  })
+export const receivableInvoiceSchema = z.object({
+  company_id: selected('rcvErrClientRequired'),
+  project_id: selected('rcvErrProjectRequired'),
+  invoice_number: requiredText('rcvErrNumberRequired', {
+    max: 50,
+    lengthKey: 'rcvErrNumberLength',
+  }),
+  issue_date: selected('rcvErrIssueDate'),
+  work_month: z.string(),
+  // «مبلغ الفاتورة شامل الضريبة» (owner 2026-12-23): one amount, the rule
+  // of every receivables amount.
+  total: receivableAmount('rcvErrAmountRequired'),
+  note: optionalText({ max: 500, lengthKey: 'rcvErrNote' }),
+})
 
 /** One invoice listed under an opening balance. */
 export const receivableBalanceLineSchema = z.object({

@@ -469,7 +469,9 @@ export async function fetchReceivableOpenItems(
   return (data as unknown as ReceivableItemRow[] | null) ?? []
 }
 
-/** `save_receivable_invoice`: a typed («سابقة») invoice, new or changed. */
+/** `save_receivable_invoice`: a typed («سابقة») invoice, new or changed,
+ *  by its one total with the VAT inside (0286 `p_total`; no breakdown is
+ *  sent: 0286 keeps a stored one while the total stays). */
 export async function saveReceivableInvoice(input: {
   id: string | null
   companyId: string
@@ -477,8 +479,7 @@ export async function saveReceivableInvoice(input: {
   invoiceNumber: string
   issueDate: string
   workMonth: string | null
-  amountBeforeVat: number
-  vatAmount: number
+  total: number
   note: string | null
 }): Promise<RpcResult<string>> {
   return asResult<string>(
@@ -489,9 +490,8 @@ export async function saveReceivableInvoice(input: {
       p_invoice_number: input.invoiceNumber,
       p_issue_date: input.issueDate,
       p_work_month: input.workMonth,
-      p_amount_before_vat: input.amountBeforeVat,
-      p_vat_amount: input.vatAmount,
       p_note: input.note,
+      p_total: input.total,
     }),
   )
 }

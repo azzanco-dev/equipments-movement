@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Price } from '@/components/purchasing/Price'
 import { SalesInvoiceFileField } from '@/components/salesInvoices/SalesInvoiceFormParts'
 import {
   Button,
@@ -27,8 +26,6 @@ import {
   receivableErrorField,
   receivableErrorMessage,
   receivableFileError,
-  receivableVatOf,
-  round2,
   type ReceivableItemRow,
 } from '@/lib/receivables'
 import {
@@ -56,8 +53,8 @@ interface Values {
   invoice_number: string
   issue_date: string
   work_month: string
-  amount_before_vat: string
-  vat_amount: string
+  /** «مبلغ الفاتورة شامل الضريبة»: the one amount, its VAT inside. */
+  total: string
   note: string
 }
 
@@ -66,8 +63,7 @@ const FIELD_ORDER: readonly (keyof Values)[] = [
   'project_id',
   'invoice_number',
   'issue_date',
-  'amount_before_vat',
-  'vat_amount',
+  'total',
   'note',
 ]
 
@@ -78,17 +74,18 @@ const FIELD_OF_TOKEN: Readonly<Record<string, keyof Values>> = {
   invalid_company: 'company_id',
   invalid_project: 'project_id',
   invalid_issue_date: 'issue_date',
-  invalid_amount: 'amount_before_vat',
-  invalid_vat: 'vat_amount',
+  invalid_amount: 'total',
   invalid_note: 'note',
 }
 
 /**
  * «اضافة فاتورة سابقة» / «تعديل الفاتورة» (`receivables.manage`, the Figma
  * dialog `571:30407`): an invoice of the accounting program typed by hand —
- * client, project, number, issue date, «شهر الاعمال» (optional), the amount
- * before VAT and the VAT (15% proposed, editable; the total computed), a
- * file and a note. Saved through `save_receivable_invoice`; a picked file
+ * client, project, number, issue date, «شهر الاعمال» (optional), ONE amount
+ * with its VAT inside (owner 2026-12-23, «خليه حقل واحد مبلغ الفاتورة شامل
+ * الضريبة»; no split is derived: old invoices are not all at 15%), a file
+ * and a note. An edit shows the stored total; 0286 keeps a stored breakdown
+ * while the total stays and clears it when the total changes. Saved through `save_receivable_invoice`; a picked file
  * is uploaded after. `fixed` keeps the client and project of the page it
  * opens from.
  */
@@ -112,7 +109,6 @@ export function ReceivableInvoiceDialog({
   const [client, setClient] = useState<NamedPick>(null)
   const [project, setProject] = useState<NamedPick>(null)
   const [values, setValues] = useState<Values>(() => emptyValues())
-  const [vatTouched, setVatTouched] = useState(false)
   const [file, setFile] = useState<File | null>(null)
   const [removeStored, setRemoveStored] = useState(false)
   const [fileError, setFileError] = useState<TranslationKey | null>(null)
@@ -135,14 +131,9 @@ export function ReceivableInvoiceDialog({
         invoice_number: invoice.invoice_number ?? '',
         issue_date: invoice.issue_date,
         work_month: invoice.work_month_from ?? NO_WORK_MONTH,
-        amount_before_vat:
-          invoice.amount_before_vat === null
-            ? amountText(amountOf(invoice.total))
-            : amountText(amountOf(invoice.amount_before_vat)),
-        vat_amount: amountText(amountOf(invoice.vat_amount)),
+        total: amountText(amountOf(invoice.total)),
         note: invoice.note ?? '',
       })
-      setVatTouched(true)
     } else {
       setClient(fixed?.client ?? null)
       setProject(fixed?.project ?? null)
@@ -151,7 +142,6 @@ export function ReceivableInvoiceDialog({
         company_id: fixed?.client?.value ?? '',
         project_id: fixed?.project?.value ?? '',
       })
-      setVatTouched(false)
     }
     setFile(null)
     setRemoveStored(false)
@@ -164,27 +154,11 @@ export function ReceivableInvoiceDialog({
   }, [open])
 
   const set = (field: keyof Values, value: string) => {
-    setValues((current) => {
-      const next = { ...current, [field]: value }
-      // The VAT follows the amount until it is typed by hand.
-      if (field === 'amount_before_vat' && !vatTouched) {
-        const before = parseReceivableAmount(value)
-        next.vat_amount =
-          before === null || Number.isNaN(before)
-            ? ''
-            : amountText(receivableVatOf(before))
-      }
-      return next
-    })
+    setValues((current) => ({ ...current, [field]: value }))
     setErrors((current) => ({ ...current, [field]: undefined }))
   }
 
-  const before = parseReceivableAmount(values.amount_before_vat)
-  const vat = parseReceivableAmount(values.vat_amount)
-  const total =
-    before !== null && !Number.isNaN(before)
-      ? round2(before + (vat !== null && !Number.isNaN(vat) ? vat : 0))
-      : null
+  const total = parseReceivableAmount(values.total)
 
   const stored =
     invoice?.file_path && !removeStored && invoice.file_name
@@ -203,7 +177,7 @@ export function ReceivableInvoiceDialog({
       requestAnimationFrame(() => focusFieldControl(`rcv-invoice-${first}`))
       return
     }
-    if (pickedError || before === null) return
+    if (pickedError || total === null || Number.isNaN(total)) return
 
     setSaving(true)
     const result = await saveReceivableInvoice({
@@ -213,8 +187,7 @@ export function ReceivableInvoiceDialog({
       invoiceNumber: values.invoice_number.trim(),
       issueDate: values.issue_date,
       workMonth: values.work_month === NO_WORK_MONTH ? null : values.work_month,
-      amountBeforeVat: before,
-      vatAmount: vat === null || Number.isNaN(vat) ? 0 : vat,
+      total,
       note: values.note.trim() || null,
     })
     if (result.error) {
@@ -360,43 +333,16 @@ export function ReceivableInvoiceDialog({
         </div>
         <div data-grid-row className="grid gap-4 sm:grid-cols-3">
           <div data-grid-col="amount" className="min-w-0">
-            <Field
-              label={t('rcvBeforeVat')}
-              required
-              {...control('amount_before_vat')}
-            >
+            <Field label={t('rcvInvoiceAmountWithVat')} required {...control('total')}>
               {(props) => (
                 <AmountInput
                   {...props}
-                  value={values.amount_before_vat}
+                  value={values.total}
                   disabled={saving}
-                  onChange={(value) => set('amount_before_vat', value)}
+                  onChange={(value) => set('total', value)}
                 />
               )}
             </Field>
-          </div>
-          <div data-grid-col="vat" className="min-w-0">
-            <Field label={t('rcvVatAmount')} {...control('vat_amount')}>
-              {(props) => (
-                <AmountInput
-                  {...props}
-                  value={values.vat_amount}
-                  disabled={saving}
-                  onChange={(value) => {
-                    setVatTouched(true)
-                    set('vat_amount', value)
-                  }}
-                />
-              )}
-            </Field>
-          </div>
-          <div className="flex flex-col justify-end rounded-lg bg-surface px-3 py-2">
-            <span className="text-xs text-muted">{t('rcvTotalWithVat')}</span>
-            {total === null ? (
-              <span className="text-lg font-bold text-muted">—</span>
-            ) : (
-              <Price value={total} className="text-lg font-bold" />
-            )}
           </div>
         </div>
         <Field
@@ -447,8 +393,7 @@ function emptyValues(): Values {
     invoice_number: '',
     issue_date: '',
     work_month: NO_WORK_MONTH,
-    amount_before_vat: '',
-    vat_amount: '',
+    total: '',
     note: '',
   }
 }

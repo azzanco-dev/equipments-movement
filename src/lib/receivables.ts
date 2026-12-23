@@ -537,8 +537,6 @@ export function countWords(
 
 // --- Stage 3: the writes ----------------------------------------------------
 
-/** The VAT the old-invoice dialog proposes (editable): 15%. */
-export const RECEIVABLE_VAT_RATE = 0.15
 /** 0276's ceilings: an amount, a number, a note, a reference, a reason. */
 export const RECEIVABLE_AMOUNT_MAX = 999999999999
 export const RECEIVABLE_NUMBER_MAX = 50
@@ -567,11 +565,6 @@ export function parseReceivableAmount(text: string): number | null {
   if (clean === '') return null
   if (!/^\d+(\.\d{1,2})?$/.test(clean)) return Number.NaN
   return Number(clean)
-}
-
-/** The proposed VAT of an amount before VAT. */
-export function receivableVatOf(beforeVat: number): number {
-  return round2(beforeVat * RECEIVABLE_VAT_RATE)
 }
 
 /** An amount typed back into a field: «1250.5» → «1250.50». */

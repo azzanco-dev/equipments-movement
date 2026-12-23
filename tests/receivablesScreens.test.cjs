@@ -335,7 +335,6 @@ test('the writes: amounts, the spread oldest first, the months, the files', () =
   assert.equal(lib.parseReceivableAmount('١٢٥٠'), 1250)
   assert.ok(Number.isNaN(lib.parseReceivableAmount('12.345')))
   assert.ok(Number.isNaN(lib.parseReceivableAmount('-5')))
-  assert.equal(lib.receivableVatOf(1000), 150)
   assert.equal(lib.amountText(1250.5), '1250.50')
 
   // «يتوزع»: oldest first, each takes what remains until the amount ends.
@@ -399,7 +398,6 @@ test('the refusals: every 0276 token has its message, none is shown raw', () => 
 test('the data layer: the 0276 writers with their own parameter names', () => {
   const data = read('src', 'lib', 'receivablesData.ts')
   for (const [writer, params] of [
-    ['save_receivable_invoice', ['p_id', 'p_company_id', 'p_project_id', 'p_invoice_number', 'p_issue_date', 'p_work_month', 'p_amount_before_vat', 'p_vat_amount', 'p_note']],
     ['record_receivable_payment', ['p_company_id', 'p_project_id', 'p_amount', 'p_paid_on', 'p_method', 'p_reference', 'p_note', 'p_allocations']],
     ['void_receivable_payment', ['p_payment_id', 'p_reason']],
     ['delete_receivable_invoice', ['p_id']],
@@ -1072,7 +1070,7 @@ test('arrows move between the fields of the receivables dialogs (owner 2026-12-2
   assert.equal((balance.match(/data-grid-row/g) || []).length, 4)
   const invoice = read(...DIALOG_FILES[1])
   assert.match(invoice, /onKeyDownCapture=\{gridKeyDownCapture\}/)
-  assert.deepEqual(marks(invoice), ['name', 'project', 'name', 'date', 'month', 'amount', 'vat'])
+  assert.deepEqual(marks(invoice), ['name', 'project', 'name', 'date', 'month', 'amount'])
   const payment = read(...DIALOG_FILES[3])
   assert.match(payment, /onKeyDownCapture=\{gridKeyDownCapture\}/)
   assert.deepEqual(marks(payment), ['amount', 'method', 'date', 'amount'])

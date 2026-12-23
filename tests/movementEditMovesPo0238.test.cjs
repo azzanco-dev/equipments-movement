@@ -170,8 +170,11 @@ test('the file sorts last after 0237, LF only, forward only, ends with its guard
     // 0285: a department for a client's responsible person (0204's table
     // and writer, not a function of this file).
     '20261223190000_0285_company_contact_departments.sql',
+    // 0286: a typed receivable invoice saved by its total (0276's writer,
+    // not a function of this file).
+    '20261223200000_0286_receivable_invoice_total.sql',
   ]
-  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0285 sort after 0238')
+  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0286 sort after 0238')
   assert.ok(!SQL.includes('\r'))
   assert.match(SQL.trimEnd(), /END;\n\$\$;\n\nNOTIFY pgrst, 'reload schema';$/)
   assert.match(CODE, /DO \$\$[\s\S]*RAISE EXCEPTION '0238:/)
