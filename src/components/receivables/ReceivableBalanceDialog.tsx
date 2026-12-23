@@ -27,6 +27,7 @@ import {
   validateWithSchema,
   type FieldErrors,
 } from '@/lib/formValidation'
+import { gridKeyDownCapture } from '@/lib/gridNav'
 import { localizedName } from '@/lib/localizedName'
 import {
   amountOf,
@@ -460,7 +461,8 @@ export function ReceivableBalanceDialog({
           </>
         }
       >
-        <div className="space-y-4">
+        {/* «خلي التنقل بين الحقول … بالاسهم»: the rows below move by arrows. */}
+        <div className="space-y-4" onKeyDownCapture={gridKeyDownCapture}>
           <DialogMessage message={message} />
           {lookError && (
             <Notice
@@ -481,52 +483,56 @@ export function ReceivableBalanceDialog({
               {t('rcvErrCompanyBalancesLoad')}
             </Notice>
           )}
-          <div className={cn('grid gap-4', many && 'sm:grid-cols-2')}>
-            <Field
-              label={t('rcvClient')}
-              required
-              name="rcv-ob-company_id"
-              error={errors.company_id ? t(errors.company_id) : undefined}
-            >
-              {(props) => (
-                <ReceivableClientSelect
-                  id={props.id}
-                  invalid={props.invalid}
-                  disabled={busy || Boolean(fixed)}
-                  value={client}
-                  onChange={(next) => {
-                    setClient(next)
-                    setTotal('')
-                    setLines([])
-                    setRemoved([])
-                    setErrors({})
-                    setLinesError(null)
-                    setLookError(false)
-                    lookup.current += 1
-                    if (next) void look(next.value)
-                  }}
-                />
-              )}
-            </Field>
-            {many && (
+          <div data-grid-row className={cn('grid gap-4', many && 'sm:grid-cols-2')}>
+            <div data-grid-col="name" className="min-w-0">
               <Field
-                label={t('rcvCompanyTotal')}
+                label={t('rcvClient')}
                 required
-                name="rcv-ob-total"
-                error={errors.total ? t(errors.total) : undefined}
+                name="rcv-ob-company_id"
+                error={errors.company_id ? t(errors.company_id) : undefined}
               >
                 {(props) => (
-                  <AmountInput
-                    {...props}
-                    value={total}
-                    disabled={busy}
-                    onChange={(value) => {
-                      setTotal(value)
-                      setErrors((current) => ({ ...current, total: undefined }))
+                  <ReceivableClientSelect
+                    id={props.id}
+                    invalid={props.invalid}
+                    disabled={busy || Boolean(fixed)}
+                    value={client}
+                    onChange={(next) => {
+                      setClient(next)
+                      setTotal('')
+                      setLines([])
+                      setRemoved([])
+                      setErrors({})
+                      setLinesError(null)
+                      setLookError(false)
+                      lookup.current += 1
+                      if (next) void look(next.value)
                     }}
                   />
                 )}
               </Field>
+            </div>
+            {many && (
+              <div data-grid-col="amount" className="min-w-0">
+                <Field
+                  label={t('rcvCompanyTotal')}
+                  required
+                  name="rcv-ob-total"
+                  error={errors.total ? t(errors.total) : undefined}
+                >
+                  {(props) => (
+                    <AmountInput
+                      {...props}
+                      value={total}
+                      disabled={busy}
+                      onChange={(value) => {
+                        setTotal(value)
+                        setErrors((current) => ({ ...current, total: undefined }))
+                      }}
+                    />
+                  )}
+                </Field>
+              </div>
             )}
           </div>
 
@@ -679,63 +685,69 @@ function BalanceLine({
     // each project line on the light surface, its fields back on `bg` so
     // they still read as fields, its inner blocks on `bg` with a border.
     <li className="space-y-3 rounded-lg border bg-surface p-3 [&_.input]:bg-bg">
-      <div className="grid gap-2 sm:grid-cols-[1.6fr_1fr_1fr_auto] sm:items-start">
-        <Field
-          label={t('rcvProject')}
-          required={!line.noProject && !line.id}
-          name={name('project')}
-          error={error('project')}
-        >
-          {(props) =>
-            line.id || line.noProject ? (
-              <div
-                id={props.id}
-                className="flex min-h-10 items-center gap-2 rounded-lg border bg-surface px-3 text-sm md:min-h-9"
-              >
-                <span className="truncate font-medium">
-                  {line.noProject ? t('rcvNoProject') : line.project?.label}
-                </span>
-                {line.id && (
-                  <Badge size="sm" tone="info">
-                    {t('rcvExistingBalance')}
-                  </Badge>
-                )}
-              </div>
-            ) : (
-              <ReceivableProjectSelect
-                className="rounded-lg bg-bg"
+      <div data-grid-row className="grid gap-2 sm:grid-cols-[1.6fr_1fr_1fr_auto] sm:items-start">
+        <div data-grid-col="name" className="min-w-0">
+          <Field
+            label={t('rcvProject')}
+            required={!line.noProject && !line.id}
+            name={name('project')}
+            error={error('project')}
+          >
+            {(props) =>
+              line.id || line.noProject ? (
+                <div
+                  id={props.id}
+                  className="flex min-h-10 items-center gap-2 rounded-lg border bg-surface px-3 text-sm md:min-h-9"
+                >
+                  <span className="truncate font-medium">
+                    {line.noProject ? t('rcvNoProject') : line.project?.label}
+                  </span>
+                  {line.id && (
+                    <Badge size="sm" tone="info">
+                      {t('rcvExistingBalance')}
+                    </Badge>
+                  )}
+                </div>
+              ) : (
+                <ReceivableProjectSelect
+                  className="rounded-lg bg-bg"
+                  id={props.id}
+                  invalid={props.invalid}
+                  disabled={busy}
+                  companyId={clientId}
+                  value={line.project}
+                  onChange={(next) => onField('project', { project: next })}
+                />
+              )
+            }
+          </Field>
+        </div>
+        <div data-grid-col="date" className="min-w-0">
+          <Field label={t('rcvBalanceDate')} required name={name('date')} error={error('date')}>
+            {(props) => (
+              <DatePicker
                 id={props.id}
                 invalid={props.invalid}
+                value={line.balance_date}
+                max={today}
                 disabled={busy}
-                companyId={clientId}
-                value={line.project}
-                onChange={(next) => onField('project', { project: next })}
+                onChange={(value) => onField('date', { balance_date: value })}
               />
-            )
-          }
-        </Field>
-        <Field label={t('rcvBalanceDate')} required name={name('date')} error={error('date')}>
-          {(props) => (
-            <DatePicker
-              id={props.id}
-              invalid={props.invalid}
-              value={line.balance_date}
-              max={today}
-              disabled={busy}
-              onChange={(value) => onField('date', { balance_date: value })}
-            />
-          )}
-        </Field>
-        <Field label={t('rcvBalanceAmount')} required name={name('amount')} error={error('amount')}>
-          {(props) => (
-            <AmountInput
-              {...props}
-              value={line.amount}
-              disabled={busy}
-              onChange={(value) => onField('amount', { amount: value })}
-            />
-          )}
-        </Field>
+            )}
+          </Field>
+        </div>
+        <div data-grid-col="amount" className="min-w-0">
+          <Field label={t('rcvBalanceAmount')} required name={name('amount')} error={error('amount')}>
+            {(props) => (
+              <AmountInput
+                {...props}
+                value={line.amount}
+                disabled={busy}
+                onChange={(value) => onField('amount', { amount: value })}
+              />
+            )}
+          </Field>
+        </div>
         <IconButton
           className="sm:mt-6"
           variant="ghost"
@@ -778,69 +790,78 @@ function BalanceLine({
                 {line.invoices.map((row) => (
                   <li
                     key={row.key}
+                    data-grid-row
                     className="grid gap-2 rounded-lg border bg-bg p-3 sm:grid-cols-[1.2fr_1fr_1fr_1fr_auto] sm:items-start"
                   >
-                    <Field
-                      label={t('rcvInvoiceNumber')}
-                      required
-                      name={name(`inv-${row.key}-number`)}
-                      error={row.numberError ? t(row.numberError) : undefined}
-                    >
-                      {(props) => (
-                        <Input
-                          {...props}
-                          dir="auto"
-                          value={row.invoice_number}
-                          maxLength={RECEIVABLE_NUMBER_MAX + 10}
-                          disabled={busy}
-                          onChange={(event) =>
-                            onInvoice(row.key, {
-                              invoice_number: event.target.value,
-                              numberError: undefined,
-                            })
-                          }
-                        />
-                      )}
-                    </Field>
-                    <Field label={t('rcvIssueDate')} name={name(`inv-${row.key}-date`)}>
-                      {(props) => (
-                        <DatePicker
-                          id={props.id}
-                          value={row.issue_date}
-                          max={today}
-                          disabled={busy}
-                          onChange={(value) => onInvoice(row.key, { issue_date: value })}
-                        />
-                      )}
-                    </Field>
-                    <Field label={t('rcvWorkMonth')} name={name(`inv-${row.key}-month`)}>
-                      {(props) => (
-                        <WorkMonthSelect
-                          id={props.id}
-                          value={row.work_month}
-                          className="rounded-lg bg-bg"
-                          disabled={busy}
-                          onChange={(value) => onInvoice(row.key, { work_month: value })}
-                        />
-                      )}
-                    </Field>
-                    <Field
-                      label={t('rcvAmount')}
-                      required
-                      name={name(`inv-${row.key}-total`)}
-                      error={row.totalError ? t(row.totalError) : undefined}
-                    >
-                      {(props) => (
-                        <AmountInput
-                          {...props}
-                          value={row.total}
-                          disabled={busy}
-                          onChange={(value) =>
-                            onInvoice(row.key, { total: value, totalError: undefined })
-                          }
-                        />
-                      )}
-                    </Field>
+                    <div data-grid-col="name" className="min-w-0">
+                      <Field
+                        label={t('rcvInvoiceNumber')}
+                        required
+                        name={name(`inv-${row.key}-number`)}
+                        error={row.numberError ? t(row.numberError) : undefined}
+                      >
+                        {(props) => (
+                          <Input
+                            {...props}
+                            dir="auto"
+                            value={row.invoice_number}
+                            maxLength={RECEIVABLE_NUMBER_MAX + 10}
+                            disabled={busy}
+                            onChange={(event) =>
+                              onInvoice(row.key, {
+                                invoice_number: event.target.value,
+                                numberError: undefined,
+                              })
+                            }
+                          />
+                        )}
+                      </Field>
+                    </div>
+                    <div data-grid-col="date" className="min-w-0">
+                      <Field label={t('rcvIssueDate')} name={name(`inv-${row.key}-date`)}>
+                        {(props) => (
+                          <DatePicker
+                            id={props.id}
+                            value={row.issue_date}
+                            max={today}
+                            disabled={busy}
+                            onChange={(value) => onInvoice(row.key, { issue_date: value })}
+                          />
+                        )}
+                      </Field>
+                    </div>
+                    <div data-grid-col="month" className="min-w-0">
+                      <Field label={t('rcvWorkMonth')} name={name(`inv-${row.key}-month`)}>
+                        {(props) => (
+                          <WorkMonthSelect
+                            id={props.id}
+                            value={row.work_month}
+                            className="rounded-lg bg-bg"
+                            disabled={busy}
+                            onChange={(value) => onInvoice(row.key, { work_month: value })}
+                          />
+                        )}
+                      </Field>
+                    </div>
+                    <div data-grid-col="amount" className="min-w-0">
+                      <Field
+                        label={t('rcvAmount')}
+                        required
+                        name={name(`inv-${row.key}-total`)}
+                        error={row.totalError ? t(row.totalError) : undefined}
+                      >
+                        {(props) => (
+                          <AmountInput
+                            {...props}
+                            value={row.total}
+                            disabled={busy}
+                            onChange={(value) =>
+                              onInvoice(row.key, { total: value, totalError: undefined })
+                            }
+                          />
+                        )}
+                      </Field>
+                    </div>
                     <IconButton
                       className="sm:mt-6"
                       variant="ghost"
@@ -907,18 +928,22 @@ function BalanceLine({
               />
             )}
           </Field>
-          <Field label={t('rcvNote')} name={name('note')} error={error('note')}>
-            {(props) => (
-              <Textarea
-                {...props}
-                rows={2}
-                value={line.note}
-                maxLength={RECEIVABLE_NOTE_MAX + 10}
-                disabled={busy}
-                onChange={(event) => onField('note', { note: event.target.value })}
-              />
-            )}
-          </Field>
+          <div data-grid-row>
+            <div data-grid-col="note" className="min-w-0">
+              <Field label={t('rcvNote')} name={name('note')} error={error('note')}>
+                {(props) => (
+                  <Textarea
+                    {...props}
+                    rows={2}
+                    value={line.note}
+                    maxLength={RECEIVABLE_NOTE_MAX + 10}
+                    disabled={busy}
+                    onChange={(event) => onField('note', { note: event.target.value })}
+                  />
+                )}
+              </Field>
+            </div>
+          </div>
         </div>
       )}
       {line.message && (

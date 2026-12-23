@@ -54,6 +54,7 @@ import {
   updateReceivablePayment,
   uploadReceivableFile,
 } from '@/lib/receivablesData'
+import { gridKeyDownCapture } from '@/lib/gridNav'
 import { saudiDateKey } from '@/lib/saudiTime'
 import {
   AmountInput,
@@ -491,7 +492,8 @@ export function ReceivablePaymentDialog({
         </>
       }
     >
-      <div className="space-y-4">
+      {/* «خلي التنقل بين الحقول … بالاسهم»: the payment row and the shares. */}
+      <div className="space-y-4" onKeyDownCapture={gridKeyDownCapture}>
         <DialogMessage message={message} />
         {!fixed && !isEdit && (
           <div className="grid gap-4 sm:grid-cols-2">
@@ -542,44 +544,50 @@ export function ReceivablePaymentDialog({
           </div>
         )}
 
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label={t('rcvAmountReceived')} required {...control('amount')}>
-            {(props) => (
-              <AmountInput
-                {...props}
-                value={values.amount}
-                disabled={busy}
-                onChange={(value) => set('amount', value)}
-              />
-            )}
-          </Field>
-          <Field label={t('rcvMethod')} required {...control('method')}>
-            {(props) => (
-              <Select
-                id={props.id}
-                invalid={props.invalid}
-                value={values.method}
-                disabled={busy}
-                options={METHODS.map((method) => ({
-                  value: method,
-                  label: t(RECEIVABLE_METHOD_LABEL[method]),
-                }))}
-                onValueChange={(value) => set('method', value)}
-              />
-            )}
-          </Field>
-          <Field label={t('rcvPaidOn')} required {...control('paid_on')}>
-            {(props) => (
-              <DatePicker
-                id={props.id}
-                invalid={props.invalid}
-                value={values.paid_on}
-                max={today}
-                disabled={busy}
-                onChange={(value) => set('paid_on', value)}
-              />
-            )}
-          </Field>
+        <div data-grid-row className="grid gap-4 sm:grid-cols-3">
+          <div data-grid-col="amount" className="min-w-0">
+            <Field label={t('rcvAmountReceived')} required {...control('amount')}>
+              {(props) => (
+                <AmountInput
+                  {...props}
+                  value={values.amount}
+                  disabled={busy}
+                  onChange={(value) => set('amount', value)}
+                />
+              )}
+            </Field>
+          </div>
+          <div data-grid-col="method" className="min-w-0">
+            <Field label={t('rcvMethod')} required {...control('method')}>
+              {(props) => (
+                <Select
+                  id={props.id}
+                  invalid={props.invalid}
+                  value={values.method}
+                  disabled={busy}
+                  options={METHODS.map((method) => ({
+                    value: method,
+                    label: t(RECEIVABLE_METHOD_LABEL[method]),
+                  }))}
+                  onValueChange={(value) => set('method', value)}
+                />
+              )}
+            </Field>
+          </div>
+          <div data-grid-col="date" className="min-w-0">
+            <Field label={t('rcvPaidOn')} required {...control('paid_on')}>
+              {(props) => (
+                <DatePicker
+                  id={props.id}
+                  invalid={props.invalid}
+                  value={values.paid_on}
+                  max={today}
+                  disabled={busy}
+                  onChange={(value) => set('paid_on', value)}
+                />
+              )}
+            </Field>
+          </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t('rcvReference')} {...control('reference')}>
@@ -698,7 +706,7 @@ export function ReceivablePaymentDialog({
                     const left = round2(amountOf(item.remaining) - shareOf(item.id))
                     const error = shareErrors[item.id]
                     return (
-                      <tr key={item.id} className="border-t">
+                      <tr key={item.id} data-grid-row className="border-t">
                         <td className="px-3 py-2 font-semibold">
                           <bdi dir="auto">{itemLabel(item)}</bdi>
                         </td>
@@ -710,7 +718,7 @@ export function ReceivablePaymentDialog({
                         <td className="px-3 py-2 text-end">
                           <Price value={item.remaining} />
                         </td>
-                        <td className="px-3 py-2 text-end">
+                        <td data-grid-col="amount" className="px-3 py-2 text-end">
                           <AmountInput
                             aria-label={t('rcvShareOf').replace('{invoice}', itemLabel(item))}
                             className="ms-auto w-32 text-end"

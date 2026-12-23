@@ -980,3 +980,105 @@ test('«شهر الاعمال» is searched: a year, a month, both in any order 
   assert.match(source, /rcvWorkMonthSearch: 'Type a year or a month, e\.g\. 2018'/)
   assert.doesNotMatch("اكتب سنة او شهر، مثل 2018", /[أإآ]/)
 })
+
+test('arrows move between the fields of the receivables dialogs (owner 2026-12-23)', () => {
+  // «خلي التنقل بين الحقول في اضافة الارصدة والمبالغ بالاسهم يمين يسار فوق تحت».
+  const grid = load('gridNav')
+  const go = (rows, from, key, rtl = true) => {
+    const to = grid.gridTarget(rows, from, key, rtl)
+    return to ? { row: to.row, index: to.index } : null
+  }
+  // A balance line, two of its invoices, its note, the next line.
+  const rows = [
+    ['name', 'date', 'amount'],
+    ['name', 'date', 'month', 'amount'],
+    ['name', 'date', 'month', 'amount'],
+    ['note'],
+    ['date', 'amount'], // an existing balance: its project is fixed text
+  ]
+  // RTL: Left = the next field of the row, Right = the one before.
+  assert.deepEqual(go(rows, { row: 1, index: 0 }, 'ArrowLeft'), { row: 1, index: 1 })
+  assert.deepEqual(go(rows, { row: 1, index: 1 }, 'ArrowRight'), { row: 1, index: 0 })
+  // LTR the other way round.
+  assert.deepEqual(go(rows, { row: 1, index: 0 }, 'ArrowRight', false), { row: 1, index: 1 })
+  // Nothing past the ends of a row, the first row or the last.
+  assert.equal(go(rows, { row: 1, index: 0 }, 'ArrowRight'), null)
+  assert.equal(go(rows, { row: 1, index: 3 }, 'ArrowLeft'), null)
+  assert.equal(go(rows, { row: 0, index: 1 }, 'ArrowUp'), null)
+  assert.equal(go(rows, { row: 4, index: 1 }, 'ArrowDown'), null)
+  // Up / Down keep the column: the line's amount over the invoices' amount.
+  assert.deepEqual(go(rows, { row: 0, index: 2 }, 'ArrowDown'), { row: 1, index: 3 })
+  assert.deepEqual(go(rows, { row: 2, index: 3 }, 'ArrowUp'), { row: 1, index: 3 })
+  assert.deepEqual(go(rows, { row: 1, index: 3 }, 'ArrowUp'), { row: 0, index: 2 })
+  assert.deepEqual(go(rows, { row: 1, index: 1 }, 'ArrowUp'), { row: 0, index: 1 })
+  // A row without the column: the nearest place.
+  assert.deepEqual(go(rows, { row: 0, index: 2 }, 'ArrowUp'), null)
+  assert.deepEqual(go(rows, { row: 2, index: 2 }, 'ArrowDown'), { row: 3, index: 0 })
+  assert.deepEqual(go(rows, { row: 3, index: 0 }, 'ArrowDown'), { row: 4, index: 0 })
+  assert.deepEqual(go(rows, { row: 1, index: 2 }, 'ArrowUp'), { row: 0, index: 2 })
+  // From the last invoice row to the next line: the same column.
+  assert.deepEqual(go([...rows.slice(0, 3), rows[4]], { row: 2, index: 3 }, 'ArrowDown'), {
+    row: 3,
+    index: 1,
+  })
+
+  // The caret: an arrow that still moves it stays in the field.
+  const caret = (value, start, end = start, extra = {}) => ({
+    value,
+    start,
+    end,
+    multiline: false,
+    rtl: false,
+    ...extra,
+  })
+  const leaves = (key, state) => grid.caretLeaves(key, state)
+  // An amount (LTR): Left leaves from the start, Right from the end.
+  assert.equal(leaves('ArrowLeft', caret('1500', 0)), true)
+  assert.equal(leaves('ArrowLeft', caret('1500', 2)), false)
+  assert.equal(leaves('ArrowRight', caret('1500', 4)), true)
+  assert.equal(leaves('ArrowRight', caret('1500', 2)), false)
+  // Arabic text (RTL): Left leaves from the end, Right from the start.
+  assert.equal(leaves('ArrowLeft', caret('دفعة', 4, 4, { rtl: true })), true)
+  assert.equal(leaves('ArrowLeft', caret('دفعة', 0, 0, { rtl: true })), false)
+  assert.equal(leaves('ArrowRight', caret('دفعة', 0, 0, { rtl: true })), true)
+  // Empty or all selected: leaves; part selected: stays.
+  assert.equal(leaves('ArrowLeft', caret('', 0)), true)
+  assert.equal(leaves('ArrowRight', caret('1500', 0, 4)), true)
+  assert.equal(leaves('ArrowRight', caret('1500', 1, 3)), false)
+  // One line: Up / Down leave at once; a note's lines first.
+  assert.equal(leaves('ArrowUp', caret('1500', 2)), true)
+  assert.equal(leaves('ArrowDown', caret('1500', 2)), true)
+  const note = (start) => caret('سطر\nسطر', start, start, { multiline: true, rtl: true })
+  assert.equal(leaves('ArrowUp', note(1)), true)
+  assert.equal(leaves('ArrowUp', note(6)), false)
+  assert.equal(leaves('ArrowDown', note(1)), false)
+  assert.equal(leaves('ArrowDown', note(6)), true)
+
+  // The handler: capture on the container, an open list or calendar left
+  // alone, no phones, modifiers left alone, the landed text selected.
+  const nav = read('src', 'lib', 'gridNav.ts')
+  assert.match(nav, /if \(!container\.contains\(target\)\) return/)
+  assert.match(nav, /getAttribute\('aria-expanded'\) === 'true'\) return/)
+  assert.match(nav, /\(max-width: 767px\)/)
+  assert.match(nav, /event\.shiftKey \|\| event\.ctrlKey \|\| event\.altKey \|\| event\.metaKey/)
+  assert.match(nav, /control\.select\(\)/)
+  assert.match(nav, /event\.preventDefault\(\)\n\s+event\.stopPropagation\(\)/)
+
+  // The three dialogs and their marked fields.
+  const marks = (source) => [...source.matchAll(/data-grid-col="(\w+)"/g)].map((m) => m[1])
+  const balance = read(...DIALOG_FILES[2])
+  assert.match(balance, /onKeyDownCapture=\{gridKeyDownCapture\}/)
+  assert.deepEqual(marks(balance), ['name', 'amount', 'name', 'date', 'amount', 'name', 'date', 'month', 'amount', 'note'])
+  assert.equal((balance.match(/data-grid-row/g) || []).length, 4)
+  const invoice = read(...DIALOG_FILES[1])
+  assert.match(invoice, /onKeyDownCapture=\{gridKeyDownCapture\}/)
+  assert.deepEqual(marks(invoice), ['name', 'project', 'name', 'date', 'month', 'amount', 'vat'])
+  const payment = read(...DIALOG_FILES[3])
+  assert.match(payment, /onKeyDownCapture=\{gridKeyDownCapture\}/)
+  assert.deepEqual(marks(payment), ['amount', 'method', 'date', 'amount'])
+  assert.match(payment, /<tr key=\{item\.id\} data-grid-row/)
+  // No shared control changed for it.
+  for (const file of ['Input.tsx', 'Field.tsx', 'DatePicker.tsx', 'Select.tsx'])
+    assert.doesNotMatch(read('src', 'components', 'ui', file), /gridNav|data-grid/)
+  assert.doesNotMatch(read('src', 'components', 'AsyncSearchSelect.tsx'), /gridNav|data-grid/)
+})

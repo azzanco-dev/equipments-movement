@@ -37,6 +37,7 @@ import {
   saveReceivableInvoice,
   uploadReceivableFile,
 } from '@/lib/receivablesData'
+import { gridKeyDownCapture } from '@/lib/gridNav'
 import { saudiDateKey } from '@/lib/saudiTime'
 import {
   AmountInput,
@@ -273,107 +274,122 @@ export function ReceivableInvoiceDialog({
         </>
       }
     >
-      <div className="space-y-4">
+      {/* «خلي التنقل بين الحقول … بالاسهم»: its three rows of fields. */}
+      <div className="space-y-4" onKeyDownCapture={gridKeyDownCapture}>
         <DialogMessage message={message} />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={t('rcvClient')} required {...control('company_id')}>
-            {(props) => (
-              <ReceivableClientSelect
-                id={props.id}
-                invalid={props.invalid}
-                disabled={saving}
-                value={client}
-                onChange={(next) => {
-                  setClient(next)
-                  if (next?.value !== client?.value) {
-                    setProject(null)
-                    set('project_id', '')
-                  }
-                  set('company_id', next?.value ?? '')
-                }}
-              />
-            )}
-          </Field>
-          <Field label={t('rcvProject')} required {...control('project_id')}>
-            {(props) => (
-              <ReceivableProjectSelect
-                id={props.id}
-                invalid={props.invalid}
-                disabled={saving}
-                companyId={client?.value ?? null}
-                value={project}
-                onChange={(next) => {
-                  setProject(next)
-                  set('project_id', next?.value ?? '')
-                }}
-              />
-            )}
-          </Field>
+        <div data-grid-row className="grid gap-4 sm:grid-cols-2">
+          <div data-grid-col="name" className="min-w-0">
+            <Field label={t('rcvClient')} required {...control('company_id')}>
+              {(props) => (
+                <ReceivableClientSelect
+                  id={props.id}
+                  invalid={props.invalid}
+                  disabled={saving}
+                  value={client}
+                  onChange={(next) => {
+                    setClient(next)
+                    if (next?.value !== client?.value) {
+                      setProject(null)
+                      set('project_id', '')
+                    }
+                    set('company_id', next?.value ?? '')
+                  }}
+                />
+              )}
+            </Field>
+          </div>
+          <div data-grid-col="project" className="min-w-0">
+            <Field label={t('rcvProject')} required {...control('project_id')}>
+              {(props) => (
+                <ReceivableProjectSelect
+                  id={props.id}
+                  invalid={props.invalid}
+                  disabled={saving}
+                  companyId={client?.value ?? null}
+                  value={project}
+                  onChange={(next) => {
+                    setProject(next)
+                    set('project_id', next?.value ?? '')
+                  }}
+                />
+              )}
+            </Field>
+          </div>
         </div>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label={t('rcvInvoiceNumber')} required {...control('invoice_number')}>
-            {(props) => (
-              <Input
-                {...props}
-                dir="auto"
-                value={values.invoice_number}
-                maxLength={RECEIVABLE_NUMBER_MAX + 10}
-                disabled={saving}
-                onChange={(event) => set('invoice_number', event.target.value)}
-              />
-            )}
-          </Field>
-          <Field label={t('rcvIssueDate')} required {...control('issue_date')}>
-            {(props) => (
-              <DatePicker
-                id={props.id}
-                invalid={props.invalid}
-                value={values.issue_date}
-                max={today}
-                disabled={saving}
-                onChange={(value) => set('issue_date', value)}
-              />
-            )}
-          </Field>
-          <Field label={t('rcvWorkMonth')} name="rcv-invoice-work_month">
-            {(props) => (
-              <WorkMonthSelect
-                id={props.id}
-                value={values.work_month}
-                disabled={saving}
-                onChange={(value) => set('work_month', value)}
-              />
-            )}
-          </Field>
+        <div data-grid-row className="grid gap-4 sm:grid-cols-3">
+          <div data-grid-col="name" className="min-w-0">
+            <Field label={t('rcvInvoiceNumber')} required {...control('invoice_number')}>
+              {(props) => (
+                <Input
+                  {...props}
+                  dir="auto"
+                  value={values.invoice_number}
+                  maxLength={RECEIVABLE_NUMBER_MAX + 10}
+                  disabled={saving}
+                  onChange={(event) => set('invoice_number', event.target.value)}
+                />
+              )}
+            </Field>
+          </div>
+          <div data-grid-col="date" className="min-w-0">
+            <Field label={t('rcvIssueDate')} required {...control('issue_date')}>
+              {(props) => (
+                <DatePicker
+                  id={props.id}
+                  invalid={props.invalid}
+                  value={values.issue_date}
+                  max={today}
+                  disabled={saving}
+                  onChange={(value) => set('issue_date', value)}
+                />
+              )}
+            </Field>
+          </div>
+          <div data-grid-col="month" className="min-w-0">
+            <Field label={t('rcvWorkMonth')} name="rcv-invoice-work_month">
+              {(props) => (
+                <WorkMonthSelect
+                  id={props.id}
+                  value={values.work_month}
+                  disabled={saving}
+                  onChange={(value) => set('work_month', value)}
+                />
+              )}
+            </Field>
+          </div>
         </div>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field
-            label={t('rcvBeforeVat')}
-            required
-            {...control('amount_before_vat')}
-          >
-            {(props) => (
-              <AmountInput
-                {...props}
-                value={values.amount_before_vat}
-                disabled={saving}
-                onChange={(value) => set('amount_before_vat', value)}
-              />
-            )}
-          </Field>
-          <Field label={t('rcvVatAmount')} {...control('vat_amount')}>
-            {(props) => (
-              <AmountInput
-                {...props}
-                value={values.vat_amount}
-                disabled={saving}
-                onChange={(value) => {
-                  setVatTouched(true)
-                  set('vat_amount', value)
-                }}
-              />
-            )}
-          </Field>
+        <div data-grid-row className="grid gap-4 sm:grid-cols-3">
+          <div data-grid-col="amount" className="min-w-0">
+            <Field
+              label={t('rcvBeforeVat')}
+              required
+              {...control('amount_before_vat')}
+            >
+              {(props) => (
+                <AmountInput
+                  {...props}
+                  value={values.amount_before_vat}
+                  disabled={saving}
+                  onChange={(value) => set('amount_before_vat', value)}
+                />
+              )}
+            </Field>
+          </div>
+          <div data-grid-col="vat" className="min-w-0">
+            <Field label={t('rcvVatAmount')} {...control('vat_amount')}>
+              {(props) => (
+                <AmountInput
+                  {...props}
+                  value={values.vat_amount}
+                  disabled={saving}
+                  onChange={(value) => {
+                    setVatTouched(true)
+                    set('vat_amount', value)
+                  }}
+                />
+              )}
+            </Field>
+          </div>
           <div className="flex flex-col justify-end rounded-lg bg-surface px-3 py-2">
             <span className="text-xs text-muted">{t('rcvTotalWithVat')}</span>
             {total === null ? (
