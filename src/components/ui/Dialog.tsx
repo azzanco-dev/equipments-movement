@@ -13,7 +13,15 @@ const overlay =
 const panel =
   'fixed left-1/2 top-1/2 z-50 flex max-h-[90dvh] w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl border bg-bg text-fg shadow-xl outline-none focus-visible:!outline-none data-[state=open]:animate-fade-in-opacity'
 
-const widths = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-3xl' } as const
+// xl (1024 px): first «رصيد افتتاحي» (owner 2026-12-23, «زيد العرض حق رصيد
+// افتتاحي»), a form of rows like a sheet. Below it the panel keeps the
+// window's width minus 2rem, as every size.
+const widths = {
+  sm: 'max-w-sm',
+  md: 'max-w-lg',
+  lg: 'max-w-3xl',
+  xl: 'max-w-5xl',
+} as const
 
 export interface DialogProps {
   open: boolean

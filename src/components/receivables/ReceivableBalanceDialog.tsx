@@ -444,7 +444,9 @@ export function ReceivableBalanceDialog({
         }}
         title={t('rcvOpeningBalance')}
         description={t('rcvBalanceDialogDesc')}
-        size="lg"
+        // «زيد العرض حق رصيد افتتاحي»: 1024 px, the room to the project
+        // name and the invoice number.
+        size="xl"
         footer={
           <>
             <Button variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>
@@ -483,7 +485,10 @@ export function ReceivableBalanceDialog({
               {t('rcvErrCompanyBalancesLoad')}
             </Notice>
           )}
-          <div data-grid-row className={cn('grid gap-4', many && 'sm:grid-cols-2')}>
+          <div
+            data-grid-row
+            className={cn('grid gap-4', many && 'sm:grid-cols-[minmax(0,1fr)_minmax(10rem,14rem)]')}
+          >
             <div data-grid-col="name" className="min-w-0">
               <Field
                 label={t('rcvClient')}
@@ -685,7 +690,10 @@ function BalanceLine({
     // each project line on the light surface, its fields back on `bg` so
     // they still read as fields, its inner blocks on `bg` with a border.
     <li className="space-y-3 rounded-lg border bg-surface p-3 [&_.input]:bg-bg">
-      <div data-grid-row className="grid gap-2 sm:grid-cols-[1.6fr_1fr_1fr_auto] sm:items-start">
+      <div
+        data-grid-row
+        className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(9rem,11rem)_minmax(9rem,11rem)_auto] sm:items-start"
+      >
         <div data-grid-col="name" className="min-w-0">
           <Field
             label={t('rcvProject')}
@@ -791,7 +799,7 @@ function BalanceLine({
                   <li
                     key={row.key}
                     data-grid-row
-                    className="grid gap-2 rounded-lg border bg-bg p-3 sm:grid-cols-[1.2fr_1fr_1fr_1fr_auto] sm:items-start"
+                    className="grid gap-2 rounded-lg border bg-bg p-3 sm:grid-cols-[minmax(0,1fr)_minmax(8.5rem,10rem)_minmax(9rem,11rem)_minmax(8rem,11rem)_auto] sm:items-start"
                   >
                     <div data-grid-col="name" className="min-w-0">
                       <Field

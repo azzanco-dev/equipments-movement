@@ -1082,3 +1082,21 @@ test('arrows move between the fields of the receivables dialogs (owner 2026-12-2
     assert.doesNotMatch(read('src', 'components', 'ui', file), /gridNav|data-grid/)
   assert.doesNotMatch(read('src', 'components', 'AsyncSearchSelect.tsx'), /gridNav|data-grid/)
 })
+
+test('«رصيد افتتاحي» is wider: the shared Dialog size xl, the room to the names (owner 2026-12-23)', () => {
+  // «زيد العرض حق رصيد افتتاحي».
+  const dialog = read('src', 'components', 'ui', 'Dialog.tsx')
+  assert.match(dialog, /sm: 'max-w-sm',\n\s+md: 'max-w-lg',\n\s+lg: 'max-w-3xl',\n\s+xl: 'max-w-5xl',/)
+  const balance = read(...DIALOG_FILES[2])
+  assert.match(balance, /size="xl"/)
+  assert.doesNotMatch(balance, /size="lg"/)
+  assert.match(balance, /sm:grid-cols-\[minmax\(0,1fr\)_minmax\(10rem,14rem\)\]/)
+  assert.match(balance, /sm:grid-cols-\[minmax\(0,1fr\)_minmax\(9rem,11rem\)_minmax\(9rem,11rem\)_auto\]/)
+  assert.match(
+    balance,
+    /sm:grid-cols-\[minmax\(0,1fr\)_minmax\(8\.5rem,10rem\)_minmax\(9rem,11rem\)_minmax\(8rem,11rem\)_auto\]/,
+  )
+  // The other receivables dialogs keep their sizes.
+  for (const parts of [DIALOG_FILES[1], DIALOG_FILES[3], DIALOG_FILES[4]])
+    assert.doesNotMatch(read(...parts), /size="xl"/)
+})
