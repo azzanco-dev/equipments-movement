@@ -22,9 +22,12 @@ const body = (name) =>
   )
 const UPDATE = body('update_receivable_payment')
 
-test('0284 sorts after 0283, quotes the owner, only adds', () => {
+test('0284 sorts after 0282, quotes the owner, only adds', () => {
   const files = fs.readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).sort()
-  assert.equal(files[files.indexOf(FILE) - 1], '20261223170000_0283_equipment_document_rows.sql')
+  // After the receivables migration it builds on, whatever unrelated
+  // migration sits between them (0283 is the equipment documents').
+  assert.ok(files.indexOf(FILE) > files.indexOf('20261223160000_0282_receivable_company_balances.sql'))
+  assert.ok(files.indexOf('20261223160000_0282_receivable_company_balances.sql') >= 0)
   assert.ok(!SQL.includes('\r'))
   assert.ok(SQL.includes('«حذف سداد وتعديل\n-- سداد»'))
   assert.ok(SQL.includes('لا صح ينلغي قصدي'))
