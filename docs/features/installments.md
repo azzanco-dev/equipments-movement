@@ -77,6 +77,15 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 - «جدول السداد» opens on «الكل», the first tab («التاب الافتراضي (الكل) وخليه يمين اول واحد»). It has no transfer-day column: the timing against the due day shows on the PAYMENT cards only (2026-11-25, «خليه يظهر في السدادات بس»).
 - Who created, recorded, voided or edited shows in «سجل العقد» only: no «انشاه» in the facts, no names on payment cards (2026-11-25, «يكفي في سجل العقد»).
 - «تسديد» on a first payment or the VAT row always sends THAT row (`p_schedule_id`), never before it is loaded or after it was paid.
+- The contract page without repeats (2026-12-23, «صفحة العقد فيها اشياء مكررة ومسوية زحمة», then «البار ممتاز يكون فوق جدول السداد, بالعكس شيل الي فوق, والي تحت بدال مايكون مبلغ من مبلغ خليه من نسبة», «خلي زر تسديد وشيله من فوق تسجيل السداد, وخلي الزر بالاسود», «ابدا»):
+  - ONE paid bar, above «جدول السداد»: «مسدد N من M» (rows), the bar, and its percent (the figure of «المسدد» in the header). The header's bar is gone. The late count shows only in the header badge and the late notice.
+  - No totals row under the table (the four figure cards hold them).
+  - Rows are paid with their own «تسديد», the BLACK button (primary, `size="sm"`) on every unpaid row. The header has no «تسجيل سداد». «السدادات» keeps it, for one payment over several rows, and so does the phone bar.
+  - A paid row says «سدد {date}» once, in the state's place; the badge «مسدد» shows only when there is no payment day.
+  - The VAT part shows only under a first payment given as a rate, and the VAT row keeps its base. It no longer repeats under every installment; the facts keep the VAT.
+  - «بيانات العقد»: no financier or total (both in the header). A line with nothing in it is left out: the account, VAT not set or none, first payments, units, items, notes. «لا توجد» / «غير محدد» no longer show.
+  - Waiting for the first due date: the notice keeps its «تحديد تاريخ اول قسط», and so does the phone bar. The header's badge and the button inside the table's row are gone; the row's sentence stays.
+  - «السدادات»: no «مسجل» badge (only «ملغي» shows), no hint under the title. «سجل العقد»: no «الاحدث اولا.».
 - The PDF «سداد قسط» (2026-11-24, «بس نبغى التركيز على القسط الجاي»): no company data, no internal contract number («مانحتاج رقم العقد الداخلي»), with the payment account; for every reader while the active contract has a next row. Medium sizes: 27 installments with two first payments and a VAT row fit one A4 page.
 
 ## The WhatsApp reminder (migration 0205; owner 2026-11-18 / 19)

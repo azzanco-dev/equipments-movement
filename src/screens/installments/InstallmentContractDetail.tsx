@@ -52,7 +52,6 @@ import {
   Money,
   OverdueBadge,
   PaymentTimingWords,
-  PaidProgress,
   PeriodRange,
   UnitTags,
 } from '@/components/installments/cells'
@@ -489,27 +488,24 @@ function InstallmentContractDetailInner({
     toast({ title: t(message), tone: 'success' })
   }
 
-  const none = <span className="text-muted">{t('instNone')}</span>
+  // «بيانات العقد» (owner 2026-12-23, «صفحة العقد فيها اشياء مكررة ومسوية
+  // زحمة»): the financier and the total are in the header; a line with
+  // nothing to say is left out instead of «لا توجد» / «غير محدد».
+  const account = installmentAccountOf(contract)
+  const vatKnown =
+    contract.vat_mode === 'inside' || contract.vat_mode === 'separate'
   const facts: DescriptionListItem[] = [
-    {
-      key: 'financier',
-      icon: <Building2 size={16} />,
-      label: t('instFinancier'),
-      value: contract.financier_name,
-    },
-    {
-      // 0208: the contract's own account, else the financier's.
-      key: 'account',
-      icon: <Landmark size={16} />,
-      label: t('instAccountTitle'),
-      value: <BankAccountLine account={installmentAccountOf(contract)} />,
-    },
-    {
-      key: 'total',
-      icon: <Banknote size={16} />,
-      label: t('instContractTotal'),
-      value: <Money value={contract.total_amount} />,
-    },
+    ...(account
+      ? [
+          {
+            // 0208: the contract's own account, else the financier's.
+            key: 'account',
+            icon: <Landmark size={16} />,
+            label: t('instAccountTitle'),
+            value: <BankAccountLine account={account} />,
+          },
+        ]
+      : []),
     ...(amountOf(contract.down_payment) > 0
       ? [
           {
@@ -534,36 +530,41 @@ function InstallmentContractDetailInner({
           },
         ]
       : []),
-    {
-      key: 'vat',
-      icon: <Percent size={16} />,
-      label: t('instVatLabel'),
-      value: (
-        <span className="flex flex-wrap items-baseline gap-x-2">
-          {t(INSTALLMENT_VAT_LABEL_KEYS[contract.vat_mode])}
-          {contractVat > 0 && (
-            <Money value={contractVat} className="text-muted" />
-          )}
-        </span>
-      ),
-    },
-    {
-      key: 'first_payments',
-      icon: <CheckCircle2 size={16} />,
-      label: t('instFirstPayments'),
-      value:
-        firstPayments.length > 0 ? (
-          <span>
-            {t('instFpTotalOf').replace(
-              '{payments}',
-              firstPaymentsWords(firstPayments.length, lang),
-            )}{' '}
-            <Money value={contract.first_payments_total} />
-          </span>
-        ) : (
-          <span className="text-muted">{t('instFpNone')}</span>
-        ),
-    },
+    ...(vatKnown
+      ? [
+          {
+            key: 'vat',
+            icon: <Percent size={16} />,
+            label: t('instVatLabel'),
+            value: (
+              <span className="flex flex-wrap items-baseline gap-x-2">
+                {t(INSTALLMENT_VAT_LABEL_KEYS[contract.vat_mode])}
+                {contractVat > 0 && (
+                  <Money value={contractVat} className="text-muted" />
+                )}
+              </span>
+            ),
+          },
+        ]
+      : []),
+    ...(firstPayments.length > 0
+      ? [
+          {
+            key: 'first_payments',
+            icon: <CheckCircle2 size={16} />,
+            label: t('instFirstPayments'),
+            value: (
+              <span>
+                {t('instFpTotalOf').replace(
+                  '{payments}',
+                  firstPaymentsWords(firstPayments.length, lang),
+                )}{' '}
+                <Money value={contract.first_payments_total} />
+              </span>
+            ),
+          },
+        ]
+      : []),
     ...(amountOf(contract.balloon_amount) > 0
       ? [
           {
@@ -598,49 +599,57 @@ function InstallmentContractDetailInner({
         <span className="text-warning">{t('instAwaitingFirstDue')}</span>
       ),
     },
-    {
-      key: 'units',
-      icon: <Truck size={16} />,
-      label: t('instLinkedUnits'),
-      value: (
-        <UnitTags
-          units={units}
-          count={contract.equipment_count}
-          max={Math.max(units.length, 1)}
-        />
-      ),
-    },
-    {
-      key: 'items',
-      icon: <Package size={16} />,
-      label: t('instItemsTitle'),
-      value: items.length ? (
-        <ul className="space-y-0.5">
-          {items.map((item) => (
-            <li key={item.id} className="flex items-baseline gap-1.5">
-              <span className="min-w-0 break-words">{item.name}</span>
-              <bdi dir="ltr" className="shrink-0 text-muted">
-                × {formatItemQuantity(item.quantity)}
-              </bdi>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        none
-      ),
-    },
-    {
-      key: 'notes',
-      icon: <StickyNote size={16} />,
-      label: t('notes'),
-      value: contract.notes ? (
-        <span className="whitespace-pre-wrap break-words">
-          {contract.notes}
-        </span>
-      ) : (
-        none
-      ),
-    },
+    ...(units.length > 0 || contract.equipment_count > 0
+      ? [
+          {
+            key: 'units',
+            icon: <Truck size={16} />,
+            label: t('instLinkedUnits'),
+            value: (
+              <UnitTags
+                units={units}
+                count={contract.equipment_count}
+                max={Math.max(units.length, 1)}
+              />
+            ),
+          },
+        ]
+      : []),
+    ...(items.length > 0
+      ? [
+          {
+            key: 'items',
+            icon: <Package size={16} />,
+            label: t('instItemsTitle'),
+            value: (
+              <ul className="space-y-0.5">
+                {items.map((item) => (
+                  <li key={item.id} className="flex items-baseline gap-1.5">
+                    <span className="min-w-0 break-words">{item.name}</span>
+                    <bdi dir="ltr" className="shrink-0 text-muted">
+                      × {formatItemQuantity(item.quantity)}
+                    </bdi>
+                  </li>
+                ))}
+              </ul>
+            ),
+          },
+        ]
+      : []),
+    ...(contract.notes?.trim()
+      ? [
+          {
+            key: 'notes',
+            icon: <StickyNote size={16} />,
+            label: t('notes'),
+            value: (
+              <span className="whitespace-pre-wrap break-words">
+                {contract.notes}
+              </span>
+            ),
+          },
+        ]
+      : []),
     {
       key: 'at',
       icon: <Clock size={16} />,
@@ -769,17 +778,15 @@ function InstallmentContractDetailInner({
           badges={
             <span className="flex flex-wrap items-center gap-1">
               <InstallmentContractStatusBadge status={contract.status} />
-              {awaiting && (
-                <Badge tone="warning">{t('instAwaitingFirstDue')}</Badge>
-              )}
               <OverdueBadge count={overdueCount} />
             </span>
           }
           actions={
             showActions || exportButton ? (
               <div className="hidden gap-2 sm:flex">
+                {/* «تسجيل سداد» stays in «السدادات»; a row is paid by its
+                    own «تسديد» (owner 2026-12-23). */}
                 {exportButton}
-                {showActions && active && payButton}
                 {showActions && optionsMenu()}
               </div>
             ) : undefined
@@ -848,7 +855,6 @@ function InstallmentContractDetailInner({
             icon={<CalendarClock size={16} />}
           />
         </div>
-        <PaidProgress percent={percent} />
       </div>
 
       {awaiting && (
@@ -960,7 +966,6 @@ function InstallmentContractDetailInner({
             onName={(row) => open({ kind: 'row_name', row })}
             onEditDueDate={(row) => open({ kind: 'due_date', row })}
             onEditAmount={(row) => open({ kind: 'amount', row })}
-            onSetFirstDue={() => open({ kind: 'first_due' })}
           />
 
           {/* Payments: the latest ten, voided ones kept and struck out. */}
@@ -973,7 +978,6 @@ function InstallmentContractDetailInner({
                     <Badge size="sm">{payments.length}</Badge>
                   </span>
                 }
-                description={t('instPaymentsDesc')}
                 action={canManage && active ? payButton : undefined}
               />
             </div>
@@ -1018,10 +1022,7 @@ function InstallmentContractDetailInner({
         </div>
 
         <Card className="space-y-2 p-3 xl:col-start-3 xl:row-start-2 xl:self-start">
-          <SectionHeader
-            title={t('instHistoryTitle')}
-            description={t('instHistoryDesc')}
-          />
+          <SectionHeader title={t('instHistoryTitle')} />
           <ol className="space-y-2">
             {history.slice(0, EVENTS_PREVIEW_ROWS).map((event) => (
               <li key={event.key} className="relative flex gap-3 ps-1">
@@ -1252,9 +1253,11 @@ function PaymentCard({
             <p className="min-w-0 break-words text-[13px] font-semibold">
               {coverage || <bdi dir="ltr">{formatDate(payment.paid_on)}</bdi>}
             </p>
-            <Badge size="sm" tone={voided ? 'neutral' : 'success'}>
-              {t(voided ? 'instPaymentVoided' : 'instPaymentPosted')}
-            </Badge>
+            {voided && (
+              <Badge size="sm" tone="neutral">
+                {t('instPaymentVoided')}
+              </Badge>
+            )}
           </div>
           <p className="mt-0.5 text-xs text-muted">
             <bdi dir="ltr">{formatDate(payment.paid_on)}</bdi>

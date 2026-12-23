@@ -88,8 +88,8 @@ test('the table: three groups, one grid, «تسديد» per row, «...» for the
   // The head and every row share one grid, so the columns line up.
   assert.match(TABLE, /const GRID =\n\s*'md:grid md:grid-cols-\[/)
   assert.equal([...TABLE.matchAll(/\bGRID,/g)].length, 2)
-  // «تسديد» pays THAT row; the late one is the primary button.
-  assert.match(TABLE, /variant=\{late \? 'primary' : 'outline'\}\n\s*onClick=\{\(\) => onPay\(row\)\}/)
+  // «تسديد» pays THAT row, the black button on every unpaid row (2026-12-23).
+  assert.match(TABLE, /<Button size="sm" variant="primary" onClick=\{\(\) => onPay\(row\)\}>/)
   assert.match(TABLE, /canAct && !paid && \(/)
   // «تسمية» for an installment, «تحديد التاريخ» for an undated payment.
   assert.match(TABLE, /const canSetDate = canAct && !paid && row\.kind !== 'installment' && !date/)
@@ -101,8 +101,42 @@ test('the table: three groups, one grid, «تسديد» per row, «...» for the
   assert.match(TABLE, /const shownInstallments = showAll \? viewInstallments : nearRows/)
   // The count covers the installments still to be divided.
   assert.match(TABLE, /allRows\.length \+ \(waiting \? contract\.installment_count : 0\)/)
-  // A cancelled contract owes nothing.
-  assert.match(TABLE, /<Money value=\{cancelled \? 0 : contract\.remaining_total\} \/>/)
+})
+
+// 2026-12-23, «صفحة العقد فيها اشياء مكررة ومسوية زحمة», then «البار ممتاز
+// يكون فوق جدول السداد, بالعكس شيل الي فوق, والي تحت بدال مايكون مبلغ من مبلغ
+// خليه من نسبة», «خلي زر تسديد وشيله من فوق تسجيل السداد, وخلي الزر بالاسود».
+test('the contract page without the repeats: one bar with its percent, the row «تسديد» in black', () => {
+  // The one bar: above the table, the count and the percent, no amounts.
+  assert.match(TABLE, /role="progressbar"/)
+  assert.match(TABLE, /data-testid="paid-percent"\n\s+>\n\s+\{percent\}%/)
+  assert.doesNotMatch(TABLE, /instPayTableOf|instPayTableLate|lateCount/)
+  assert.doesNotMatch(PAGE, /PaidProgress/)
+  assert.doesNotMatch(read('src', 'components', 'installments', 'cells.tsx'), /PaidProgress/)
+  // No totals under the table: the four figures hold them.
+  assert.doesNotMatch(TABLE, /remaining_total|<dl\b/)
+  // A row is paid by its own black «تسديد»; the header has no «تسجيل سداد»,
+  // «السدادات» keeps it.
+  assert.match(TABLE, /<Button size="sm" variant="primary" onClick=\{\(\) => onPay\(row\)\}>/)
+  assert.doesNotMatch(PAGE, /showActions && active && payButton/)
+  assert.match(PAGE, /action=\{canManage && active \? payButton : undefined\}/)
+  // A paid row: one «سدد {date}» in the state's place, the badge only without a day.
+  assert.match(TABLE, /if \(paid && paidOn\)\n[\s\S]*?t\('instPaidOnShort'\)/)
+  assert.equal([...TABLE.matchAll(/'instPaidOnShort'/g)].length, 1)
+  // The VAT part is under a first payment given as a rate only.
+  assert.match(TABLE, /\[kind, \.\.\.\(rated \? vatParts : \[\]\)\]/)
+  assert.match(TABLE, /return row\.note\?\.trim\(\) \? \[row\.note\.trim\(\)\] : \[\]/)
+  // Waiting for the first due date: the notice's button, not the header's
+  // badge nor the table row's button.
+  assert.doesNotMatch(TABLE, /onSetFirstDue/)
+  assert.doesNotMatch(PAGE, /<Badge tone="warning">\{t\('instAwaitingFirstDue'\)\}<\/Badge>/)
+  assert.match(PAGE, /\{t\('instSetFirstDue'\)\}/)
+  // The facts: no financier or total (the header has them), no empty lines.
+  assert.doesNotMatch(PAGE, /key: 'financier'|key: 'total'|instFpNone|t\('instNone'\)/)
+  for (const key of ['account', 'vat', 'first_payments', 'units', 'items', 'notes'])
+    assert.match(PAGE, new RegExp(String.raw`\.\.\.\([^\n]+\n\s+\? \[\n\s+\{[\s\S]{0,120}key: '${key}'`), key)
+  // «السدادات»: no «مسجل» badge, no hint; the history has no «الاحدث اولا».
+  assert.doesNotMatch(PAGE, /instPaymentPosted|instPaymentsDesc|instHistoryDesc/)
 })
 
 test('the copy of both languages, no alif with hamza or madda', () => {

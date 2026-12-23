@@ -4801,8 +4801,6 @@ export const translations = {
     // installment-pay-table (2026-11-23)
     instPayTableTitle: 'جدول السداد',
     instPayTablePaidOf: 'مسدد {paid} من {total}',
-    instPayTableLate: 'متاخر {count}',
-    instPayTableOf: 'من',
     instPayTableAllPaid: 'كل الدفعات مسددة.',
     instPayTableNonePaid: 'لم تسدد اي دفعة بعد.',
     instPayTableShowAll: 'عرض كل الاقساط ({count})',
@@ -10458,8 +10456,6 @@ export const translations = {
     // installment-pay-table (2026-11-23)
     instPayTableTitle: 'Payment schedule',
     instPayTablePaidOf: 'Paid {paid} of {total}',
-    instPayTableLate: '{count} late',
-    instPayTableOf: 'of',
     instPayTableAllPaid: 'Every payment is paid.',
     instPayTableNonePaid: 'No payment is paid yet.',
     instPayTableShowAll: 'Show all installments ({count})',

@@ -868,7 +868,6 @@ test('the contract page: schedule, payments, units and a derived history', () =>
   assert.match(page, /allocationSeqsByPayment\(data\?\.allocations \?\? \[\]\)/)
   for (const piece of [
     '<DetailHeader',
-    '<PaidProgress',
     '<DescriptionList items={facts}',
     'function PaymentCard(',
     '<VoidInstallmentPaymentDialog',

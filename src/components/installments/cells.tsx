@@ -161,37 +161,6 @@ export function UnitTags({
   )
 }
 
-/** «المسدد من العقد» (0209): the share of the whole contract, as a thin bar. */
-export function PaidProgress({ percent }: { percent: number }) {
-  const { t } = useI18n()
-  return (
-    <div className="min-w-[120px] space-y-1">
-      <p className="flex justify-between gap-2 text-xs text-muted">
-        {t('instPaidOfContract')}
-        <bdi dir="ltr" className="font-semibold tabular-nums text-fg">
-          {percent}%
-        </bdi>
-      </p>
-      <div
-        className="h-1.5 overflow-hidden rounded-full bg-surface-hover"
-        role="progressbar"
-        aria-valuenow={percent}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-label={t('instPaidOfContract')}
-      >
-        <div
-          className="h-full rounded-full"
-          style={{
-            width: `${percent}%`,
-            backgroundColor: 'var(--success)',
-          }}
-        />
-      </div>
-    </div>
-  )
-}
-
 /** First and last due day as «28/11/2026 الى 28/10/2027»: each date an LTR
  *  run, the word between them in the interface direction. */
 export function PeriodRange({ from, to }: { from: string; to: string | null }) {

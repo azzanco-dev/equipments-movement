@@ -127,7 +127,9 @@ test('the screens: the account of a contract, the financier dialog and the form'
   const form = read('src', 'screens', 'installments', 'InstallmentContractFormScreen.tsx')
   assert.match(form, /<BankAccountFields/)
   const page = read('src', 'screens', 'installments', 'InstallmentContractDetail.tsx')
-  assert.match(page, /<BankAccountLine account=\{installmentAccountOf\(contract\)\} \/>/)
+  // 2026-12-23: the line shows only when there is an account.
+  assert.match(page, /const account = installmentAccountOf\(contract\)/)
+  assert.match(page, /\.\.\.\(account\n\s+\? \[[\s\S]*?<BankAccountLine account=\{account\} \/>/)
   const pay = read('src', 'components', 'installments', 'InstallmentPaymentDialog.tsx')
   assert.match(pay, /<BankAccountLine account=\{installmentAccountOf\(ready\.contract\)\} \/>/)
   const translations = read('src', 'i18n', 'translations.ts')

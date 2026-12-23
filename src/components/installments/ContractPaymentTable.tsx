@@ -85,7 +85,6 @@ export function ContractPaymentTable({
   onName,
   onEditDueDate,
   onEditAmount,
-  onSetFirstDue,
 }: {
   contract: InstallmentContractRow
   schedule: readonly InstallmentScheduleItem[]
@@ -107,14 +106,12 @@ export function ContractPaymentTable({
   /** 0287: «تعديل المبلغ» of an installment without money, once the
    *  contract has its first due date. */
   onEditAmount?: (row: InstallmentScheduleItem) => void
-  onSetFirstDue: () => void
 }) {
   const { t, lang } = useI18n()
   const [chosenView, setChosenView] = useState<PaymentTableView | null>(null)
   const [direction, setDirection] = useState<'asc' | 'desc'>('asc')
   const [showAll, setShowAll] = useState(false)
 
-  const cancelled = contract.status === 'cancelled'
   const active = contract.status === 'active'
   const view: PaymentTableView = chosenView ?? 'all'
   const bySeq = (a: InstallmentScheduleItem, b: InstallmentScheduleItem) =>
@@ -199,14 +196,6 @@ export function ContractPaymentTable({
   ]
   const totalCount = allRows.length + (waiting ? contract.installment_count : 0)
   const paidCount = allRows.filter(isSchedulePaid).length
-  const lateCount = active
-    ? allRows.filter(
-        (row) =>
-          !isSchedulePaid(row) &&
-          row.due_date !== null &&
-          daysUntilDue(row.due_date, today) < 0,
-      ).length
-    : 0
   const hiddenInstallments = viewInstallments.length > nearRows.length
   const percent = contractPaidPercent(contract)
 
@@ -265,20 +254,17 @@ export function ContractPaymentTable({
             </div>
           }
         />
+        {/* The one paid bar of the page (owner 2026-12-23, «البار ممتاز
+            يكون فوق جدول السداد … بدال مايكون مبلغ من مبلغ خليه من نسبة»):
+            the count of rows paid, the bar and its percent. The late count
+            is the header's badge and the notice. */}
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-          <p className="flex flex-wrap items-center gap-x-2 text-[13px] font-medium">
-            <span>
-              {t('instPayTablePaidOf')
-                .replace('{paid}', String(paidCount))
-                .replace('{total}', String(totalCount))}
-            </span>
-            {lateCount > 0 && (
-              <span className="text-danger">
-                · {t('instPayTableLate').replace('{count}', String(lateCount))}
-              </span>
-            )}
+          <p className="text-[13px] font-medium">
+            {t('instPayTablePaidOf')
+              .replace('{paid}', String(paidCount))
+              .replace('{total}', String(totalCount))}
           </p>
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-muted">
+          <div className="flex min-w-0 items-center gap-x-2.5 text-[11px] text-muted">
             <div
               className="h-1.5 w-28 overflow-hidden rounded-full bg-surface-hover sm:w-40"
               role="progressbar"
@@ -292,14 +278,13 @@ export function ContractPaymentTable({
                 style={{ width: `${percent}%` }}
               />
             </div>
-            <span className="flex items-center gap-1">
-              <Money
-                value={contract.paid_overall}
-                className="font-medium text-fg"
-              />
-              {t('instPayTableOf')}
-              <Money value={contract.payable_total} />
-            </span>
+            <bdi
+              dir="ltr"
+              className="text-[13px] font-semibold tabular-nums text-fg"
+              data-testid="paid-percent"
+            >
+              {percent}%
+            </bdi>
           </div>
         </div>
       </div>
@@ -341,12 +326,7 @@ export function ContractPaymentTable({
                 </div>
                 <ul>
                   {group.waiting && (
-                    <WaitingRow
-                      contract={contract}
-                      regular={waitingRegular}
-                      canAct={canAct}
-                      onSetFirstDue={onSetFirstDue}
-                    />
+                    <WaitingRow contract={contract} regular={waitingRegular} />
                   )}
                   {group.rows.map((row) => (
                     <PaymentRow
@@ -393,35 +373,16 @@ export function ContractPaymentTable({
             </Button>
           </div>
         ) : null}
-
-        <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1.5 rounded-lg bg-surface px-3 py-2">
-          <div>
-            <dt className="text-[11px] text-muted">{t('instContractTotal')}</dt>
-            <dd className="text-[13px] font-semibold">
-              <Money value={contract.payable_total} />
-            </dd>
-          </div>
-          <div>
-            <dt className="text-[11px] text-muted">{t('instPaid')}</dt>
-            <dd className="text-[13px] font-semibold text-success">
-              <Money value={contract.paid_overall} />
-            </dd>
-          </div>
-          <div>
-            <dt className="text-[11px] text-muted">{t('instRemaining')}</dt>
-            <dd className="text-[13px] font-semibold">
-              <Money value={cancelled ? 0 : contract.remaining_total} />
-            </dd>
-          </div>
-        </dl>
       </div>
     </Card>
   )
 }
 
 /** What a row is made of, under its name: a first payment's rate or «مبلغ
- *  مقطوع», the VAT's base, an installment's name; the VAT part of a row
- *  when the VAT is inside every amount. */
+ *  مقطوع», the VAT's base, an installment's name. The VAT part of a row
+ *  when the VAT is inside every amount only under a first payment given as a
+ *  rate (owner 2026-12-23: the repeated line under every row is gone; the
+ *  facts keep the VAT). */
 function rowSub(
   contract: InstallmentContractRow,
   row: InstallmentScheduleItem,
@@ -456,7 +417,10 @@ function rowSub(
             String(amountOf(row.rate)),
           )
       : t('instFpKindAmount')
-    return [[kind, ...vatParts].join(' · '), ...(row.note ? [row.note] : [])]
+    return [
+      [kind, ...(rated ? vatParts : [])].join(' · '),
+      ...(row.note ? [row.note] : []),
+    ]
   }
   if (row.kind === 'vat') {
     const total = toHalalas(amountOf(contract.total_amount))
@@ -470,10 +434,7 @@ function rowSub(
       ...(row.note ? [row.note] : []),
     ]
   }
-  return [
-    ...(row.note?.trim() ? [row.note.trim()] : []),
-    ...(vatParts.length ? [vatParts.join(' · ')] : []),
-  ]
+  return row.note?.trim() ? [row.note.trim()] : []
 }
 
 function PaymentRow({
@@ -527,7 +488,14 @@ function PaymentRow({
   const sub = rowSub(contract, row, t)
 
   let badge: ReactNode = null
-  if (running) {
+  if (paid && paidOn)
+    // One line in the state's place (owner 2026-12-23): «سدد {date}».
+    badge = (
+      <span className="whitespace-nowrap text-[12px] font-medium text-success">
+        {t('instPaidOnShort').replace('{date}', formatDate(paidOn))}
+      </span>
+    )
+  else if (running) {
     if (paid)
       badge = (
         <Badge size="sm" tone="success">
@@ -619,11 +587,6 @@ function PaymentRow({
         <p className={cn('text-[13px]', paid ? 'text-muted' : 'text-fg')}>
           {date ? <bdi dir="ltr">{formatDate(date)}</bdi> : '—'}
         </p>
-        {paid && paidOn && (
-          <p className="text-[11px] text-muted">
-            {t('instPaidOnShort').replace('{date}', formatDate(paidOn))}
-          </p>
-        )}
       </div>
       <div className="justify-self-end text-end md:justify-self-auto md:px-2.5 md:text-start">
         <p className={cn('text-[13px] font-medium', paid && 'text-muted')}>
@@ -645,11 +608,9 @@ function PaymentRow({
       </div>
       <div className="col-span-2 flex items-center justify-end gap-1 md:col-span-1 md:px-2.5">
         {canAct && !paid && (
-          <Button
-            size="sm"
-            variant={late ? 'primary' : 'outline'}
-            onClick={() => onPay(row)}
-          >
+          // The way to pay a row: the black button (owner 2026-12-23, «خلي
+          // زر تسديد … وخلي الزر بالاسود»).
+          <Button size="sm" variant="primary" onClick={() => onPay(row)}>
             {t('instPayRow')}
           </Button>
         )}
@@ -705,17 +666,14 @@ function PaymentRow({
 }
 
 /** The installments of a contract still waiting for its first due date:
- *  one row with what they will be and «تحديد تاريخ اول قسط». */
+ *  one row with what they will be. «تحديد تاريخ اول قسط» is the notice's
+ *  button and the phone bar's (owner 2026-12-23). */
 function WaitingRow({
   contract,
   regular,
-  canAct,
-  onSetFirstDue,
 }: {
   contract: InstallmentContractRow
   regular: number | null
-  canAct: boolean
-  onSetFirstDue: () => void
 }) {
   const { t, lang } = useI18n()
   return (
@@ -739,16 +697,6 @@ function WaitingRow({
           ].join(' · ')}
         </p>
       </div>
-      {canAct && (
-        <Button
-          size="sm"
-          variant="primary"
-          icon={<CalendarDays size={14} aria-hidden="true" />}
-          onClick={onSetFirstDue}
-        >
-          {t('instSetFirstDue')}
-        </Button>
-      )}
     </li>
   )
 }
