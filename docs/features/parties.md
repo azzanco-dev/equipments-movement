@@ -5,7 +5,7 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 ## Summary
 
 - Suppliers are `lessors`, clients are `companies`. Optional official and contact fields on both, a bank and an IBAN on suppliers, a banks list with logos, a completeness ring, unsaved-changes marks, details dialogs and documents. Migrations 0175, 0177-0179, 0181-0183, all applied to production.
-- A client's responsible persons (0204) are in `quotations.md`, with «مسؤولو الاقسام» (0285, 2026-12-23, not applied yet): a department per person (projects, purchasing, accounts or none), shown in the company edit form and the details dialog as one group per department, each with its own «+ اضافة شخص مسؤول». Banks are also used by installments (`installments.md`).
+- A client's responsible persons (0204) are in `quotations.md`, with «مسؤولو الاقسام» (0285, 2026-12-23, applied to production the same day; production holds no person yet): a department per person (projects, purchasing, accounts or none), shown in the company edit form and the details dialog as one group per department, each with its own «+ اضافة شخص مسؤول». Banks are also used by installments (`installments.md`).
 
 ## Fields
 
