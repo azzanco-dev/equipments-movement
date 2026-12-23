@@ -152,8 +152,14 @@ test('the file sorts last after 0237, LF only, forward only, ends with its guard
     // (the supplier figures writer and its table's checks; neither function
     // of this file).
     '20261223120000_0278_supplier_additional_split.sql',
+    // 0280: the home's «بانتظار الاعتماد» count in one pass (one new reader,
+    // neither function of this file).
+    '20261223140000_0280_supplier_pos_awaiting_approval_count.sql',
+    // 0281: the equipment list's state through equipment_state_rows (one
+    // new computed relationship, neither function of this file).
+    '20261223150000_0281_equipment_state_row.sql',
   ]
-  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0278 sort after 0238')
+  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0281 sort after 0238')
   assert.ok(!SQL.includes('\r'))
   assert.match(SQL.trimEnd(), /END;\n\$\$;\n\nNOTIFY pgrst, 'reload schema';$/)
   assert.match(CODE, /DO \$\$[\s\S]*RAISE EXCEPTION '0238:/)
