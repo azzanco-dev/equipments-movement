@@ -152,6 +152,9 @@ test('the file sorts last after 0237, LF only, forward only, ends with its guard
     // (the supplier figures writer and its table's checks; neither function
     // of this file).
     '20261223120000_0278_supplier_additional_split.sql',
+    // 0279: the month columns of the receivables overview (one new reader,
+    // neither function of this file).
+    '20261223130000_0279_receivables_month_columns.sql',
     // 0280: the home's «بانتظار الاعتماد» count in one pass (one new reader,
     // neither function of this file).
     '20261223140000_0280_supplier_pos_awaiting_approval_count.sql',
