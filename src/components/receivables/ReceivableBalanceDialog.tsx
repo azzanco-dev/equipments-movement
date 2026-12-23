@@ -675,7 +675,10 @@ function BalanceLine({
   const detailsId = `${name('details')}-panel`
 
   return (
-    <li className="space-y-3 rounded-lg border p-3">
+    // Owner 2026-12-23, «مربع المشروع في رصيد افتتاحي ميزة بلون خلفية خفيف»:
+    // each project line on the light surface, its fields back on `bg` so
+    // they still read as fields, its inner blocks on `bg` with a border.
+    <li className="space-y-3 rounded-lg border bg-surface p-3 [&_.input]:bg-bg">
       <div className="grid gap-2 sm:grid-cols-[1.6fr_1fr_1fr_auto] sm:items-start">
         <Field
           label={t('rcvProject')}
@@ -700,6 +703,7 @@ function BalanceLine({
               </div>
             ) : (
               <ReceivableProjectSelect
+                className="rounded-lg bg-bg"
                 id={props.id}
                 invalid={props.invalid}
                 disabled={busy}
@@ -774,7 +778,7 @@ function BalanceLine({
                 {line.invoices.map((row) => (
                   <li
                     key={row.key}
-                    className="grid gap-2 rounded-lg bg-surface p-3 sm:grid-cols-[1.2fr_1fr_1fr_1fr_auto] sm:items-start"
+                    className="grid gap-2 rounded-lg border bg-bg p-3 sm:grid-cols-[1.2fr_1fr_1fr_1fr_auto] sm:items-start"
                   >
                     <Field
                       label={t('rcvInvoiceNumber')}
@@ -861,7 +865,7 @@ function BalanceLine({
               {t('rcvAddLine')}
             </Button>
             {line.invoices.length > 0 && (
-              <dl className="grid grid-cols-2 gap-3 rounded-lg bg-surface p-3 text-sm">
+              <dl className="grid grid-cols-2 gap-3 rounded-lg border bg-bg p-3 text-sm">
                 <div>
                   <dt className="text-xs text-muted">{t('rcvListed')}</dt>
                   <dd className="font-semibold">

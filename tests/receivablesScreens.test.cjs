@@ -851,3 +851,12 @@ test('the copy: Arabic and English together, plain alif, his words', () => {
     assert.ok(all.includes(`    ${key}:`), key)
   for (const key of used) assert.ok(ar.has(key), key)
 })
+
+test('«رصيد افتتاحي»: each project line on a light fill, its fields on bg', () => {
+  // Owner 2026-12-23, «مربع المشروع في رصيد افتتاحي ميزة بلون خلفية خفيف».
+  const dialog = read('src', 'components', 'receivables', 'ReceivableBalanceDialog.tsx')
+  assert.match(dialog, /<li className="space-y-3 rounded-lg border bg-surface p-3 \[&_\.input\]:bg-bg">/)
+  assert.match(dialog, /<ReceivableProjectSelect\s+className="rounded-lg bg-bg"/)
+  const parts = read('src', 'components', 'receivables', 'dialogParts.tsx')
+  assert.match(parts, /className=\{className\}\s+invalid=\{invalid\}/)
+})

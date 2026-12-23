@@ -75,6 +75,7 @@ export function ReceivableProjectSelect({
   invalid,
   disabled,
   placeholder,
+  className,
 }: {
   id?: string
   companyId: string | null
@@ -83,6 +84,8 @@ export function ReceivableProjectSelect({
   invalid?: boolean
   disabled?: boolean
   placeholder?: string
+  /** The box around the trigger (a fill on a tinted card). */
+  className?: string
 }) {
   const { t, lang } = useI18n()
   const load = useCallback(
@@ -104,6 +107,7 @@ export function ReceivableProjectSelect({
       onChange={(_, option) => onChange(option)}
       loadOptions={load}
       placeholder={placeholder ?? t('rcvPickProject')}
+      className={className}
       invalid={invalid}
       disabled={disabled || !companyId}
       size="md"
