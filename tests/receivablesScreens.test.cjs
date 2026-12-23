@@ -588,6 +588,8 @@ test('«نظرة عامة»: the month columns, the links, the oldest cards, the
   assert.doesNotMatch(parts + tab, /recharts/)
   assert.doesNotMatch(parts, /function ProgressRing|function FinancierTile/)
   assert.match(parts, /rcvProjectsLoadError/)
+  // A small month keeps a visible bar beside a large one.
+  assert.match(parts, /`max\(\$\{\(column\.total \/ largest\) \* 100\}%, 3px\)`/)
   // «تسديد» of a card opens the page's payment on that account.
   const screen = read('src', 'screens', 'receivables', 'ReceivablesScreen.tsx')
   assert.match(screen, /setPayFor\(line\)/)

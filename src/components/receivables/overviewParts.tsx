@@ -202,7 +202,8 @@ export function MonthColumnsLegend() {
  * months, with the opening balances) then the twelve months, each column
  * as tall as its invoices' total and split into paid (green), remaining
  * within the limit (blue) and late (red), its total over it in compact
- * figures. A month's column opens «الفواتير» filtered to that month; «اقدم»
+ * figures (a column with anything in it is at least 3 px high; an empty
+ * month has no bar and no figure). A month's column opens «الفواتير» filtered to that month; «اقدم»
  * mixes ages and balances and opens nothing. CSS columns, as light as the
  * installments' chart and without Recharts.
  */
@@ -225,7 +226,12 @@ export function ReceivableMonthColumns({
           column.month === null
             ? { label: t('rcvMonthOlder'), year: null }
             : monthColumnLabel(column.month, column.seq === firstMonth)
-        const height = percentOf(column.total, largest)
+        // Unrounded, and never under 3 px while the column holds something:
+        // a month 287 times smaller than the largest still shows its bar.
+        const height =
+          column.total > 0 && largest > 0
+            ? `max(${(column.total / largest) * 100}%, 3px)`
+            : '0px'
         const parts = (['late', 'notLate', 'paid'] as const).filter(
           (part) => column[part] > 0,
         )
@@ -243,7 +249,7 @@ export function ReceivableMonthColumns({
               </span>
               <span
                 className="flex w-full flex-col overflow-hidden rounded-t-md"
-                style={{ height: `${height}%` }}
+                style={{ height }}
               >
                 {parts.map((part) => (
                   <span
