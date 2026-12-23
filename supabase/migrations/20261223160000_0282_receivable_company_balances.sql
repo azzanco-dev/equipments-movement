@@ -120,7 +120,8 @@ DECLARE
   v_index integer := 0;
   v_project uuid;
   v_amount numeric(14, 2);
-  v_sum numeric(14, 2) := 0;
+  -- Unbounded: 200 lines could add up past numeric(14, 2) before the check.
+  v_sum numeric := 0;
   v_projects uuid[] := '{}';
   v_no_project boolean := false;
   v_old public.receivable_opening_balances%ROWTYPE;
@@ -156,10 +157,14 @@ BEGIN
     BEGIN
       v_project := NULLIF(v_line ->> 'project_id', '')::uuid;
       v_amount := round((v_line ->> 'amount')::numeric, 2);
-    EXCEPTION WHEN invalid_text_representation THEN
-      RAISE EXCEPTION 'invalid_lines' USING ERRCODE = '22023', DETAIL = 'line=' || v_index;
+    EXCEPTION
+      WHEN invalid_text_representation THEN
+        RAISE EXCEPTION 'invalid_lines' USING ERRCODE = '22023', DETAIL = 'line=' || v_index;
+      -- A number past numeric(14, 2) («1e30»): the line's amount, not a raw error.
+      WHEN numeric_value_out_of_range THEN
+        RAISE EXCEPTION 'invalid_amount' USING ERRCODE = '22023', DETAIL = 'line=' || v_index;
     END;
-    IF v_amount IS NULL OR v_amount <= 0 THEN
+    IF v_amount IS NULL OR v_amount <= 0 OR v_amount > 999999999999 THEN
       RAISE EXCEPTION 'invalid_amount' USING ERRCODE = '22023', DETAIL = 'line=' || v_index;
     END IF;
     IF v_project IS NULL THEN

@@ -53,6 +53,11 @@ test('0282 writer: manage key, the whole checked first, then 0276 per line, tagg
   assert.ok(writer.indexOf('FOR UPDATE;') < firstWrite)
   assert.ok(writer.includes('IF v_sum <> v_total THEN'))
   assert.ok(writer.includes('jsonb_array_length(p_lines) > 200'))
+  // A huge line amount («1e30») is the line's invalid_amount, not a raw
+  // 22003; the sum is unbounded so 200 lines cannot overflow before the check.
+  assert.ok(writer.includes("WHEN numeric_value_out_of_range THEN RAISE EXCEPTION 'invalid_amount' USING ERRCODE = '22023', DETAIL = 'line=' || v_index;"))
+  assert.ok(writer.includes('IF v_amount IS NULL OR v_amount <= 0 OR v_amount > 999999999999 THEN'))
+  assert.ok(writer.includes('v_sum numeric := 0;'))
   // A new line: a new balance on the dialog's date and note, no invoices.
   assert.ok(writer.includes("PERFORM public.save_receivable_opening_balance( NULL, p_company_id, v_project, p_balance_date, v_amount, v_note, '[]'::jsonb );"))
   // An existing one: its amount only, written only when it changed.
