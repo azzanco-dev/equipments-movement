@@ -3780,6 +3780,18 @@ export const translations = {
     companyContactErrNotFound: 'الشخص المسؤول غير موجود او حُذف.',
     companyContactErrCompany: 'الشركة غير موجودة.',
     companyContactErrProject: 'احد المشاريع غير موجود. اختر المشاريع من جديد.',
+    // 0285: «مسؤولو الاقسام» (owner 2026-12-23).
+    companyContactDeptProjectsTitle: 'مسؤول المشاريع',
+    companyContactDeptPurchasingTitle: 'مسؤول المشتريات',
+    companyContactDeptAccountsTitle: 'مسؤول الحسابات',
+    companyContactDeptOtherTitle: 'اخرون',
+    companyContactDeptProjects: 'المشاريع',
+    companyContactDeptPurchasing: 'المشتريات',
+    companyContactDeptAccounts: 'الحسابات',
+    companyContactDepartment: 'القسم',
+    companyContactDeptNone: 'بدون قسم',
+    companyContactDeptEmpty: 'لا يوجد',
+    companyContactErrDepartment: 'اختر القسم من القائمة.',
     // B2: the dialogs and the terms template in Settings.
     quotationFormEditTitle: 'تعديل العرض',
     quotationCompany: 'الشركة',
@@ -9445,6 +9457,18 @@ export const translations = {
     companyContactErrCompany: 'The company does not exist.',
     companyContactErrProject:
       'One of the projects does not exist. Choose the projects again.',
+    // 0285: department contacts (owner 2026-12-23).
+    companyContactDeptProjectsTitle: 'Projects contact',
+    companyContactDeptPurchasingTitle: 'Purchasing contact',
+    companyContactDeptAccountsTitle: 'Accounts contact',
+    companyContactDeptOtherTitle: 'Others',
+    companyContactDeptProjects: 'Projects',
+    companyContactDeptPurchasing: 'Purchasing',
+    companyContactDeptAccounts: 'Accounts',
+    companyContactDepartment: 'Department',
+    companyContactDeptNone: 'No department',
+    companyContactDeptEmpty: 'None',
+    companyContactErrDepartment: 'Choose the department from the list.',
     // B2: the dialogs and the terms template in Settings.
     quotationFormEditTitle: 'Edit quotation',
     quotationCompany: 'Company',

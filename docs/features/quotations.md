@@ -42,6 +42,10 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 - A quotation keeps a COPY of the person's name, number and email: editing or deleting a person never changes a saved quotation.
 - In the form, picking a person copies his CURRENT values; an untouched selection re-sends the stored copy; a stored copy whose person is gone stays selectable as «محفوظ في العرض» (`STORED_ATTENTION`); changing the client picks the new client's person only when he has exactly ONE.
 - A NEW company has no persons section (no id yet). Persons are managed in the company edit form, the company details dialog (read-only without `companies_projects.edit`) and from the quotation form.
+- «مسؤولو الاقسام» (2026-12-23, migration 0285, NOT applied yet): «نبغى نضيف بيانات المسؤولين عن الاقسام: المشاريع, المشتريات, الحسابات», then «ليش مايكون: مسؤول الحسابات / + اضافة شخص مسؤول / مسؤول المشتريات وهكذا». ONE list (the same `company_contacts`) with an optional department per person (`projects` / `purchasing` / `accounts`, NULL = none); several persons per department.
+- The section (`CompanyContactsSection`) shows four groups in this order: «مسؤول المشاريع», «مسؤول المشتريات», «مسؤول الحسابات», then «اخرون» (no department) only when it holds a person (`groupCompanyContacts` in `src/lib/companyContacts.ts`). Each of the three has its own «+ اضافة شخص مسؤول», which opens the person dialog set to that department with no field to pick (the dialog names it under its title); an empty department shows its heading and its button only, no empty-state box (read-only: «لا يوجد»). «اخرون» has no add button.
+- The person dialog offers «القسم» («بدون قسم» or one of the three) on an EDIT, so a person moves between departments or to «اخرون», and when opened from the quotation form (optional, «بدون قسم» by default).
+- «عناية» still lists ALL the client's persons; a person's department shows as a small neutral badge on the option and is searched with the name. The quotation's copy of «عناية» does not store the department.
 - «طيب كيف بتكون الية اضافة ساعات العمل»: daily hours, days a month and monthly hours are fields of each quotation, 10 / 26 / 260 by default; the form fills monthly = daily × days until the user types it.
 
 ### The PDF (approved round by round 2026-11-17 to 2026-11-19, last «تمام اعتمد الان»)
@@ -77,7 +81,9 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 | `next_quotation_number()` | 0202 | Pads with `GREATEST(3, char_length(...))`: plain `lpad(text, 3, '0')` CUTS a longer text. |
 | `normalise_quotation_term_template()` | 0201 | Trims the two texts; a position of 0 or less becomes the last. |
 | `quotation_list` view | 0204 | `security_invoker`; the 0204 columns are appended at the end. |
-| `save_company_contact`, `delete_company_contact` | 0204 | Gate `assert_company_contacts_manage()`: `sales.manage` OR `companies_projects.edit`. |
+| `save_company_contact(p_id, p_company_id, p_name, p_contact_number DEFAULT NULL, p_email DEFAULT NULL, p_project_ids DEFAULT NULL, p_department text DEFAULT NULL)` | 0285 | The six-parameter 0204 version is DROPPED. `p_department`: SQL NULL KEEPS an edited person's department (none for a new one), so a screen that does not send it never clears it; a blank clears it; otherwise `projects` / `purchasing` / `accounts` (trimmed, any case); anything else `invalid_department`. The screens always send it (`''` = none). |
+| `delete_company_contact` | 0204 | Gate `assert_company_contacts_manage()` (also of the save): `sales.manage` OR `companies_projects.edit`. |
+| `company_contacts.department` | 0285 | `company_contacts_department_check`: NULL or one of the three. Added with no default: existing rows stay NULL and their `updated_at` unmoved. |
 
 - Reads: `sales.view` (the persons also by `companies_projects.read` / `.edit`). The quotation tables, `quotation_deletions` and the person tables have NO write policy: only the functions above write.
 - `quotation_term_templates` is written DIRECTLY under RLS by `sales.quotations.approve`. Since 0200 that key gates ONLY the terms template (label «المبيعات: قالب شروط عروض الاسعار»); the key keeps its old name `sales.quotations.approve`; it no longer approves anything. Held by the admin role, assignable to any role.
@@ -86,7 +92,7 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 - `p_hours`: SQL NULL or JSON null keeps the hours; an object of three JSON numbers sets them.
 - `quotations.contact_id` has NO foreign key on purpose: an ON DELETE SET NULL would fire `updated_at` and move «اخر تعديل».
 - `quotation_events`' CHECK still lists the six 0199 types; only `created` and `updated` are written.
-- Tokens: `sales_manage_required`, `company_contacts_manage_required` (42501); the rest are 22023 and listed in `QUOTATION_FORM_MESSAGES` / `QUOTATION_FIELD_RULES` (`src/lib/quotations.ts`) and `src/lib/companyContacts.ts`. A person's `invalid_project` shows as a form message (no projects field).
+- Tokens: `sales_manage_required`, `company_contacts_manage_required` (42501); the rest are 22023 and listed in `QUOTATION_FORM_MESSAGES` / `QUOTATION_FIELD_RULES` (`src/lib/quotations.ts`) and `src/lib/companyContacts.ts`. A person's `invalid_project` shows as a form message (no projects field); `invalid_department` (0285) is the «القسم» field's message.
 
 ## Not built, deferred, open
 

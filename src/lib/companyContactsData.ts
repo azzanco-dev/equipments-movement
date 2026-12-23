@@ -1,7 +1,8 @@
-import type {
-  CompanyContact,
-  CompanyContactFormValues,
-  CompanyContactProject,
+import {
+  isCompanyContactDepartment,
+  type CompanyContact,
+  type CompanyContactFormValues,
+  type CompanyContactProject,
 } from '@/lib/companyContacts'
 import type { RpcResult } from '@/lib/purchasingData'
 import { supabase } from '@/lib/supabase'
@@ -16,7 +17,7 @@ import { supabase } from '@/lib/supabase'
 
 /** A company's persons with their projects (one bounded read). */
 export const COMPANY_CONTACT_SELECT =
-  'id,company_id,name,contact_number,email,links:company_contact_projects(project:projects(id,name_ar,name_en))'
+  'id,company_id,name,contact_number,email,department,links:company_contact_projects(project:projects(id,name_ar,name_en))'
 
 /** No company has this many; the bound keeps the read finite. */
 export const COMPANY_CONTACTS_LIMIT = 200
@@ -27,6 +28,7 @@ interface ContactRow {
   name: string
   contact_number: string | null
   email: string | null
+  department: string | null
   links: { project: CompanyContactProject | null }[] | null
 }
 
@@ -54,6 +56,10 @@ export async function fetchCompanyContacts(
     name: row.name,
     contact_number: row.contact_number,
     email: row.email,
+    // 0285; an unknown value (never written by the database) is «اخرون».
+    department: isCompanyContactDepartment(row.department)
+      ? row.department
+      : null,
     // A project the reader may not see comes back null and is left out.
     projects: (row.links ?? [])
       .map((link) => link.project)
@@ -84,7 +90,7 @@ function asResult<T>(result: {
 }
 
 /**
- * `save_company_contact`: `id` null adds a person to the company, else
+ * `save_company_contact` (0285: with `p_department`): `id` null adds a person to the company, else
  * edits that person (the company never changes). Returns the person's id.
  */
 export async function saveCompanyContact(input: {
@@ -101,6 +107,8 @@ export async function saveCompanyContact(input: {
       p_contact_number: values.contact_number.trim() || null,
       p_email: values.email.trim() || null,
       p_project_ids: values.project_ids.length ? values.project_ids : null,
+      // 0285: always sent; '' = no department (clears it on an edit).
+      p_department: values.department,
     }),
   )
 }

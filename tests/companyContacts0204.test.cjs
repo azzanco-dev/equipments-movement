@@ -537,7 +537,11 @@ test('the person form has no projects field; a person added from a quotation tak
   assert.ok(!dialog.includes("from('projects')"))
   // A new person: the given projects; an edit keeps the stored ones.
   assert.ok(dialog.includes('projectIds = []'))
-  assert.ok(dialog.includes('{ ...EMPTY_COMPANY_CONTACT_FORM, project_ids: [...projectIds] }'))
+  // (0285 adds the department of the section that opened it.)
+  assert.match(
+    dialog,
+    /\.\.\.EMPTY_COMPANY_CONTACT_FORM,\s+department: department \?\? '',\s+project_ids: \[\.\.\.projectIds\],/,
+  )
   assert.ok(dialog.includes('companyContactFormValuesOf(contact)'))
   // A project refusal is a form message (no field to point at).
   assert.ok(dialog.includes('setFormError(outcome.fieldErrors.project_ids)'))

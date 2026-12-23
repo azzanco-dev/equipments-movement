@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Dialog, Field, Input, Notice } from '@/components/ui'
+import { Button, Dialog, Field, Input, Notice, Select } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
 import {
+  COMPANY_CONTACT_DEPARTMENT_LABEL_KEYS,
+  COMPANY_CONTACT_DEPARTMENTS,
   COMPANY_CONTACT_EMAIL_MAX,
   COMPANY_CONTACT_FIELD_ORDER,
   COMPANY_CONTACT_NAME_MAX,
@@ -11,7 +13,9 @@ import {
   companyContactFormErrors,
   companyContactFormValuesOf,
   EMPTY_COMPANY_CONTACT_FORM,
+  isCompanyContactDepartment,
   type CompanyContact,
+  type CompanyContactDepartment,
   type CompanyContactFormValues,
 } from '@/lib/companyContacts'
 import { saveCompanyContact } from '@/lib/companyContactsData'
@@ -20,6 +24,9 @@ import {
   hasErrors,
   type FieldErrors,
 } from '@/lib/formValidation'
+
+/** The Select's value for «بدون قسم» (Radix reserves ''). */
+const NO_DEPARTMENT = 'none'
 
 /**
  * «اضافة شخص مسؤول» / «تعديل الشخص المسؤول» (migration 0204, owner
@@ -33,6 +40,13 @@ import {
  * from whatever form opened it: the quotation form (a new person, who then
  * becomes its «عناية») and the company form's «الاشخاص المسؤولون» section.
  * A refusal names its field or shows its message, never the raw error.
+ *
+ * The department (0285, owner 2026-12-23, «مسؤول الحسابات / + اضافة شخص
+ * مسؤول / مسؤول المشتريات وهكذا»): a section's «اضافة شخص مسؤول» passes its
+ * `department`, so a NEW person is added to it with no field to pick (the
+ * dialog names it under the title); an edit offers the field, so a person
+ * can move to another department or to none («اخرون»); the quotation form
+ * passes none and the field is offered, optional.
  */
 export function CompanyContactFormDialog({
   open,
@@ -40,6 +54,7 @@ export function CompanyContactFormDialog({
   companyId,
   contact = null,
   projectIds = [],
+  department,
   onSaved,
 }: {
   open: boolean
@@ -50,6 +65,11 @@ export function CompanyContactFormDialog({
   contact?: CompanyContact | null
   /** The projects a NEW person is assigned to (none = every project). */
   projectIds?: readonly string[]
+  /**
+   * A NEW person's department, fixed (no field): the section that opened
+   * the dialog. Left out (the quotation form), the field is offered.
+   */
+  department?: CompanyContactDepartment | null
   /** The saved person's id and values (as typed, trimmed by the database). */
   onSaved: (id: string, values: CompanyContactFormValues) => void
 }) {
@@ -69,7 +89,11 @@ export function CompanyContactFormDialog({
     setForm(
       contact
         ? companyContactFormValuesOf(contact)
-        : { ...EMPTY_COMPANY_CONTACT_FORM, project_ids: [...projectIds] },
+        : {
+            ...EMPTY_COMPANY_CONTACT_FORM,
+            department: department ?? '',
+            project_ids: [...projectIds],
+          },
     )
     setErrors({})
     setFormError(null)
@@ -127,6 +151,16 @@ export function CompanyContactFormDialog({
   const fieldError = (field: keyof CompanyContactFormValues) =>
     errors[field] ? t(errors[field]) : undefined
 
+  // A new person from a section keeps that section's department: no field.
+  const fixedDepartment = !contact && department !== undefined
+  const departmentOptions = [
+    { value: NO_DEPARTMENT, label: t('companyContactDeptNone') },
+    ...COMPANY_CONTACT_DEPARTMENTS.map((key) => ({
+      value: key,
+      label: t(COMPANY_CONTACT_DEPARTMENT_LABEL_KEYS[key]),
+    })),
+  ]
+
   return (
     <Dialog
       open={open}
@@ -135,6 +169,11 @@ export function CompanyContactFormDialog({
         onOpenChange(next)
       }}
       title={contact ? t('companyContactEditTitle') : t('companyContactAdd')}
+      description={
+        fixedDepartment && department
+          ? `${t('companyContactDepartment')}: ${t(COMPANY_CONTACT_DEPARTMENT_LABEL_KEYS[department])}`
+          : undefined
+      }
       size="md"
       footer={
         <>
@@ -173,6 +212,26 @@ export function CompanyContactFormDialog({
             />
           )}
         </Field>
+        {!fixedDepartment && (
+          <Field
+            label={t('companyContactDepartment')}
+            name="department"
+            error={fieldError('department')}
+          >
+            {(control) => (
+              <Select
+                {...control}
+                options={departmentOptions}
+                value={form.department || NO_DEPARTMENT}
+                onValueChange={(value) =>
+                  update({
+                    department: isCompanyContactDepartment(value) ? value : '',
+                  })
+                }
+              />
+            )}
+          </Field>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field
             label={t('companyContactNumber')}

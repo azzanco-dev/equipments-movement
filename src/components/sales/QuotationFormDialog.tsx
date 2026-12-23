@@ -33,6 +33,7 @@ import {
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
 import {
+  COMPANY_CONTACT_DEPARTMENT_LABEL_KEYS,
   companyContactSummary,
   type CompanyContact,
 } from '@/lib/companyContacts'
@@ -508,11 +509,21 @@ export function QuotationFormDialog({
   const loadAttentionOptions = useCallback(
     async (query: string) => {
       const needle = query.trim().toLowerCase()
+      // 0285: the person's department, so two persons are told apart.
+      const departmentOf = (contact: CompanyContact) =>
+        contact.department
+          ? t(COMPANY_CONTACT_DEPARTMENT_LABEL_KEYS[contact.department])
+          : ''
       const options: AsyncSearchSelectOption[] = contacts
         .filter(
           (contact) =>
             !needle ||
-            [contact.name, contact.contact_number ?? '', contact.email ?? '']
+            [
+              contact.name,
+              contact.contact_number ?? '',
+              contact.email ?? '',
+              departmentOf(contact),
+            ]
               .join(' ')
               .toLowerCase()
               .includes(needle),
@@ -522,12 +533,15 @@ export function QuotationFormDialog({
           value: contact.id,
           label: contact.name,
           description: companyContactSummary(contact).join(' · ') || undefined,
+          badge: contact.department
+            ? { label: departmentOf(contact), tone: 'neutral' as const }
+            : undefined,
         }))
       return storedAttentionOption
         ? [storedAttentionOption, ...options]
         : options
     },
-    [contacts, storedAttentionOption],
+    [contacts, storedAttentionOption, t],
   )
   const selectedAttentionOption: AsyncSearchSelectOption | null = !attention
     ? null

@@ -22,6 +22,77 @@ export const COMPANY_CONTACT_EMAIL_MAX = 120
 /** The database's lenient email shape (0175, 0204). */
 export const COMPANY_CONTACT_EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
+/**
+ * «مسؤولو الاقسام» (0285, owner 2026-12-23, «نبغى نضيف بيانات المسؤولين عن
+ * الاقسام: المشاريع, المشتريات, الحسابات»): the department a person is
+ * responsible for, in the order the sections show them. NULL = none
+ * («اخرون»). The database's `company_contacts_department_check` lists the
+ * same three.
+ */
+export const COMPANY_CONTACT_DEPARTMENTS = [
+  'projects',
+  'purchasing',
+  'accounts',
+] as const
+
+export type CompanyContactDepartment =
+  (typeof COMPANY_CONTACT_DEPARTMENTS)[number]
+
+export function isCompanyContactDepartment(
+  value: unknown,
+): value is CompanyContactDepartment {
+  return (
+    typeof value === 'string' &&
+    (COMPANY_CONTACT_DEPARTMENTS as readonly string[]).includes(value)
+  )
+}
+
+/** A section's heading: «مسؤول المشاريع» … */
+export const COMPANY_CONTACT_DEPARTMENT_TITLE_KEYS: Readonly<
+  Record<CompanyContactDepartment, TranslationKey>
+> = {
+  projects: 'companyContactDeptProjectsTitle',
+  purchasing: 'companyContactDeptPurchasingTitle',
+  accounts: 'companyContactDeptAccountsTitle',
+}
+
+/** The short name, in the department field and beside a person: «المشاريع» … */
+export const COMPANY_CONTACT_DEPARTMENT_LABEL_KEYS: Readonly<
+  Record<CompanyContactDepartment, TranslationKey>
+> = {
+  projects: 'companyContactDeptProjects',
+  purchasing: 'companyContactDeptPurchasing',
+  accounts: 'companyContactDeptAccounts',
+}
+
+/** One section of the persons list: a department, or `other` (none). */
+export interface CompanyContactGroup {
+  key: CompanyContactDepartment | 'other'
+  contacts: CompanyContact[]
+}
+
+/**
+ * The persons as the sections show them: the three departments ALWAYS, in
+ * their order (an empty one still shows its heading and its add button),
+ * then «اخرون» (no department, or a value this screen does not know) only
+ * when it holds a person. The order inside a section is the list's own.
+ */
+export function groupCompanyContacts(
+  contacts: readonly CompanyContact[],
+): CompanyContactGroup[] {
+  const groups: CompanyContactGroup[] = COMPANY_CONTACT_DEPARTMENTS.map(
+    (key) => ({ key, contacts: [] }),
+  )
+  const other: CompanyContact[] = []
+  for (const contact of contacts) {
+    const group = groups.find((item) => item.key === contact.department)
+    if (group) group.contacts.push(contact)
+    else other.push(contact)
+  }
+  if (other.length) groups.push({ key: 'other', contacts: other })
+  return groups
+}
+
 export interface CompanyContactProject {
   id: string
   name_ar: string | null
@@ -35,6 +106,8 @@ export interface CompanyContact {
   name: string
   contact_number: string | null
   email: string | null
+  /** 0285: null = no department («اخرون»). */
+  department: CompanyContactDepartment | null
   projects: CompanyContactProject[]
 }
 
@@ -43,6 +116,8 @@ export interface CompanyContactFormValues {
   name: string
   contact_number: string
   email: string
+  /** '' = no department («اخرون»). */
+  department: CompanyContactDepartment | ''
   /** Empty = every project of the company. */
   project_ids: string[]
 }
@@ -51,11 +126,12 @@ export const EMPTY_COMPANY_CONTACT_FORM: CompanyContactFormValues = {
   name: '',
   contact_number: '',
   email: '',
+  department: '',
   project_ids: [],
 }
 
 export const COMPANY_CONTACT_FIELD_ORDER: readonly (keyof CompanyContactFormValues)[] =
-  ['name', 'contact_number', 'email', 'project_ids']
+  ['name', 'department', 'contact_number', 'email', 'project_ids']
 
 export function companyContactFormValuesOf(
   contact: CompanyContact,
@@ -64,6 +140,7 @@ export function companyContactFormValuesOf(
     name: contact.name,
     contact_number: contact.contact_number ?? '',
     email: contact.email ?? '',
+    department: contact.department ?? '',
     project_ids: contact.projects.map((project) => project.id),
   }
 }
@@ -86,6 +163,8 @@ export function companyContactFormErrors(
       !COMPANY_CONTACT_EMAIL_PATTERN.test(email))
   )
     errors.email = 'companyContactEmailInvalid'
+  if (values.department && !isCompanyContactDepartment(values.department))
+    errors.department = 'companyContactErrDepartment'
   return errors
 }
 
@@ -96,6 +175,7 @@ const FIELD_TOKENS: Readonly<
   invalid_name: ['name', 'companyContactNameRequired'],
   invalid_contact_number: ['contact_number', 'companyContactNumberTooLong'],
   invalid_email: ['email', 'companyContactEmailInvalid'],
+  invalid_department: ['department', 'companyContactErrDepartment'],
   invalid_project: ['project_ids', 'companyContactErrProject'],
 }
 
