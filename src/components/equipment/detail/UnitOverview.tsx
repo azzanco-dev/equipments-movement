@@ -334,7 +334,18 @@ function Usage({ data }: { data: UnitActivity }) {
                   ? t('eqUnitInProjects')
                   : t(INQUIRY_STATE_LABEL[key])}
               </span>
-              <span className="font-semibold tabular-nums">{counts[key]}</span>
+              {/* Owner 2026-12-23, «خل الارقام بالنسبة المئوية»: the share of the
+                  counted days, the same rounding as the ring's figure; the
+                  days themselves stay as the hint. */}
+              <span
+                className="font-semibold tabular-nums"
+                dir="ltr"
+                title={fill(t('eqUnitUsageDays'), { days: counts[key] })}
+              >
+                {counted > 0
+                  ? `${Math.round((counts[key] / counted) * 100)}%`
+                  : '—'}
+              </span>
             </li>
           ))}
         </ul>
