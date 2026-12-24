@@ -171,22 +171,45 @@ export function ReceivablesOverviewTab({
       </section>
 
       <div className="grid gap-3 xl:grid-cols-3">
-        <Card className="space-y-3 xl:col-span-2">
+        <Card className="space-y-2 xl:col-span-2">
           <SectionHeader
             as="h2"
-            title={t('rcvMonthsTitle')}
-            description={t('rcvMonthsDesc')}
-            action={<MonthColumnsLegend />}
+            title={t('rcvByClientTitle')}
+            description={t('rcvByClientDesc')}
+            action={
+              <div className="flex items-center gap-4 text-xs text-muted">
+                <span className="flex items-center gap-1.5">
+                  <span
+                    aria-hidden="true"
+                    className="size-2 rounded-full bg-danger"
+                  />
+                  {t('rcvLateAmount')}
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span
+                    aria-hidden="true"
+                    className="size-2 rounded-full bg-info"
+                  />
+                  {t('rcvLegendNotLate')}
+                </span>
+              </div>
+            }
           />
-          {months.status === 'failed' ? (
+          {clients.status === 'failed' ? (
             <ErrorState
-              description={t('rcvMonthsLoadError')}
-              onRetry={months.reload}
+              description={t('rcvClientsLoadError')}
+              onRetry={clients.reload}
             />
-          ) : !months.data ? (
-            <Skeleton className="h-[240px] w-full" />
+          ) : !clients.data ? (
+            <div className="space-y-2" aria-busy="true">
+              {[0, 1, 2, 3].map((index) => (
+                <Skeleton key={index} className="h-14 w-full" />
+              ))}
+            </div>
+          ) : clients.data.length === 0 ? (
+            <EmptyState title={t('rcvNoOpenAccounts')} className="p-6" />
           ) : (
-            <ReceivableMonthColumns columns={monthColumns(months.data)} />
+            <ReceivableClientsBreakdown clients={clients.data} />
           )}
         </Card>
 
@@ -264,45 +287,22 @@ export function ReceivablesOverviewTab({
         </Card>
       </div>
 
-      <Card className="space-y-2">
+      <Card className="space-y-3">
         <SectionHeader
           as="h2"
-          title={t('rcvByClientTitle')}
-          description={t('rcvByClientDesc')}
-          action={
-            <div className="flex items-center gap-4 text-xs text-muted">
-              <span className="flex items-center gap-1.5">
-                <span
-                  aria-hidden="true"
-                  className="size-2 rounded-full bg-danger"
-                />
-                {t('rcvLateAmount')}
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span
-                  aria-hidden="true"
-                  className="size-2 rounded-full bg-info"
-                />
-                {t('rcvLegendNotLate')}
-              </span>
-            </div>
-          }
+          title={t('rcvMonthsTitle')}
+          description={t('rcvMonthsDesc')}
+          action={<MonthColumnsLegend />}
         />
-        {clients.status === 'failed' ? (
+        {months.status === 'failed' ? (
           <ErrorState
-            description={t('rcvClientsLoadError')}
-            onRetry={clients.reload}
+            description={t('rcvMonthsLoadError')}
+            onRetry={months.reload}
           />
-        ) : !clients.data ? (
-          <div className="space-y-2" aria-busy="true">
-            {[0, 1, 2, 3].map((index) => (
-              <Skeleton key={index} className="h-14 w-full" />
-            ))}
-          </div>
-        ) : clients.data.length === 0 ? (
-          <EmptyState title={t('rcvNoOpenAccounts')} className="p-6" />
+        ) : !months.data ? (
+          <Skeleton className="h-[240px] w-full" />
         ) : (
-          <ReceivableClientsBreakdown clients={clients.data} />
+          <ReceivableMonthColumns columns={monthColumns(months.data)} />
         )}
       </Card>
     </div>
