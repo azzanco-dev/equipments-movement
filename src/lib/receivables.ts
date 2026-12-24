@@ -1212,9 +1212,10 @@ export const AGE_YEAR_KEYS: CountWordKeys = {
  * An age or a lateness in words (owner 2026-12-24, «الفواتير القديمة مرة
  * ماينفع تكون بالايام, خليها بالاشهر والسنوات حتى»): under 60 days in days
  * («45 يوم»); from 60 days to under a year in whole months of 30 days
- * («شهرين», «7 اشهر», at most 11); from 365 days in years of 365 days and
- * the months left («سنة», «3 سنوات و4 اشهر», «سنة وشهرين»). Only the words:
- * sorting, the age bands and «متاخرة» keep the real days.
+ * («شهرين», «7 اشهر», at most 11); from 365 days in WHOLE years of 365
+ * days alone, rounded down (2026-12-24, «في المديونيات مش مهم الاشهر اذا
+ * كان سنة وفوق»: «سنة», «سنتين», «3 سنوات»; 1 year and 11 months is «سنة»).
+ * Only the words: sorting, the age bands and «متاخرة» keep the real days.
  */
 export function ageWords(
   days: number,
@@ -1225,13 +1226,7 @@ export function ageWords(
     return t('rcvAgeDaysValue').replace('{days}', String(whole))
   if (whole < AGE_YEARS_FROM)
     return countWords(Math.min(11, Math.floor(whole / 30)), AGE_MONTH_KEYS, t)
-  const years = Math.floor(whole / AGE_YEARS_FROM)
-  const months = Math.min(11, Math.floor((whole - years * AGE_YEARS_FROM) / 30))
-  const yearText = countWords(years, AGE_YEAR_KEYS, t)
-  if (months === 0) return yearText
-  return t('rcvAgeYearsMonths')
-    .replace('{years}', yearText)
-    .replace('{months}', countWords(months, AGE_MONTH_KEYS, t))
+  return countWords(Math.floor(whole / AGE_YEARS_FROM), AGE_YEAR_KEYS, t)
 }
 
 // --- «المسدد هذا الشهر» (owner 2026-12-24) -----------------------------------

@@ -36,7 +36,7 @@ function ar(key) {
   return match[1]
 }
 
-test('ageWords: days under 60, months to a year, then years and months', () => {
+test('ageWords: days under 60, months to a year, then whole years alone', () => {
   const words = (days) => lib.ageWords(days, ar)
   assert.equal(words(0), '0 يوم')
   assert.equal(words(45), '45 يوم')
@@ -46,14 +46,23 @@ test('ageWords: days under 60, months to a year, then years and months', () => {
   assert.equal(words(330), '11 شهر')
   assert.equal(words(364), '11 شهر')
   assert.equal(words(365), 'سنة')
-  assert.equal(words(430), 'سنة وشهرين')
+  // From a year up the years alone, rounded down (2026-12-24, «في
+  // المديونيات مش مهم الاشهر اذا كان سنة وفوق»).
+  assert.equal(words(430), 'سنة')
+  assert.equal(words(729), 'سنة')
   assert.equal(words(730), 'سنتين')
-  assert.equal(words(365 * 3 + 125), '3 سنوات و4 اشهر')
-  assert.equal(words(365 * 11 + 31), '11 سنة وشهر')
+  assert.equal(words(365 * 3 + 125), '3 سنوات')
+  assert.equal(words(365 * 10 + 364), '10 سنوات')
+  assert.equal(words(365 * 11 + 31), '11 سنة')
+  assert.equal(words(365 * 25), '25 سنة')
+  for (const days of [365, 500, 800, 365 * 4 + 200, 365 * 11 + 31])
+    assert.doesNotMatch(words(days), /شهر|اشهر| و/)
   assert.equal(lib.AGE_DAYS_UNTIL, 60)
   assert.equal(lib.AGE_YEARS_FROM, 365)
-  for (const key of ['rcvAgeMonthOne', 'rcvAgeMonthTwo', 'rcvAgeMonthFew', 'rcvAgeMonthMany', 'rcvAgeYearOne', 'rcvAgeYearTwo', 'rcvAgeYearFew', 'rcvAgeYearMany', 'rcvAgeYearsMonths'])
+  for (const key of ['rcvAgeMonthOne', 'rcvAgeMonthTwo', 'rcvAgeMonthFew', 'rcvAgeMonthMany', 'rcvAgeYearOne', 'rcvAgeYearTwo', 'rcvAgeYearFew', 'rcvAgeYearMany'])
     assert.doesNotMatch(ar(key), /[أإآ]/)
+  // The years-and-months joiner is gone.
+  assert.doesNotMatch(TRANSLATIONS, /rcvAgeYearsMonths/)
 })
 
 test('every age on the receivables screens goes through ageWords; sorting keeps the days', () => {
