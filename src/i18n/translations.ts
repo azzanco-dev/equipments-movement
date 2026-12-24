@@ -9019,12 +9019,12 @@ export const translations = {
     supplierPoErrorNotApproved: 'The order is not approved.',
     supplierPoUnitsLoadError: 'The project equipment could not be loaded.',
     supplierPoErrorPickOneUnit: 'Select at least one unit.',
-    supplierPoDeleteDescNumbered: 'The order will be deleted. This cannot be undone. Its number will not be used for another order.',
     supplierPoErrorNumberIssued: 'An order with an issued PO number cannot be deleted while it holds units or supplier invoices. Remove its units first.',
     supplierPoDelete: 'Delete order',
     supplierPoDeleteTitle: 'Delete purchase order',
     supplierPoDeleteDesc: 'The order and its units ({count}) will be deleted. This cannot be undone. The units go back to No PO.',
     supplierPoDeleteDescEmpty: 'The order will be deleted. This cannot be undone.',
+    supplierPoDeleteDescNumbered: 'The order will be deleted. This cannot be undone. Its number will not be used for another order.',
     movementEditOnPo: 'The unit, company, project or entry day cannot be changed: this entry is on a purchase order ({numbers}). Remove the unit from the order or delete the order first, then edit the movement.',
     movementDeleteOnPo: 'This entry cannot be deleted: it is on a purchase order ({numbers}). Remove the unit from the order or delete the order first.',
     // Owner 2026-12-10: the warning before saving a movement that has a PO.
