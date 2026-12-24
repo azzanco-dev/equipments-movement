@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useCallback, useMemo, useState } from 'react'
 import {
   Building2,
   CheckCircle2,
@@ -80,6 +79,7 @@ import {
   LATE_INVOICE_COUNT_KEYS,
   OPEN_INVOICE_COUNT_KEYS,
   PAID_INVOICE_COUNT_KEYS,
+  PROJECT_COUNT_KEYS,
   projectOfSegment,
   RECEIVABLE_ACCOUNT_CHIPS,
   RECEIVABLE_ACCOUNT_SORTS,
@@ -91,6 +91,7 @@ import {
   type ReceivableAccountChip,
   type ReceivableAccountSort,
   type ReceivableAllocationRow,
+  type ReceivableClientRow,
   type ReceivableEventRow,
   type ReceivableItemRow,
   type ReceivableProjectRow,
@@ -99,6 +100,7 @@ import {
 import {
   fetchReceivableAccountItems,
   fetchReceivableAllocations,
+  fetchReceivableClient,
   fetchReceivableEvents,
   fetchReceivableProject,
   fetchReceivableProjects,
@@ -134,15 +136,20 @@ export interface ReceivableAccountScreenProps {
 }
 
 /**
- * The client + project page of «مديونيات العملاء»
- * (/receivables/<company>/<project | none>, the Figma frame `570:29642`): the
- * header card with the client, the project, «عليه متاخر» and four figures;
- * «بيانات الحساب», «اعمار المتبقي» and «سجل الحساب»; the invoices as wide cards
- * with their payment lines, the chips المفتوحة / متاخرة / مسددة / الكل (the
- * paid ones folded under «المفتوحة») and the sort. The writes by key:
- * «تسجيل سداد» and «تسديد» on an open card and «الغاء» on a payment line
- * (`receivables.payments`); «رصيد افتتاحي» and a typed invoice's «تعديل» /
- * «حذف» (`receivables.manage`).
+ * The company page of «مديونيات العملاء» since 2026-12-24 (owner «شفت
+ * الكروت الي مسويها انا ابغاها على مستوى الشركات … الصفحة الي تفتح تكون
+ * صفحة الشركة»): /receivables/<company> and /receivables/<company>/<project
+ * | none>. On top the company card: the company, «عليه متاخر», its four
+ * figures and its projects, each a link with its remaining (the open one
+ * marked). Under it the chosen project (the URL's, else the one with the
+ * largest remaining), as the client + project page was (the Figma frame
+ * `570:29642`): its header with its figures and actions, «بيانات الحساب»,
+ * «اعمار المتبقي» and «سجل الحساب»; the invoices as wide cards with their
+ * payment lines, the chips المفتوحة / متاخرة / مسددة / الكل (the paid ones
+ * folded under «المفتوحة») and the sort. An old client + project link lands
+ * here at that project. The writes by key: «تسجيل سداد» and «تسديد» on an
+ * open card and «الغاء» on a payment line (`receivables.payments`); «رصيد
+ * افتتاحي» and a typed invoice's «تعديل» / «حذف» (`receivables.manage`).
  */
 export function ReceivableAccountScreen({
   companyId,
@@ -150,7 +157,6 @@ export function ReceivableAccountScreen({
   onBack,
 }: ReceivableAccountScreenProps) {
   const { t } = useI18n()
-  const project = projectOfSegment(projectSegment)
   // Owner 2026-12-23, «ونسيت زر الرجوع كنك؟»: the shared trail on every
   // state of the page (loading, failed, not found, the account): back +
   // «مديونيات العملاء › <client · project>» from 768 px, one back line on a
@@ -158,41 +164,181 @@ export function ReceivableAccountScreen({
   return (
     <div className="space-y-3">
       <PageTrailBar onBack={onBack} fallbackLabel={t('receivables')} />
-      {project === undefined ? (
-        <ReceivableTopProject companyId={companyId} />
-      ) : (
-        // The successes show their Toasts through this provider; no shell
-        // provides one.
-        <ToastProvider>
-          <ReceivableAccount companyId={companyId} projectId={project} />
-        </ToastProvider>
-      )}
+      {/* The successes show their Toasts through this provider; no shell
+          provides one. */}
+      <ToastProvider>
+        <ReceivableCompany
+          companyId={companyId}
+          project={projectOfSegment(projectSegment)}
+        />
+      </ToastProvider>
     </div>
   )
 }
 
-/** /receivables/<company>: opens the client's line with the largest
- *  remaining (the board and the clients' rows link here). */
-function ReceivableTopProject({ companyId }: { companyId: string }) {
+/** The company card and, under it, its chosen project. */
+function ReceivableCompany({
+  companyId,
+  project,
+}: {
+  companyId: string
+  /** The URL's project: an id, null for «بدون مشروع», undefined for none. */
+  project: string | null | undefined
+}) {
   const { t } = useI18n()
-  const router = useRouter()
+  // A write on the project moves the company's figures too.
+  const [version, setVersion] = useState(0)
   const loader = useCallback(
-    (signal: AbortSignal) => fetchReceivableProjects([companyId], signal),
+    async (signal: AbortSignal) => {
+      const [client, lines] = await Promise.all([
+        fetchReceivableClient(companyId, signal),
+        fetchReceivableProjects([companyId], signal),
+      ])
+      return { client, lines }
+    },
     [companyId],
   )
-  const load = useLoad(loader)
-  const first = load.data?.[0]
-  useEffect(() => {
-    if (first)
-      router.replace(receivableAccountPath(first.company_id, first.project_id))
-  }, [first, router])
+  const load = useLoad(loader, version)
 
-  if (load.status === 'failed')
+  if (load.status === 'failed' && !load.data)
     return (
       <ErrorState description={t('rcvAccountLoadError')} onRetry={load.reload} />
     )
-  if (load.data && !first) return <AccountNotFound />
-  return <AccountSkeleton />
+  if (!load.data) return <AccountSkeleton />
+  const { client, lines } = load.data
+  if (!client || lines.length === 0) return <AccountNotFound />
+  // The largest remaining first (the reader's order).
+  const chosen = project === undefined ? lines[0].project_id : project
+  return (
+    <div className="space-y-4">
+      <CompanyCard client={client} lines={lines} chosen={chosen} />
+      <ReceivableAccount
+        key={chosen ?? 'none'}
+        companyId={companyId}
+        projectId={chosen}
+        onChanged={() => setVersion((current) => current + 1)}
+      />
+    </div>
+  )
+}
+
+/** The company with its figures and its projects, each a link to it. */
+export function CompanyCard({
+  client,
+  lines,
+  chosen,
+}: {
+  client: ReceivableClientRow
+  lines: readonly ReceivableProjectRow[]
+  chosen: string | null
+}) {
+  const { t, lang } = useI18n()
+  const overdue = amountOf(client.overdue)
+  return (
+    <Card className="space-y-4 p-4">
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <Building2 size={18} aria-hidden="true" className="text-muted" />
+          <h1 className="text-xl font-bold">{clientName(lang, client)}</h1>
+          {overdue > 0 && (
+            <Badge size="sm" tone="danger">
+              {t('rcvHasOverdue')}
+            </Badge>
+          )}
+        </div>
+        <p className="text-xs text-muted">
+          {[
+            lines.length > 0
+              ? countWords(lines.length, PROJECT_COUNT_KEYS, t)
+              : null,
+            client.oldest_open_age !== null
+              ? t('rcvOldestAge').replace(
+                  '{age}',
+                  ageWords(client.oldest_open_age, t),
+                )
+              : null,
+            client.last_paid_on
+              ? t('rcvLastPaidOn').replace(
+                  '{date}',
+                  formatDate(client.last_paid_on),
+                )
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </p>
+      </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard
+          label={t('rcvInvoicesTotal')}
+          value={<Price value={client.total} />}
+          hint={countWords(client.invoices, INVOICE_COUNT_KEYS, t)}
+        />
+        <StatCard label={t('rcvPaid')} value={<Price value={client.paid} />} />
+        <StatCard
+          label={t('rcvRemaining')}
+          value={<Price value={client.remaining} />}
+          hint={countWords(client.open_items, OPEN_INVOICE_COUNT_KEYS, t)}
+        />
+        <StatCard
+          label={t('rcvOverdue')}
+          tone={overdue > 0 ? 'danger' : 'neutral'}
+          value={<Price value={overdue} />}
+          hint={
+            client.late_items > 0
+              ? countWords(client.late_items, LATE_INVOICE_COUNT_KEYS, t)
+              : t('rcvNothingLate')
+          }
+        />
+      </div>
+      <nav aria-label={t('rcvCompanyProjects')} className="space-y-2">
+        <h2 className="text-sm font-semibold">{t('rcvCompanyProjects')}</h2>
+        <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          {lines.map((line) => {
+            const current = line.project_id === chosen
+            const late = amountOf(line.overdue) > 0
+            return (
+              <li key={line.project_id ?? 'none'}>
+                <AppLink
+                  href={receivableAccountPath(line.company_id, line.project_id)}
+                  aria-current={current ? 'page' : undefined}
+                  className={cn(
+                    'flex items-center justify-between gap-3 rounded-lg border px-3 py-2 hover:bg-surface-hover',
+                    current ? 'border-fg bg-surface' : 'bg-bg',
+                  )}
+                >
+                  <span className="min-w-0">
+                    <span
+                      className={cn(
+                        'block truncate-safe text-[13px]',
+                        current ? 'font-bold' : 'font-medium',
+                      )}
+                    >
+                      {projectName(lang, t, line)}
+                    </span>
+                    <span className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                      {line.open_items > 0
+                        ? countWords(line.open_items, OPEN_INVOICE_COUNT_KEYS, t)
+                        : t('rcvStatusPaid')}
+                      {late && (
+                        <Badge size="sm" tone="danger">
+                          {t('rcvHasOverdue')}
+                        </Badge>
+                      )}
+                    </span>
+                  </span>
+                  <Price
+                    value={line.remaining}
+                    className="shrink-0 text-[13px] font-semibold"
+                  />
+                </AppLink>
+              </li>
+            )
+          })}
+        </ul>
+      </nav>
+    </Card>
+  )
 }
 
 function AccountNotFound() {
@@ -232,9 +378,12 @@ function AccountSkeleton() {
 function ReceivableAccount({
   companyId,
   projectId,
+  onChanged,
 }: {
   companyId: string
   projectId: string | null
+  /** A write is done: the company card reads again. */
+  onChanged: () => void
 }) {
   const { t, lang } = useI18n()
   const toast = useToast()
@@ -271,6 +420,7 @@ function ReceivableAccount({
   const done = (message: TranslationKey) => {
     setDialog(null)
     load.reload()
+    onChanged()
     toast({
       title: t(message),
       tone: message.endsWith('FileFailed') ? 'warning' : 'success',
@@ -447,21 +597,20 @@ export function ReceivableAccountView({
     <div className="space-y-4">
       <Card className="space-y-4 p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-bold">{client}</h1>
-            {overdue > 0 && (
-              <Badge size="sm" tone="danger">
-                {t('rcvHasOverdue')}
-              </Badge>
-            )}
-          </div>
-          <p className="flex items-center gap-2 text-base font-semibold">
-            <FolderKanban size={16} aria-hidden="true" className="text-muted" />
+        {/* The company is the page's h1 (its card above); this card is
+            the chosen project. */}
+        <div className="flex flex-wrap items-center gap-2">
+          <FolderKanban size={16} aria-hidden="true" className="text-muted" />
+          <h2 className="text-base font-bold">
             {line.project_id === null
               ? t('rcvNoProject')
               : t('rcvProjectNamed').replace('{project}', project ?? '')}
-          </p>
+          </h2>
+          {overdue > 0 && (
+            <Badge size="sm" tone="danger">
+              {t('rcvHasOverdue')}
+            </Badge>
+          )}
         </div>
         {onAction && (
           <div className="flex flex-wrap gap-2">

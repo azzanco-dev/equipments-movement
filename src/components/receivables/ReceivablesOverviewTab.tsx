@@ -24,17 +24,17 @@ import {
   RECEIVABLE_AGE_BAND_LABEL,
   RECEIVABLE_AGE_BANDS,
   receivableOldestClientsHref,
-  type ReceivableProjectRow,
+  type ReceivableClientRow,
   type ReceivablesBoard,
 } from '@/lib/receivables'
 import {
   fetchReceivableClientsWithRemaining,
   fetchReceivableMonthColumns,
-  fetchReceivableOldestAccounts,
+  fetchReceivableOldestClients,
 } from '@/lib/receivablesData'
 import {
   MonthColumnsLegend,
-  ReceivableAccountCard,
+  ReceivableCompanyCard,
   ReceivableClientsBreakdown,
   ReceivableMonthColumns,
 } from './overviewParts'
@@ -50,7 +50,7 @@ export const OLDEST_ACCOUNTS = 6
  * «نظرة عامة» of «مديونيات العملاء» (owner 2026-12-23, «نظرة عامة بدال
  * لوحة», built on the local site without a Figma step), from top to bottom:
  * the three figure cards (`ReceivableFigureCards`, shared with «العملاء»); «اقدم المديونيات», six cards
- * of client + project accounts (the installments' contract card) the
+ * of companies (since 2026-12-24; the installments' contract card) the
  * oldest open invoice first, with «عرض الكل» to «العملاء» sorted by it; the
  * invoices by month (0279) beside the ages of the remaining; and every
  * client with a remaining, each opening to his projects. Each part reads on
@@ -65,7 +65,7 @@ export function ReceivablesOverviewTab({
   board: ReceivablesBoard
   version: number
   canPay: boolean
-  onPay: (line: ReceivableProjectRow) => void
+  onPay: (client: ReceivableClientRow) => void
 }) {
   const { t, dir } = useI18n()
   const total = amountOf(board.total)
@@ -75,7 +75,7 @@ export function ReceivablesOverviewTab({
   const oldest = useLoad(
     useCallback(
       (signal: AbortSignal) =>
-        fetchReceivableOldestAccounts(OLDEST_ACCOUNTS, signal),
+        fetchReceivableOldestClients(OLDEST_ACCOUNTS, signal),
       [],
     ),
     version,
@@ -150,12 +150,12 @@ export function ReceivablesOverviewTab({
           </Card>
         ) : (
           <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {oldest.data.map((line) => (
-              <ReceivableAccountCard
-                key={`${line.company_id}-${line.project_id ?? 'none'}`}
-                line={line}
+            {oldest.data.map((client) => (
+              <ReceivableCompanyCard
+                key={client.company_id}
+                client={client}
                 canPay={canPay}
-                onPay={() => onPay(line)}
+                onPay={() => onPay(client)}
               />
             ))}
           </div>

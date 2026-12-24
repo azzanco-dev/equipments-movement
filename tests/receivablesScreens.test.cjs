@@ -576,8 +576,9 @@ test('«نظرة عامة»: the month columns, the links, the oldest cards, the
   // sorted in the database, a client without an open item last.
   const data = read('src', 'lib', 'receivablesData.ts')
   assert.match(data, /rpc\('receivable_month_columns'\)/)
-  const oldestRead = data.slice(data.indexOf('export async function fetchReceivableOldestAccounts'))
-  assert.match(oldestRead, /\.gt\('open_items', 0\)\s*\.order\('oldest_open_age', \{ ascending: false, nullsFirst: false \}\)/)
+  // Since 2026-12-24 one card per company («ابغاها على مستوى الشركات»).
+  const oldestRead = data.slice(data.indexOf('export async function fetchReceivableOldestClients'))
+  assert.match(oldestRead, /\.from\('receivable_client_list'\)\s*\.select\(CLIENT_SELECT\)\s*\.gt\('open_items', 0\)\s*\.order\('oldest_open_age', \{ ascending: false, nullsFirst: false \}\)/)
   assert.match(oldestRead, /\.limit\(limit\)/)
   assert.match(data, /\.gt\('remaining', 0\)[\s\S]*?\.limit\(OVERVIEW_CLIENTS_LIMIT\)/)
   assert.match(data, /\.order\(query\.sort, \{ ascending, nullsFirst: false \}\)\s*\.order\('company_id'/)
@@ -598,7 +599,7 @@ test('«نظرة عامة»: the month columns, the links, the oldest cards, the
   // «تسديد» of a card opens the page's payment on that account.
   const screen = read('src', 'screens', 'receivables', 'ReceivablesScreen.tsx')
   assert.match(screen, /setPayFor\(line\)/)
-  assert.match(screen, /projectId: payFor\.project_id/)
+  assert.match(screen, /startClient=\{\s*payFor/)
   // The receivables pages sit on the white page, as the installments.
   const layout = read('src', 'components', 'Layout.tsx')
   assert.match(layout, /activePage\.startsWith\('installments'\) \|\|\s*activePage\.startsWith\('receivables'\)/)
@@ -881,11 +882,11 @@ test('the client + project page: the shared trail and the ONE back rule', () => 
   const screen = read('src', 'screens', 'receivables', 'ReceivableAccountScreen.tsx')
   const outer = screen.slice(
     screen.indexOf('export function ReceivableAccountScreen('),
-    screen.indexOf('function ReceivableTopProject('),
+    screen.indexOf('function ReceivableCompany('),
   )
   assert.match(outer, /onBack: \(\) => void|onBack,/)
-  // Above every state, the redirect of /receivables/<company> included.
-  assert.ok(outer.indexOf('<PageTrailBar onBack={onBack} fallbackLabel={t(\'receivables\')} />') < outer.indexOf('<ReceivableTopProject'))
+  // Above every state of the company page.
+  assert.ok(outer.indexOf('<PageTrailBar onBack={onBack} fallbackLabel={t(\'receivables\')} />') < outer.indexOf('<ReceivableCompany'))
   assert.ok(!/BackButton/.test(screen))
   // The record's crumb is the tab title.
   assert.match(screen, /useTabTitle\(client && project \? `\$\{client\} · \$\{project\}` : null\)/)

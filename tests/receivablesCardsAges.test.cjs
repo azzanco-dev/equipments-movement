@@ -59,7 +59,7 @@ test('ageWords: days under 60, months to a year, then years and months', () => {
 test('every age on the receivables screens goes through ageWords; sorting keeps the days', () => {
   for (const [file, pattern] of [
     [['src', 'components', 'receivables', 'ReceivableFigureCards.tsx'], /ageWords\(board\.oldest_late_age, t\)/],
-    [['src', 'components', 'receivables', 'overviewParts.tsx'], /ageWords\(line\.oldest_open_age, t\)/],
+    [['src', 'components', 'receivables', 'overviewParts.tsx'], /ageWords\(client\.oldest_open_age, t\)/],
     [['src', 'components', 'receivables', 'ReceivablesClientsTab.tsx'], /ageWords\(project\.oldest_open_age, t\)/],
     [['src', 'components', 'receivables', 'ReceivablesInvoicesTab.tsx'], /ageWords\(row\.age_days, t\)/],
     [['src', 'screens', 'receivables', 'ReceivableAccountScreen.tsx'], /ageWords\(item\.age_days, t\)/],
@@ -145,4 +145,49 @@ test('the tabs: «نظرة عامة», «العملاء», «الفواتير»,
     assert.doesNotMatch(tab, /<FigureCard\b/)
   }
   assert.ok(clients.indexOf('<ReceivableFigureCards') < clients.indexOf('<DataListToolbar'))
+})
+
+test('the company level: one card per company, the company page with its projects (owner 2026-12-24)', () => {
+  // «شفت الكروت الي مسويها انا ابغاها على مستوى الشركات».
+  const data = read('src', 'lib', 'receivablesData.ts')
+  assert.doesNotMatch(data, /fetchReceivableOldestAccounts/)
+  const oldest = data.slice(data.indexOf('export async function fetchReceivableOldestClients'))
+  assert.match(oldest.slice(0, oldest.indexOf('\n}\n')), /\.from\('receivable_client_list'\)[\s\S]*\.gt\('open_items', 0\)[\s\S]*\.order\('oldest_open_age', \{ ascending: false, nullsFirst: false \}\)[\s\S]*\.limit\(limit\)/)
+  const one = data.slice(data.indexOf('export async function fetchReceivableClient('))
+  assert.match(one.slice(0, one.indexOf('\n}\n')), /\.from\('receivable_client_list'\)[\s\S]*\.eq\('company_id', companyId\)[\s\S]*maybeSingle\(\)/)
+
+  const overview = read('src', 'components', 'receivables', 'ReceivablesOverviewTab.tsx')
+  assert.match(overview, /fetchReceivableOldestClients\(OLDEST_ACCOUNTS, signal\)/)
+  assert.match(overview, /<ReceivableCompanyCard\s+key=\{client\.company_id\}/)
+  const parts = read('src', 'components', 'receivables', 'overviewParts.tsx')
+  assert.doesNotMatch(parts, /ReceivableAccountCard/)
+  const card = parts.slice(parts.indexOf('export function ReceivableCompanyCard('))
+  // The card opens the company page, not a project.
+  assert.match(card, /const href = receivableAccountPath\(client\.company_id\)/)
+  assert.match(card, /ageWords\(client\.oldest_open_age, t\)/)
+  // «تسديد» of a card starts the payment on that company, its line picked
+  // in the dialog.
+  const screen = read('src', 'screens', 'receivables', 'ReceivablesScreen.tsx')
+  assert.match(screen, /startClient=\{\s*payFor\s*\? \{ value: payFor\.company_id, label: clientName\(lang, payFor\) \}/)
+  const dialog = read('src', 'components', 'receivables', 'ReceivablePaymentDialog.tsx')
+  assert.match(dialog, /else if \(startClient\) void loadAccounts\(startClient\.value\)/)
+
+  // The company page: the company card over the chosen project; the URL's
+  // project, else the largest remaining; a write reads the company again.
+  const page = read('src', 'screens', 'receivables', 'ReceivableAccountScreen.tsx')
+  assert.doesNotMatch(page, /ReceivableTopProject|router\.replace/)
+  assert.match(page, /fetchReceivableClient\(companyId, signal\),\s*fetchReceivableProjects\(\[companyId\], signal\)/)
+  assert.match(page, /const chosen = project === undefined \? lines\[0\]\.project_id : project/)
+  assert.match(page, /<CompanyCard client=\{client\} lines=\{lines\} chosen=\{chosen\} \/>\s*<ReceivableAccount\s+key=\{chosen \?\? 'none'\}/)
+  assert.match(page, /onChanged=\{\(\) => setVersion\(\(current\) => current \+ 1\)\}/)
+  assert.match(page, /load\.reload\(\)\s*onChanged\(\)/)
+  // Each project is a real link, the open one marked.
+  const company = page.slice(page.indexOf('export function CompanyCard('))
+  assert.match(company, /<AppLink\s+href=\{receivableAccountPath\(line\.company_id, line\.project_id\)\}\s+aria-current=\{current \? 'page' : undefined\}/)
+  // One h1 (the company); the project's card is an h2.
+  assert.equal((page.match(/<h1\b/g) ?? []).length, 1)
+  // Everything of the project page stays: the person, the balance, the
+  // payments, the statement.
+  for (const part of ['<ReceivableAccountsPerson', '<ReceivableBalanceDialog', '<ReceivablePaymentDialog', '<ReceivableStatementDialog', '<ReceivableVoidDialog'])
+    assert.ok(page.includes(part), part)
 })

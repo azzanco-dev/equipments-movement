@@ -117,6 +117,7 @@ export function ReceivablePaymentDialog({
   open,
   onOpenChange,
   fixed,
+  startClient = null,
   preselect,
   paymentId = null,
   onSaved,
@@ -125,6 +126,9 @@ export function ReceivablePaymentDialog({
   onOpenChange: (open: boolean) => void
   /** The client + project of the page it opens from. */
   fixed?: { client: NamedPick; projectId: string | null; projectLabel: string } | null
+  /** The company of the card it opens from («تسديد» on a company card,
+   *  2026-12-24): picked at first, his line still chosen in the dialog. */
+  startClient?: NamedPick
   /** An item to pay («تسديد» on its card): the only one picked at first. */
   preselect?: string | null
   /** «تعديل السداد»: the posted payment to change. */
@@ -270,7 +274,7 @@ export function ReceivablePaymentDialog({
   useEffect(() => {
     if (!open) return
     ticket.current += 1
-    setClient(fixed?.client ?? null)
+    setClient(fixed?.client ?? startClient ?? null)
     setAccounts(null)
     setAccount(fixed ? (fixed.projectId ?? NO_PROJECT_LINE) : '')
     setItems(null)
@@ -280,7 +284,7 @@ export function ReceivablePaymentDialog({
     setShareErrors({})
     setValues({
       ...emptyValues(),
-      company_id: fixed?.client?.value ?? '',
+      company_id: fixed?.client?.value ?? startClient?.value ?? '',
       paid_on: saudiDateKey(),
     })
     setFile(null)
@@ -295,6 +299,7 @@ export function ReceivablePaymentDialog({
     if (paymentId) void loadPayment(paymentId)
     else if (fixed?.client)
       void loadItems(fixed.client.value, fixed.projectId, preselect ?? null)
+    else if (startClient) void loadAccounts(startClient.value)
     // The dialog fills once per opening.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])

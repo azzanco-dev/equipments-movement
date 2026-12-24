@@ -222,6 +222,21 @@ export async function fetchReceivableProjects(
   return (data as unknown as ReceivableProjectRow[] | null) ?? []
 }
 
+/** The figures of one client (the company page); null when he has no item. */
+export async function fetchReceivableClient(
+  companyId: string,
+  signal?: AbortSignal,
+): Promise<ReceivableClientRow | null> {
+  let request = supabase
+    .from('receivable_client_list')
+    .select(CLIENT_SELECT)
+    .eq('company_id', companyId)
+  if (signal) request = request.abortSignal(signal)
+  const { data, error } = await request.maybeSingle()
+  if (error) throw error
+  return (data as unknown as ReceivableClientRow | null) ?? null
+}
+
 /** The figures of one client + project line; null when it has no item. */
 export async function fetchReceivableProject(
   companyId: string,
@@ -799,25 +814,25 @@ export async function fetchReceivableStatement(
 
 // --- «نظرة عامة» (owner 2026-12-23) ----------------------------------------
 
-/** The cards of «اقدم المديونيات»: the client + project lines with an open
- *  item, the oldest open item first (then the larger remaining). */
-export async function fetchReceivableOldestAccounts(
+/** The cards of «اقدم المديونيات» since 2026-12-24 (owner «ابغاها على
+ *  مستوى الشركات»): the clients with an open item, the oldest open item
+ *  first (then the larger remaining). */
+export async function fetchReceivableOldestClients(
   limit: number,
   signal?: AbortSignal,
-): Promise<ReceivableProjectRow[]> {
+): Promise<ReceivableClientRow[]> {
   let request = supabase
-    .from('receivable_project_list')
-    .select(PROJECT_SELECT)
+    .from('receivable_client_list')
+    .select(CLIENT_SELECT)
     .gt('open_items', 0)
     .order('oldest_open_age', { ascending: false, nullsFirst: false })
     .order('remaining', { ascending: false })
     .order('company_id', { ascending: true })
-    .order('project_id', { ascending: true, nullsFirst: false })
     .limit(limit)
   if (signal) request = request.abortSignal(signal)
   const { data, error } = await request
   if (error) throw error
-  return (data as unknown as ReceivableProjectRow[] | null) ?? []
+  return (data as unknown as ReceivableClientRow[] | null) ?? []
 }
 
 /** 0279 `receivable_month_columns()`: the chart's thirteen columns. */

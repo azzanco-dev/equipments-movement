@@ -16,7 +16,7 @@ import { ReceivablesClientsTab } from '@/components/receivables/ReceivablesClien
 import { ReceivablesInvoicesTab } from '@/components/receivables/ReceivablesInvoicesTab'
 import { ReceivablesOverviewTab } from '@/components/receivables/ReceivablesOverviewTab'
 import { ReceivablesPaymentsTab } from '@/components/receivables/ReceivablesPaymentsTab'
-import { clientName, projectName } from '@/components/receivables/parts'
+import { clientName } from '@/components/receivables/parts'
 import { useReceivablesUrl } from '@/components/receivables/useReceivablesUrl'
 import {
   Button,
@@ -35,7 +35,7 @@ import type { TranslationKey } from '@/i18n/translations'
 import {
   readReceivablesTab,
   RECEIVABLES_URL_KEYS,
-  type ReceivableProjectRow,
+  type ReceivableClientRow,
   type ReceivablesTab,
 } from '@/lib/receivables'
 import { fetchReceivablesBoard } from '@/lib/receivablesData'
@@ -44,7 +44,7 @@ import { fetchReceivablesBoard } from '@/lib/receivablesData'
  * «مديونيات العملاء» (/receivables, migrations 0276 / 0277; the Figma page
  * `569:20328` the owner approved, built on his word of 2026-12-22): ONE page
  * with four tabs — «نظرة عامة» (the default; «لوحة» until 2026-12-23),
- * «الفواتير», «العملاء», «السدادات» — over the 0277 / 0279 readers, gated on
+ * «العملاء», «الفواتير», «السدادات» (this order since 2026-12-24) — over the 0277 / 0279 readers, gated on
  * `receivables.view`. The tab and each list's search,
  * filters, sort and page live in the URL, so Back restores them.
  */
@@ -72,8 +72,8 @@ function ReceivablesScreenInner() {
   // Bumped after every write: each read of the page runs again.
   const [version, setVersion] = useState(0)
   const [dialog, setDialog] = useState<PageDialog | null>(null)
-  // «تسديد» on a card of «اقدم المديونيات»: the payment of that account.
-  const [payFor, setPayFor] = useState<ReceivableProjectRow | null>(null)
+  // «تسديد» on a card of «اقدم المديونيات»: a payment of that company.
+  const [payFor, setPayFor] = useState<ReceivableClientRow | null>(null)
 
   const saved = (message: TranslationKey) => {
     setDialog(null)
@@ -227,16 +227,9 @@ function ReceivablesScreenInner() {
             setDialog(open ? 'payment' : null)
             if (!open) setPayFor(null)
           }}
-          fixed={
+          startClient={
             payFor
-              ? {
-                  client: {
-                    value: payFor.company_id,
-                    label: clientName(lang, payFor),
-                  },
-                  projectId: payFor.project_id,
-                  projectLabel: projectName(lang, t, payFor),
-                }
+              ? { value: payFor.company_id, label: clientName(lang, payFor) }
               : null
           }
           onSaved={saved}

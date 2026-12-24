@@ -56,54 +56,56 @@ const compact = new Intl.NumberFormat('en-US', {
 })
 
 /**
- * A card of «اقدم المديونيات»: the client with his tile and a badge (late
- * or within the limit), the project with its open invoices beside the ring
- * of the share paid, the box of the oldest open invoice (red when late,
- * with the late part), «فتح الحساب» and «تسديد», and «المتبقي» at the foot.
+ * A card of «اقدم المديونيات», one per COMPANY since 2026-12-24 (owner «شفت
+ * الكروت الي مسويها انا ابغاها على مستوى الشركات»): the company with its
+ * tile and a badge (late or within the limit), its projects and open
+ * invoices beside the ring of the share paid, the box of the age of its
+ * oldest open invoice (red when late, with the late part), «فتح الحساب» to
+ * the company page and «تسديد», and «المتبقي» at the foot.
  */
-export function ReceivableAccountCard({
-  line,
+export function ReceivableCompanyCard({
+  client,
   canPay,
   onPay,
 }: {
-  line: ReceivableProjectRow
+  client: ReceivableClientRow
   canPay: boolean
   onPay: () => void
 }) {
   const { t, lang, dir } = useI18n()
-  const late = amountOf(line.overdue) > 0
+  const late = amountOf(client.overdue) > 0
   const Chevron = dir === 'rtl' ? ChevronLeft : ChevronRight
-  const href = receivableAccountPath(line.company_id, line.project_id)
-  const project = projectName(lang, t, line)
+  const href = receivableAccountPath(client.company_id)
+  const name = clientName(lang, client)
   return (
     <article className="flex min-w-0 flex-col gap-2 rounded-xl border bg-bg p-3 shadow-sm">
       <div className="flex items-center justify-between gap-2">
-        <span className="flex min-w-0 items-center gap-2 text-[11px] text-muted">
-          <FinancierTile tone={clientTone(line.company_id)} size={24} />
-          <span className="truncate" title={clientName(lang, line)}>
-            {clientName(lang, line)}
-          </span>
+        <span className="flex min-w-0 items-center gap-2">
+          <FinancierTile tone={clientTone(client.company_id)} size={24} />
+          <AppLink
+            href={href}
+            className="block truncate-safe text-[13px] font-bold hover:underline"
+            title={name}
+          >
+            {name}
+          </AppLink>
         </span>
         <Badge size="sm" tone={late ? 'danger' : 'info'}>
           {t(late ? 'rcvHasOverdue' : 'rcvWithinLimit')}
         </Badge>
       </div>
       <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <AppLink
-            href={href}
-            className="block truncate-safe text-[13px] font-bold hover:underline"
-            title={project}
-          >
-            {project}
-          </AppLink>
-          <p className="text-[11px] text-muted">
-            {countWords(line.open_items, OPEN_INVOICE_COUNT_KEYS, t)}
+        <div className="min-w-0 space-y-0.5 text-[11px] text-muted">
+          <p>
+            {client.projects > 0
+              ? countWords(client.projects, PROJECT_COUNT_KEYS, t)
+              : t('rcvNoProject')}
           </p>
+          <p>{countWords(client.open_items, OPEN_INVOICE_COUNT_KEYS, t)}</p>
         </div>
         <div className="flex max-w-32 shrink-0 flex-col items-center gap-1">
           <ProgressRing
-            percent={paidPercent(line.paid, line.total)}
+            percent={paidPercent(client.paid, client.total)}
             tone={late ? 'danger' : 'success'}
             size={48}
           />
@@ -122,22 +124,20 @@ export function ReceivableAccountCard({
           <p className="truncate text-[11px] text-muted">
             {t('rcvOldestOpen')}
           </p>
-          <p className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
-            <bdi dir="auto" className="truncate">
-              {line.oldest_open_number ?? t('rcvOpeningBalance')}
-            </bdi>
-            {line.oldest_open_age !== null && (
-              <Badge size="sm" tone={late ? 'danger' : 'neutral'}>
-                {ageWords(line.oldest_open_age, t)}
-              </Badge>
-            )}
-          </p>
+          {client.oldest_open_age !== null && (
+            <p className="text-xs font-medium">
+              {t('rcvAgeWords').replace(
+                '{age}',
+                ageWords(client.oldest_open_age, t),
+              )}
+            </p>
+          )}
         </div>
         {late && (
           <div className="shrink-0 text-end">
             <p className="text-[11px] text-muted">{t('rcvLateAmount')}</p>
             <Price
-              value={line.overdue}
+              value={client.overdue}
               className="text-[13px] font-bold text-danger"
             />
           </div>
@@ -164,7 +164,7 @@ export function ReceivableAccountCard({
       </div>
       <div className="flex items-baseline justify-between gap-2 border-t pt-2">
         <span className="text-[11px] text-muted">{t('rcvRemaining')}</span>
-        <Price value={line.remaining} className="text-[15px] font-bold" />
+        <Price value={client.remaining} className="text-[15px] font-bold" />
       </div>
     </article>
   )
