@@ -96,6 +96,10 @@ export function OwnerFilter({
       summaryLabel={(count) =>
         t('adminHomeOwnerCount').replace('{count}', String(count))
       }
+      // Every card reloads when its owners change, so the ticks wait for
+      // «تم» (owner 2026-12-24, «مفروض مايجلب البيانات لين اسوي تم»); a press
+      // outside or Escape drops them, as on the equipment list.
+      applyOnDone
     />
   )
 }

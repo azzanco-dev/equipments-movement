@@ -30,6 +30,7 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 - Afaqy card (only with `equipment.location.view`): the four figures, the state bar, and tabs «غير متصلة» / «بدون اشارة» (2026-11-10, «اضف البيانات الي كان في الجداول القديمة»), up to 30 rows in a 220 px box.
 - Entries chart: entries and exits always both drawn; period «اخر 30 يوم» / «اخر 12 شهر» (default) / «اخر 5 سنوات» in `?flow=`; owner filter Al-Azani, F and B only (EM-199, 2026-09-29: Takween and «مالك اخر» are never aggregated there), Al-Azani by default.
 - «توزيع المعدات على المشاريع» is last, across the width (2026-11-10, «المسمى مو كويس غيره وخلي الجدول تحت اخر شي»): the twelve largest projects as bars, the rest as «باقي المشاريع ({projects}): {count} معدة».
+- Every owner filter of the home (`OwnerFilter`, `HomeOwnerFilter`, `FleetOwnerFilter`) applies on «تم» (owner 2026-12-24, «مفروض مايجلب البيانات لين اسوي تم», `applyOnDone`): the ticks wait in the open panel, «مسح» empties the ticks only, a press outside or Escape drops them. «الورشة حسب الغرض» reads nothing on an owner change but behaves the same, so every owner filter of the page acts alike.
 
 ## What each figure counts
 
