@@ -218,6 +218,8 @@ test('the client labels the renumbered event and shows old → new', () => {
       .replace(/: \(value: unknown\) => string/, '')
       .replace(/: \(value: string\) => string = /, ' = ')
       .replace(/: \(unit: SupplierPoRateUnit\) => string = /, ' = ')
+      // 0292: the count of the cards a PO return returned.
+      .replace(/: \(count: number\) => string = /, ' = ')
       .replace(/\): string \| null \{/, ') {')
       .replace(/ as string \| null/g, '')
       .replace(/ as SupplierPoRateUnit/g, '')}; return supplierPoEventDetail`,

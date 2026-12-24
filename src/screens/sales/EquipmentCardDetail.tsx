@@ -574,7 +574,12 @@ function CardDetail({
         (hours) => `${formatHours(hours)} ${t('cardMonthHoursUnit')}`,
         (price) => formatSupplierPoPrice(price),
         (po) => t('cardPricingPoApprovedDetail').replace('{po}', po ?? ''),
-        () => t('cardPricingPoReturnedDetail'),
+        (via) =>
+          t(
+            via === 'supplier_po_return'
+              ? 'cardPricingReturnedByPoDetail'
+              : 'cardPricingPoReturnedDetail',
+          ),
         {
           perUnit: (unit) => t(SALE_PER_UNIT_KEYS[unit]),
           endedOn: (day) =>

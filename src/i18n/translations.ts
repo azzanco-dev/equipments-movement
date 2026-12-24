@@ -3304,7 +3304,7 @@ export const translations = {
     supplierPoReturn: 'رجوع للتعديل',
     supplierPoReturnConfirmTitle: 'رجوع امر الشراء للتعديل؟',
     supplierPoReturnConfirmDesc:
-      'يعود الامر مسودة: تعود معداته واسعاره وتاريخ بدايته قابلة للتعديل حتى يعتمد من جديد.',
+      'يعود الامر مسودة: تعود معداته واسعاره وتاريخ بدايته قابلة للتعديل حتى يعتمد من جديد. وتعود اسعار عقود التاجير المعتمدة لمعداته «مسودة» وتحتاج اعتمادا من جديد.',
     supplierPoReturnConfirmButton: 'نعم، ارجعه للتعديل',
     supplierPoReturnNote: 'ملاحظة (اختياري)',
     supplierPoReturnedToast: 'رجع الامر للتعديل',
@@ -3677,7 +3677,11 @@ export const translations = {
     cardPricingEventReturned: 'رجوع الاسعار للتعديل',
     cardPricingPoApprovedDetail: 'واعتمد PO المورد {po}',
     cardPricingPoReturnedDetail: 'وعاد PO المورد مسودة',
+    // 0292: a card returned by the return of its supplier PO.
+    cardPricingReturnedByPoDetail: 'مع رجوع PO المورد للتعديل',
     supplierPoEventApprovalReturned: 'رجوع الاعتماد',
+    // 0292: the rental contract prices a PO return put back to draft.
+    supplierPoEventCardsReturned: 'رجعت اسعار عقود التاجير مسودة: {count}',
     supplierPoApprovedShort: 'PO معتمد',
     // sales-screens — end
     // sales-0185 — start (migration 0185, owner decisions 2026-11-08)
@@ -9019,7 +9023,7 @@ export const translations = {
     supplierPoReturn: 'Return for editing',
     supplierPoReturnConfirmTitle: 'Return this purchase order for editing?',
     supplierPoReturnConfirmDesc:
-      'The order becomes a draft again: its units, prices and start date are editable until it is approved again.',
+      'The order becomes a draft again: its units, prices and start date are editable until it is approved again. The approved prices of the rental contracts of its units go back to draft and need approval again.',
     supplierPoReturnConfirmButton: 'Yes, return it',
     supplierPoReturnNote: 'Note (optional)',
     supplierPoReturnedToast: 'The order was returned for editing',
@@ -9408,7 +9412,11 @@ export const translations = {
     cardPricingEventReturned: 'Prices returned for editing',
     cardPricingPoApprovedDetail: 'and supplier PO {po} was approved',
     cardPricingPoReturnedDetail: 'and the supplier PO went back to draft',
+    // 0292: a card returned by the return of its supplier PO.
+    cardPricingReturnedByPoDetail: 'with the return of the supplier PO for editing',
     supplierPoEventApprovalReturned: 'Approval returned',
+    // 0292: the rental contract prices a PO return put back to draft.
+    supplierPoEventCardsReturned: 'Rental contract prices back to draft: {count}',
     supplierPoApprovedShort: 'PO approved',
     // sales-screens — end
     // sales-0185 — start (migration 0185, owner decisions 2026-11-08)

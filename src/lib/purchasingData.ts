@@ -355,6 +355,8 @@ export function supplierPoEventDetail(
   formatPrice: (value: unknown) => string,
   formatDay: (value: string) => string = (value) => value,
   formatUnit: (unit: SupplierPoRateUnit) => string = (unit) => unit,
+  /** 0292: «رجعت اسعار عقود التاجير مسودة: 2» on a PO return. */
+  formatCardsReturned: (count: number) => string = (count) => String(count),
 ): string | null {
   const payload = event.payload ?? {}
   const code =
@@ -426,10 +428,19 @@ export function supplierPoEventDetail(
         .filter(Boolean)
         .join(' · ')
     // 0174 / 0189: the note of a return to draft, when one was written.
-    case 'approval_returned':
-      return typeof payload.note === 'string' && payload.note.trim()
-        ? payload.note.trim()
-        : null
+    // 0292: and the count of the cards whose pricing it returned, when any
+    // (older events carry none).
+    case 'approval_returned': {
+      const note =
+        typeof payload.note === 'string' && payload.note.trim()
+          ? payload.note.trim()
+          : null
+      const cards =
+        typeof payload.cards_returned === 'number' && payload.cards_returned > 0
+          ? formatCardsReturned(payload.cards_returned)
+          : null
+      return [note, cards].filter(Boolean).join(' · ') || null
+    }
     // 0173: the one-off renumbering, «SPO260046 → PO-2026100046».
     case 'renumbered':
       return typeof payload.old_number === 'string' &&

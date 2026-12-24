@@ -1380,7 +1380,9 @@ export function equipmentCardEventDetail(
   priceText: (price: number) => string = (price) =>
     formatSupplierPoPrice(price),
   poApprovedText?: (po: string | null) => string,
-  poReturnedText?: () => string,
+  /** 0292: `via` is `supplier_po_return` when the return of the supplier PO
+   *  returned the card, else null (the card's own return). */
+  poReturnedText?: (via: string | null) => string,
   text: EquipmentCardEventText = {},
 ): string | null {
   const payload = event.payload ?? {}
@@ -1464,7 +1466,7 @@ export function equipmentCardEventDetail(
       const parts = [
         note,
         payload.supplier_po_returned === true && poReturnedText
-          ? poReturnedText()
+          ? poReturnedText(typeof payload.via === 'string' ? payload.via : null)
           : null,
       ].filter((part): part is string => Boolean(part))
       return parts.length ? parts.join(' · ') : null

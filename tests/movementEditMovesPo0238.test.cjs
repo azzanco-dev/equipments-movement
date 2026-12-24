@@ -191,8 +191,12 @@ test('the file sorts last after 0237, LF only, forward only, ends with its guard
     // 0291: delete_supplier_po replaced whole from 0267; an EMPTY returned PO
     // is deleted although its official number was issued.
     '20261224120000_0291_delete_empty_numbered_po.sql',
+    // 0292: return_supplier_po_approval replaced whole from 0189; a PO
+    // return puts its cards' pricing back to draft (neither function of
+    // this file).
+    '20261224130000_0292_po_return_returns_card_pricing.sql',
   ]
-  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0291 sort after 0238')
+  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0292 sort after 0238')
   assert.ok(!SQL.includes('\r'))
   assert.match(SQL.trimEnd(), /END;\n\$\$;\n\nNOTIFY pgrst, 'reload schema';$/)
   assert.match(CODE, /DO \$\$[\s\S]*RAISE EXCEPTION '0238:/)

@@ -37,6 +37,8 @@ export function SupplierPoEventsTimeline({
             formatSupplierPoPrice(value as number | string | null | undefined),
           formatDate,
           (unit) => t(SUPPLIER_PO_RATE_UNIT_LABEL_KEYS[unit]),
+          (count) =>
+            t('supplierPoEventCardsReturned').replace('{count}', String(count)),
         )
         const actor = event.actor_id ? actorNames.get(event.actor_id) : null
         return (
@@ -50,7 +52,9 @@ export function SupplierPoEventsTimeline({
             </p>
             {detail && (
               <p className="text-sm text-muted">
-                <bdi dir="ltr">{detail}</bdi>
+                {/* 0292: in its own direction (an Arabic note or count
+                    reads right to left, a number or a code left to right). */}
+                <bdi dir="auto">{detail}</bdi>
               </p>
             )}
             <p className="mt-0.5 text-xs text-muted">
