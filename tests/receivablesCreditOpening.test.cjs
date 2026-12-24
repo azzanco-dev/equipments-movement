@@ -58,38 +58,42 @@ test('(1) «اشعار دائن» in the project box too; the card button stays'
   assert.match(PAGE, /\| \{ kind: 'credit'; itemId: string \| null \}/)
 })
 
-test('(2) a press on a company answers at once and starts the page early', () => {
-  // The link stays an AppLink; only a plain click marks and starts.
+test('(2) a press on a company lands on its page at once', () => {
+  // Owner «بس هو ليه مايروح مباشرة ثم يحمل هناك؟»: no server round trip, the
+  // page's own skeleton shows there; opt-in for these links only.
   const link = from(OPENING, 'export const ReceivableAccountLink')
   assert.match(link, /<AppLink\b/)
-  assert.match(link, /if \(event\.defaultPrevented \|\| target \|\| !isPlainLeftClick\(event\)\) return\s+startOpeningAccount\(companyId, href\)/)
-  assert.match(link, /aria-busy=\{busy \|\| undefined\}/)
-  // The press: the mark, the screen's chunk and the company's first read.
-  const start = from(OPENING, 'export function startOpeningAccount(')
-  assert.match(start, /setOpening\(href\)/)
-  assert.match(start, /import\('@\/screens\/receivables\/ReceivableAccountScreen'\)/)
-  assert.match(start, /startCachedLoad\(receivableCompanyKey\(companyId\), \(\) =>\s+loadReceivableCompany\(companyId\),?\s+\)/)
-  assert.match(OPENING, /const GIVE_UP_MS = 20_000/)
+  assert.match(link, /onNavigate=\{\(\) => openReceivableAccount\(companyId, href\)\}/)
+  assert.match(OPENING, /extends Omit<AppLinkProps, 'onNavigate' \| 'keepScroll'>/)
+  const open = from(OPENING, 'export function openReceivableAccount(')
+  assert.match(open, /import\('@\/screens\/receivables\/ReceivableAccountScreen'\)/)
+  assert.match(open, /startCachedLoad\(receivableCompanyKey\(companyId\), \(\) =>\s+loadReceivableCompany\(companyId\),?\s+\)/)
+  assert.match(open, /window\.history\.pushState\(null, '', href\)\s*$/)
+  assert.doesNotMatch(open, /router\.push/)
+  // The shared link and the rest of the site keep router.push.
+  const appLink = read('src', 'components', 'ui', 'AppLink.tsx')
+  assert.doesNotMatch(appLink, /pushState/)
   // The page takes the early read once (at most 30 s old), else reads.
   assert.match(CACHE, /const EARLY_MS = 30_000/)
   assert.match(CACHE, /const run = early\s+\? early\.catch\(\(\) => loader\(controller\.signal\)\)\s+: loader\(controller\.signal\)/)
-  // The marks: a thin bar on the main page; they stop once a page mounts.
-  assert.match(OPENING, /<div className="h-full w-1\/3 animate-nav-progress bg-primary" \/>/)
-  assert.match(MAIN, /<OpeningAccountBar \/>/)
-  assert.match(MAIN, /useFinishOpeningAccount\(\)/)
-  assert.match(PAGE, /useFinishOpeningAccount\(\)/)
+  // No pressed mark on the card any more: the page itself loads.
+  assert.doesNotMatch(OPENING, /aria-busy|animate-nav-progress/)
+  assert.doesNotMatch(MAIN, /OpeningAccountBar|useFinishOpeningAccount/)
+  assert.doesNotMatch(PAGE, /useFinishOpeningAccount/)
+  // The company page skeletons its first load.
+  assert.match(PAGE, /PageSkeleton/)
 })
 
 test('(2) the places: the overview card, its project lines, the clients table', () => {
   const card = from(PARTS, 'export function ReceivableCompanyCard(')
   assert.equal((card.match(/<ReceivableAccountLink\b/g) ?? []).length, 2)
   assert.doesNotMatch(card, /<AppLink\b/)
-  assert.match(card, /const opening = useOpeningAccount\(\) === href/)
-  assert.match(card, /opening \? 'border-info bg-info-soft' : 'bg-bg'/)
-  assert.match(card, /\{opening \? \(\s+<Spinner size="sm" \/>/)
-  assert.match(PARTS, /<ReceivableAccountLink\s+href=\{receivableAccountPath\(\s+line\.company_id,\s+line\.project_id,\s+\)\}\s+companyId=\{line\.company_id\}\s+spinner/)
+  assert.doesNotMatch(card, /bg-info-soft|<Spinner/)
+  assert.match(PARTS, /<ReceivableAccountLink\s+href=\{receivableAccountPath\(\s+line\.company_id,\s+line\.project_id,\s+\)\}\s+companyId=\{line\.company_id\}/)
   // The clients table: the arrow link, and a project row's own click.
   assert.match(CLIENTS, /<ReceivableAccountLink\s+href=\{href\}/)
-  assert.match(CLIENTS, /\{opening === href \? \(\s+<Spinner size="sm" \/>/)
-  assert.match(CLIENTS, /startOpeningAccount\(row\.project\.company_id, href\)\s+router\.push\(href\)/)
+  assert.match(CLIENTS, /openReceivableAccount\(row\.project\.company_id, href\)/)
+  assert.doesNotMatch(CLIENTS, /router\.push/)
+  // The company page's own project links keep router.push with keepScroll.
+  assert.match(PAGE, /keepScroll/)
 })

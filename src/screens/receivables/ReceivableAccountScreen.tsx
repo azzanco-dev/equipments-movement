@@ -38,7 +38,6 @@ import {
 import {
   loadReceivableCompany,
   receivableCompanyKey,
-  useFinishOpeningAccount,
 } from '@/components/receivables/openingAccount'
 import { useCachedLoad } from '@/components/receivables/useCachedLoad'
 import {
@@ -170,8 +169,6 @@ export function ReceivableAccountScreen({
   onBack,
 }: ReceivableAccountScreenProps) {
   const { t } = useI18n()
-  // The page is here: the pressed link and the top bar stop.
-  useFinishOpeningAccount()
   // Owner 2026-12-23, «ونسيت زر الرجوع كنك؟»: the shared trail on every
   // state of the page (loading, failed, not found, the account): back +
   // «مديونيات العملاء › <client · project>» from 768 px, one back line on a

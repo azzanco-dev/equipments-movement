@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { ChevronLeft, Minus, Plus, Users } from 'lucide-react'
 import { DataListPagination } from '@/components/data-list/DataListPagination'
 import { DataListToolbar } from '@/components/data-list/DataListToolbar'
@@ -12,7 +11,6 @@ import {
   DataTable,
   EmptyState,
   ErrorState,
-  Spinner,
   cn,
   type DataTableColumn,
 } from '@/components/ui'
@@ -38,11 +36,7 @@ import {
 } from '@/lib/receivablesData'
 import { clientName, projectName } from './parts'
 import { CompanyStatusBadge, useCompanyStatuses } from './companyStatus'
-import {
-  ReceivableAccountLink,
-  startOpeningAccount,
-  useOpeningAccount,
-} from './openingAccount'
+import { ReceivableAccountLink, openReceivableAccount } from './openingAccount'
 
 const ALLOWED_FILTERS = new Set(
   receivableClientsListConfig.filterFields.map((field) => field.key),
@@ -78,8 +72,6 @@ export function ReceivablesClientsTab({
   version: number
 }) {
   const { t, lang } = useI18n()
-  const router = useRouter()
-  const opening = useOpeningAccount()
   const list = useDataListState(
     receivableClientsListConfig,
     RECEIVABLE_CLIENTS_PREFIX,
@@ -356,8 +348,7 @@ export function ReceivablesClientsTab({
           row.kind === 'client'
             ? receivableAccountPath(row.client.company_id)
             : receivableAccountPath(row.project.company_id, row.project.project_id)
-        // A press answers at once (openingAccount.tsx): a spinner in place
-        // of the arrow until the page is there.
+        // A press lands on the company page at once (openingAccount.tsx).
         return (
           <ReceivableAccountLink
             href={href}
@@ -368,11 +359,7 @@ export function ReceivablesClientsTab({
             className="inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-surface-hover hover:text-fg"
             aria-label={t('rcvOpenAccount')}
           >
-            {opening === href ? (
-              <Spinner size="sm" />
-            ) : (
-              <ChevronLeft size={16} aria-hidden="true" className="ltr:rotate-180" />
-            )}
+            <ChevronLeft size={16} aria-hidden="true" className="ltr:rotate-180" />
           </ReceivableAccountLink>
         )
       },
@@ -426,8 +413,7 @@ export function ReceivablesClientsTab({
                 row.project.company_id,
                 row.project.project_id,
               )
-              startOpeningAccount(row.project.company_id, href)
-              router.push(href)
+              openReceivableAccount(row.project.company_id, href)
             }
           }}
           rowHref={(row) =>

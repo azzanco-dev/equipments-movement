@@ -33,7 +33,7 @@ import {
 } from '@/lib/receivables'
 import { fetchReceivableProjects } from '@/lib/receivablesData'
 import { CompanyStatusBadge } from './companyStatus'
-import { ReceivableAccountLink, useOpeningAccount } from './openingAccount'
+import { ReceivableAccountLink } from './openingAccount'
 import { clientName, projectName } from './parts'
 
 /**
@@ -85,18 +85,10 @@ export function ReceivableCompanyCard({
   const Chevron = dir === 'rtl' ? ChevronLeft : ChevronRight
   const href = receivableAccountPath(client.company_id)
   const name = clientName(lang, client)
-  // A press on the card's links answers at once (openingAccount.tsx): the
-  // card on the info tint and a spinner by «فتح الحساب» until the page is
-  // there.
-  const opening = useOpeningAccount() === href
+  // A press on the card's links lands on the company page at once
+  // (openingAccount.tsx).
   return (
-    <article
-      aria-busy={opening || undefined}
-      className={cn(
-        'flex min-w-0 flex-col gap-2 rounded-xl border p-3 shadow-sm transition-colors',
-        opening ? 'border-info bg-info-soft' : 'bg-bg',
-      )}
-    >
+    <article className="flex min-w-0 flex-col gap-2 rounded-xl border bg-bg p-3 shadow-sm">
       <div className="flex items-start justify-between gap-2">
         <span className="flex min-w-0 flex-1 items-start gap-2">
           <FinancierTile tone={clientTone(client.company_id)} size={24} />
@@ -166,11 +158,7 @@ export function ReceivableCompanyCard({
           className="inline-flex items-center gap-1 text-xs hover:underline"
         >
           {t('rcvCardOpen')}
-          {opening ? (
-            <Spinner size="sm" />
-          ) : (
-            <Chevron size={14} aria-hidden="true" />
-          )}
+          <Chevron size={14} aria-hidden="true" />
         </ReceivableAccountLink>
         {canPay && (
           <Button
@@ -487,7 +475,6 @@ export function ReceivableClientsBreakdown({
                               line.project_id,
                             )}
                             companyId={line.company_id}
-                            spinner
                             className="flex items-center gap-3 px-3 py-2.5 hover:bg-surface-hover"
                           >
                             <span className="min-w-0 flex-1">

@@ -18,10 +18,6 @@ import { ReceivablesClientsTab } from '@/components/receivables/ReceivablesClien
 import { ReceivablesInvoicesTab } from '@/components/receivables/ReceivablesInvoicesTab'
 import { ReceivablesOverviewTab } from '@/components/receivables/ReceivablesOverviewTab'
 import { ReceivablesPaymentsTab } from '@/components/receivables/ReceivablesPaymentsTab'
-import {
-  OpeningAccountBar,
-  useFinishOpeningAccount,
-} from '@/components/receivables/openingAccount'
 import { clientName } from '@/components/receivables/parts'
 import { useReceivablesUrl } from '@/components/receivables/useReceivablesUrl'
 import {
@@ -74,8 +70,6 @@ function ReceivablesScreenInner() {
   const canManage = can('receivables.manage')
   const canPay = can('receivables.payments')
   const url = useReceivablesUrl()
-  // A company page that was opening is gone (back here, or never came).
-  useFinishOpeningAccount()
   const tab = readReceivablesTab(url.get(RECEIVABLES_URL_KEYS.tab))
   // Bumped after every write: each read of the page runs again.
   const [version, setVersion] = useState(0)
@@ -104,8 +98,6 @@ function ReceivablesScreenInner() {
 
   return (
     <div className="space-y-4">
-      {/* From the press on a company to its page (openingAccount.tsx). */}
-      <OpeningAccountBar />
       <PageHeader
         title={t('receivables')}
         description={t('receivablesDesc')}
