@@ -12,7 +12,7 @@ import {
   ProgressRing,
 } from '@/components/installments/boardParts'
 import { Price } from '@/components/purchasing/Price'
-import { AppLink, Badge, Button, Spinner, cn } from '@/components/ui'
+import { AppLink, Button, Spinner, cn } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import {
   ageWords,
@@ -32,6 +32,7 @@ import {
   type ReceivableProjectRow,
 } from '@/lib/receivables'
 import { fetchReceivableProjects } from '@/lib/receivablesData'
+import { CompanyStatusBadge } from './companyStatus'
 import { clientName, projectName } from './parts'
 
 /**
@@ -58,17 +59,23 @@ const compact = new Intl.NumberFormat('en-US', {
 /**
  * A card of «اقدم المديونيات», one per COMPANY since 2026-12-24 (owner «شفت
  * الكروت الي مسويها انا ابغاها على مستوى الشركات»): the company with its
- * tile and a badge (late or within the limit), its projects and open
+ * tile and its status «نشط» / «غير نشط» (the same day, «بدال عليه متاخر
+ * خليه نشط غير نشط, قدني من تحت اعرف اذا عليه متاخر … واسم الشركة خلي له
+ * عرض معين اذا زاد ينزل الباقي»: the name in a box of its own that wraps,
+ * the badge beside it; no badge while the status is unknown), its projects and open
  * invoices beside the ring of the share paid, the box of the age of its
  * oldest open invoice (red when late, with the late part), «فتح الحساب» to
  * the company page and «تسديد», and «المتبقي» at the foot.
  */
 export function ReceivableCompanyCard({
   client,
+  active,
   canPay,
   onPay,
 }: {
   client: ReceivableClientRow
+  /** 0289's status; undefined while unknown (no badge). */
+  active?: boolean
   canPay: boolean
   onPay: () => void
 }) {
@@ -79,20 +86,17 @@ export function ReceivableCompanyCard({
   const name = clientName(lang, client)
   return (
     <article className="flex min-w-0 flex-col gap-2 rounded-xl border bg-bg p-3 shadow-sm">
-      <div className="flex items-center justify-between gap-2">
-        <span className="flex min-w-0 items-center gap-2">
+      <div className="flex items-start justify-between gap-2">
+        <span className="flex min-w-0 flex-1 items-start gap-2">
           <FinancierTile tone={clientTone(client.company_id)} size={24} />
           <AppLink
             href={href}
-            className="block truncate-safe text-[13px] font-bold hover:underline"
-            title={name}
+            className="min-w-0 flex-1 text-[13px] font-bold leading-snug [overflow-wrap:anywhere] hover:underline"
           >
             {name}
           </AppLink>
         </span>
-        <Badge size="sm" tone={late ? 'danger' : 'info'}>
-          {t(late ? 'rcvHasOverdue' : 'rcvWithinLimit')}
-        </Badge>
+        <CompanyStatusBadge active={active} />
       </div>
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0 space-y-0.5 text-[11px] text-muted">

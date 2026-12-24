@@ -30,7 +30,12 @@ import {
   ReceivableInvoiceDialog,
 } from '@/components/receivables/ReceivableInvoiceDialog'
 import { ReceivablePaymentDialog } from '@/components/receivables/ReceivablePaymentDialog'
+import { ReceivableCompanyFigureCards } from '@/components/receivables/ReceivableFigureCards'
 import { ReceivableStatementDialog } from '@/components/receivables/ReceivableStatementDialog'
+import {
+  CompanyStatusBadge,
+  useCompanyStatuses,
+} from '@/components/receivables/companyStatus'
 import {
   ReceivableVoidDialog,
   type VoidTarget,
@@ -53,7 +58,6 @@ import {
   AppLink,
   Badge,
   Button,
-  Card,
   DescriptionList,
   DropdownMenu,
   DropdownMenuContent,
@@ -85,7 +89,6 @@ import {
   LATE_INVOICE_COUNT_KEYS,
   OPEN_INVOICE_COUNT_KEYS,
   PAID_INVOICE_COUNT_KEYS,
-  PROJECT_COUNT_KEYS,
   projectOfSegment,
   RECEIVABLE_ACCOUNT_CHIPS,
   RECEIVABLE_ACCOUNT_SORTS,
@@ -219,7 +222,12 @@ function ReceivableCompany({
   const chosen = project === undefined ? lines[0].project_id : project
   return (
     <div className="space-y-4">
-      <CompanyCard client={client} lines={lines} chosen={chosen} />
+      <CompanyCard
+        client={client}
+        lines={lines}
+        chosen={chosen}
+        version={version}
+      />
       <ReceivableAccount
         key={chosen ?? 'none'}
         companyId={companyId}
@@ -230,35 +238,42 @@ function ReceivableCompany({
   )
 }
 
-/** The company with its figures and its projects, each a link to it. */
+/**
+ * The company with its status, its four figures and its projects, each a
+ * link to it (owner 2026-12-24: «بدال عليه متاخر خليه نشط غير نشط», «في
+ * صفحة الشركة اجمالي الفواتير المتبقية, المسدد هذا الشهر, عدد المشاريع,
+ * المتاخر», and «الحين فيه مشكلة في الصفحة كلها حدود, بدون خلفيات»: no
+ * outlined box; the figures tinted, the projects on soft tiles, the open
+ * one on the info tint).
+ */
 export function CompanyCard({
   client,
   lines,
   chosen,
+  version = 0,
 }: {
   client: ReceivableClientRow
   lines: readonly ReceivableProjectRow[]
   chosen: string | null
+  version?: number
 }) {
   const { t, lang } = useI18n()
-  const overdue = amountOf(client.overdue)
+  const statuses = useCompanyStatuses([client.company_id], version)
+  const lateProjects = lines.filter((line) => amountOf(line.overdue) > 0).length
   return (
-    <Card className="space-y-4 p-4">
+    <section className="space-y-4">
       <div className="space-y-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <Building2 size={18} aria-hidden="true" className="text-muted" />
-          <h1 className="text-xl font-bold">{clientName(lang, client)}</h1>
-          {overdue > 0 && (
-            <Badge size="sm" tone="danger">
-              {t('rcvHasOverdue')}
-            </Badge>
-          )}
+        <div className="flex items-start gap-2">
+          <Building2 size={18} aria-hidden="true" className="mt-1.5 shrink-0 text-muted" />
+          <h1 className="min-w-0 text-xl font-bold [overflow-wrap:anywhere]">
+            {clientName(lang, client)}
+          </h1>
+          <span className="mt-1.5">
+            <CompanyStatusBadge active={statuses.get(client.company_id)} />
+          </span>
         </div>
         <p className="text-xs text-muted">
           {[
-            lines.length > 0
-              ? countWords(lines.length, PROJECT_COUNT_KEYS, t)
-              : null,
             client.oldest_open_age !== null
               ? t('rcvOldestAge').replace(
                   '{age}',
@@ -276,29 +291,12 @@ export function CompanyCard({
             .join(' · ')}
         </p>
       </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard
-          label={t('rcvInvoicesTotal')}
-          value={<Price value={client.total} />}
-          hint={countWords(client.invoices, INVOICE_COUNT_KEYS, t)}
-        />
-        <StatCard label={t('rcvPaid')} value={<Price value={client.paid} />} />
-        <StatCard
-          label={t('rcvRemaining')}
-          value={<Price value={client.remaining} />}
-          hint={countWords(client.open_items, OPEN_INVOICE_COUNT_KEYS, t)}
-        />
-        <StatCard
-          label={t('rcvOverdue')}
-          tone={overdue > 0 ? 'danger' : 'neutral'}
-          value={<Price value={overdue} />}
-          hint={
-            client.late_items > 0
-              ? countWords(client.late_items, LATE_INVOICE_COUNT_KEYS, t)
-              : t('rcvNothingLate')
-          }
-        />
-      </div>
+      <ReceivableCompanyFigureCards
+        client={client}
+        projects={lines.length}
+        lateProjects={lateProjects}
+        version={version}
+      />
       <nav aria-label={t('rcvCompanyProjects')} className="space-y-2">
         <h2 className="text-sm font-semibold">{t('rcvCompanyProjects')}</h2>
         <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -311,8 +309,10 @@ export function CompanyCard({
                   href={receivableAccountPath(line.company_id, line.project_id)}
                   aria-current={current ? 'page' : undefined}
                   className={cn(
-                    'flex items-center justify-between gap-3 rounded-lg border px-3 py-2 hover:bg-surface-hover',
-                    current ? 'border-fg bg-surface' : 'bg-bg',
+                    'flex items-center justify-between gap-3 rounded-lg px-3 py-2',
+                    current
+                      ? 'bg-info-soft'
+                      : 'bg-surface hover:bg-surface-hover',
                   )}
                 >
                   <span className="min-w-0">
@@ -345,7 +345,7 @@ export function CompanyCard({
           })}
         </ul>
       </nav>
-    </Card>
+    </section>
   )
 }
 
@@ -649,9 +649,12 @@ export function ReceivableAccountView({
     0,
   )
 
+  // Owner 2026-12-24, «الحين فيه مشكلة في الصفحة كلها حدود, بدون خلفيات»:
+  // no outlined boxes; the figures tinted, the sections on the soft
+  // surface, the invoice cards white on it (borders stay on the fields).
   return (
     <div className="space-y-4">
-      <Card className="space-y-4 p-4">
+      <section className="space-y-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         {/* The company is the page's h1 (its card above); this card is
             the chosen project. */}
@@ -710,23 +713,26 @@ export function ReceivableAccountView({
         </div>
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatCard
+            tinted="neutral"
             label={t('rcvInvoicesTotal')}
             value={<Price value={line.total} />}
             hint={countWords(line.invoices, INVOICE_COUNT_KEYS, t)}
           />
           <StatCard
+            tinted="success"
             label={t('rcvPaid')}
             value={<Price value={line.paid} />}
             hint={countWords(line.paid_invoices, PAID_INVOICE_COUNT_KEYS, t)}
           />
           <StatCard
+            tinted="info"
             label={t('rcvRemaining')}
             value={<Price value={remaining} />}
             hint={countWords(line.open_items, OPEN_INVOICE_COUNT_KEYS, t)}
           />
           <StatCard
+            tinted={overdue > 0 ? 'danger' : 'neutral'}
             label={t('rcvOverdue')}
-            tone={overdue > 0 ? 'danger' : 'neutral'}
             value={<Price value={overdue} />}
             hint={
               line.late_items > 0
@@ -735,10 +741,10 @@ export function ReceivableAccountView({
             }
           />
         </div>
-      </Card>
+      </section>
 
       <div className="grid gap-4 xl:grid-cols-3 xl:grid-rows-[auto_auto_1fr]">
-        <Card className="space-y-2 p-4 xl:col-start-1 xl:row-start-1">
+        <section className={cn(PANEL, 'space-y-2 xl:col-start-1 xl:row-start-1')}>
           <h2 className="text-sm font-semibold">{t('rcvAccountFacts')}</h2>
           <DescriptionList
             items={[
@@ -790,9 +796,9 @@ export function ReceivableAccountView({
             companyId={line.company_id}
             projectId={line.project_id}
           />
-        </Card>
+        </section>
 
-        <Card className="space-y-3 p-4 xl:col-start-1 xl:row-start-2">
+        <section className={cn(PANEL, 'space-y-3 xl:col-start-1 xl:row-start-2')}>
           <h2 className="text-sm font-semibold">{t('rcvAccountAges')}</h2>
           <ul className="space-y-3">
             {RECEIVABLE_AGE_BANDS.map((band) => {
@@ -809,7 +815,7 @@ export function ReceivableAccountView({
                       <span className="text-muted">—</span>
                     )}
                   </div>
-                  <div className="h-1 rounded-full bg-surface" aria-hidden="true">
+                  <div className="h-1 rounded-full bg-bg" aria-hidden="true">
                     <span
                       className={cn(
                         'block h-full rounded-full',
@@ -824,9 +830,9 @@ export function ReceivableAccountView({
               )
             })}
           </ul>
-        </Card>
+        </section>
 
-        <Card className="space-y-3 p-4 xl:col-start-2 xl:col-span-2 xl:row-span-3 xl:row-start-1">
+        <section className={cn(PANEL, 'space-y-3 xl:col-start-2 xl:col-span-2 xl:row-span-3 xl:row-start-1')}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-sm font-semibold">{t('rcvTabInvoices')}</h2>
             <Select
@@ -886,7 +892,7 @@ export function ReceivableAccountView({
                     type="button"
                     onClick={() => setUnfolded((current) => !current)}
                     aria-expanded={unfolded}
-                    className="flex w-full items-center justify-between gap-3 rounded-xl border bg-surface px-4 py-3 text-sm hover:bg-surface-hover"
+                    className="flex w-full items-center justify-between gap-3 rounded-xl bg-bg px-4 py-3 text-sm hover:bg-surface-hover"
                   >
                     <span className="flex items-center gap-2 font-semibold">
                       <ChevronDown
@@ -924,12 +930,12 @@ export function ReceivableAccountView({
                 ))}
             </ul>
           )}
-        </Card>
+        </section>
 
-        <Card className="space-y-3 p-4 xl:col-start-1 xl:row-start-3">
+        <section className={cn(PANEL, 'space-y-3 xl:col-start-1 xl:row-start-3')}>
           <h2 className="text-sm font-semibold">{t('rcvAccountLog')}</h2>
           <EventTimeline items={timeline} emptyLabel={t('rcvNoEvents')} />
-        </Card>
+        </section>
       </div>
     </div>
   )
@@ -948,6 +954,10 @@ function itemTitle(
 /** One invoice as a wide card (the approved detail-page record list): the
  *  number and its badges, the dates and the age, the amounts before VAT,
  *  the remaining in a fixed end block, then its payment lines. */
+/** A section of the project part: the soft surface, no border (owner
+ *  2026-12-24, «كلها حدود, بدون خلفيات»). */
+const PANEL = 'rounded-xl bg-surface p-4'
+
 function ItemCard({
   item,
   shares,
@@ -1001,7 +1011,7 @@ function ItemCard({
   const creditable = canCredit && Boolean(onAction) && item.is_open && item.kind !== 'balance'
 
   return (
-    <div className="space-y-3 rounded-xl border p-4">
+    <div className="space-y-3 rounded-xl bg-bg p-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">

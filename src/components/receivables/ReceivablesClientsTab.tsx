@@ -37,6 +37,7 @@ import {
   fetchReceivableTotalsCounts,
 } from '@/lib/receivablesData'
 import { clientName, projectName } from './parts'
+import { CompanyStatusBadge, useCompanyStatuses } from './companyStatus'
 
 const ALLOWED_FILTERS = new Set(
   receivableClientsListConfig.filterFields.map((field) => field.key),
@@ -146,6 +147,13 @@ export function ReceivablesClientsTab({
     void fetchRows()
   }, [fetchRows])
 
+  // 0289's «نشط» / «غير نشط» beside each client (no badge on a failed
+  // read). A filter by it needs the view: not offered yet.
+  const statuses = useCompanyStatuses(
+    clients.map((client) => client.company_id),
+    version,
+  )
+
   const toggle = (companyId: string) =>
     setOpen((current) => {
       const next = new Set(current)
@@ -239,7 +247,10 @@ export function ReceivablesClientsTab({
           )}
         </button>
         <span className="flex flex-col text-start">
-          <span className="font-semibold">{label}</span>
+          <span className="flex flex-wrap items-center gap-1.5">
+            <span className="font-semibold">{label}</span>
+            <CompanyStatusBadge active={statuses.get(client.company_id)} />
+          </span>
           <span className="text-xs text-muted">
             {[
               client.projects > 0

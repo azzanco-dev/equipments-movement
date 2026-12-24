@@ -126,7 +126,9 @@ test('the card: «المسدد هذا الشهر» from the posted payments of t
   assert.match(reader, /\.from\('receivable_payment_list'\)\s+\.select\('amount,paid_on'\)\s+\.eq\('status', 'posted'\)\s+\.gte\('paid_on', from\)/)
   assert.match(reader, /if \(rows\.length >= PAID_DAYS_LIMIT\) throw/)
   const tab = read('src', 'components', 'receivables', 'ReceivableFigureCards.tsx')
-  assert.match(tab, /fetchReceivablePaidDays\(previousMonthStart\(today\), signal\)/)
+  // Of every client, or of one company on its page (2026-12-24).
+  assert.match(tab, /fetchReceivablePaidDays\(previousMonthStart\(today\), signal, companyId\)/)
+  assert.match(reader, /if \(companyId\) request = request\.eq\('company_id', companyId\)/)
   assert.match(tab, /const today = saudiDateKey\(\)/)
   assert.match(tab, /title=\{t\('rcvPaidThisMonth'\)\}/)
   assert.match(tab, /<Price value=\{trend\?\.thisMonth \?\? 0\} \/>/)
@@ -187,7 +189,7 @@ test('the company level: one card per company, the company page with its project
   assert.doesNotMatch(page, /ReceivableTopProject|router\.replace/)
   assert.match(page, /fetchReceivableClient\(companyId, signal\),\s*fetchReceivableProjects\(\[companyId\], signal\)/)
   assert.match(page, /const chosen = project === undefined \? lines\[0\]\.project_id : project/)
-  assert.match(page, /<CompanyCard client=\{client\} lines=\{lines\} chosen=\{chosen\} \/>\s*<ReceivableAccount\s+key=\{chosen \?\? 'none'\}/)
+  assert.match(page, /<CompanyCard\s+client=\{client\}\s+lines=\{lines\}\s+chosen=\{chosen\}\s+version=\{version\}\s+\/>\s*<ReceivableAccount\s+key=\{chosen \?\? 'none'\}/)
   assert.match(page, /onChanged=\{\(\) => setVersion\(\(current\) => current \+ 1\)\}/)
   assert.match(page, /load\.reload\(\)\s*onChanged\(\)/)
   // Each project is a real link, the open one marked.

@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import {
   AlertCircle,
   CheckCircle2,
+  FolderKanban,
   Minus,
   TrendingDown,
   TrendingUp,
@@ -18,6 +19,7 @@ import {
   LATE_INVOICE_COUNT_KEYS,
   paidMonthTrend,
   previousMonthStart,
+  type ReceivableClientRow,
   type ReceivablePaidTrend,
   type ReceivablesBoard,
 } from '@/lib/receivables'
@@ -42,18 +44,7 @@ export function ReceivableFigureCards({
   const { t } = useI18n()
   const total = amountOf(board.total)
   const remaining = amountOf(board.remaining)
-  const paid = amountOf(board.paid)
   const overdue = amountOf(board.overdue)
-  const today = saudiDateKey()
-  const paidDays = useLoad(
-    useCallback(
-      (signal: AbortSignal) =>
-        fetchReceivablePaidDays(previousMonthStart(today), signal),
-      [today],
-    ),
-    version,
-  )
-  const trend = paidDays.data ? paidMonthTrend(paidDays.data, today) : null
 
   return (
     <div className="grid gap-3 md:grid-cols-3">
@@ -68,38 +59,7 @@ export function ReceivableFigureCards({
         value={<Price value={remaining} />}
         foot={t('rcvOfInvoicesTotal').replace('{amount}', formatAmount(total))}
       />
-      <FigureCard
-        tone="success"
-        icon={<CheckCircle2 />}
-        // Owner 2026-12-24, «المسدد الشهر هذا خليه في الكرت, وتحت مقارنة
-        // بالنسبة عن الشهر الماضي نزول او صعود».
-        title={t('rcvPaidThisMonth')}
-        sub={t('rcvPaidAll').replace('{amount}', formatAmount(paid))}
-        loading={paidDays.status !== 'failed' && !paidDays.data}
-        value={
-          paidDays.status === 'failed' ? (
-            '—'
-          ) : (
-            <Price value={trend?.thisMonth ?? 0} />
-          )
-        }
-        foot={
-          paidDays.status === 'failed' ? (
-            <span className="text-danger">
-              {t('rcvPaidMonthLoadError')}{' '}
-              <button
-                type="button"
-                className="font-medium underline underline-offset-2"
-                onClick={paidDays.reload}
-              >
-                {t('retry')}
-              </button>
-            </span>
-          ) : trend ? (
-            <PaidTrendLine trend={trend} />
-          ) : null
-        }
-      />
+      <PaidThisMonthCard paid={board.paid} version={version} />
       <FigureCard
         tone="danger"
         icon={<AlertCircle />}
@@ -116,6 +76,136 @@ export function ReceivableFigureCards({
         }
       />
     </div>
+  )
+}
+
+/**
+ * The strip of the company page (owner 2026-12-24, «في صفحة الشركة اجمالي
+ * الفواتير المتبقية, المسدد هذا الشهر, عدد المشاريع, المتاخر»): the same
+ * tinted cards as «نظرة عامة», for one company, in his order. Its oldest
+ * open invoice is its oldest late one whenever something is late (an item
+ * is late by its age alone), so the late card's foot reads it.
+ */
+export function ReceivableCompanyFigureCards({
+  client,
+  projects,
+  lateProjects,
+  version,
+}: {
+  client: ReceivableClientRow
+  /** The company's lines (its projects and «بدون مشروع»). */
+  projects: number
+  /** How many of them carry something late. */
+  lateProjects: number
+  version: number
+}) {
+  const { t } = useI18n()
+  const overdue = amountOf(client.overdue)
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <FigureCard
+        tone="info"
+        icon={<Wallet />}
+        title={t('rcvRemainingInvoicesTotal')}
+        value={<Price value={client.remaining} />}
+        foot={t('rcvOfInvoicesTotal').replace(
+          '{amount}',
+          formatAmount(amountOf(client.total)),
+        )}
+      />
+      <PaidThisMonthCard
+        paid={client.paid}
+        version={version}
+        companyId={client.company_id}
+      />
+      <FigureCard
+        tone="info"
+        icon={<FolderKanban />}
+        title={t('rcvProjectsCount')}
+        value={<bdi dir="ltr">{projects}</bdi>}
+        foot={
+          lateProjects > 0
+            ? t('rcvLateProjects').replace('{count}', String(lateProjects))
+            : t('rcvNothingLate')
+        }
+      />
+      <FigureCard
+        tone="danger"
+        icon={<AlertCircle />}
+        title={t('rcvOverdue')}
+        sub={countWords(client.late_items, LATE_INVOICE_COUNT_KEYS, t)}
+        value={<Price value={overdue} />}
+        foot={
+          overdue > 0 && client.oldest_open_age !== null
+            ? t('rcvOldestAge').replace(
+                '{age}',
+                ageWords(client.oldest_open_age, t),
+              )
+            : t('rcvNothingLate')
+        }
+      />
+    </div>
+  )
+}
+
+/**
+ * «المسدد هذا الشهر» (owner 2026-12-24, «المسدد الشهر هذا خليه في الكرت,
+ * وتحت مقارنة بالنسبة عن الشهر الماضي نزول او صعود»): the posted payments
+ * of this month against the same days of last month, of every client or of
+ * one company. It reads its own payments and shows its own error line.
+ */
+function PaidThisMonthCard({
+  paid,
+  version,
+  companyId,
+}: {
+  /** Everything paid, for its sub line. */
+  paid: number | string
+  version: number
+  companyId?: string
+}) {
+  const { t } = useI18n()
+  const today = saudiDateKey()
+  const paidDays = useLoad(
+    useCallback(
+      (signal: AbortSignal) =>
+        fetchReceivablePaidDays(previousMonthStart(today), signal, companyId),
+      [today, companyId],
+    ),
+    version,
+  )
+  const trend = paidDays.data ? paidMonthTrend(paidDays.data, today) : null
+  return (
+    <FigureCard
+      tone="success"
+      icon={<CheckCircle2 />}
+      title={t('rcvPaidThisMonth')}
+      sub={t('rcvPaidAll').replace('{amount}', formatAmount(amountOf(paid)))}
+      loading={paidDays.status !== 'failed' && !paidDays.data}
+      value={
+        paidDays.status === 'failed' ? (
+          '—'
+        ) : (
+          <Price value={trend?.thisMonth ?? 0} />
+        )
+      }
+      foot={
+        paidDays.status === 'failed' ? (
+          <span className="text-danger">
+            {t('rcvPaidMonthLoadError')}{' '}
+            <button
+              type="button"
+              className="font-medium underline underline-offset-2"
+              onClick={paidDays.reload}
+            >
+              {t('retry')}
+            </button>
+          </span>
+        ) : trend ? (
+          <PaidTrendLine trend={trend} />
+        ) : null
+      }
+    />
   )
 }
 

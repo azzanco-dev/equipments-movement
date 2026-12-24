@@ -25,6 +25,7 @@ import {
   type ReceivablePaymentMethod,
   type ReceivableStatementRow,
 } from '@/lib/receivables'
+import { COMPANY_STATUS_COLUMN } from '@/lib/companyStatus'
 import { buildSearchFilter, COMPANY_PROJECT_SEARCH_FIELDS } from '@/lib/search'
 import { supabase } from '@/lib/supabase'
 
@@ -302,6 +303,34 @@ export async function fetchReceivableAllocations(
   const { data, error } = await request
   if (error) throw error
   return (data as unknown as ReceivableAllocationRow[] | null) ?? []
+}
+
+/**
+ * The client's status «نشط» / «غير نشط» of the companies on screen (owner
+ * 2026-12-24, «بدال عليه متاخر خليه نشط غير نشط»): 0289's stored column
+ * `companies.has_units_inside`, read for these ids only. It throws on any
+ * failure (0289 not applied, no read of companies): the caller then shows
+ * no badge, never an error.
+ */
+export async function fetchCompanyStatuses(
+  companyIds: readonly string[],
+  signal?: AbortSignal,
+): Promise<Map<string, boolean>> {
+  const ids = [...new Set(companyIds)]
+  if (ids.length === 0) return new Map()
+  let request = supabase
+    .from('companies')
+    .select(`id, ${COMPANY_STATUS_COLUMN}`)
+    .in('id', ids)
+  if (signal) request = request.abortSignal(signal)
+  const { data, error } = await request
+  if (error) throw error
+  const rows = (data as unknown as { id: string; has_units_inside?: boolean | null }[] | null) ?? []
+  const statuses = new Map<string, boolean>()
+  for (const row of rows)
+    if (typeof row.has_units_inside === 'boolean')
+      statuses.set(row.id, row.has_units_inside)
+  return statuses
 }
 
 /** 0290: the credit notes on some items (the lines under their cards). A
@@ -937,12 +966,16 @@ export const PAID_DAYS_LIMIT = 5000
 export async function fetchReceivablePaidDays(
   from: string,
   signal?: AbortSignal,
+  /** One company only (the company page, 2026-12-24); all when absent. */
+  companyId?: string,
 ): Promise<ReceivablePaidDay[]> {
   let request = supabase
     .from('receivable_payment_list')
     .select('amount,paid_on')
     .eq('status', 'posted')
     .gte('paid_on', from)
+  if (companyId) request = request.eq('company_id', companyId)
+  request = request
     .order('paid_on', { ascending: true })
     .order('id', { ascending: true })
     .limit(PAID_DAYS_LIMIT)

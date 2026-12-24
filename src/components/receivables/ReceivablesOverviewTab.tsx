@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Wallet } from 'lucide-react'
 import { useLoad } from '@/components/installments/useLoad'
 import { Price } from '@/components/purchasing/Price'
 import { ReceivableFigureCards } from '@/components/receivables/ReceivableFigureCards'
+import { useCompanyStatuses } from '@/components/receivables/companyStatus'
 import {
   AppLink,
   Badge,
@@ -94,6 +95,12 @@ export function ReceivablesOverviewTab({
     ),
     version,
   )
+  // 0289's «نشط» / «غير نشط» of the cards' companies (no badge on a
+  // failed read).
+  const statuses = useCompanyStatuses(
+    (oldest.data ?? []).map((client) => client.company_id),
+    version,
+  )
 
   const bands = RECEIVABLE_AGE_BANDS.map(
     (band) =>
@@ -154,6 +161,7 @@ export function ReceivablesOverviewTab({
               <ReceivableCompanyCard
                 key={client.company_id}
                 client={client}
+                active={statuses.get(client.company_id)}
                 canPay={canPay}
                 onPay={() => onPay(client)}
               />
