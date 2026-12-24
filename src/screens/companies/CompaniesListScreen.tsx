@@ -18,6 +18,10 @@ import {
   blockedByPartyDocuments,
   type SavedDocumentUploads,
 } from '@/lib/partyDocuments'
+import {
+  COMPANY_STATUS_COLUMN,
+  companyStatusColumnMissing,
+} from '@/lib/companyStatus'
 import { companiesListConfig } from '@/lib/listConfigs'
 import { buildSearchFilter } from '@/lib/search'
 import { supabase } from '@/lib/supabase'
@@ -34,6 +38,9 @@ import { CompanyProjectsDialog } from './CompanyProjectsDialog'
 // here would be saved back as empty).
 const LIST_SELECT =
   'id,name_ar,name_en,tax_number,commercial_register,address,short_address,email,contact_person,contact_number,created_at,updated_at'
+// 0289: the status «نشط» / «غير نشط» (read only; the form never sends it).
+const STATUS_LIST_SELECT = `${LIST_SELECT},${COMPANY_STATUS_COLUMN}`
+const NO_FILTERS: typeof companiesListConfig.filterFields = []
 
 /** Orchestrator for the companies list; same shape as the equipment and
  *  drivers screens. */
@@ -59,6 +66,11 @@ export function CompaniesListScreen() {
   const [importOpen, setImportOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const [projectsCompany, setProjectsCompany] = useState<Company | null>(null)
+  // Until 0289 is applied the column is missing: the list then reads again
+  // without it, and the status column and filter stay hidden.
+  const [statusReady, setStatusReady] = useState(true)
+  const select: string = statusReady ? STATUS_LIST_SELECT : LIST_SELECT
+  const filterFields = statusReady ? companiesListConfig.filterFields : NO_FILTERS
   const { confirm, confirmDialog } = useConfirm()
 
   const startListRequest = useListRequest()
@@ -68,7 +80,7 @@ export function CompaniesListScreen() {
     setLoadError(null)
     let query = supabase
       .from('companies')
-      .select(LIST_SELECT, { count: 'exact' })
+      .select(select, { count: 'exact' })
       .order(list.sort, { ascending: list.direction === 'asc' })
       .order('id', { ascending: list.direction === 'asc' })
       .range((list.page - 1) * list.pageSize, list.page * list.pageSize - 1)
@@ -80,17 +92,25 @@ export function CompaniesListScreen() {
     query = applyListFilters(
       query,
       list.filters,
-      new Set(companiesListConfig.filterFields.map((field) => field.key)),
+      new Set(filterFields.map((field) => field.key)),
     )
     const { data, error, count } = await query.abortSignal(signal)
     if (signal.aborted) return
+    if (statusReady && companyStatusColumnMissing(error)) {
+      // Read again without the status (the effect follows `select`).
+      setStatusReady(false)
+      return
+    }
     if (error) setLoadError(t('companiesLoadError'))
-    setCompanies((data as Company[]) ?? [])
+    setCompanies((data as unknown as Company[] | null) ?? [])
     setTotal(count ?? 0)
     setLoading(false)
   }, [
+    filterFields,
     list.direction,
+    select,
     startListRequest,
+    statusReady,
     list.filters,
     list.page,
     list.pageSize,
@@ -159,12 +179,12 @@ export function CompaniesListScreen() {
     if (!createdId) return
     const { data } = await supabase
       .from('companies')
-      .select(LIST_SELECT)
+      .select(select)
       .eq('id', createdId)
       .maybeSingle()
     if (data) {
       setJustCreated({ uploads })
-      setViewing(data as Company)
+      setViewing(data as unknown as Company)
     }
   }
 
@@ -216,7 +236,7 @@ export function CompaniesListScreen() {
         sort={list.sort}
         direction={list.direction}
         onSort={list.setSort}
-        filterFields={companiesListConfig.filterFields}
+        filterFields={filterFields}
         filters={list.filters}
         onFilters={list.setFilters}
       />
@@ -229,6 +249,7 @@ export function CompaniesListScreen() {
         sort={list.sort}
         direction={list.direction}
         onSortChange={list.setSort}
+        showStatus={statusReady}
         onOpen={(company) => {
           setJustCreated(null)
           setViewing(company)

@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react'
 import { Building2, Edit2, Eye, FolderTree, Trash2 } from 'lucide-react'
-import { DataTable, EmptyState, ErrorState, IconButton } from '@/components/ui'
+import { Badge, DataTable, EmptyState, ErrorState, IconButton } from '@/components/ui'
 import type { DataTableColumn } from '@/components/ui'
 import { RelativeTime } from '@/components/RelativeTime'
 import { CompletenessRing } from '@/components/parties/CompletenessRing'
 import { useI18n } from '@/i18n/I18nContext'
+import { companyStatusHintKey, companyStatusLabelKey } from '@/lib/companyStatus'
 import { localizedName } from '@/lib/localizedName'
 import {
   COMPANY_COMPLETENESS_FIELDS,
@@ -24,6 +25,8 @@ export interface CompaniesTableProps {
   sort: string
   direction: 'asc' | 'desc'
   onSortChange: (key: string, direction: 'asc' | 'desc') => void
+  /** 0289: the column «الحالة»; false while the database has no status yet. */
+  showStatus?: boolean
   /** Opens the company's details (EM-260): the name and the eye button. */
   onOpen?: (company: Company) => void
   /** Omitted without `companies_projects.edit`: the row shows no edit button. */
@@ -42,6 +45,7 @@ export function CompaniesTable({
   sort,
   direction,
   onSortChange,
+  showStatus = false,
   onOpen,
   onEdit,
   onManageProjects,
@@ -80,6 +84,26 @@ export function CompaniesTable({
           localizedName(lang, row.name_ar, row.name_en)
         ),
     },
+    // 0289 (owner 2026-12-23): «نشط» while a unit is inside one of the
+    // client's projects, else «غير نشط»; kept by the database, read only.
+    ...(showStatus
+      ? [
+          {
+            key: 'has_units_inside',
+            header: t('companyStatus'),
+            cell: (row: Company) => {
+              const active = row.has_units_inside === true
+              return (
+                <span title={t(companyStatusHintKey(active))}>
+                  <Badge tone={active ? 'success' : 'neutral'} size="sm">
+                    {t(companyStatusLabelKey(active))}
+                  </Badge>
+                </span>
+              )
+            },
+          } satisfies DataTableColumn<Company>,
+        ]
+      : []),
     {
       key: 'actions',
       header: t('actions'),

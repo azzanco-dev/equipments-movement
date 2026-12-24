@@ -94,6 +94,9 @@ export interface Company extends PartyFields {
   /** 0175: the client's contact person and number. */
   contact_person?: string | null
   contact_number?: string | null
+  /** 0289: the status «نشط» (true) / «غير نشط», kept by the database from
+   *  the movements; never edited. Absent while 0289 is not applied. */
+  has_units_inside?: boolean
   created_at: string
   updated_at: string
 }

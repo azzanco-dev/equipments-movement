@@ -6,6 +6,7 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 
 - Suppliers are `lessors`, clients are `companies`. Optional official and contact fields on both, a bank and an IBAN on suppliers, a banks list with logos, a completeness ring, unsaved-changes marks, details dialogs and documents. Migrations 0175, 0177-0179, 0181-0183, all applied to production.
 - A client's responsible persons (0204) are in `quotations.md`, with «مسؤولو الاقسام» (0285, 2026-12-23, applied to production the same day; production holds no person yet): a department per person (projects, purchasing, accounts or none), shown in the company edit form and the details dialog as one group per department, each with its own «+ اضافة شخص مسؤول». Banks are also used by installments (`installments.md`).
+- A client's status «نشط» / «غير نشط» (0289, 2026-12-24, WRITTEN, NOT APPLIED, NOT PUSHED): a stored column kept by the database from the movements, a column and a filter in the clients list. See Client status.
 
 ## Fields
 
@@ -17,12 +18,26 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 - «الرقم الوطني الموحد» (owner 2026-11-05, «حقل السجل التجاري يصير الرقم الوطني الموحّد»): the column stays `commercial_register` with its 4 to 20 digit check (the 10-digit number starting with 7 fits); every field label, message, placeholder and the PO PDF say «الرقم الوطني الموحد» / «Unified No.». The imports still accept the old CR headers.
 - No city (owner 2026-11-05, «شيل المدينة, العنوان خليه العنوان الكامل»): 0181 dropped `city` from both tables after folding it into `address`. Do not bring a city back in any screen, import or the ring. The address is «العنوان الكامل».
 - Short national address (owner 2026-11-05, «4 حروف و4 ارقام، فابغى حقل يكون مقسم»): eight one-character boxes like a one-time code, LTR, each empty box showing its character of «ABCD1234».
-- The lists get NO column for these fields (owner: narrow tables). The server search covers `tax_number` and `commercial_register` of both lists; the company selectors and projects keep `COMPANY_PROJECT_SEARCH_FIELDS`.
+- The lists get NO column for these fields (owner: narrow tables); the client's status «الحالة» (Client status) is not one of them. The server search covers `tax_number` and `commercial_register` of both lists; the company selectors and projects keep `COMPANY_PROJECT_SEARCH_FIELDS`.
 - The list rows select every saved field: an edit opened from a row must never save a missing field back as empty.
 - A refused save maps the unique indexes, the CHECKs and `lessors_bank_name_fkey` to their field (`lessorSaveFieldErrors` / `companySaveFieldErrors` in `src/lib/lessorForm.ts` / `src/lib/companyForm.ts`).
 - Excel imports of both (the supplier import is for `lessors.edit`) mark per row a bad shape, a tax or unified number already stored or repeated in the file, and for suppliers a name already stored or repeated; a bank must be one of the list and is written in the list's spelling.
 - The supplier PO PDF prints the tax and unified numbers under the supplier's name when set (`SUPPLIER_PO_SELECT` embeds them).
 - No RLS change: suppliers are written with `lessors.edit`, clients with `companies_projects.edit`.
+
+## Client status «نشط» / «غير نشط» (0289)
+
+- Owner 2026-12-23: «نبغى نفرق بين العميل النشط والغير نشط, راح تكون المعلومة مبنية حسب الحركة, اذا ماله حركة او اخر معدة عنده خرجت تصير حالته غير نشط, وهذي لازم تكون عمود في العملاء عشان مو كل مرة يستعلم على اخر حركة له». Plan and assumptions approved 2026-12-24 («افتراضاتك سليمة ابدا حالة العميل»).
+- State: migration `20261224100000_0289_company_active_status.sql` and the list are committed on `main-home`; the migration is NOT applied and nothing is pushed. The lead's rehearsal brief is in the session notes (`0289-client-status.md`).
+- The rule: a client is «نشط» while at least one unit's LATEST project (`site`) movement, by `(recorded_at, id)`, is an ENTRY of that client; «غير نشط» when it never had a project movement or its last unit left. Per client (all its projects together). A unit in the workshop while its project visit is still open keeps the client active. The exit of the last unit («للصيانة» or «انتهاء عمل») makes it inactive, and any new entry makes it active again. A sold or «منتهية» unit whose project visit is open counts. One SQL definition: `company_has_units_inside(uuid)`.
+- Stored as `companies.has_units_inside boolean NOT NULL DEFAULT false`. The name says what it stores, so it is not read as a «موقوف» flag the way `is_active` is read on equipment. Nobody edits it. The AFTER trigger `entry_exit_logs_company_status` (insert, delete, and updates of the unit, type, context, time or company) recomputes, in ascending id, every client the change can touch, through the internal worker `sync_company_active_status`. The worker locks the client row `FOR NO KEY UPDATE`, reads in a later statement, and writes only on a change.
+- A failed recompute never fails or delays a movement: it is caught and logged as a database WARNING. `refresh_company_active_status()` (key `companies_projects.edit`, else `company_status_refresh_denied`) recomputes every client and returns how many it corrected.
+- «اخر تعديل» does not move for the status alone: `trg_companies_updated_at` runs `companies_touch_updated_at()`, which keeps `updated_at` when `has_units_inside` is the only change. Every other update sets `now()` as before.
+- The guard `guard_company_active_status` refuses any other write of the column, and a new client inserted active, with `company_status_read_only` (42501). The form and the Excel import never send the column.
+- Backfill inside the migration with «اخر تعديل» untouched: 34 active of 183 clients on 2026-12-24.
+- The clients list (`CompaniesListScreen`, `CompaniesTable`, `src/lib/companyStatus.ts`): a column «الحالة» right after the name, with the shared `Badge` `size="sm"`: «نشط» in the success tone, «غير نشط» neutral, the reason as its title. «اخر تعديل» and the completeness ring stay at the end. The ONE filter of the list is «الحالة» (نشط / غير نشط, `eq` on the column, server-side, behind the toolbar's «الفلاتر»). `projectsListConfig` sets `filterFields: []` so it does not inherit it. The column is not sortable and not in the Excel export.
+- Before 0289 is applied, the list read fails on the missing column (`companyStatusColumnMissing`, 42703). The screen then reads again without the column and hides the column and the filter, so the list works as before. Tests: `tests/companyActiveStatus0289.test.cjs`, `tests/companiesStatusList.test.cjs`.
+- Later, after the receivables session finishes there: the same column in «المديونيات › العملاء».
 
 ## Quick Create supplier (0228, applied and live 2026-12-07)
 

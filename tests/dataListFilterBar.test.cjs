@@ -291,6 +291,11 @@ const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8')
 // (the role options follow the roles system while it is ON) and passes the
 // derived list under the same name.
 const DERIVED_FILTER_FIELDS = new Set(['src/screens/AdminUsers.tsx'])
+// 0289: the clients list offers its status filter only once the column is in
+// the database (before the apply it reads again without it).
+const STATUS_GATED_FILTER_FIELDS = new Set([
+  'src/screens/companies/CompaniesListScreen.tsx',
+])
 
 test('each list hands its own allowlist to the toolbar filter dialog', () => {
   for (const [file, config] of Object.entries(SCREENS)) {
@@ -302,6 +307,15 @@ test('each list hands its own allowlist to the toolbar filter dialog', () => {
           String.raw`const filterFields = useMemo<FilterField\[\]>\([\s\S]*?${config}\.filterFields`,
         ),
         `${file} should derive filterFields from ${config}.filterFields`,
+      )
+      assert.match(source, /filterFields=\{filterFields\}/, file)
+    } else if (STATUS_GATED_FILTER_FIELDS.has(file)) {
+      assert.match(
+        source,
+        new RegExp(
+          String.raw`const filterFields = statusReady \? ${config}\.filterFields : NO_FILTERS`,
+        ),
+        file,
       )
       assert.match(source, /filterFields=\{filterFields\}/, file)
     } else
@@ -343,12 +357,13 @@ test('the filter dialog has a title, a description and footer actions', () => {
 })
 
 test('name text filters are gone; the search box covers them', () => {
-  for (const name of [
-    'companiesListConfig',
-    'projectsListConfig',
-    'lessorsListConfig',
-  ])
+  for (const name of ['projectsListConfig', 'lessorsListConfig'])
     assert.deepEqual(Array.from(configs[name].filterFields), [], name)
+  // 0289: the clients' one filter is their status, never a name.
+  assert.deepEqual(
+    Array.from(configs.companiesListConfig.filterFields, (field) => field.key),
+    ['has_units_inside'],
+  )
 })
 
 test('/logs filters company and project by id, several at once', () => {

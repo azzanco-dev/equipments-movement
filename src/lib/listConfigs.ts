@@ -322,9 +322,22 @@ export const companiesListConfig: DataListConfig = {
   searchFields: [...COMPANY_SEARCH_FIELDS],
   defaultSort: 'updated_at',
   defaultDirection: 'desc',
-  // No filter fields (owner review, 2026-09-29): the search box already
-  // matches both names, so the toolbar hides its "Filters" button here.
-  filterFields: [],
+  // One filter only, «الحالة» (owner 2026-12-23, migration 0289): the
+  // stored `has_units_inside`, نشط / غير نشط, server-side over `eq`; "All"
+  // removes it. Nothing else came back (owner review 2026-09-29: the search
+  // box already matches both names).
+  filterFields: [
+    {
+      key: 'has_units_inside',
+      label: 'companyStatus',
+      type: 'boolean',
+      operators: ['eq'],
+      options: [
+        { value: 'true', label: 'نشط', labelI18n: 'companyStatusActive' },
+        { value: 'false', label: 'غير نشط', labelI18n: 'companyStatusInactive' },
+      ],
+    },
+  ],
   sortableFields: [
     { key: 'name_ar', label: { ar: 'الاسم العربي', en: 'Arabic name' } },
     { key: 'name_en', label: { ar: 'الاسم الإنجليزي', en: 'English name' } },
@@ -341,6 +354,8 @@ export const projectsListConfig: DataListConfig = {
   },
   // `projects` has no 0175 columns: the two names only.
   searchFields: [...COMPANY_PROJECT_SEARCH_FIELDS],
+  // The clients' status filter (0289) is a column of `companies` only.
+  filterFields: [],
 }
 export const lessorsListConfig: DataListConfig = {
   id: 'lessors',

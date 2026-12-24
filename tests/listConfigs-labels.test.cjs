@@ -85,8 +85,9 @@ const ARABIC_SNAPSHOT = {
     // EM-260 (0175): the tax number and the CR are searched too.
     search: 'البحث باسم الشركة او الرقم الضريبي او الرقم الوطني الموحد',
     // The name text filters were removed in the 2026-09-29 owner review: the
-    // search box already matches both names.
-    filters: [],
+    // search box already matches both names. 0289 (owner 2026-12-23): the
+    // client's status «الحالة» is the one filter.
+    filters: ['الحالة'],
   },
   // EM-260 (0175): the tax number and the CR joined the search; the new
   // copy uses the plain alif.
