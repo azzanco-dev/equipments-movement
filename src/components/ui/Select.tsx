@@ -134,11 +134,16 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(
                   className={cn(floatingItem, '!items-start pe-8')}
                 >
                   <span className="flex min-w-0 flex-col gap-0.5">
-                    <RadixSelect.ItemText>
-                      <span className="block min-w-0 whitespace-normal break-words text-start">
-                        {option.label}
-                      </span>
-                    </RadixSelect.ItemText>
+                    {/* The wrapping lives OUTSIDE ItemText (owner 2026-12-24,
+                        «في المشاريع» broke over two lines inside the field):
+                        Radix copies ItemText's children into the closed
+                        trigger, so a class inside it would reach the trigger
+                        too and undo its one line with «…». Here a long name
+                        still wraps in the open list, and the trigger shows the
+                        bare label on one line. */}
+                    <span className="block min-w-0 whitespace-normal break-words text-start">
+                      <RadixSelect.ItemText>{option.label}</RadixSelect.ItemText>
+                    </span>
                     {option.description && (
                       <span className="block min-w-0 truncate-safe text-xs text-muted">
                         {option.description}

@@ -27,6 +27,7 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 - «الفترة» (owner 2026-10-31, «اي دخول او اي خروج خلال هذي الفترة»): visits whose ENTRY or EXIT falls in the period; a visit inside across the whole period is NOT matched. It is not a column: `visitPeriodOrFilter` builds one PostgREST `or`, `visitColumnFilterKeys` keeps it out of `applyListFilters`, and the list, count and export share it. Only the admin log offers it, never the homes.
 - «What moved in the month» is «السجلات» with the type and «وقت الحركة».
 - Every list date filter (`DateRangeFilter`; owner 2026-10-31, «بدال اليوم، هذا الاسبوع، خليهم شهرين قبل») offers three whole-month presets, oldest first (month before last, last month, this month to today), labelled «Aug (8)» in both languages, then «فترة مخصصة». The chosen tab is a primary button through the opt-in `PRIMARY_ACTIVE_TRIGGER`; the default `Tabs` look is unchanged.
+- The shared `Select` (`src/components/ui/Select.tsx`) shows its picked value on ONE line with «…» in every field; only the open list wraps a long name onto more lines. The wrapping class sits outside `RadixSelect.ItemText`, because Radix copies ItemText's children into the closed trigger (owner 2026-12-24, «في المشاريع» on two lines in the equipment list).
 
 ## The export dialog
 
