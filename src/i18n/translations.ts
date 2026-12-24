@@ -554,6 +554,10 @@ export const translations = {
     previousYear: 'السنة السابقة',
     nextYear: 'السنة التالية',
     selectDatePlaceholder: 'اختر تاريخ',
+    typedDatePlaceholder: 'يوم/شهر/سنة',
+    typedDateInvalid: 'تاريخ غير صحيح، اكتبه يوم/شهر/سنة',
+    typedDateBeforeMin: 'التاريخ قبل {date}، اكتب {date} او بعده',
+    typedDateAfterMax: 'التاريخ بعد {date}، اكتب {date} او قبله',
     reportPeriodLabel: 'فترة التقرير',
     workshopReportLoadError: 'تعذر تحميل حركات الورشة. حاول مرة اخرى.',
     equipmentReportsDesc:
@@ -6225,6 +6229,10 @@ export const translations = {
     previousYear: 'Previous year',
     nextYear: 'Next year',
     selectDatePlaceholder: 'Select date',
+    typedDatePlaceholder: 'dd/mm/yyyy',
+    typedDateInvalid: 'Invalid date, type it as day/month/year',
+    typedDateBeforeMin: 'The date is before {date}; type {date} or later',
+    typedDateAfterMax: 'The date is after {date}; type {date} or earlier',
     reportPeriodLabel: 'Report period',
     workshopReportLoadError:
       'Could not load workshop movements. Please try again.',
