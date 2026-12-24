@@ -19,6 +19,7 @@ import { useI18n } from '@/i18n/I18nContext'
 import { formatDate } from '@/lib/dateFormat'
 import { receivableInvoicesListConfig } from '@/lib/listConfigs'
 import {
+  ageWords,
   amountOf,
   readInvoiceChip,
   RECEIVABLE_INVOICE_CHIPS,
@@ -211,7 +212,7 @@ export function ReceivablesInvoicesTab({ version }: { version: number }) {
             row.status === 'late' && 'font-semibold text-danger',
           )}
         >
-          {row.age_days}
+          {ageWords(row.age_days, t)}
         </span>
       ),
     },
@@ -333,8 +334,8 @@ export function ReceivablesInvoicesTab({ version }: { version: number }) {
                             </bdi>
                             {' · '}
                             {t('rcvAgeWords').replace(
-                              '{days}',
-                              String(row.age_days),
+                              '{age}',
+                              ageWords(row.age_days, t),
                             )}
                           </span>
                           <Price

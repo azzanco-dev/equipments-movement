@@ -15,6 +15,7 @@ import { Price } from '@/components/purchasing/Price'
 import { AppLink, Badge, Button, Spinner, cn } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import {
+  ageWords,
   amountOf,
   clientTone,
   countWords,
@@ -127,10 +128,7 @@ export function ReceivableAccountCard({
             </bdi>
             {line.oldest_open_age !== null && (
               <Badge size="sm" tone={late ? 'danger' : 'neutral'}>
-                {t('rcvAgeDaysValue').replace(
-                  '{days}',
-                  String(line.oldest_open_age),
-                )}
+                {ageWords(line.oldest_open_age, t)}
               </Badge>
             )}
           </p>

@@ -1138,3 +1138,119 @@ export function telHref(number: string): string | null {
   if (!digits) return null
   return `tel:${trimmed.startsWith('+') ? '+' : ''}${digits}`
 }
+
+// --- Ages in words (owner 2026-12-24) -----------------------------------------
+
+/** Below this many days an age is said in days («45 يوم»). */
+export const AGE_DAYS_UNTIL = 60
+/** From this many days an age is said in years and months. */
+export const AGE_YEARS_FROM = 365
+
+export const AGE_MONTH_KEYS: CountWordKeys = {
+  one: 'rcvAgeMonthOne',
+  two: 'rcvAgeMonthTwo',
+  few: 'rcvAgeMonthFew',
+  many: 'rcvAgeMonthMany',
+}
+
+export const AGE_YEAR_KEYS: CountWordKeys = {
+  one: 'rcvAgeYearOne',
+  two: 'rcvAgeYearTwo',
+  few: 'rcvAgeYearFew',
+  many: 'rcvAgeYearMany',
+}
+
+/**
+ * An age or a lateness in words (owner 2026-12-24, «الفواتير القديمة مرة
+ * ماينفع تكون بالايام, خليها بالاشهر والسنوات حتى»): under 60 days in days
+ * («45 يوم»); from 60 days to under a year in whole months of 30 days
+ * («شهرين», «7 اشهر», at most 11); from 365 days in years of 365 days and
+ * the months left («سنة», «3 سنوات و4 اشهر», «سنة وشهرين»). Only the words:
+ * sorting, the age bands and «متاخرة» keep the real days.
+ */
+export function ageWords(
+  days: number,
+  t: (key: TranslationKey) => string,
+): string {
+  const whole = Math.max(0, Math.floor(days))
+  if (whole < AGE_DAYS_UNTIL)
+    return t('rcvAgeDaysValue').replace('{days}', String(whole))
+  if (whole < AGE_YEARS_FROM)
+    return countWords(Math.min(11, Math.floor(whole / 30)), AGE_MONTH_KEYS, t)
+  const years = Math.floor(whole / AGE_YEARS_FROM)
+  const months = Math.min(11, Math.floor((whole - years * AGE_YEARS_FROM) / 30))
+  const yearText = countWords(years, AGE_YEAR_KEYS, t)
+  if (months === 0) return yearText
+  return t('rcvAgeYearsMonths')
+    .replace('{years}', yearText)
+    .replace('{months}', countWords(months, AGE_MONTH_KEYS, t))
+}
+
+// --- «المسدد هذا الشهر» (owner 2026-12-24) -----------------------------------
+
+/** A posted payment as the month card reads it. */
+export interface ReceivablePaidDay {
+  amount: number | string
+  paid_on: string
+}
+
+/** The first day of the month before the Saudi `today` (`YYYY-MM-DD`). */
+export function previousMonthStart(today: string): string {
+  const year = Number(today.slice(0, 4))
+  const month = Number(today.slice(5, 7))
+  const prevYear = month === 1 ? year - 1 : year
+  const prevMonth = month === 1 ? 12 : month - 1
+  return `${prevYear}-${String(prevMonth).padStart(2, '0')}-01`
+}
+
+export interface ReceivablePaidTrend {
+  /** Paid from the first of the Saudi month up to today. */
+  thisMonth: number
+  /** Paid over the same days of last month (its 1st to the same day, or
+   *  its last day when it is shorter). */
+  lastMonth: number
+  /** The change in whole percent; null when last month's part is zero. */
+  percent: number | null
+  direction: 'up' | 'down' | 'same' | 'none'
+}
+
+/**
+ * «المسدد هذا الشهر» against last month (owner 2026-12-24, «المسدد الشهر
+ * هذا خليه في الكرت, وتحت مقارنة بالنسبة عن الشهر الماضي نزول او صعود»):
+ * this month so far against the SAME days of last month, so the first days
+ * of a month do not always read as a fall. Saudi days: `today` is
+ * `saudiDateKey()`, `paid_on` a Saudi date. Last month zero: no percent
+ * (`none`), whatever this month holds.
+ */
+export function paidMonthTrend(
+  payments: readonly ReceivablePaidDay[],
+  today: string,
+): ReceivablePaidTrend {
+  const thisStart = `${today.slice(0, 7)}-01`
+  const lastStart = previousMonthStart(today)
+  const year = Number(lastStart.slice(0, 4))
+  const month = Number(lastStart.slice(5, 7))
+  const lastDays = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  const lastEnd = `${lastStart.slice(0, 8)}${String(
+    Math.min(Number(today.slice(8, 10)), lastDays),
+  ).padStart(2, '0')}`
+  let thisMonth = 0
+  let lastMonth = 0
+  for (const payment of payments) {
+    const day = payment.paid_on.slice(0, 10)
+    if (day >= thisStart && day <= today) thisMonth += amountOf(payment.amount)
+    else if (day >= lastStart && day <= lastEnd)
+      lastMonth += amountOf(payment.amount)
+  }
+  thisMonth = round2(thisMonth)
+  lastMonth = round2(lastMonth)
+  if (lastMonth === 0)
+    return { thisMonth, lastMonth, percent: null, direction: 'none' }
+  const percent = Math.round(((thisMonth - lastMonth) / lastMonth) * 100)
+  return {
+    thisMonth,
+    lastMonth,
+    percent: Math.abs(percent),
+    direction: percent > 0 ? 'up' : percent < 0 ? 'down' : 'same',
+  }
+}

@@ -18,6 +18,7 @@ import {
 import { useI18n } from '@/i18n/I18nContext'
 import { receivableClientsListConfig } from '@/lib/listConfigs'
 import {
+  ageWords,
   amountOf,
   CLIENT_COUNT_KEYS,
   countWords,
@@ -188,7 +189,7 @@ export function ReceivablesClientsTab({
       project.oldest_open_number
         ? t('rcvOldestOpenInvoice')
         : t('rcvOldestOpenBalance')
-    ).replace('{days}', String(project.oldest_open_age))
+    ).replace('{age}', ageWords(project.oldest_open_age, t))
   }
 
   const nameCell = (row: Row) => {

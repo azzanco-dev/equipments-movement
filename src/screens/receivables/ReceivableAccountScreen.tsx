@@ -71,6 +71,7 @@ import type { TranslationKey } from '@/i18n/translations'
 import { formatDate } from '@/lib/dateFormat'
 import {
   accountChipCounts,
+  ageWords,
   accountItems,
   amountOf,
   bandsOfItems,
@@ -774,7 +775,7 @@ function ItemCard({
           invoiceMonthsRange(item.work_month_from, item.work_month_to, lang),
         )
       : null,
-    t('rcvAgeWords').replace('{days}', String(item.age_days)),
+    t('rcvAgeWords').replace('{age}', ageWords(item.age_days, t)),
   ].filter(Boolean)
 
   return (

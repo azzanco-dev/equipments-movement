@@ -7,6 +7,7 @@ import type {
   ReceivableInvoiceChip,
   ReceivableItemRow,
   ReceivableMonthColumnRow,
+  ReceivablePaidDay,
   ReceivablePaymentListRow,
   ReceivableProjectRow,
   ReceivablesBoard,
@@ -848,4 +849,33 @@ export async function fetchReceivableClientsWithRemaining(
   const { data, error } = await request
   if (error) throw error
   return (data as unknown as ReceivableClientRow[] | null) ?? []
+}
+
+/** «المسدد هذا الشهر»: at most this many posted payments in two months; a
+ *  read that reaches it fails instead of showing a short sum. */
+export const PAID_DAYS_LIMIT = 5000
+
+/**
+ * The posted payments from the first of last Saudi month (`from`), their
+ * amount and day only (0277 `receivable_payment_list`; no new reader: the
+ * card sums this month and the same days of last month in the browser).
+ */
+export async function fetchReceivablePaidDays(
+  from: string,
+  signal?: AbortSignal,
+): Promise<ReceivablePaidDay[]> {
+  let request = supabase
+    .from('receivable_payment_list')
+    .select('amount,paid_on')
+    .eq('status', 'posted')
+    .gte('paid_on', from)
+    .order('paid_on', { ascending: true })
+    .order('id', { ascending: true })
+    .limit(PAID_DAYS_LIMIT)
+  if (signal) request = request.abortSignal(signal)
+  const { data, error } = await request
+  if (error) throw error
+  const rows = (data as ReceivablePaidDay[] | null) ?? []
+  if (rows.length >= PAID_DAYS_LIMIT) throw new Error('receivable_paid_days_limit')
+  return rows
 }

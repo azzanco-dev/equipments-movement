@@ -4,6 +4,9 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Minus,
+  TrendingDown,
+  TrendingUp,
   Wallet,
 } from 'lucide-react'
 import { useLoad } from '@/components/installments/useLoad'
@@ -21,17 +24,20 @@ import {
   cn,
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
-import { formatDate } from '@/lib/dateFormat'
 import {
+  ageWords,
   amountOf,
   countWords,
   INVOICE_COUNT_KEYS,
   LATE_INVOICE_COUNT_KEYS,
   monthColumns,
+  paidMonthTrend,
   percentOf,
+  previousMonthStart,
   RECEIVABLE_AGE_BAND_LABEL,
   RECEIVABLE_AGE_BANDS,
   receivableOldestClientsHref,
+  type ReceivablePaidTrend,
   type ReceivableProjectRow,
   type ReceivablesBoard,
 } from '@/lib/receivables'
@@ -39,7 +45,9 @@ import {
   fetchReceivableClientsWithRemaining,
   fetchReceivableMonthColumns,
   fetchReceivableOldestAccounts,
+  fetchReceivablePaidDays,
 } from '@/lib/receivablesData'
+import { saudiDateKey } from '@/lib/saudiTime'
 import {
   MonthColumnsLegend,
   ReceivableAccountCard,
@@ -90,6 +98,16 @@ export function ReceivablesOverviewTab({
     ),
     version,
   )
+  const today = saudiDateKey()
+  const paidDays = useLoad(
+    useCallback(
+      (signal: AbortSignal) =>
+        fetchReceivablePaidDays(previousMonthStart(today), signal),
+      [today],
+    ),
+    version,
+  )
+  const trend = paidDays.data ? paidMonthTrend(paidDays.data, today) : null
   const months = useLoad(
     useCallback((signal: AbortSignal) => fetchReceivableMonthColumns(signal), []),
     version,
@@ -126,30 +144,44 @@ export function ReceivablesOverviewTab({
         <FigureCard
           tone="info"
           icon={<Wallet />}
-          // Owner 2026-12-23, «في الكرت خليه اجمالي الفواتير / في باقي
-          // الاماكن خليها المتبقي»: every item (sales invoices, typed
-          // invoices, opening balances), the remaining at its foot. No count
-          // line: the board counts only the open and the late invoices.
-          title={t('rcvInvoicesTotal')}
-          value={<Price value={total} />}
-          foot={t('rcvRemainingIs').replace('{amount}', formatAmount(remaining))}
+          // Owner 2026-12-24, «خلي اجمالي الفواتير ينقص, مايكون ثابت, يعني
+          // اجمالي المتبقي»: what is still owed on every item (sales
+          // invoices, typed invoices, opening balances), down with every
+          // payment; the invoices' total at its foot.
+          title={t('rcvRemainingInvoicesTotal')}
+          value={<Price value={remaining} />}
+          foot={t('rcvOfInvoicesTotal').replace('{amount}', formatAmount(total))}
         />
         <FigureCard
           tone="success"
           icon={<CheckCircle2 />}
-          title={t('rcvPaid')}
-          sub={t('rcvPaidOfTotal').replace(
-            '{percent}',
-            String(percentOf(paid, total)),
-          )}
-          value={<Price value={paid} />}
+          // Owner 2026-12-24, «المسدد الشهر هذا خليه في الكرت, وتحت مقارنة
+          // بالنسبة عن الشهر الماضي نزول او صعود».
+          title={t('rcvPaidThisMonth')}
+          sub={t('rcvPaidAll').replace('{amount}', formatAmount(paid))}
+          loading={paidDays.status !== 'failed' && !paidDays.data}
+          value={
+            paidDays.status === 'failed' ? (
+              '—'
+            ) : (
+              <Price value={trend?.thisMonth ?? 0} />
+            )
+          }
           foot={
-            board.last_paid_on
-              ? t('rcvLastPayment').replace(
-                  '{date}',
-                  formatDate(board.last_paid_on),
-                )
-              : t('rcvNoPaymentYet')
+            paidDays.status === 'failed' ? (
+              <span className="text-danger">
+                {t('rcvPaidMonthLoadError')}{' '}
+                <button
+                  type="button"
+                  className="font-medium underline underline-offset-2"
+                  onClick={paidDays.reload}
+                >
+                  {t('retry')}
+                </button>
+              </span>
+            ) : trend ? (
+              <PaidTrendLine trend={trend} />
+            ) : null
           }
         />
         <FigureCard
@@ -161,8 +193,8 @@ export function ReceivablesOverviewTab({
           foot={
             board.oldest_late_age !== null
               ? t('rcvOldestAge').replace(
-                  '{days}',
-                  String(board.oldest_late_age),
+                  '{age}',
+                  ageWords(board.oldest_late_age, t),
                 )
               : t('rcvNothingLate')
           }
@@ -347,5 +379,51 @@ export function ReceivablesOverviewTab({
         )}
       </Card>
     </div>
+  )
+}
+
+/**
+ * Under «المسدد هذا الشهر»: the change against the same days of last month
+ * — up in the success ink, down in the warning ink, on a white chip (light
+ * colours) — or, last month empty, a muted line with no percent.
+ */
+function PaidTrendLine({ trend }: { trend: ReceivablePaidTrend }) {
+  const { t } = useI18n()
+  if (trend.direction === 'none')
+    return <>{t('rcvPaidTrendNone')}</>
+  const Icon =
+    trend.direction === 'up'
+      ? TrendingUp
+      : trend.direction === 'down'
+        ? TrendingDown
+        : Minus
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      <span
+        className={cn(
+          'inline-flex items-center gap-1 rounded bg-bg px-1.5 font-semibold',
+          trend.direction === 'up'
+            ? 'text-success'
+            : trend.direction === 'down'
+              ? 'text-warning'
+              : 'text-muted',
+        )}
+      >
+        <Icon size={12} aria-hidden="true" />
+        <bdi dir="ltr" className="tabular-nums">
+          {trend.percent}%
+        </bdi>
+        <span className="sr-only">
+          {t(
+            trend.direction === 'up'
+              ? 'rcvPaidTrendUp'
+              : trend.direction === 'down'
+                ? 'rcvPaidTrendDown'
+                : 'rcvPaidTrendSame',
+          )}
+        </span>
+      </span>
+      {t('rcvPaidTrendAgainst')}
+    </span>
   )
 }
