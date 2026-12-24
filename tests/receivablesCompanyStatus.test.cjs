@@ -41,8 +41,11 @@ test('(a) the status: 0289 column for the ids on screen, no badge on a failed re
   const reader = from(DATA, 'export async function fetchCompanyStatuses(')
   assert.match(reader, /\.from\('companies'\)\s+\.select\(`id, \$\{COMPANY_STATUS_COLUMN\}`\)\s+\.in\('id', ids\)/)
   assert.match(reader, /if \(error\) throw error/)
-  // The hook swallows the failure: an empty map, never an error state.
-  assert.match(STATUS, /\(\) => \{\s+if \(!controller\.signal\.aborted\) setStatuses\(new Map\(\)\)/)
+  // The hook swallows the failure: an empty map, never an error state
+  // (kept by the module since 2026-12-24: the badge stays through a press on
+  // another project).
+  assert.match(STATUS, /useCachedLoad\(\s+`company-status:\$\{key\}`/)
+  assert.match(STATUS, /return load\.data \?\? NO_STATUSES/)
   assert.doesNotMatch(STATUS, /ErrorState|Notice/)
   // Blue for «نشط», grey for «غير نشط», nothing while unknown; the clients
   // list's own words.
@@ -95,21 +98,10 @@ test('(b) the company strip: his four cards in his order, the month card of that
   assert.match(PAGE, /<ReceivableCompanyFigureCards\s+client=\{client\}\s+projects=\{lines\.length\}\s+lateProjects=\{lateProjects\}\s+version=\{version\}/)
 })
 
-test('(c) the company page: no outlined boxes, tinted figures, soft panels, white invoice cards', () => {
+test('(c) superseded 2026-12-24 by «عادي تكون حدود … اقلها غير الخلفية»: no outlined Card', () => {
+  // The boxes and their fills now: tests/receivablesCompanyPage.test.cjs.
   assert.doesNotMatch(PAGE, /<Card\b/)
-  assert.match(PAGE, /const PANEL = 'rounded-xl bg-surface p-4'/)
-  assert.equal((PAGE.match(/className=\{cn\(PANEL, /g) ?? []).length, 4)
-  // Every figure card of the project is tinted.
-  const stats = PAGE.match(/<StatCard\b[\s\S]*?\/>/g) ?? []
-  assert.equal(stats.length, 4)
-  for (const card of stats) assert.match(card, /\btinted=/)
-  const item = from(PAGE, 'function ItemCard(')
-  assert.match(item, /<div className="space-y-3 rounded-xl bg-bg p-4">/)
-  assert.doesNotMatch(item, /rounded-xl border p-4/)
-  // The projects of the company on soft tiles, the open one on the info tint.
-  const company = from(PAGE, 'export function CompanyCard(')
-  assert.match(company, /'bg-info-soft'\s+: 'bg-surface hover:bg-surface-hover'/)
-  assert.doesNotMatch(company, /rounded-lg border px-3/)
+  assert.doesNotMatch(PAGE, /<StatCard\b/)
 })
 
 test('the new copy: no hamza, both languages', () => {

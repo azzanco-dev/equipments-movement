@@ -17,7 +17,6 @@ import {
 } from 'lucide-react'
 import { usePermissions } from '@/auth/PermissionsContext'
 import { useTabTitle } from '@/components/TabTitle'
-import { useLoad } from '@/components/installments/useLoad'
 import { Price } from '@/components/purchasing/Price'
 import { ReceivableAccountsPerson } from '@/components/receivables/ReceivableAccountsPerson'
 import { ReceivableBalanceDialog } from '@/components/receivables/ReceivableBalanceDialog'
@@ -36,6 +35,7 @@ import {
   CompanyStatusBadge,
   useCompanyStatuses,
 } from '@/components/receivables/companyStatus'
+import { useCachedLoad } from '@/components/receivables/useCachedLoad'
 import {
   ReceivableVoidDialog,
   type VoidTarget,
@@ -70,7 +70,6 @@ import {
   PageTrailBar,
   Select,
   Skeleton,
-  StatCard,
   ToastProvider,
   cn,
   useToast,
@@ -196,7 +195,7 @@ function ReceivableCompany({
   /** The URL's project: an id, null for «بدون مشروع», undefined for none. */
   project: string | null | undefined
 }) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   // A write on the project moves the company's figures too.
   const [version, setVersion] = useState(0)
   const loader = useCallback(
@@ -209,13 +208,18 @@ function ReceivableCompany({
     },
     [companyId],
   )
-  const load = useLoad(loader, version)
+  // Kept by the module (owner 2026-12-24, «مفروض الي فوق تبقى بس الي تحت
+  // يتغير بانيميشن وskeleton»): a press on another project is a new URL and
+  // the app remounts, so the company card shows its kept answer at once
+  // while it reads again; only the project part below waits.
+  const load = useCachedLoad(`receivable-company:${companyId}`, loader, version)
+  const [statementOpen, setStatementOpen] = useState(false)
 
   if (load.status === 'failed' && !load.data)
     return (
       <ErrorState description={t('rcvAccountLoadError')} onRetry={load.reload} />
     )
-  if (!load.data) return <AccountSkeleton />
+  if (!load.data) return <PageSkeleton />
   const { client, lines } = load.data
   if (!client || lines.length === 0) return <AccountNotFound />
   // The largest remaining first (the reader's order).
@@ -227,12 +231,27 @@ function ReceivableCompany({
         lines={lines}
         chosen={chosen}
         version={version}
+        onStatement={() => setStatementOpen(true)}
       />
       <ReceivableAccount
         key={chosen ?? 'none'}
         companyId={companyId}
         projectId={chosen}
         onChanged={() => setVersion((current) => current + 1)}
+      />
+      <ReceivableStatementDialog
+        open={statementOpen}
+        onOpenChange={setStatementOpen}
+        companyId={client.company_id}
+        projectId={null}
+        client={clientName(lang, client)}
+        project=""
+        wholeCompany={{
+          projectName: (projectId) => {
+            const line = lines.find((entry) => entry.project_id === projectId)
+            return line ? projectName(lang, t, line) : t('rcvNoProject')
+          },
+        }}
       />
     </div>
   )
@@ -242,54 +261,70 @@ function ReceivableCompany({
  * The company with its status, its four figures and its projects, each a
  * link to it (owner 2026-12-24: «بدال عليه متاخر خليه نشط غير نشط», «في
  * صفحة الشركة اجمالي الفواتير المتبقية, المسدد هذا الشهر, عدد المشاريع,
- * المتاخر», and «الحين فيه مشكلة في الصفحة كلها حدود, بدون خلفيات»: no
- * outlined box; the figures tinted, the projects on soft tiles, the open
- * one on the info tint).
+ * المتاخر», then «عادي تكون حدود, بس المربعات كلها بحدود وخلفية وحدة, اقلها
+ * غير الخلفية, طريقة توزيعهم خليها ابسط»): the figures on their light tints,
+ * the projects white tiles with a border (the open one on the info tint),
+ * and «كشف حساب الشركة» for every project at once.
  */
 export function CompanyCard({
   client,
   lines,
   chosen,
   version = 0,
+  onStatement,
 }: {
   client: ReceivableClientRow
   lines: readonly ReceivableProjectRow[]
   chosen: string | null
   version?: number
+  /** «كشف حساب الشركة» (all its projects); no button without it. */
+  onStatement?: () => void
 }) {
   const { t, lang } = useI18n()
   const statuses = useCompanyStatuses([client.company_id], version)
   const lateProjects = lines.filter((line) => amountOf(line.overdue) > 0).length
   return (
     <section className="space-y-4">
-      <div className="space-y-1">
-        <div className="flex items-start gap-2">
-          <Building2 size={18} aria-hidden="true" className="mt-1.5 shrink-0 text-muted" />
-          <h1 className="min-w-0 text-xl font-bold [overflow-wrap:anywhere]">
-            {clientName(lang, client)}
-          </h1>
-          <span className="mt-1.5">
-            <CompanyStatusBadge active={statuses.get(client.company_id)} />
-          </span>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 space-y-1">
+          <div className="flex items-start gap-2">
+            <Building2 size={18} aria-hidden="true" className="mt-1.5 shrink-0 text-muted" />
+            <h1 className="min-w-0 text-xl font-bold [overflow-wrap:anywhere]">
+              {clientName(lang, client)}
+            </h1>
+            <span className="mt-1.5">
+              <CompanyStatusBadge active={statuses.get(client.company_id)} />
+            </span>
+          </div>
+          <p className="text-xs text-muted">
+            {[
+              client.oldest_open_age !== null
+                ? t('rcvOldestAge').replace(
+                    '{age}',
+                    ageWords(client.oldest_open_age, t),
+                  )
+                : null,
+              client.last_paid_on
+                ? t('rcvLastPaidOn').replace(
+                    '{date}',
+                    formatDate(client.last_paid_on),
+                  )
+                : null,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
         </div>
-        <p className="text-xs text-muted">
-          {[
-            client.oldest_open_age !== null
-              ? t('rcvOldestAge').replace(
-                  '{age}',
-                  ageWords(client.oldest_open_age, t),
-                )
-              : null,
-            client.last_paid_on
-              ? t('rcvLastPaidOn').replace(
-                  '{date}',
-                  formatDate(client.last_paid_on),
-                )
-              : null,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </p>
+        {onStatement && (
+          <Button
+            variant="outline"
+            className="shrink-0"
+            icon={<Printer size={16} aria-hidden="true" />}
+            onClick={onStatement}
+          >
+            {t('rcvCompanyStatement')}
+          </Button>
+        )}
       </div>
       <ReceivableCompanyFigureCards
         client={client}
@@ -309,10 +344,10 @@ export function CompanyCard({
                   href={receivableAccountPath(line.company_id, line.project_id)}
                   aria-current={current ? 'page' : undefined}
                   className={cn(
-                    'flex items-center justify-between gap-3 rounded-lg px-3 py-2',
+                    'flex items-center justify-between gap-3 rounded-lg border px-3 py-2 transition-colors',
                     current
-                      ? 'bg-info-soft'
-                      : 'bg-surface hover:bg-surface-hover',
+                      ? 'border-info bg-info-soft'
+                      : 'bg-bg hover:bg-surface-hover',
                   )}
                 >
                   <span className="min-w-0">
@@ -367,17 +402,59 @@ function AccountNotFound() {
   )
 }
 
-function AccountSkeleton() {
+/** The first load of the page: the company card and the project part. */
+function PageSkeleton() {
   const { t } = useI18n()
   return (
     <div className="space-y-4" aria-busy="true">
       <span className="sr-only" role="status">
         {t('loading')}
       </span>
-      <Skeleton className="h-44 w-full" />
+      <div className="space-y-2">
+        <Skeleton className="h-7 w-64 max-w-full" />
+        <Skeleton className="h-4 w-48 max-w-full" />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((index) => (
+          <Skeleton key={index} className="h-[104px] w-full" />
+        ))}
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        <Skeleton className="h-14 w-full" />
+        <Skeleton className="h-14 w-full" />
+      </div>
+      <ProjectSkeletonBody />
+    </div>
+  )
+}
+
+/** A press on another project: only the part under the company card waits;
+ *  the company card stays as it is. */
+function ProjectSkeleton() {
+  const { t } = useI18n()
+  return (
+    <div aria-busy="true">
+      <span className="sr-only" role="status">
+        {t('loading')}
+      </span>
+      <ProjectSkeletonBody />
+    </div>
+  )
+}
+
+/** The project part's shape: its box with the figures, then the invoices
+ *  beside the side box. */
+function ProjectSkeletonBody() {
+  return (
+    <div className="space-y-4">
+      <Skeleton className="h-36 w-full" />
       <div className="grid gap-4 xl:grid-cols-3">
         <Skeleton className="h-72 w-full" />
-        <Skeleton className="h-72 w-full xl:col-span-2" />
+        <div className="space-y-3 xl:col-span-2">
+          <Skeleton className="h-8 w-56 max-w-full" />
+          <Skeleton className="h-32 w-full" />
+          <Skeleton className="h-32 w-full" />
+        </div>
       </div>
     </div>
   )
@@ -431,7 +508,12 @@ function ReceivableAccount({
     },
     [companyId, projectId],
   )
-  const load = useLoad(loader)
+  // Kept by the module: a project seen before shows at once while it reads
+  // again; a new one shows the skeleton of this part only.
+  const load = useCachedLoad(
+    `receivable-account:${companyId}:${projectId ?? 'none'}`,
+    loader,
+  )
   const data = load.data
 
   const client = data?.line ? clientName(lang, data.line) : null
@@ -453,7 +535,7 @@ function ReceivableAccount({
     return (
       <ErrorState description={t('rcvAccountLoadError')} onRetry={load.reload} />
     )
-  if (!data) return <AccountSkeleton />
+  if (!data) return <ProjectSkeleton />
   if (!data.line) return <AccountNotFound />
   const line = data.line
   const fixedClient = { value: line.company_id, label: client ?? '' }
@@ -649,190 +731,200 @@ export function ReceivableAccountView({
     0,
   )
 
-  // Owner 2026-12-24, «الحين فيه مشكلة في الصفحة كلها حدود, بدون خلفيات»:
-  // no outlined boxes; the figures tinted, the sections on the soft
-  // surface, the invoice cards white on it (borders stay on the fields).
+  // Owner 2026-12-24, «عادي تكون حدود, بس المربعات كلها بحدود وخلفية
+  // وحدة, اقلها غير الخلفية, طريقة توزيعهم خليها ابسط»: three kinds of box,
+  // each with its own fill — the project's box (its title, actions and
+  // figures in ONE box, on the grey surface), the invoice cards (white with
+  // a border, straight on the page: no box around them), and ONE side box
+  // (the account facts and the ages together, on the grey surface) with the
+  // log under it. The part fades in when it changes.
   return (
-    <div className="space-y-4">
-      <section className="space-y-4">
+    <div className="space-y-4 motion-safe:animate-[fade-in-opacity_240ms_ease-out]">
+      <section className="space-y-4 rounded-xl border bg-surface p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        {/* The company is the page's h1 (its card above); this card is
-            the chosen project. */}
-        <div className="flex flex-wrap items-center gap-2">
-          <FolderKanban size={16} aria-hidden="true" className="text-muted" />
-          <h2 className="text-base font-bold">
-            {line.project_id === null
-              ? t('rcvNoProject')
-              : t('rcvProjectNamed').replace('{project}', project ?? '')}
-          </h2>
-          {overdue > 0 && (
-            <Badge size="sm" tone="danger">
-              {t('rcvHasOverdue')}
-            </Badge>
-          )}
-        </div>
-        {onAction && (
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              icon={<Printer size={16} aria-hidden="true" />}
-              onClick={() => onAction({ kind: 'statement' })}
-            >
-              {t('rcvStatementTitle')}
-            </Button>
-            {canManage && (
-              <Button
-                variant="outline"
-                icon={<FileText size={16} aria-hidden="true" />}
-                onClick={() => onAction({ kind: 'balance' })}
-              >
-                {line.has_balance ? t('rcvEditBalanceTitle') : t('rcvOpeningBalance')}
-              </Button>
-            )}
-            {canManage && line.project_id !== null && (
-              <Button
-                variant="outline"
-                icon={<Files size={16} aria-hidden="true" />}
-                onClick={() => onAction({ kind: 'invoice', item: null })}
-              >
-                {t('rcvAddInvoiceTitle')}
-              </Button>
-            )}
-            {canPay && (
-              <Button
-                variant="primary"
-                icon={<Wallet size={16} aria-hidden="true" />}
-                disabled={line.open_items === 0}
-                onClick={() => onAction({ kind: 'payment', itemId: null })}
-              >
-                {t('rcvRecordPayment')}
-              </Button>
+          {/* The company is the page's h1 (its card above); this box is the
+              chosen project. */}
+          <div className="flex flex-wrap items-center gap-2">
+            <FolderKanban size={16} aria-hidden="true" className="text-muted" />
+            <h2 className="text-base font-bold">
+              {line.project_id === null
+                ? t('rcvNoProject')
+                : t('rcvProjectNamed').replace('{project}', project ?? '')}
+            </h2>
+            {overdue > 0 && (
+              <Badge size="sm" tone="danger">
+                {t('rcvHasOverdue')}
+              </Badge>
             )}
           </div>
-        )}
+          {onAction && (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                icon={<Printer size={16} aria-hidden="true" />}
+                onClick={() => onAction({ kind: 'statement' })}
+              >
+                {t('rcvProjectStatement')}
+              </Button>
+              {canManage && (
+                <Button
+                  variant="outline"
+                  icon={<FileText size={16} aria-hidden="true" />}
+                  onClick={() => onAction({ kind: 'balance' })}
+                >
+                  {line.has_balance ? t('rcvEditBalanceTitle') : t('rcvOpeningBalance')}
+                </Button>
+              )}
+              {canManage && line.project_id !== null && (
+                <Button
+                  variant="outline"
+                  icon={<Files size={16} aria-hidden="true" />}
+                  onClick={() => onAction({ kind: 'invoice', item: null })}
+                >
+                  {t('rcvAddInvoiceTitle')}
+                </Button>
+              )}
+              {canPay && (
+                <Button
+                  variant="primary"
+                  icon={<Wallet size={16} aria-hidden="true" />}
+                  disabled={line.open_items === 0}
+                  onClick={() => onAction({ kind: 'payment', itemId: null })}
+                >
+                  {t('rcvRecordPayment')}
+                </Button>
+              )}
+            </div>
+          )}
         </div>
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <StatCard
-            tinted="neutral"
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t pt-4 lg:grid-cols-4">
+          <ProjectFigure
             label={t('rcvInvoicesTotal')}
-            value={<Price value={line.total} />}
+            value={line.total}
             hint={countWords(line.invoices, INVOICE_COUNT_KEYS, t)}
           />
-          <StatCard
-            tinted="success"
+          <ProjectFigure
             label={t('rcvPaid')}
-            value={<Price value={line.paid} />}
+            value={line.paid}
+            tone="success"
             hint={countWords(line.paid_invoices, PAID_INVOICE_COUNT_KEYS, t)}
           />
-          <StatCard
-            tinted="info"
+          <ProjectFigure
             label={t('rcvRemaining')}
-            value={<Price value={remaining} />}
+            value={remaining}
+            tone="info"
             hint={countWords(line.open_items, OPEN_INVOICE_COUNT_KEYS, t)}
           />
-          <StatCard
-            tinted={overdue > 0 ? 'danger' : 'neutral'}
+          <ProjectFigure
             label={t('rcvOverdue')}
-            value={<Price value={overdue} />}
+            value={overdue}
+            tone={overdue > 0 ? 'danger' : undefined}
             hint={
               line.late_items > 0
                 ? countWords(line.late_items, LATE_INVOICE_COUNT_KEYS, t)
                 : t('rcvNothingLate')
             }
           />
-        </div>
+        </dl>
       </section>
 
-      <div className="grid gap-4 xl:grid-cols-3 xl:grid-rows-[auto_auto_1fr]">
-        <section className={cn(PANEL, 'space-y-2 xl:col-start-1 xl:row-start-1')}>
-          <h2 className="text-sm font-semibold">{t('rcvAccountFacts')}</h2>
-          <DescriptionList
-            items={[
-              {
-                key: 'client',
-                icon: <Building2 size={16} />,
-                label: t('rcvClient'),
-                value: client,
-              },
-              {
-                key: 'project',
-                icon: <FolderKanban size={16} />,
-                label: t('rcvProject'),
-                value: project,
-              },
-              {
-                key: 'invoices',
-                icon: <Files size={16} />,
-                label: t('rcvInvoicesColumn'),
-                value:
-                  line.old_invoices > 0
-                    ? t('rcvInvoicesWithOld')
-                        .replace(
-                          '{invoices}',
-                          countWords(line.invoices, INVOICE_COUNT_KEYS, t),
-                        )
-                        .replace('{old}', String(line.old_invoices))
-                    : countWords(line.invoices, INVOICE_COUNT_KEYS, t),
-              },
-              {
-                key: 'oldest',
-                icon: <Clock size={16} />,
-                label: t('rcvOldestOpen'),
-                value: oldestOpen ? itemTitle(oldestOpen, t) : '—',
-              },
-              {
-                key: 'last',
-                icon: <Wallet size={16} />,
-                label: t('rcvLastPaymentLabel'),
-                value: line.last_paid_on ? (
-                  <bdi dir="ltr">{formatDate(line.last_paid_on)}</bdi>
-                ) : (
-                  '—'
-                ),
-              },
-            ]}
-          />
-          <ReceivableAccountsPerson
-            companyId={line.company_id}
-            projectId={line.project_id}
-          />
-        </section>
-
-        <section className={cn(PANEL, 'space-y-3 xl:col-start-1 xl:row-start-2')}>
-          <h2 className="text-sm font-semibold">{t('rcvAccountAges')}</h2>
-          <ul className="space-y-3">
-            {RECEIVABLE_AGE_BANDS.map((band) => {
-              const value = bands[band]
-              return (
-                <li key={band} className="space-y-1">
-                  <div className="flex items-baseline justify-between gap-3 text-sm">
-                    <span className="text-xs text-muted">
-                      {t(RECEIVABLE_AGE_BAND_LABEL[band])}
-                    </span>
-                    {value > 0 ? (
-                      <Price value={value} className="font-semibold" />
+      <div className="grid gap-4 xl:grid-cols-3">
+        <div className="space-y-4">
+          <aside className="space-y-4 rounded-xl border bg-surface p-4">
+            <section className="space-y-2">
+              <h2 className="text-sm font-semibold">{t('rcvAccountFacts')}</h2>
+              <DescriptionList
+                items={[
+                  {
+                    key: 'client',
+                    icon: <Building2 size={16} />,
+                    label: t('rcvClient'),
+                    value: client,
+                  },
+                  {
+                    key: 'project',
+                    icon: <FolderKanban size={16} />,
+                    label: t('rcvProject'),
+                    value: project,
+                  },
+                  {
+                    key: 'invoices',
+                    icon: <Files size={16} />,
+                    label: t('rcvInvoicesColumn'),
+                    value:
+                      line.old_invoices > 0
+                        ? t('rcvInvoicesWithOld')
+                            .replace(
+                              '{invoices}',
+                              countWords(line.invoices, INVOICE_COUNT_KEYS, t),
+                            )
+                            .replace('{old}', String(line.old_invoices))
+                        : countWords(line.invoices, INVOICE_COUNT_KEYS, t),
+                  },
+                  {
+                    key: 'oldest',
+                    icon: <Clock size={16} />,
+                    label: t('rcvOldestOpen'),
+                    value: oldestOpen ? itemTitle(oldestOpen, t) : '—',
+                  },
+                  {
+                    key: 'last',
+                    icon: <Wallet size={16} />,
+                    label: t('rcvLastPaymentLabel'),
+                    value: line.last_paid_on ? (
+                      <bdi dir="ltr">{formatDate(line.last_paid_on)}</bdi>
                     ) : (
-                      <span className="text-muted">—</span>
-                    )}
-                  </div>
-                  <div className="h-1 rounded-full bg-bg" aria-hidden="true">
-                    <span
-                      className={cn(
-                        'block h-full rounded-full',
-                        RECEIVABLE_BAND_FILL[band],
-                      )}
-                      style={{
-                        width: `${remaining > 0 ? Math.round((value / remaining) * 100) : 0}%`,
-                      }}
-                    />
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-        </section>
+                      '—'
+                    ),
+                  },
+                ]}
+              />
+              <ReceivableAccountsPerson
+                companyId={line.company_id}
+                projectId={line.project_id}
+              />
+            </section>
+            <section className="space-y-3 border-t pt-4">
+              <h2 className="text-sm font-semibold">{t('rcvAccountAges')}</h2>
+              <ul className="space-y-3">
+                {RECEIVABLE_AGE_BANDS.map((band) => {
+                  const value = bands[band]
+                  return (
+                    <li key={band} className="space-y-1">
+                      <div className="flex items-baseline justify-between gap-3 text-sm">
+                        <span className="text-xs text-muted">
+                          {t(RECEIVABLE_AGE_BAND_LABEL[band])}
+                        </span>
+                        {value > 0 ? (
+                          <Price value={value} className="font-semibold" />
+                        ) : (
+                          <span className="text-muted">—</span>
+                        )}
+                      </div>
+                      <div className="h-1 rounded-full bg-bg" aria-hidden="true">
+                        <span
+                          className={cn(
+                            'block h-full rounded-full',
+                            RECEIVABLE_BAND_FILL[band],
+                          )}
+                          style={{
+                            width: `${remaining > 0 ? Math.round((value / remaining) * 100) : 0}%`,
+                          }}
+                        />
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
+          </aside>
+          <section className="hidden space-y-3 rounded-xl border bg-surface p-4 xl:block">
+            <h2 className="text-sm font-semibold">{t('rcvAccountLog')}</h2>
+            <EventTimeline items={timeline} emptyLabel={t('rcvNoEvents')} />
+          </section>
+        </div>
 
-        <section className={cn(PANEL, 'space-y-3 xl:col-start-2 xl:col-span-2 xl:row-span-3 xl:row-start-1')}>
+        <section className="space-y-3 xl:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-sm font-semibold">{t('rcvTabInvoices')}</h2>
             <Select
@@ -892,7 +984,7 @@ export function ReceivableAccountView({
                     type="button"
                     onClick={() => setUnfolded((current) => !current)}
                     aria-expanded={unfolded}
-                    className="flex w-full items-center justify-between gap-3 rounded-xl bg-bg px-4 py-3 text-sm hover:bg-surface-hover"
+                    className="flex w-full items-center justify-between gap-3 rounded-xl border bg-surface px-4 py-3 text-sm transition-colors hover:bg-surface-hover"
                   >
                     <span className="flex items-center gap-2 font-semibold">
                       <ChevronDown
@@ -932,7 +1024,9 @@ export function ReceivableAccountView({
           )}
         </section>
 
-        <section className={cn(PANEL, 'space-y-3 xl:col-start-1 xl:row-start-3')}>
+        {/* Below xl the log comes after the invoices (facts, records,
+            timeline); from xl it sits under the side box. */}
+        <section className="space-y-3 rounded-xl border bg-surface p-4 xl:hidden">
           <h2 className="text-sm font-semibold">{t('rcvAccountLog')}</h2>
           <EventTimeline items={timeline} emptyLabel={t('rcvNoEvents')} />
         </section>
@@ -951,13 +1045,41 @@ function itemTitle(
     : (item.invoice_number ?? '—')
 }
 
+/** One figure of the project's box: plain text in its column, the value in
+ *  its tone's ink (no box of its own: the box is the project's). */
+function ProjectFigure({
+  label,
+  value,
+  hint,
+  tone,
+}: {
+  label: string
+  value: number | string
+  hint: string
+  tone?: 'success' | 'info' | 'danger'
+}) {
+  return (
+    <div className="min-w-0 space-y-0.5">
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd
+        className={cn(
+          'text-lg font-bold',
+          tone === 'success' && 'text-success',
+          tone === 'info' && 'text-info',
+          tone === 'danger' && 'text-danger',
+        )}
+      >
+        <Price value={value} />
+      </dd>
+      <dd className="text-[11px] text-muted">{hint}</dd>
+    </div>
+  )
+}
+
 /** One invoice as a wide card (the approved detail-page record list): the
  *  number and its badges, the dates and the age, the amounts before VAT,
- *  the remaining in a fixed end block, then its payment lines. */
-/** A section of the project part: the soft surface, no border (owner
- *  2026-12-24, «كلها حدود, بدون خلفيات»). */
-const PANEL = 'rounded-xl bg-surface p-4'
-
+ *  the remaining in a fixed end block, then its payment lines. White with a
+ *  border, straight on the page. */
 function ItemCard({
   item,
   shares,
@@ -1011,7 +1133,7 @@ function ItemCard({
   const creditable = canCredit && Boolean(onAction) && item.is_open && item.kind !== 'balance'
 
   return (
-    <div className="space-y-3 rounded-xl bg-bg p-4">
+    <div className="space-y-3 rounded-xl border bg-bg p-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-2">

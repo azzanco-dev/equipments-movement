@@ -8,7 +8,6 @@ import {
   TrendingUp,
   Wallet,
 } from 'lucide-react'
-import { useLoad } from '@/components/installments/useLoad'
 import { Price } from '@/components/purchasing/Price'
 import { cn, FigureCard } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
@@ -26,6 +25,7 @@ import {
 import { fetchReceivablePaidDays } from '@/lib/receivablesData'
 import { saudiDateKey } from '@/lib/saudiTime'
 import { formatAmount } from './parts'
+import { useCachedLoad } from './useCachedLoad'
 
 /**
  * The three figure cards on top of «نظرة عامة» and of «العملاء» (owner
@@ -166,7 +166,10 @@ function PaidThisMonthCard({
 }) {
   const { t } = useI18n()
   const today = saudiDateKey()
-  const paidDays = useLoad(
+  // Kept by the module: the company page's strip stays through a press on
+  // another of its projects (the app remounts on every path change).
+  const paidDays = useCachedLoad(
+    `paid-days:${companyId ?? 'all'}:${today}`,
     useCallback(
       (signal: AbortSignal) =>
         fetchReceivablePaidDays(previousMonthStart(today), signal, companyId),

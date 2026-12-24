@@ -900,6 +900,40 @@ export async function fetchReceivableStatement(
   return (data as ReceivableStatementRow[] | null) ?? []
 }
 
+/** 0293 `receivable_company_statement`: «كشف حساب» of a whole company (its
+ *  projects and «بدون مشروع» in one ledger), each row with its project.
+ *  Throws on a failed read (also while 0293 is not applied). */
+export async function fetchReceivableCompanyStatement(
+  companyId: string,
+  from: string | null,
+  to: string | null,
+): Promise<ReceivableStatementRow[]> {
+  const { data, error } = await supabase.rpc('receivable_company_statement', {
+    p_company_id: companyId,
+    p_from: from,
+    p_to: to,
+  })
+  if (error) throw error
+  return (data as ReceivableStatementRow[] | null) ?? []
+}
+
+/** The open items of a whole company, for the ages under its statement
+ *  (only what the ages need). Throws on a failed query. */
+export async function fetchReceivableCompanyOpenAges(
+  companyId: string,
+): Promise<Pick<ReceivableItemRow, 'age_days' | 'remaining' | 'is_open'>[]> {
+  const { data, error } = await supabase
+    .from('receivable_item_list')
+    .select('age_days, remaining, is_open')
+    .eq('company_id', companyId)
+    .eq('is_open', true)
+    .limit(2000)
+  if (error) throw error
+  return (
+    (data as Pick<ReceivableItemRow, 'age_days' | 'remaining' | 'is_open'>[] | null) ?? []
+  )
+}
+
 // --- «نظرة عامة» (owner 2026-12-23) ----------------------------------------
 
 /** The cards of «اقدم المديونيات» since 2026-12-24 (owner «ابغاها على

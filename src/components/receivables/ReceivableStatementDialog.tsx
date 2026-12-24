@@ -2,18 +2,30 @@ import { useEffect, useState } from 'react'
 import { Printer } from 'lucide-react'
 import { Button, DatePicker, Dialog, Field } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
-import type { TranslationKey } from '@/i18n/translations'
-import type { ReceivableAgeBand, ReceivableStatementRow } from '@/lib/receivables'
-import { fetchReceivableStatement } from '@/lib/receivablesData'
+import { translations, type TranslationKey } from '@/i18n/translations'
+import {
+  bandsOfItems,
+  type ReceivableAgeBand,
+  type ReceivableStatementRow,
+} from '@/lib/receivables'
+import {
+  fetchReceivableCompanyOpenAges,
+  fetchReceivableCompanyStatement,
+  fetchReceivableStatement,
+} from '@/lib/receivablesData'
 import { saudiDateKey } from '@/lib/saudiTime'
 import { DialogMessage } from './dialogParts'
 import { ReceivableStatementSheet } from './ReceivableStatementSheet'
 
 /**
- * «كشف حساب» of the client + project page (`receivables.view`): the period
- * (both dates may stay empty: the whole account; a start date brings
- * «رصيد اول الفترة»), then `receivable_statement` is read and the sheet
- * prints. A «بدون مشروع» line has its own statement, like a project.
+ * «كشف حساب» of the company page (`receivables.view`): the period (both
+ * dates may stay empty: the whole account; a start date brings «رصيد اول
+ * الفترة»), then the ledger is read and the sheet prints. Two levels (owner
+ * 2026-12-24, «كشف الحساب خليه متاح للشركة والمشروع»): one project
+ * (`receivable_statement`; a «بدون مشروع» line has its own, like a project)
+ * or, with `wholeCompany`, every line of the company in one ledger with a
+ * project column (0293 `receivable_company_statement`, its ages read from
+ * the company's open items).
  */
 export function ReceivableStatementDialog({
   open,
@@ -23,6 +35,7 @@ export function ReceivableStatementDialog({
   client,
   project,
   bands,
+  wholeCompany,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -30,7 +43,10 @@ export function ReceivableStatementDialog({
   projectId: string | null
   client: string
   project: string
-  bands: Readonly<Record<ReceivableAgeBand, number>>
+  /** The project's ages; the company's are read on print. */
+  bands?: Readonly<Record<ReceivableAgeBand, number>>
+  /** The whole company: the name of each row's project. */
+  wholeCompany?: { projectName: (projectId: string | null) => string }
 }) {
   const { t } = useI18n()
   const [from, setFrom] = useState('')
@@ -41,6 +57,7 @@ export function ReceivableStatementDialog({
     rows: ReceivableStatementRow[]
     from: string | null
     to: string | null
+    bands: Readonly<Record<ReceivableAgeBand, number>>
   } | null>(null)
 
   useEffect(() => {
@@ -58,13 +75,21 @@ export function ReceivableStatementDialog({
     setMessage(null)
     setLoading(true)
     try {
-      const rows = await fetchReceivableStatement(
-        companyId,
-        projectId,
-        from || null,
-        to || null,
-      )
-      setSheet({ rows, from: from || null, to: to || null })
+      const [rows, sheetBands] = wholeCompany
+        ? await Promise.all([
+            fetchReceivableCompanyStatement(companyId, from || null, to || null),
+            fetchReceivableCompanyOpenAges(companyId).then(bandsOfItems),
+          ])
+        : [
+            await fetchReceivableStatement(
+              companyId,
+              projectId,
+              from || null,
+              to || null,
+            ),
+            bands ?? bandsOfItems([]),
+          ]
+      setSheet({ rows, from: from || null, to: to || null, bands: sheetBands })
       setLoading(false)
       onOpenChange(false)
     } catch {
@@ -82,8 +107,8 @@ export function ReceivableStatementDialog({
           if (!next && loading) return
           onOpenChange(next)
         }}
-        title={t('rcvStatementTitle')}
-        description={`${client} · ${project}`}
+        title={t(wholeCompany ? 'rcvCompanyStatement' : 'rcvStatementTitle')}
+        description={`${client} · ${wholeCompany ? t('rcvAllProjects') : project}`}
         size="sm"
         footer={
           <>
@@ -139,11 +164,12 @@ export function ReceivableStatementDialog({
       {sheet && (
         <ReceivableStatementSheet
           client={client}
-          project={project}
+          project={wholeCompany ? translations.ar.rcvAllProjects : project}
+          projectOf={wholeCompany?.projectName}
           from={sheet.from}
           to={sheet.to}
           rows={sheet.rows}
-          bands={bands}
+          bands={sheet.bands}
           onDone={() => setSheet(null)}
         />
       )}

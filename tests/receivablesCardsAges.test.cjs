@@ -189,7 +189,7 @@ test('the company level: one card per company, the company page with its project
   assert.doesNotMatch(page, /ReceivableTopProject|router\.replace/)
   assert.match(page, /fetchReceivableClient\(companyId, signal\),\s*fetchReceivableProjects\(\[companyId\], signal\)/)
   assert.match(page, /const chosen = project === undefined \? lines\[0\]\.project_id : project/)
-  assert.match(page, /<CompanyCard\s+client=\{client\}\s+lines=\{lines\}\s+chosen=\{chosen\}\s+version=\{version\}\s+\/>\s*<ReceivableAccount\s+key=\{chosen \?\? 'none'\}/)
+  assert.match(page, /<CompanyCard\s+client=\{client\}\s+lines=\{lines\}\s+chosen=\{chosen\}\s+version=\{version\}\s+onStatement=\{\(\) => setStatementOpen\(true\)\}\s+\/>\s*<ReceivableAccount\s+key=\{chosen \?\? 'none'\}/)
   assert.match(page, /onChanged=\{\(\) => setVersion\(\(current\) => current \+ 1\)\}/)
   assert.match(page, /load\.reload\(\)\s*onChanged\(\)/)
   // Each project is a real link, the open one marked.

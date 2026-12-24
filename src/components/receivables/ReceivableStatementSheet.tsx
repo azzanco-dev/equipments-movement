@@ -60,8 +60,10 @@ function Amount({
 
 export interface ReceivableStatementSheetProps {
   client: string
-  /** The project's name, or «بدون مشروع». */
+  /** The project's name, «بدون مشروع», or «كل المشاريع». */
   project: string
+  /** The company statement (0293): each row's project, in its own column. */
+  projectOf?: (projectId: string | null) => string
   from: string | null
   to: string | null
   rows: readonly ReceivableStatementRow[]
@@ -85,6 +87,7 @@ export interface ReceivableStatementSheetProps {
 export function ReceivableStatementSheet({
   client,
   project,
+  projectOf,
   from,
   to,
   rows,
@@ -181,21 +184,35 @@ export function ReceivableStatementSheet({
 
         {/* 3. The ledger. */}
         <table className={`${TABLE} text-[11px] leading-[14px]`}>
-          <colgroup>
-            <col style={{ width: '11%' }} />
-            <col />
-            <col style={{ width: '15%' }} />
-            <col style={{ width: '12%' }} />
-            <col style={{ width: '13%' }} />
-            <col style={{ width: '13%' }} />
-            <col style={{ width: '14%' }} />
-          </colgroup>
+          {projectOf ? (
+            <colgroup>
+              <col style={{ width: '10%' }} />
+              <col />
+              <col style={{ width: '14%' }} />
+              <col style={{ width: '12%' }} />
+              <col style={{ width: '10%' }} />
+              <col style={{ width: '11%' }} />
+              <col style={{ width: '11%' }} />
+              <col style={{ width: '12%' }} />
+            </colgroup>
+          ) : (
+            <colgroup>
+              <col style={{ width: '11%' }} />
+              <col />
+              <col style={{ width: '15%' }} />
+              <col style={{ width: '12%' }} />
+              <col style={{ width: '13%' }} />
+              <col style={{ width: '13%' }} />
+              <col style={{ width: '14%' }} />
+            </colgroup>
+          )}
           <thead className="[display:table-header-group]">
             <tr>
               {(
                 [
                   'rcvDate',
                   'rcvStatementDescription',
+                  ...(projectOf ? (['rcvProject'] as const) : []),
                   'rcvStatementReference',
                   'rcvWorkMonth',
                   'rcvStatementDebit',
@@ -230,6 +247,11 @@ export function ReceivableStatementSheet({
                   <td className={`${CELL} break-words ${payment ? 'text-success' : ''}`}>
                     {statementRowLabel(row, ar)}
                   </td>
+                  {projectOf && (
+                    <td className={`${CELL} break-words`}>
+                      {opening ? '' : projectOf(row.project_id ?? null)}
+                    </td>
+                  )}
                   <td className={`${CELL} break-words`}>
                     <bdi dir="auto">{statementReference(row, ar) || '—'}</bdi>
                   </td>
@@ -253,7 +275,11 @@ export function ReceivableStatementSheet({
           </tbody>
           <tfoot className="[display:table-row-group]">
             <tr className="break-inside-avoid bg-surface-hover font-bold">
-              <th scope="row" colSpan={4} className={`${CELL} text-start`}>
+              <th
+                scope="row"
+                colSpan={projectOf ? 5 : 4}
+                className={`${CELL} text-start`}
+              >
                 {ar('rcvStatementTotals')}
               </th>
               <td className={CELL}>

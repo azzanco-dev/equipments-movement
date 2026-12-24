@@ -941,6 +941,9 @@ export interface ReceivableStatementRow {
   /** 0290: the credit note of a credit_note row (absent before 0290). */
   credit_note_id?: string | null
   credit_note_number?: string | null
+  /** 0293, the company statement only: the row's project (null = «بدون
+   *  مشروع», and on the opening row). */
+  project_id?: string | null
 }
 
 /** «البيان» of a statement row. */
