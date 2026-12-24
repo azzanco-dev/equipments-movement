@@ -62,6 +62,18 @@ test('the admin home owner filter applies on «تم»', () => {
   }
 })
 
+test('the filters dialog multi-selects apply on their own «تم»', () => {
+  const bar = read('src', 'components', 'data-list', 'FilterBar.tsx')
+  assert.match(bar, /<AsyncMultiSelect[^>]*?size="sm"[\s\S]*?applyOnDone[\s\S]*?\/>/)
+  assert.match(
+    bar,
+    /<MultiSelect\s+id=\{wiring\.id\}[\s\S]*?applyOnDone[\s\S]*?onValueChange=\{\(next\) => applyMany\(field, next\)\}/,
+  )
+  // the dialog's own «تم» still only closes it
+  const dialog = read('src', 'components', 'data-list', 'FilterDialog.tsx')
+  assert.match(dialog, /onClick=\{\(\) => onOpenChange\(false\)\}\s*>\s*\{t\('filterDialogDone'\)\}/)
+})
+
 test('a custom range is ready once both ends are picked, or both cleared', () => {
   const { customRangeReady } = loadCalendar()
   const set = (...ends) => new Set(ends)

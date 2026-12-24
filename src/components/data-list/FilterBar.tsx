@@ -302,6 +302,9 @@ function AsyncMultiFilterControl({
       aria-describedby={wiring['aria-describedby']}
       invalid={wiring.invalid}
       size="sm"
+      // A tick reloads nothing until this field's own «تم» (owner 2026-12-24,
+      // «مفروض مايجلب البيانات لين اسوي تم»), as on the equipment list.
+      applyOnDone
       value={values}
       selectedOptions={known}
       loadOptions={asyncField.loadOptions}
@@ -489,8 +492,11 @@ export interface FilterBarProps {
  *
  * Since the 2026-09-29 owner review this is the body of `FilterDialog`, opened
  * from the toolbar's "Filters" button; lists no longer render it inline.
- * Every control is the small (28 px) size. Changes apply immediately: each
- * one is emitted as the complete `ListFilter[]` the list already consumes.
+ * Every control is the small (28 px) size. Each change is emitted as the
+ * complete `ListFilter[]` the list already consumes: a select at once, a text
+ * box after its pause, a multi-select on its own «تم» (`applyOnDone`, owner
+ * 2026-12-24), and a custom date range once its period is whole (see
+ * `DateRangeFilter`).
  */
 export function FilterBar({
   fields,
@@ -577,6 +583,8 @@ export function FilterBar({
           id={wiring.id}
           aria-describedby={wiring['aria-describedby']}
           size="sm"
+          // As the searched multi-select above: applied on its own «تم».
+          applyOnDone
           value={splitFilterValues(value)}
           onValueChange={(next) => applyMany(field, next)}
           options={(field.options ?? []).map((option) => ({

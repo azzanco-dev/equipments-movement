@@ -21,11 +21,14 @@ export interface FilterDialogProps {
  * The list filters, behind the toolbar's "Filters" button (owner review,
  * 2026-09-29): a shared `Dialog` whose body is `FilterBar`.
  *
- * Apply mode is immediate: every change goes straight to the caller (the URL
- * in the list system), as it did inline, so there is no separate apply step
- * and nothing is lost if the dialog is dismissed. Text filters keep their
- * ~300 ms pause and flush a pending draft when the dialog closes. "Done" only
- * closes; "Clear all" empties every filter and keeps the dialog open.
+ * Apply mode is per field: a change goes straight to the caller (the URL in
+ * the list system), so there is no apply step for the dialog and nothing
+ * already applied is lost if it is dismissed. A multi-select applies on its
+ * own «تم» (ticks dropped by a press outside or Escape, owner 2026-12-24); a
+ * text filter keeps its ~300 ms pause, and a custom date range with one end
+ * waits for the other; both flush a pending draft when the dialog closes.
+ * "Done" only closes; "Clear all" empties every filter and keeps the dialog
+ * open.
  */
 export function FilterDialog({
   open,
