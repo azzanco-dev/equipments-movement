@@ -74,7 +74,7 @@ The drawing carried these proposals; they are built as drawn and were listed to 
 
 ### Statement
 
-- A statement per client + project, and since 2026-12-24 one for the whole company too (owner «كشف الحساب خليه متاح للشركة والمشروع»: every project line of the company in one ledger, a project column added; 0293, written, NOT applied). For «بدون مشروع» the statement is the lead's reading (not the owner's word yet): the same statement over the client's «بدون مشروع» line.
+- A statement per client + project, and since 2026-12-24 one for the whole company too (owner «كشف الحساب خليه متاح للشركة والمشروع»: every project line of the company in one ledger, a project column added; 0293, APPLIED 2026-12-24). For «بدون مشروع» the statement is the lead's reading (not the owner's word yet): the same statement over the client's «بدون مشروع» line.
 
 ## Database (0276, 0277, 0279, 0282, 0284, 0286, 0290, 0293)
 
@@ -170,7 +170,7 @@ All security_invoker / SECURITY INVOKER: the 0276 RLS decides the rows.
 - Locks: a new note locks its item FOR UPDATE (as the payment recorder); a cancellation locks the note only (it can only raise what remains).
 - Rehearsal and apply (2026-12-24, by the lead, on the owner's «جرب وطبق 0289 0290 0291»; the brief `receivables-credit-notes-0290-rehearsal-2026-12-24.md` in the lead's notes folder): rolled back first — applying it moved no row of the 147 receivable items and left `receivables_board()` identical; a note of 100 lowered the remaining by 100 with the paid figure unchanged and gave one statement line; the refusals answered `credit_note_exceeds_remaining`, `credit_note_number_taken`, `invalid_amount`, `invalid_credit_note_date`, `reason_required`, `allocation_exceeds_remaining`, `credit_note_already_voided`, `receivable_below_paid`, and `receivables_payments_required` for a user without the key; a voided note's number is free again. Then APPLIED on production; history local = remote, db lint clean.
 
-### Company statement (0293, written 2026-12-24, NOT applied)
+### Company statement (0293, applied to production 2026-12-24)
 
 - `receivable_statement` reads one client + project (a NULL project = «بدون مشروع»), so the company level needed a database change. 0293 adds a SIBLING, `receivable_company_statement(company, from, to)`: the same rows, order (`row_date, ord, created_at, tie`) and running balance over every line of the company (its projects and «بدون مشروع»), with `project_id` appended (NULL = «بدون مشروع», and on the opening row). SECURITY INVOKER like its sibling (the receivables tables' RLS, `receivables.view`), `search_path` fixed, revoked from PUBLIC / anon, granted to authenticated; read only, no row written. `receivable_statement` is untouched (the live screens call it).
 - Rollout: rehearse and apply before the screen with «كشف حساب الشركة» is pushed: until then that button's print fails with «تعذر قراءة الكشف، حاول مرة اخرى» and nothing else of the page changes. Syntax-checked with libpg-query (the five statements and the function body).
@@ -256,7 +256,7 @@ All security_invoker / SECURITY INVOKER: the 0276 RLS decides the rows.
 5. 0284: applied 2026-12-23 (owner «جرب 0284 واذا سليم طبقه»). Then «تعديل السداد» and «الغاء السداد» on «السدادات», local until the owner says; never run from the screen against a real payment yet (production holds none).
 6. 0286: applied 2026-12-23 (owner «جرب وطبق وارفع»), before the one-amount dialog, which needs `p_total`, is pushed.
 7. 0290 («اشعار دائن»): applied 2026-12-24 (owner «جرب وطبق 0289 0290 0291»), so the notes go live with the push of the screens. 0289 (the client's status, `docs/features/parties.md`) was applied the same day: the receivables status badges read the real column.
-8. 0293 (the company statement): written 2026-12-24, NOT applied. Rehearse and apply before the screen with «كشف حساب الشركة» is pushed.
+8. 0293 (the company statement): APPLIED to production 2026-12-24 after a rolled-back rehearsal (a company of 11 lines: the rows, debits and credits equal the per-project statements, the last balance equals the company's remaining for all 32 companies, a reader without the key gets the opening row alone).
 
 ## Not built, deferred
 
