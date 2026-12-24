@@ -95,7 +95,7 @@ export function CompaniesTable({
               const active = row.has_units_inside === true
               return (
                 <span title={t(companyStatusHintKey(active))}>
-                  <Badge tone={active ? 'success' : 'neutral'} size="sm">
+                  <Badge tone={active ? 'info' : 'neutral'} size="sm">
                     {t(companyStatusLabelKey(active))}
                   </Badge>
                 </span>

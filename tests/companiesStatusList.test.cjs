@@ -114,8 +114,8 @@ test('the screen reads the status server-side and falls back without it before 0
   assert.match(SCREEN, /const LIST_SELECT =\s+'id,name_ar,name_en,tax_number,commercial_register,address,short_address,email,contact_person,contact_number,created_at,updated_at'/)
 })
 
-test('the column: the shared badge, small, success / neutral, after the name; «اخر تعديل» before the ring', () => {
-  assert.match(TABLE, /<Badge tone=\{active \? 'success' : 'neutral'\} size="sm">/)
+test('the column: the shared badge, small, info (blue, owner 2026-12-24) / neutral, after the name; «اخر تعديل» before the ring', () => {
+  assert.match(TABLE, /<Badge tone=\{active \? 'info' : 'neutral'\} size="sm">/)
   assert.match(TABLE, /const active = row\.has_units_inside === true/)
   assert.match(TABLE, /header: t\('companyStatus'\)/)
   const order = ["key: 'name_ar'", "key: 'has_units_inside'", "key: 'actions'", "key: 'updated_at'", "key: 'completeness'"]
