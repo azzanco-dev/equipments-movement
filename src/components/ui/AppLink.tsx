@@ -4,6 +4,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from 'react'
 import { useRouter } from 'next/navigation'
+import { keepScrollFor } from '@/lib/keepScroll'
 
 /**
  * A plain left click with no modifier key: the only click the app handles
@@ -36,6 +37,10 @@ export interface AppLinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
   /** Runs instead of `router.push(href)` on a plain left click, for callers
    *  that already navigate their own way (the sidebar). */
   onNavigate?: () => void
+  /** The page stays where it is scrolled instead of opening at its top:
+   *  for a link that swaps a part of the page it sits on (another project
+   *  of the same receivables company). */
+  keepScroll?: boolean
 }
 
 /**
@@ -46,14 +51,20 @@ export interface AppLinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
  * own: give it classes, or wrap it as `<Button asChild>`.
  */
 export const AppLink = forwardRef<HTMLAnchorElement, AppLinkProps>(
-  function AppLink({ href, onNavigate, onClick, target, ...props }, ref) {
+  function AppLink(
+    { href, onNavigate, keepScroll, onClick, target, ...props },
+    ref,
+  ) {
     const router = useRouter()
     const handleClick = (event: ReactMouseEvent<HTMLAnchorElement>) => {
       onClick?.(event)
       if (event.defaultPrevented || target || !isPlainLeftClick(event)) return
       event.preventDefault()
       if (onNavigate) onNavigate()
-      else router.push(href)
+      else if (keepScroll) {
+        keepScrollFor(href, window.scrollY, Date.now())
+        router.push(href, { scroll: false })
+      } else router.push(href)
     }
     return (
       <a

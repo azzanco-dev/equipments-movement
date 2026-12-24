@@ -194,7 +194,7 @@ test('the company level: one card per company, the company page with its project
   assert.match(page, /load\.reload\(\)\s*onChanged\(\)/)
   // Each project is a real link, the open one marked.
   const company = page.slice(page.indexOf('export function CompanyCard('))
-  assert.match(company, /<AppLink\s+href=\{receivableAccountPath\(line\.company_id, line\.project_id\)\}\s+aria-current=\{current \? 'page' : undefined\}/)
+  assert.match(company, /<AppLink\s+href=\{receivableAccountPath\(line\.company_id, line\.project_id\)\}\s+keepScroll\s+aria-current=\{current \? 'page' : undefined\}/)
   // One h1 (the company); the project's card is an h2.
   assert.equal((page.match(/<h1\b/g) ?? []).length, 1)
   // Everything of the project page stays: the person, the balance, the

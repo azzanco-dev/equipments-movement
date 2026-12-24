@@ -26,7 +26,8 @@ test('AppLink: a real href, the app handles only a plain left click', () => {
   )
   assert.match(
     link,
-    /event\.preventDefault\(\)\s+if \(onNavigate\) onNavigate\(\)\s+else router\.push\(href\)/,
+    // 2026-12-24: a keepScroll link sits between the two (tests/keepScroll.test.cjs).
+    /event\.preventDefault\(\)\s+if \(onNavigate\) onNavigate\(\)\s+else if \(keepScroll\) \{[\s\S]+?\n\s+\} else router\.push\(href\)/,
   )
   assert.match(link, /<a\s+ref=\{ref\}\s+href=\{href\}/)
   assert.match(link, /window\.open\(href, '_blank', 'noopener'\)/)

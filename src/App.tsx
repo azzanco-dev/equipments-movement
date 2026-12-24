@@ -26,6 +26,7 @@ import {
   rememberedUrl,
   type TrailEntry,
 } from '@/lib/backNavigation'
+import { holdScroll, keptScrollOf } from '@/lib/keepScroll'
 import {
   PageTrailProvider,
   type PageTrailValue,
@@ -580,8 +581,15 @@ function AppContent() {
     if (documentTitle) document.title = documentTitle
   }, [documentTitle])
 
+  // Every page opens at its top, except a link that asked to keep the page
+  // where it is (AppLink `keepScroll`, src/lib/keepScroll.ts).
   useEffect(() => {
-    window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+    const top = keptScrollOf(pathname, Date.now())
+    if (top === null) {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+      return
+    }
+    return holdScroll(top)
   }, [pathname])
 
   // The back rule (owner 2026-11-07, «نبغى نضبط ازرار الرجوع»): the app's

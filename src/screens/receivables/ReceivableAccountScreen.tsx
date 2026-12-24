@@ -342,6 +342,7 @@ export function CompanyCard({
               <li key={line.project_id ?? 'none'}>
                 <AppLink
                   href={receivableAccountPath(line.company_id, line.project_id)}
+                  keepScroll
                   aria-current={current ? 'page' : undefined}
                   className={cn(
                     'flex items-center justify-between gap-3 rounded-lg border px-3 py-2 transition-colors',
