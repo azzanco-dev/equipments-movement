@@ -94,11 +94,11 @@ test('purchasingData wraps delete_supplier_po like the other writes', () => {
   assert.match(data, /asResult<DeletedSupplierPo>/)
 })
 
-test('PO page: delete only for a manager on a draft reference, in the menu on every size', () => {
+test('PO page: delete only for a manager on a draft reference or an empty PO (0291), in the menu on every size', () => {
   const page = read('src', 'screens', 'purchasing', 'SupplierPoDetail.tsx')
   assert.match(
     page,
-    /onDelete=\{\s+canManage &&\s+!approved &&\s+isSupplierPoDraftRef\(po\.po_number\)/,
+    /onDelete=\{\s+canManage &&\s+!approved &&\s+\(isSupplierPoDraftRef\(po\.po_number\) \|\| lines\.length === 0\)/,
   )
   // A manager's only menu on a phone is the bar's: it carries the item too.
   assert.match(page, /optionsMenu\(editable \? 'h-11' : 'h-11 flex-1'\)/)

@@ -49,7 +49,12 @@ test('the file: after 0266, LF only, plain $$, the closing guard and NOTIFY', ()
   assert.ok(!/\$[a-z_]+\$/i.test(noComments(SQL).replace(/\$\$/g, '')))
   assert.match(SQL.trimEnd(), /RAISE EXCEPTION '0267: supplier_card_for_entry must stay internal';\n  END IF;\nEND;\n\$\$;\n\nNOTIFY pgrst, 'reload schema';$/)
   assert.match(SQL, /RAISE EXCEPTION '0267: the trigger entry_exit_logs_supplier_card is missing'/)
-  // No later migration re-creates what this one owns.
+  // No later migration re-creates what this one owns, except 0291, which
+  // copies delete_supplier_po whole with the number rule for an empty PO
+  // (tests/deleteEmptyNumberedPo0291.test.cjs compares the two bodies).
+  const RECREATED = {
+    '20261224120000_0291_delete_empty_numbered_po.sql': ['delete_supplier_po'],
+  }
   for (const f of files.filter((x) => x > FILE_0268)) {
     const text = readRaw(f)
     for (const name of [
@@ -60,7 +65,11 @@ test('the file: after 0266, LF only, plain $$, the closing guard and NOTIFY', ()
       'delete_supplier_po',
       'rental_units_chip_counts',
     ])
-      assert.ok(!new RegExp(`FUNCTION public\\.${name}\\(`).test(text), `${f}: ${name}`)
+      assert.ok(
+        (RECREATED[f] ?? []).includes(name) ||
+          !new RegExp(`FUNCTION public\\.${name}\\(`).test(text),
+        `${f}: ${name}`,
+      )
   }
 })
 

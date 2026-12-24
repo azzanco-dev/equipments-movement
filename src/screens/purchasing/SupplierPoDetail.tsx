@@ -423,13 +423,15 @@ function SupplierPoDetailInner({
         canApprove && approved ? () => setReturnOpen(true) : undefined
       }
       onEdit={showActions ? () => setEditOpen(true) : undefined}
-      // 0193: only a draft that still has its draft reference is deleted.
+      // 0193: a draft that still has its draft reference is deleted. 0291
+      // (owner 2026-12-24): so is a returned PO with an official number once
+      // it holds no unit; its number stays a gap.
       // The same item in the phone bar's menu: a manager has no other menu
       // on a phone (the header's is hidden there).
       onDelete={
         canManage &&
         !approved &&
-        isSupplierPoDraftRef(po.po_number)
+        (isSupplierPoDraftRef(po.po_number) || lines.length === 0)
           ? () => setDeleteOpen(true)
           : undefined
       }

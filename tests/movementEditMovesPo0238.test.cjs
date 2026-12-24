@@ -188,8 +188,11 @@ test('the file sorts last after 0237, LF only, forward only, ends with its guard
     // 0290: «اشعار دائن», the receivables' credit notes (their own table,
     // writers and readers; neither function of this file).
     '20261224110000_0290_receivable_credit_notes.sql',
+    // 0291: delete_supplier_po replaced whole from 0267; an EMPTY returned PO
+    // is deleted although its official number was issued.
+    '20261224120000_0291_delete_empty_numbered_po.sql',
   ]
-  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0290 sort after 0238')
+  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0291 sort after 0238')
   assert.ok(!SQL.includes('\r'))
   assert.match(SQL.trimEnd(), /END;\n\$\$;\n\nNOTIFY pgrst, 'reload schema';$/)
   assert.match(CODE, /DO \$\$[\s\S]*RAISE EXCEPTION '0238:/)

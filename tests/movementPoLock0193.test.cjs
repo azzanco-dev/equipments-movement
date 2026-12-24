@@ -77,6 +77,10 @@ test('LF line endings and no later migration re-creates the functions', () => {
     // card that holds a visit; tests/supplierCardAtEntry0267.test.cjs checks
     // it is the 0252 body plus that.
     '20261221120000_0267_supplier_card_at_entry.sql': ['delete_supplier_po'],
+    // 0291 (owner 2026-12-24): an EMPTY returned PO is deleted although its
+    // official number was issued; tests/deleteEmptyNumberedPo0291.test.cjs
+    // checks it is the 0267 body with that one condition changed.
+    '20261224120000_0291_delete_empty_numbered_po.sql': ['delete_supplier_po'],
   }
   for (const f of later) {
     const text = fs.readFileSync(path.join(dir, f), 'utf8')

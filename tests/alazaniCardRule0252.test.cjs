@@ -89,6 +89,9 @@ test('the file: its own version after 0251, LF only, the closing guard and NOTIF
     '20261221130000_0268_supplier_cards_for_units_inside.sql',
     // 0273: copies 0261's slots view verbatim with six sort columns.
     '20261222100000_0273_hours_sort_columns.sql',
+    // 0291: delete_supplier_po copied whole from 0267 (it reads the table to
+    // keep a visit's card), with the number rule for an empty PO.
+    '20261224120000_0291_delete_empty_numbered_po.sql',
   ]
   for (const f of files.filter((x) => x !== FILE && !LATER_USERS.includes(x))) {
     assert.ok(!read(f).includes('equipment_card_visits'), f)

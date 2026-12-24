@@ -3,7 +3,7 @@ import { Trash2 } from 'lucide-react'
 import { Button, Dialog, Notice } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
-import { supplierPoFormMessage } from '@/lib/purchasing'
+import { isSupplierPoDraftRef, supplierPoFormMessage } from '@/lib/purchasing'
 import {
   deleteSupplierPo,
   type DeletedSupplierPo,
@@ -14,11 +14,12 @@ import {
 const STALE_TOKENS = ['po_approved_locked', 'po_number_issued', 'invalid_po']
 
 /**
- * «حذف الامر» of a DRAFT supplier PO that still carries its draft
- * reference (migration 0193): a destructive confirm with the reference and
- * the number of units, no typing. Saves through `delete_supplier_po`, which
- * re-checks `purchasing.manage`, the draft state and that no official number
- * was issued. A refusal shows its mapped message, never the raw error; when
+ * «حذف الامر» of a DRAFT supplier PO: one that still carries its draft
+ * reference (migration 0193), or a returned one with an official number
+ * that holds no unit (migration 0291, owner 2026-12-24; the dialog then says
+ * the number is not used again). A destructive confirm with the reference
+ * and the number of units, no typing. Saves through `delete_supplier_po`,
+ * which re-checks `purchasing.manage`, the draft state and the number rule. A refusal shows its mapped message, never the raw error; when
  * it means the page is stale the page refetches the PO.
  */
 export function DeleteSupplierPoDialog({
@@ -80,7 +81,9 @@ export function DeleteSupplierPoDialog({
       description={
         lineCount > 0
           ? t('supplierPoDeleteDesc').replace('{count}', String(lineCount))
-          : t('supplierPoDeleteDescEmpty')
+          : isSupplierPoDraftRef(po.po_number)
+            ? t('supplierPoDeleteDescEmpty')
+            : t('supplierPoDeleteDescNumbered')
       }
       size="sm"
       footer={
