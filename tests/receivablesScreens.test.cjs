@@ -64,6 +64,8 @@ const DIALOG_FILES = [
   ['src', 'components', 'receivables', 'ReceivableStatementDialog.tsx'],
   ['src', 'components', 'receivables', 'ReceivableStatementSheet.tsx'],
   ['src', 'components', 'receivables', 'ReceivableFigureCards.tsx'],
+  // 0290: «اشعار دائن».
+  ['src', 'components', 'receivables', 'ReceivableCreditNoteDialog.tsx'],
 ]
 const MIGRATION_0276 = read(
   'supabase',

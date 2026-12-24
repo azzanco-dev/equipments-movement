@@ -245,9 +245,12 @@ export function StoredFileButton({
  */
 export function AttachPaymentFileButton({
   paymentId,
+  kind = 'payment',
   onDone,
 }: {
+  /** The row the file goes on: a payment, or (0290) a credit note. */
   paymentId: string
+  kind?: 'payment' | 'credit'
   onDone: (message: TranslationKey) => void
 }) {
   const { t } = useI18n()
@@ -268,7 +271,7 @@ export function AttachPaymentFileButton({
           if (!file) return
           setBusy(true)
           try {
-            await uploadReceivableFile('payment', paymentId, file)
+            await uploadReceivableFile(kind, paymentId, file)
             onDone('rcvFileAttached')
           } catch (error) {
             onDone(

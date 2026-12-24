@@ -266,6 +266,33 @@ export interface ReceivableAllocationRow {
 
 export type ReceivablePaymentMethod = 'transfer' | 'cheque' | 'cash'
 
+/** 0290 `receivable_credit_note_list`: «اشعار دائن» on one item. It lowers
+ *  the item's remaining while posted; it is not money received. */
+export interface ReceivableCreditNoteRow {
+  id: string
+  item_id: string
+  invoice_number: string | null
+  note_number: string
+  issued_on: string
+  amount: number | string
+  reason: string
+  status: 'posted' | 'voided'
+  void_reason: string | null
+  file_path: string | null
+  file_name: string | null
+}
+
+/** «الباقي بعد الاشعار»: what remains on the invoice after the note. */
+export function creditNoteRemainingAfter(
+  remaining: number | string | null | undefined,
+  amount: number | null,
+): number {
+  return round2(amountOf(remaining) - (amount !== null && !Number.isNaN(amount) ? amount : 0))
+}
+
+/** 0290: the number of a credit note is typed, at most this long. */
+export const RECEIVABLE_CREDIT_NUMBER_MAX = 50
+
 /** A share of a payment as `receivable_payment_list.shares` gives it. */
 export interface ReceivablePaymentShare {
   item_id: string
@@ -363,6 +390,9 @@ export type ReceivableEventType =
   | 'payment_recorded'
   | 'payment_voided'
   | 'payment_updated'
+  // 0290: «اشعار دائن».
+  | 'credit_note_recorded'
+  | 'credit_note_voided'
 
 
 /** 0277 `receivable_event_list`. */
@@ -706,7 +736,7 @@ export function matchWorkMonths(query: string, today: string): string[] {
 }
 
 /** The kinds of a stored file and the folder of each (0276 paths). */
-export type ReceivableFileKind = 'invoice' | 'balance' | 'payment'
+export type ReceivableFileKind = 'invoice' | 'balance' | 'payment' | 'credit'
 export const RECEIVABLE_BUCKET = 'receivables'
 export const RECEIVABLE_FILE_TYPES = [
   'application/pdf',
@@ -782,6 +812,15 @@ export const RECEIVABLE_ERROR_MESSAGES: readonly (readonly [
   ['receivable_item_has_payments', 'rcvErrHasPayments'],
   ['receivable_below_paid', 'rcvErrBelowPaid'],
   ['payment_already_voided', 'rcvErrAlreadyVoided'],
+  // 0290: «اشعار دائن» (before invalid_item and invalid_amount).
+  ['credit_note_exceeds_remaining', 'rcvErrCreditAbove'],
+  ['credit_note_number_taken', 'rcvErrCreditNumberTaken'],
+  ['credit_note_invalid_item', 'rcvErrCreditOnBalance'],
+  ['invalid_credit_note_number', 'rcvErrCreditNumberRequired'],
+  ['invalid_credit_note_date', 'rcvErrCreditDate'],
+  ['credit_note_already_voided', 'rcvErrCreditAlreadyVoided'],
+  ['receivable_credit_note_not_found', 'rcvErrNotFound'],
+  ['receivable_item_has_credit_notes', 'rcvErrHasCreditNotes'],
   ['receivable_invoice_not_found', 'rcvErrNotFound'],
   ['receivable_balance_not_found', 'rcvErrNotFound'],
   ['receivable_payment_not_found', 'rcvErrNotFound'],
@@ -799,6 +838,7 @@ export const RECEIVABLE_ERROR_MESSAGES: readonly (readonly [
   ['invalid_method', 'rcvErrMethod'],
   ['invalid_allocations', 'rcvErrPickInvoices'],
   ['invalid_items', 'rcvErrSaveFailed'],
+  ['invalid_item', 'rcvErrPickInvoice'],
   ['reason_required', 'rcvErrReasonRequired'],
   ['invalid_file', 'rcvErrFileType'],
   // 0282: «رصيد افتتاحي للشركة».
@@ -884,7 +924,8 @@ export function companySplitSums(
  *  items (debit) and the payments' shares (credit), each with the balance. */
 export interface ReceivableStatementRow {
   seq: number
-  row_kind: 'opening' | 'invoice' | 'payment'
+  /** credit_note since 0290: a posted credit note («دائن»). */
+  row_kind: 'opening' | 'invoice' | 'payment' | 'credit_note'
   row_date: string | null
   item_id: string | null
   item_kind: ReceivableKind | null
@@ -897,6 +938,9 @@ export interface ReceivableStatementRow {
   debit: number | string
   credit: number | string
   balance: number | string
+  /** 0290: the credit note of a credit_note row (absent before 0290). */
+  credit_note_id?: string | null
+  credit_note_number?: string | null
 }
 
 /** «البيان» of a statement row. */
@@ -905,6 +949,8 @@ export function statementRowLabel(
   t: (key: TranslationKey) => string,
 ): string {
   if (row.row_kind === 'opening') return t('rcvStatementOpening')
+  if (row.row_kind === 'credit_note')
+    return t('rcvStatementRowCredit').replace('{number}', row.credit_note_number ?? '')
   if (row.row_kind === 'payment')
     return t('rcvStatementRowPayment').replace(
       '{method}',

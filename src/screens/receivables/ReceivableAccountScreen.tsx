@@ -10,6 +10,7 @@ import {
   MoreHorizontal,
   Pencil,
   Printer,
+  ReceiptText,
   Trash2,
   Undo2,
   Wallet,
@@ -20,6 +21,10 @@ import { useLoad } from '@/components/installments/useLoad'
 import { Price } from '@/components/purchasing/Price'
 import { ReceivableAccountsPerson } from '@/components/receivables/ReceivableAccountsPerson'
 import { ReceivableBalanceDialog } from '@/components/receivables/ReceivableBalanceDialog'
+import {
+  ReceivableCreditNoteDialog,
+  ReceivableCreditVoidDialog,
+} from '@/components/receivables/ReceivableCreditNoteDialog'
 import {
   DeleteReceivableInvoiceDialog,
   ReceivableInvoiceDialog,
@@ -57,6 +62,7 @@ import {
   EmptyState,
   ErrorState,
   IconButton,
+  Notice,
   PageTrailBar,
   Select,
   Skeleton,
@@ -92,6 +98,7 @@ import {
   type ReceivableAccountSort,
   type ReceivableAllocationRow,
   type ReceivableClientRow,
+  type ReceivableCreditNoteRow,
   type ReceivableEventRow,
   type ReceivableItemRow,
   type ReceivableProjectRow,
@@ -101,6 +108,7 @@ import {
   fetchReceivableAccountItems,
   fetchReceivableAllocations,
   fetchReceivableClient,
+  fetchReceivableCreditNotes,
   fetchReceivableEvents,
   fetchReceivableProject,
   fetchReceivableProjects,
@@ -401,11 +409,25 @@ function ReceivableAccount({
         fetchReceivableAccountItems(companyId, projectId, signal),
         fetchReceivableEvents(companyId, projectId, signal),
       ])
-      const allocations = await fetchReceivableAllocations(
-        items.map((item) => item.id),
-        signal,
-      )
-      return { line, items, events, allocations }
+      const ids = items.map((item) => item.id)
+      const [allocations, credits] = await Promise.all([
+        fetchReceivableAllocations(ids, signal),
+        // 0290: a read of its own. Until the migration is applied it fails
+        // alone: the page goes on, its notice says so, and «اشعار دائن»
+        // stays off.
+        fetchReceivableCreditNotes(ids, signal).then(
+          (rows) => ({ rows, failed: false }),
+          () => ({ rows: [] as ReceivableCreditNoteRow[], failed: true }),
+        ),
+      ])
+      return {
+        line,
+        items,
+        events,
+        allocations,
+        credits: credits.rows,
+        creditsFailed: credits.failed,
+      }
     },
     [companyId, projectId],
   )
@@ -490,6 +512,23 @@ function ReceivableAccount({
           onVoided={() => done('rcvPaymentVoidedDone')}
         />
       )}
+      {canPay && (
+        <ReceivableCreditNoteDialog
+          open={dialog?.kind === 'credit'}
+          onOpenChange={close}
+          items={data.items}
+          preselect={dialog?.kind === 'credit' ? dialog.itemId : null}
+          client={client ?? ''}
+          onSaved={done}
+        />
+      )}
+      {canPay && (
+        <ReceivableCreditVoidDialog
+          note={dialog?.kind === 'voidCredit' ? dialog.note : null}
+          onOpenChange={close}
+          onVoided={() => done('rcvCreditVoided')}
+        />
+      )}
       {canManage && (
         <ReceivableBalanceDialog
           open={dialog?.kind === 'balance'}
@@ -530,6 +569,9 @@ export type AccountDialog =
   /** item null = a new typed invoice of this line. */
   | { kind: 'invoice'; item: ReceivableItemRow | null }
   | { kind: 'delete'; item: ReceivableItemRow }
+  /** 0290: «اشعار دائن» on an invoice, and its cancellation. */
+  | { kind: 'credit'; itemId: string }
+  | { kind: 'voidCredit'; note: ReceivableCreditNoteRow }
 
 /** What the client + project page reads. */
 export interface ReceivableAccountData {
@@ -537,6 +579,9 @@ export interface ReceivableAccountData {
   items: ReceivableItemRow[]
   events: ReceivableEventRow[]
   allocations: ReceivableAllocationRow[]
+  /** 0290: the credit notes on the items; empty when their read failed. */
+  credits?: ReceivableCreditNoteRow[]
+  creditsFailed?: boolean
 }
 
 /** The client + project page from its data (no reading of its own). */
@@ -576,6 +621,17 @@ export function ReceivableAccountView({
     }
     return byItem
   }, [data])
+  const creditsOf = useMemo(() => {
+    const byItem = new Map<string, ReceivableCreditNoteRow[]>()
+    for (const note of data.credits ?? []) {
+      const list = byItem.get(note.item_id) ?? []
+      list.push(note)
+      byItem.set(note.item_id, list)
+    }
+    return byItem
+  }, [data])
+  // «اشعار دائن» needs the notes read: off while their read failed.
+  const canCredit = canPay && !data.creditsFailed
   const timeline = useMemo(
     () => timelineItems(data.events, data.items, t),
     [data, t],
@@ -798,6 +854,11 @@ export function ReceivableAccountView({
             }}
             label={t('rcvChipsLabel')}
           />
+          {data.creditsFailed && (
+            <Notice tone="warning" size="compact">
+              {t('rcvCreditLoadError')}
+            </Notice>
+          )}
           {view.shown.length === 0 && view.folded.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted">
               {t('rcvNoInvoicesHere')}
@@ -809,6 +870,8 @@ export function ReceivableAccountView({
                   <ItemCard
                     item={item}
                     shares={sharesOf.get(item.id) ?? []}
+                    credits={creditsOf.get(item.id) ?? []}
+                    canCredit={canCredit}
                     canOpenSales={canOpenSales}
                     canManage={canManage}
                     canPay={canPay}
@@ -849,6 +912,8 @@ export function ReceivableAccountView({
                     <ItemCard
                       item={item}
                       shares={sharesOf.get(item.id) ?? []}
+                      credits={creditsOf.get(item.id) ?? []}
+                      canCredit={canCredit}
                       canOpenSales={canOpenSales}
                       canManage={canManage}
                       canPay={canPay}
@@ -886,6 +951,8 @@ function itemTitle(
 function ItemCard({
   item,
   shares,
+  credits = [],
+  canCredit = false,
   canOpenSales,
   canManage,
   canPay,
@@ -894,6 +961,10 @@ function ItemCard({
 }: {
   item: ReceivableItemRow
   shares: readonly ReceivableAllocationRow[]
+  /** 0290: the credit notes on this item, cancelled ones included. */
+  credits?: readonly ReceivableCreditNoteRow[]
+  /** «اشعار دائن»: `receivables.payments` and the notes read. */
+  canCredit?: boolean
   canOpenSales: boolean
   canManage: boolean
   canPay: boolean
@@ -926,6 +997,8 @@ function ItemCard({
       : null,
     t('rcvAgeWords').replace('{age}', ageWords(item.age_days, t)),
   ].filter(Boolean)
+  // A credit note goes on an open invoice, never on a balance's unlisted part.
+  const creditable = canCredit && Boolean(onAction) && item.is_open && item.kind !== 'balance'
 
   return (
     <div className="space-y-3 rounded-xl border p-4">
@@ -992,7 +1065,7 @@ function ItemCard({
             {facts.join(' · ')}
           </p>
           {item.note && <p className="text-xs text-muted">{item.note}</p>}
-          {(item.file_path || (canPay && onAction && item.is_open)) && (
+          {(item.file_path || (canPay && onAction && item.is_open) || creditable) && (
             <div className="flex flex-wrap items-center gap-2 pt-1">
               {canPay && onAction && item.is_open && (
                 <Button
@@ -1002,6 +1075,16 @@ function ItemCard({
                   onClick={() => onAction({ kind: 'payment', itemId: item.id })}
                 >
                   {t('rcvPayItem')}
+                </Button>
+              )}
+              {creditable && onAction && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  icon={<ReceiptText size={14} aria-hidden="true" />}
+                  onClick={() => onAction({ kind: 'credit', itemId: item.id })}
+                >
+                  {t('rcvCreditNote')}
                 </Button>
               )}
               {item.file_path && (
@@ -1130,6 +1213,75 @@ function ItemCard({
           })}
         </ul>
       )}
+      {credits.length > 0 && (
+        <ul className="space-y-1.5" aria-label={t('rcvCreditNote')}>
+          {credits.map((note) => {
+            const voided = note.status === 'voided'
+            return (
+              <li
+                key={note.id}
+                className={cn(
+                  'flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs',
+                  voided ? 'bg-surface text-muted' : 'bg-info-soft',
+                )}
+              >
+                <span className="flex flex-wrap items-center gap-2">
+                  <ReceiptText
+                    size={14}
+                    aria-hidden="true"
+                    className={voided ? 'text-muted' : 'text-info'}
+                  />
+                  <span className="font-semibold">
+                    {t(voided ? 'rcvCreditLineVoided' : 'rcvCreditLine').replace(
+                      '{number}',
+                      note.note_number,
+                    )}
+                  </span>
+                  <bdi dir="ltr">{formatDate(note.issued_on)}</bdi>
+                  <span>· {note.reason}</span>
+                  {voided && note.void_reason && <span>· {note.void_reason}</span>}
+                </span>
+                <span className="flex items-center gap-1">
+                  {note.file_path ? (
+                    <StoredFileButton
+                      path={note.file_path}
+                      name={note.file_name}
+                      label={t('rcvCreditFile')}
+                    />
+                  ) : (
+                    !voided &&
+                    canCredit &&
+                    onFile && (
+                      <AttachPaymentFileButton
+                        paymentId={note.id}
+                        kind="credit"
+                        onDone={onFile}
+                      />
+                    )
+                  )}
+                  {!voided && canCredit && onAction && (
+                    <IconButton
+                      size="sm"
+                      variant="ghost"
+                      label={t('rcvCreditVoidTitle')}
+                      icon={<Undo2 size={14} aria-hidden="true" />}
+                      className="text-muted"
+                      onClick={() => onAction({ kind: 'voidCredit', note })}
+                    />
+                  )}
+                  <Price
+                    value={note.amount}
+                    className={cn(
+                      'text-sm font-semibold',
+                      voided ? 'line-through' : 'text-info',
+                    )}
+                  />
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </div>
   )
 }
@@ -1144,6 +1296,8 @@ const EVENT_LABEL: Record<ReceivableEventRow['event_type'], TranslationKey> = {
   payment_recorded: 'rcvEventPaymentRecorded',
   payment_voided: 'rcvEventPaymentVoided',
   payment_updated: 'rcvEventPaymentUpdated',
+  credit_note_recorded: 'rcvEventCreditRecorded',
+  credit_note_voided: 'rcvEventCreditVoided',
 }
 
 const payloadText = (value: unknown) =>
@@ -1190,6 +1344,17 @@ function timelineItems(
           : null
     else if (event.event_type.startsWith('balance'))
       detail = payloadAmount(payload.amount)
+    // 0290: the invoice it is on, and its reason.
+    else if (event.event_type.startsWith('credit_note'))
+      detail =
+        [
+          payloadText(payload.invoice_number)
+            ? t('rcvCreditOnInvoice').replace('{number}', payloadText(payload.invoice_number))
+            : null,
+          payloadText(payload.reason) || null,
+        ]
+          .filter(Boolean)
+          .join(' · ') || null
     return {
       id: event.id,
       label,

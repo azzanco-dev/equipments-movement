@@ -215,7 +215,7 @@ export function ReceivableStatementSheet({
               const payment = row.row_kind === 'payment'
               return (
                 <tr
-                  key={`${row.seq}-${row.item_id ?? ''}-${row.payment_id ?? ''}`}
+                  key={`${row.seq}-${row.item_id ?? ''}-${row.payment_id ?? ''}-${row.credit_note_id ?? ''}`}
                   className={`break-inside-avoid ${
                     opening ? 'bg-surface-hover font-bold' : index % 2 ? 'bg-surface' : ''
                   }`}

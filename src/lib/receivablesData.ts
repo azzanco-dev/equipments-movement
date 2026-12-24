@@ -3,6 +3,7 @@ import { applyListFilters } from '@/lib/applyListFilters'
 import type {
   ReceivableAllocationRow,
   ReceivableClientRow,
+  ReceivableCreditNoteRow,
   ReceivableEventRow,
   ReceivableInvoiceChip,
   ReceivableItemRow,
@@ -301,6 +302,28 @@ export async function fetchReceivableAllocations(
   const { data, error } = await request
   if (error) throw error
   return (data as unknown as ReceivableAllocationRow[] | null) ?? []
+}
+
+/** 0290: the credit notes on some items (the lines under their cards). A
+ *  read of its own: before 0290 it fails alone and the page goes on. */
+export async function fetchReceivableCreditNotes(
+  itemIds: readonly string[],
+  signal?: AbortSignal,
+): Promise<ReceivableCreditNoteRow[]> {
+  if (itemIds.length === 0) return []
+  let request = supabase
+    .from('receivable_credit_note_list')
+    .select(
+      'id, item_id, invoice_number, note_number, issued_on, amount, reason, status, void_reason, file_path, file_name',
+    )
+    .in('item_id', [...itemIds])
+    .order('issued_on', { ascending: true })
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
+  if (signal) request = request.abortSignal(signal)
+  const { data, error } = await request
+  if (error) throw error
+  return (data as unknown as ReceivableCreditNoteRow[] | null) ?? []
 }
 
 /** «سجل الحساب»: the latest events of one client + project line. */
@@ -695,6 +718,41 @@ export async function voidReceivablePayment(
   return result.error ? result : { data: null, error: null }
 }
 
+/** 0290 `record_receivable_credit_note`: «اشعار دائن» on one invoice;
+ *  returns the note id (its file follows through `uploadReceivableFile`). */
+export async function recordReceivableCreditNote(input: {
+  itemId: string
+  noteNumber: string
+  issuedOn: string
+  amount: number
+  reason: string
+}): Promise<RpcResult<string>> {
+  return asResult<string>(
+    await supabase.rpc('record_receivable_credit_note', {
+      p_item_id: input.itemId,
+      p_note_number: input.noteNumber,
+      p_issued_on: input.issuedOn,
+      p_amount: input.amount,
+      p_reason: input.reason,
+    }),
+  )
+}
+
+/** 0290 `void_receivable_credit_note`: cancelled with a reason, never
+ *  deleted. */
+export async function voidReceivableCreditNote(
+  creditNoteId: string,
+  reason: string,
+): Promise<RpcResult<null>> {
+  const result = asResult<null>(
+    await supabase.rpc('void_receivable_credit_note', {
+      p_credit_note_id: creditNoteId,
+      p_reason: reason,
+    }),
+  )
+  return result.error ? result : { data: null, error: null }
+}
+
 /** Best effort: an object no row stores any more is harmless if left. */
 async function removeReceivableObject(path: string | null | undefined) {
   if (!path) return
@@ -709,6 +767,7 @@ const FILE_WRITER: Record<ReceivableFileKind, string> = {
   invoice: 'set_receivable_invoice_file',
   balance: 'set_receivable_balance_file',
   payment: 'set_receivable_payment_file',
+  credit: 'set_receivable_credit_note_file',
 }
 
 /** Why a file could not be stored: its own rule, or a refusal. */

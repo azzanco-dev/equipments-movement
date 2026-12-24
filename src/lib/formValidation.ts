@@ -2272,4 +2272,19 @@ export const receivableVoidSchema = z.object({
     lengthKey: 'rcvErrReasonLength',
   }),
 })
+
+/** «اشعار دائن» (0290): every field but the file is required. */
+export const receivableCreditNoteSchema = z.object({
+  item_id: selected('rcvErrPickInvoice'),
+  note_number: requiredText('rcvErrCreditNumberRequired', {
+    max: 50,
+    lengthKey: 'rcvErrCreditNumberLength',
+  }),
+  issued_on: selected('rcvErrCreditDate'),
+  amount: receivableAmount('rcvErrAmountRequired'),
+  reason: requiredText('rcvErrReasonRequired', {
+    max: 500,
+    lengthKey: 'rcvErrReasonLength',
+  }),
+})
 // receivables (0276) — end
