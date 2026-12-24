@@ -146,6 +146,21 @@ export interface DateKeyRange {
  * leaves an open-ended or empty range; a malformed key is ignored; a valid key
  * is accepted only while it keeps from <= to against a valid other end.
  */
+/**
+ * Whether a custom range being edited is ready to apply (owner 2026-12-24,
+ * «حل مشاكل الدروبداون»: one period, one load): once both ends have been
+ * picked since the last time it was applied, or when both are cleared.
+ * Otherwise `DateRangeFilter` holds it, so picking «من» then «الى» is one
+ * change of the filter instead of two.
+ */
+export function customRangeReady(
+  range: DateKeyRange,
+  picked: ReadonlySet<'from' | 'to'>,
+): boolean {
+  if (!range.from && !range.to) return true
+  return picked.has('from') && picked.has('to')
+}
+
 export function nextCustomRange(
   range: DateKeyRange,
   end: 'from' | 'to',

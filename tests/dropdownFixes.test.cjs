@@ -2,6 +2,8 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
+const vm = require('node:vm')
+const ts = require('typescript')
 
 // Owner 2026-12-24, «حل مشاكل الدروبداون», after the dropdown audit: the
 // closed select shows its value on one line, the admin home's owner filter
@@ -10,6 +12,18 @@ const path = require('node:path')
 
 const ROOT = path.join(__dirname, '..')
 const read = (...parts) => fs.readFileSync(path.join(ROOT, ...parts), 'utf8')
+
+function loadCalendar() {
+  const code = ts.transpileModule(read('src', 'lib', 'calendar.ts'), {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2020,
+    },
+  }).outputText
+  const exports = {}
+  vm.runInNewContext(code, { exports })
+  return exports
+}
 
 test('the closed select never inherits the open list wrapping', () => {
   const source = read('src', 'components', 'ui', 'Select.tsx')
@@ -46,4 +60,35 @@ test('the admin home owner filter applies on «تم»', () => {
     assert.match(file, /<(Home|Fleet)?OwnerFilter\b/, card)
     assert.doesNotMatch(file, /<MultiSelect\b/, card)
   }
+})
+
+test('a custom range is ready once both ends are picked, or both cleared', () => {
+  const { customRangeReady } = loadCalendar()
+  const set = (...ends) => new Set(ends)
+  const both = { from: '2026-10-01', to: '2026-10-20' }
+  assert.equal(customRangeReady({ from: '2026-10-01', to: '' }, set('from')), false)
+  assert.equal(customRangeReady({ from: '', to: '2026-10-20' }, set('to')), false)
+  // a range already whole, one end changed: waits for the other end
+  assert.equal(customRangeReady(both, set('from')), false)
+  assert.equal(customRangeReady(both, set('to')), false)
+  assert.equal(customRangeReady(both, set('from', 'to')), true)
+  assert.equal(customRangeReady({ from: '', to: '' }, set('to')), true)
+})
+
+test('the custom range holds a lone end and gives it on unmount', () => {
+  const source = read('src', 'components', 'ui', 'DateRangeFilter.tsx')
+  assert.match(source, /picked\.current\.add\(end\)/)
+  assert.match(
+    source,
+    /if \(customRangeReady\(next, picked\.current\)\) \{[\s\S]*?onChange\(\{ preset: 'custom', \.\.\.next \}\)\s*\} else setDraft\(next\)/,
+  )
+  assert.match(source, /if \(held\) onChangeRef\.current\(\{ preset: 'custom', \.\.\.held \}\)/)
+  // the pickers show the held range
+  assert.match(source, /value=\{range\.from\}/)
+  assert.match(source, /value=\{range\.to\}/)
+  // a month preset still applies at once
+  assert.match(
+    source,
+    /const \{ from, to \} = saudiMonthKeys\(MONTH_PRESET_BACK\[next\], today\)\s*onChange\(\{ preset: next, from, to \}\)/,
+  )
 })

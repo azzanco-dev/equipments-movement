@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import { useI18n } from '@/i18n/I18nContext'
 import {
   translations,
@@ -12,7 +13,12 @@ import {
   saudiMonthKeys,
   type MonthPreset,
 } from '@/lib/saudiTime'
-import { compareDateKeys, nextCustomRange } from '@/lib/calendar'
+import {
+  compareDateKeys,
+  customRangeReady,
+  nextCustomRange,
+  type DateKeyRange,
+} from '@/lib/calendar'
 import { DatePicker } from './DatePicker'
 import { PRIMARY_ACTIVE_TRIGGER, Tabs, TabsList, TabsTrigger } from './Tabs'
 import { cn } from './cn'
@@ -73,8 +79,16 @@ function translateFor(lang: Language) {
  * previous month and this month (1st → today), oldest first (owner
  * 2026-10-31) — plus a فترة مخصصة (custom) range. A month tab reads as the English month and its number,
  * "Oct (10)", in both UI languages. Presets always resolve to a valid
- * Saudi-time range; the custom range calls `onChange` when an end is cleared
- * (an empty key) or when a picked date keeps from <= to (`nextCustomRange`).
+ * Saudi-time range. The custom range accepts a picked date only while it
+ * keeps from <= to, and an empty key clears that end (`nextCustomRange`).
+ *
+ * One period, one load (owner 2026-12-24, «حل مشاكل الدروبداون»): an edit of
+ * the custom range reaches `onChange` once both ends have been picked, or
+ * when both are cleared (`customRangeReady`). Until then it is held here and
+ * shown in the pickers; if the control unmounts first (the filters dialog
+ * closed), the held range is given then, so changing one end alone, or a
+ * lone «من» or «الى», still filters. A month preset applies at once, as
+ * before.
  */
 export function DateRangeFilter({
   value,
@@ -88,9 +102,34 @@ export function DateRangeFilter({
   const lang = langOverride ?? ambientLang
   const t = translateFor(lang)
   const today = saudiDateKey()
+  // A custom range being edited, not yet given to `onChange`, and the ends
+  // picked since it was last given.
+  const [draft, setDraft] = useState<DateKeyRange | null>(null)
+  const picked = useRef(new Set<'from' | 'to'>())
+  const draftRef = useRef(draft)
+  draftRef.current = draft
+  const onChangeRef = useRef(onChange)
+  onChangeRef.current = onChange
+  // A value changed from outside (Clear, Back, a preset, or the range this
+  // control just gave) starts a fresh edit.
+  useEffect(() => {
+    setDraft(null)
+    picked.current = new Set()
+  }, [value.preset, value.from, value.to])
+  // Unmounting with a held end (the dialog closed): give it now.
+  useEffect(
+    () => () => {
+      const held = draftRef.current
+      if (held) onChangeRef.current({ preset: 'custom', ...held })
+    },
+    [],
+  )
+  const range: DateKeyRange = draft ?? value
 
   const handlePresetChange = (next: string) => {
     if (!isPreset(next) || next === value.preset) return
+    setDraft(null)
+    picked.current = new Set()
     if (next === 'custom') {
       // Start the custom range from the dates currently shown, so the data
       // on screen always matches the selected dates.
@@ -102,12 +141,18 @@ export function DateRangeFilter({
   }
 
   const setCustomEnd = (end: 'from' | 'to', key: string) => {
-    const next = nextCustomRange(value, end, key)
-    if (next) onChange({ preset: 'custom', ...next })
+    const next = nextCustomRange(range, end, key)
+    if (!next) return
+    picked.current.add(end)
+    if (customRangeReady(next, picked.current)) {
+      setDraft(null)
+      picked.current = new Set()
+      onChange({ preset: 'custom', ...next })
+    } else setDraft(next)
   }
 
-  const fromMax = tighterMax(max, value.to || undefined)
-  const toMin = tighterMin(min, value.from || undefined)
+  const fromMax = tighterMax(max, range.to || undefined)
+  const toMin = tighterMin(min, range.from || undefined)
 
   return (
     <div className={cn('flex flex-wrap items-center gap-2', className)}>
@@ -133,7 +178,7 @@ export function DateRangeFilter({
         <div className="flex flex-wrap items-center gap-2">
           <DatePicker
             aria-label={t('fromDate')}
-            value={value.from}
+            value={range.from}
             min={min}
             max={fromMax}
             lang={lang}
@@ -145,7 +190,7 @@ export function DateRangeFilter({
           </span>
           <DatePicker
             aria-label={t('toDate')}
-            value={value.to}
+            value={range.to}
             min={toMin}
             max={max}
             lang={lang}

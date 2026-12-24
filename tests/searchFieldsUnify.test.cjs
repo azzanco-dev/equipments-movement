@@ -162,7 +162,7 @@ test('both ends cleared through the X buttons leave no filter', () => {
 
 test('DateRangeFilter routes both pickers through the clearing rule', () => {
   const source = read('src', 'components', 'ui', 'DateRangeFilter.tsx')
-  assert.match(source, /nextCustomRange\(value, end, key\)/)
+  assert.match(source, /nextCustomRange\(range, end, key\)/)
   assert.match(source, /setCustomEnd\('from', key\)/)
   assert.match(source, /setCustomEnd\('to', key\)/)
   assert.doesNotMatch(source, /if \(!isValidDateKey\(from\)\) return/)
