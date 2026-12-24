@@ -77,6 +77,25 @@ export function withoutHiddenFilters<T extends ListFilter>(
   }
 }
 
+/**
+ * Whether two filter lists filter the same way: the same fields, operators
+ * and values, in any order, whatever their ids. The filters dialog lights its
+ * «تم» while its draft differs from the applied list, and applies nothing
+ * when they are the same.
+ */
+export function sameListFilters(a: ListFilter[], b: ListFilter[]): boolean {
+  const key = (list: ListFilter[]) =>
+    list
+      .map((filter) =>
+        [filter.field, filter.operator, filter.value, filter.valueTo ?? ''].join(
+          '\u0000',
+        ),
+      )
+      .sort()
+      .join('\u0001')
+  return key(a) === key(b)
+}
+
 /** The `filters` URL value for a new list; `null` removes the parameter. */
 export function listFiltersParam(
   value: ListFilter[],

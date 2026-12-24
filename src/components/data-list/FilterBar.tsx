@@ -40,9 +40,6 @@ const ANY_VALUE = '__any__'
 /** Select value of a `FilterChoice`; never a real option value. */
 const CHOICE_PREFIX = '__choice__:'
 
-/** Same pause as the list search box before a typed filter reaches the URL. */
-const TEXT_DEBOUNCE_MS = 300
-
 /**
  * The small (28 px) size for controls that have no `size` prop. `!` is needed
  * because their own height classes are responsive (`h-10 md:h-9`). Text stays
@@ -302,9 +299,9 @@ function AsyncMultiFilterControl({
       aria-describedby={wiring['aria-describedby']}
       invalid={wiring.invalid}
       size="sm"
-      // A tick reloads nothing until this field's own «تم» (owner 2026-12-24,
-      // «مفروض مايجلب البيانات لين اسوي تم»), as on the equipment list.
-      applyOnDone
+      // No `applyOnDone` here: a tick goes straight into the dialog's draft,
+      // which the dialog's «تم» applies (owner 2026-12-24, «خلي الفلتر على
+      // اخر تم»); the field's own «تم» only closes its panel.
       value={values}
       selectedOptions={known}
       loadOptions={asyncField.loadOptions}
@@ -322,11 +319,9 @@ function AsyncMultiFilterControl({
 }
 
 /**
- * A free-text filter. Typing stays local and reaches the list only after a
- * short pause, so every keystroke is not a URL change plus a server query.
- * A value changed from outside (Clear all, Back) replaces the draft, and a
- * draft still waiting when the control unmounts (the dialog closed within the
- * pause) is committed then instead of being lost.
+ * A free-text filter. Each keystroke goes to the caller at once: the caller
+ * is the filters dialog's draft, which reaches the list only on its «تم», so
+ * no pause is needed, and «تم» pressed right after typing applies the text.
  */
 function TextFilterControl({
   wiring,
@@ -339,45 +334,13 @@ function TextFilterControl({
   value: string
   onCommit: (value: string) => void
 }) {
-  const [draft, setDraft] = useState(value)
-  const committed = useRef(value)
-  const latestDraft = useRef(draft)
-  latestDraft.current = draft
-  // The latest callback, so a parent re-render does not restart the pause.
-  const commit = useRef(onCommit)
-  commit.current = onCommit
-
-  useEffect(() => {
-    if (value === committed.current) return
-    committed.current = value
-    setDraft(value)
-  }, [value])
-
-  useEffect(() => {
-    if (draft === committed.current) return
-    const timer = window.setTimeout(() => {
-      committed.current = draft
-      commit.current(draft)
-    }, TEXT_DEBOUNCE_MS)
-    return () => window.clearTimeout(timer)
-  }, [draft])
-
-  useEffect(
-    () => () => {
-      if (latestDraft.current === committed.current) return
-      committed.current = latestDraft.current
-      commit.current(latestDraft.current)
-    },
-    [],
-  )
-
   return (
     <Input
       {...wiring}
       type={type}
-      value={draft}
+      value={value}
       className={SMALL_INPUT}
-      onChange={(event) => setDraft(event.target.value)}
+      onChange={(event) => onCommit(event.target.value)}
     />
   )
 }
@@ -458,6 +421,9 @@ function DateRangeFilterControl({
       <DateRangeFilter
         value={value}
         className={SMALL_DATE_RANGE}
+        // Each end goes to the dialog's draft at once; the one load comes
+        // from the dialog's «تم».
+        holdCustomEdit={false}
         onChange={(next) => {
           setChosen(next.preset)
           onRange(next.from, next.to)
@@ -493,10 +459,11 @@ export interface FilterBarProps {
  * Since the 2026-09-29 owner review this is the body of `FilterDialog`, opened
  * from the toolbar's "Filters" button; lists no longer render it inline.
  * Every control is the small (28 px) size. Each change is emitted as the
- * complete `ListFilter[]` the list already consumes: a select at once, a text
- * box after its pause, a multi-select on its own «تم» (`applyOnDone`, owner
- * 2026-12-24), and a custom date range once its period is whole (see
- * `DateRangeFilter`).
+ * complete `ListFilter[]` the list already consumes, at once for every kind
+ * of control: the caller is `FilterDialog`'s draft, which the dialog's «تم»
+ * applies in one change (owner 2026-12-24, «خلي الفلتر على اخر تم»). So the
+ * multi-selects here have no `applyOnDone`, and the custom date range does
+ * not hold a lone end (`holdCustomEdit={false}`).
  */
 export function FilterBar({
   fields,
@@ -583,8 +550,7 @@ export function FilterBar({
           id={wiring.id}
           aria-describedby={wiring['aria-describedby']}
           size="sm"
-          // As the searched multi-select above: applied on its own «تم».
-          applyOnDone
+          // As the searched multi-select above: a tick goes to the draft.
           value={splitFilterValues(value)}
           onValueChange={(next) => applyMany(field, next)}
           options={(field.options ?? []).map((option) => ({

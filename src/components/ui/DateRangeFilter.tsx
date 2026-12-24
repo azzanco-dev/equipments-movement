@@ -46,6 +46,12 @@ export interface DateRangeFilterProps {
   /** Overrides the ambient interface language; see DatePicker's `lang`. */
   lang?: Language
   className?: string
+  /**
+   * Hold an edit of the custom range until both ends are picked (default).
+   * `false` gives every valid end at once, for a caller that holds its own
+   * draft and applies it later: the filters dialog, applied by its «تم».
+   */
+  holdCustomEdit?: boolean
 }
 
 const PRESETS: DateRangePreset[] = [...MONTH_PRESETS, 'custom']
@@ -88,7 +94,8 @@ function translateFor(lang: Language) {
  * shown in the pickers; if the control unmounts first (the filters dialog
  * closed), the held range is given then, so changing one end alone, or a
  * lone «من» or «الى», still filters. A month preset applies at once, as
- * before.
+ * before. A caller with its own draft (the filters dialog) turns the hold
+ * off with `holdCustomEdit={false}`.
  */
 export function DateRangeFilter({
   value,
@@ -97,6 +104,7 @@ export function DateRangeFilter({
   max,
   lang: langOverride,
   className,
+  holdCustomEdit = true,
 }: DateRangeFilterProps) {
   const { lang: ambientLang } = useI18n()
   const lang = langOverride ?? ambientLang
@@ -144,7 +152,7 @@ export function DateRangeFilter({
     const next = nextCustomRange(range, end, key)
     if (!next) return
     picked.current.add(end)
-    if (customRangeReady(next, picked.current)) {
+    if (!holdCustomEdit || customRangeReady(next, picked.current)) {
       setDraft(null)
       picked.current = new Set()
       onChange({ preset: 'custom', ...next })

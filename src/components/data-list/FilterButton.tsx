@@ -11,7 +11,7 @@ export interface FilterButtonProps {
   fields: FilterField[]
   /** Current filters, owned by the caller (URL state in the list system). */
   filters: ListFilter[]
-  /** Receives the complete next filter list; applied immediately. */
+  /** Receives the complete next filter list, once, on the dialog's «تم». */
   onChange: (filters: ListFilter[]) => void
   /** Relational filter searches by field key. */
   asyncFields?: Record<string, FilterBarAsyncField>

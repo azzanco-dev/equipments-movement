@@ -55,7 +55,8 @@ interface ToolbarProps {
    *   />
    *
    * - `filters` / `onFilters`: the complete `ListFilter[]` (URL state from
-   *   `useDataListState`); every change is applied immediately.
+   *   `useDataListState`); the dialog holds its changes as a draft and
+   *   gives them in one call on its «تم» (owner 2026-12-24).
    * - `asyncFields`: field key → `FilterBarAsyncField` for relational fields
    *   (server-side search, 20 results; `resolveOption` / `resolveOptions`
    *   turn ids restored from the URL back into labels). A field with

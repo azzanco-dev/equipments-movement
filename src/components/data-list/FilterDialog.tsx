@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Button, Dialog } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import {
@@ -5,6 +6,7 @@ import {
   countActiveFilters,
   type FilterBarAsyncField,
 } from './FilterBar'
+import { sameListFilters } from './listFilterState'
 import type { FilterField, ListFilter } from './types'
 
 export interface FilterDialogProps {
@@ -12,7 +14,9 @@ export interface FilterDialogProps {
   onOpenChange: (open: boolean) => void
   /** The config's allowlisted filter fields. */
   fields: FilterField[]
+  /** The applied filters (URL state in the list system). */
   filters: ListFilter[]
+  /** Receives the whole draft, once, when «تم» applies it. */
   onChange: (filters: ListFilter[]) => void
   asyncFields?: Record<string, FilterBarAsyncField>
 }
@@ -21,14 +25,15 @@ export interface FilterDialogProps {
  * The list filters, behind the toolbar's "Filters" button (owner review,
  * 2026-09-29): a shared `Dialog` whose body is `FilterBar`.
  *
- * Apply mode is per field: a change goes straight to the caller (the URL in
- * the list system), so there is no apply step for the dialog and nothing
- * already applied is lost if it is dismissed. A multi-select applies on its
- * own «تم» (ticks dropped by a press outside or Escape, owner 2026-12-24); a
- * text filter keeps its ~300 ms pause, and a custom date range with one end
- * waits for the other; both flush a pending draft when the dialog closes.
- * "Done" only closes; "Clear all" empties every filter and keeps the dialog
- * open.
+ * The dialog applies on its own «تم» (owner 2026-12-24, «مرات يكون فيه
+ * nested تم, خلي الفلتر على اخر تم»): while it is open every change inside
+ * it (multi-selects, selects, dates, text) goes to a draft and reloads
+ * nothing; «تم» gives the whole draft to the caller in ONE change, so the
+ * list loads once and its page goes back to 1 once; closing it any other way
+ * (X, a press outside, Escape) drops the draft. «مسح الكل» empties the draft
+ * and is applied by «تم» like the rest. «تم» has the primary look while the
+ * draft differs from the applied filters. The fields depending on another
+ * (`visibleWhen`) follow the draft, because `FilterBar` reads it.
  */
 export function FilterDialog({
   open,
@@ -39,11 +44,29 @@ export function FilterDialog({
   asyncFields,
 }: FilterDialogProps) {
   const { t } = useI18n()
-  const active = countActiveFilters(filters)
+  // The draft, started from the applied filters each time the dialog opens.
+  const [draft, setDraft] = useState<ListFilter[] | null>(null)
+  const [wasOpen, setWasOpen] = useState(false)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    setDraft(open ? filters : null)
+  }
+  const shown = draft ?? filters
+  const dirty = !sameListFilters(shown, filters)
+  const active = countActiveFilters(shown)
+  const apply = () => {
+    if (dirty) onChange(shown)
+    setDraft(null)
+    onOpenChange(false)
+  }
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => {
+        // closed without «تم»: the draft is dropped
+        if (!next) setDraft(null)
+        onOpenChange(next)
+      }}
       title={t('filters')}
       description={t('filterDialogDesc')}
       footer={
@@ -52,14 +75,14 @@ export function FilterDialog({
             variant="ghost"
             size="sm"
             disabled={active === 0}
-            onClick={() => onChange([])}
+            onClick={() => setDraft([])}
           >
             {t('clearAll')}
           </Button>
           <Button
-            variant="primary"
+            variant={dirty ? 'primary' : 'outline'}
             size="sm"
-            onClick={() => onOpenChange(false)}
+            onClick={apply}
           >
             {t('filterDialogDone')}
           </Button>
@@ -68,8 +91,8 @@ export function FilterDialog({
     >
       <FilterBar
         fields={fields}
-        filters={filters}
-        onChange={onChange}
+        filters={shown}
+        onChange={setDraft}
         asyncFields={asyncFields}
       />
     </Dialog>
