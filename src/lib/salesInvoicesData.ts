@@ -65,6 +65,71 @@ function asResult<T>(result: {
 export const SALES_INVOICE_LIST_SELECT =
   'id,invoice_number,invoice_date,company_id,company_name_ar,company_name_en,vat_rate,subtotal,vat_amount,total,file_path,file_name,file_size,file_type,units,projects,project_id,project_name_ar,project_name_en,month_from,month_to,months,month_list,created_by_name,created_at,updated_at'
 
+/** 0294: the typed and the calculated totals, read when the migration is
+ *  applied (see `typedTotalReady`). */
+export const SALES_INVOICE_TYPED_SELECT =
+  'typed_total,calculated_subtotal,calculated_vat,calculated_total,total_difference'
+
+/**
+ * Whether the database has 0294's columns: unknown until a read answers,
+ * then kept for the page's life. Before the migration is applied the reads
+ * fall back to 0236's columns quietly and the screens hide the typed total
+ * (rollout: the screen must not break before the migration).
+ */
+let typedTotalReady: boolean | null = null
+
+/** A read refused because 0294's columns do not exist yet. */
+function isMissingTypedColumn(error: { code?: string; message?: string } | null) {
+  if (!error) return false
+  return (
+    error.code === '42703' ||
+    /typed_total|calculated_(sub)?total|calculated_vat|total_difference/.test(
+      error.message ?? '',
+    )
+  )
+}
+
+function listSelect(withTyped: boolean): string {
+  return withTyped
+    ? `${SALES_INVOICE_LIST_SELECT},${SALES_INVOICE_TYPED_SELECT}`
+    : SALES_INVOICE_LIST_SELECT
+}
+
+/**
+ * Runs a read of `sales_invoice_list` with 0294's columns, and once more
+ * without them when the database does not have them yet.
+ */
+async function withTypedFallback<R extends { error: unknown }>(
+  run: (select: string) => PromiseLike<R>,
+): Promise<R> {
+  if (typedTotalReady !== false) {
+    const result = await run(listSelect(true))
+    if (!isMissingTypedColumn(result.error as { code?: string; message?: string } | null)) {
+      if (!result.error) typedTotalReady = true
+      return result
+    }
+    typedTotalReady = false
+  }
+  return run(listSelect(false))
+}
+
+/** «فاتورة جديدة»: whether to offer the typed total (0294 applied). A failed
+ *  probe hides the field without remembering the answer. */
+export async function fetchTypedTotalReady(
+  signal?: AbortSignal,
+): Promise<boolean> {
+  if (typedTotalReady !== null) return typedTotalReady
+  let request = supabase.from('sales_invoices').select('typed_total').limit(1)
+  if (signal) request = request.abortSignal(signal)
+  const { error } = await request
+  if (!error) {
+    typedTotalReady = true
+    return true
+  }
+  if (isMissingTypedColumn(error)) typedTotalReady = false
+  return false
+}
+
 /** The columns of `sales_card_months` «فاتورة جديدة» reads. */
 export const INVOICEABLE_MONTH_SELECT =
   'id,month,card_id,company_id,equipment_code,equipment_type,project_id,project_name_ar,project_name_en,hours,days,additional_hours,additional_days,card_rate_unit,effective_client_price,effective_client_price_unit,client_additional_mode,client_additional_pct,client_additional_amount,client_due_basic,client_due_additional,client_due_total,due_standard_hours,additional_pct_missing,display_status,hold_reason_id,hold_reason_name_ar,hold_reason_name_en,hold_note,client_po_id,client_po_number,contractor_equipment_code,equipment_lessor_name,equipment_ownership_status'
@@ -104,25 +169,28 @@ export async function fetchSalesInvoicePage(
   signal?: AbortSignal,
 ): Promise<{ rows: SalesInvoiceRow[]; count: number }> {
   const ascending = query.direction === 'asc'
-  let request = supabase
-    .from('sales_invoice_list')
-    .select(SALES_INVOICE_LIST_SELECT, { count: 'exact' })
-    .order(query.sort, { ascending })
-    .order('created_at', { ascending })
-    .order('id', { ascending })
-    .range((query.page - 1) * query.pageSize, query.page * query.pageSize - 1)
-  const searchFilter = buildSearchFilter(query.searchFields, query.search)
-  if (searchFilter) request = request.or(searchFilter)
-  request = applyListFilters(
-    request,
-    query.filters,
-    new Set(query.allowedFilterFields),
-  )
-  if (query.projectIds.length)
-    request = request.overlaps('project_ids', query.projectIds)
-  if (query.months.length) request = request.overlaps('month_list', query.months)
-  if (signal) request = request.abortSignal(signal)
-  const { data, error, count } = await request
+  const { data, error, count } = await withTypedFallback((select) => {
+    let request = supabase
+      .from('sales_invoice_list')
+      .select(select, { count: 'exact' })
+      .order(query.sort, { ascending })
+      .order('created_at', { ascending })
+      .order('id', { ascending })
+      .range((query.page - 1) * query.pageSize, query.page * query.pageSize - 1)
+    const searchFilter = buildSearchFilter(query.searchFields, query.search)
+    if (searchFilter) request = request.or(searchFilter)
+    request = applyListFilters(
+      request,
+      query.filters,
+      new Set(query.allowedFilterFields),
+    )
+    if (query.projectIds.length)
+      request = request.overlaps('project_ids', query.projectIds)
+    if (query.months.length)
+      request = request.overlaps('month_list', query.months)
+    if (signal) request = request.abortSignal(signal)
+    return request
+  })
   if (error) throw error
   return {
     rows: (data as unknown as SalesInvoiceRow[] | null) ?? [],
@@ -333,10 +401,14 @@ export async function fetchSalesInvoice(
   id: string,
   signal?: AbortSignal,
 ): Promise<SalesInvoiceDetailData | null> {
-  let head = supabase
-    .from('sales_invoice_list')
-    .select(SALES_INVOICE_LIST_SELECT)
-    .eq('id', id)
+  const head = withTypedFallback((select) => {
+    let request = supabase
+      .from('sales_invoice_list')
+      .select(select)
+      .eq('id', id)
+    if (signal) request = request.abortSignal(signal)
+    return request.maybeSingle()
+  })
   let lines = supabase
     .from('sales_invoice_lines')
     .select(SALES_INVOICE_LINE_SELECT)
@@ -345,14 +417,8 @@ export async function fetchSalesInvoice(
     .order('month', { ascending: true })
     .order('id', { ascending: true })
     .limit(1000)
-  if (signal) {
-    head = head.abortSignal(signal)
-    lines = lines.abortSignal(signal)
-  }
-  const [headResult, linesResult] = await Promise.all([
-    head.maybeSingle(),
-    lines,
-  ])
+  if (signal) lines = lines.abortSignal(signal)
+  const [headResult, linesResult] = await Promise.all([head, lines])
   if (headResult.error) throw headResult.error
   if (linesResult.error) throw linesResult.error
   if (!headResult.data) return null
@@ -391,13 +457,16 @@ export async function fetchHeldOutsideMonths(
 
 // --- Writes ----------------------------------------------------------------------------
 
-/** `create_sales_invoice`: returns the new invoice's id. */
+/** `create_sales_invoice`: returns the new invoice's id. The typed total
+ *  (0294) is sent only when one is typed, so the call stays 0236's
+ *  otherwise. */
 export async function createSalesInvoice(input: {
   companyId: string
   invoiceNumber: string
   invoiceDate: string
   monthIds: string[]
   holds: SalesInvoiceHoldItem[]
+  typedTotal?: number | null
 }): Promise<RpcResult<string>> {
   return asResult<string>(
     await supabase.rpc('create_sales_invoice', {
@@ -406,21 +475,27 @@ export async function createSalesInvoice(input: {
       p_invoice_date: input.invoiceDate,
       p_month_ids: input.monthIds,
       p_holds: input.holds,
+      ...(input.typedTotal != null ? { p_typed_total: input.typedTotal } : {}),
     }),
   )
 }
 
-/** `update_sales_invoice`: the number and the date. */
+/** `update_sales_invoice`: the number, the date and, when `typedTotal` is
+ *  given (0294; null = back to the calculated total), the typed total. */
 export async function updateSalesInvoice(input: {
   id: string
   invoiceNumber: string
   invoiceDate: string
+  typedTotal?: number | null
 }): Promise<RpcResult<null>> {
   return asResult<null>(
     await supabase.rpc('update_sales_invoice', {
       p_invoice_id: input.id,
       p_invoice_number: input.invoiceNumber.trim(),
       p_invoice_date: input.invoiceDate,
+      ...(input.typedTotal !== undefined
+        ? { p_typed_total: input.typedTotal, p_set_typed_total: true }
+        : {}),
     }),
   )
 }

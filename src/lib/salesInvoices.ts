@@ -10,7 +10,8 @@ import type { OwnershipStatus } from '@/lib/types'
  * 2026-12-03, named «فاتورة المبيعات» everywhere since 2026-12-09) — the
  * PURE rules of the screens: the row types, the preview totals (mirroring
  * `sales_invoice_refresh_totals`: the sum of the ticked months'
- * `client_due_total`, VAT = round(subtotal × 15 / 100, 2), the total), which
+ * `client_due_total`, VAT = round(subtotal × 15 / 100, 2), the total; with a
+ * typed total, 0294, its split), which
  * months may be ticked and what the save sends, the Arabic counts, the month
  * labels, the error-token map and the URLs. No Supabase here: the reads and
  * the calls live in `src/lib/salesInvoicesData.ts`.
@@ -144,6 +145,51 @@ export function salesInvoiceTotals(
     total: (subtotalCents + vatCents) / 100,
   }
 }
+
+/**
+ * 0294: the totals of an invoice whose total WITH VAT was typed from the
+ * paper, as `sales_invoice_refresh_totals` stores them: total = the typed
+ * amount, subtotal = round(typed × 100 / (100 + rate), 2), VAT = the rest,
+ * so the two always add up to the typed total.
+ */
+export function typedInvoiceTotals(
+  typedTotal: number | string,
+  vatRate: number = SALES_INVOICE_VAT_RATE,
+): SalesInvoiceTotals {
+  const totalCents = toCents(typedTotal)
+  const subtotalCents = roundHalfAway((totalCents * 100) / (100 + vatRate))
+  return {
+    subtotal: subtotalCents / 100,
+    vat: (totalCents - subtotalCents) / 100,
+    total: totalCents / 100,
+  }
+}
+
+/** The typed total read from its field, as the receivables amounts are
+ *  read (Arabic digits, thousands commas and spaces accepted, two decimals
+ *  at most): null when empty or not an amount above zero (the form's rule
+ *  says why). */
+export function typedTotalValue(text: string): number | null {
+  const clean = text
+    .replace(/[٠-٩]/g, (digit) => String(digit.charCodeAt(0) - 0x0660))
+    .replace(/[,\s٬]/g, '')
+    .replace('٫', '.')
+  if (!/^\d+(\.\d{1,2})?$/.test(clean)) return null
+  const value = Number(clean)
+  return value > 0 && value < 1e12 ? value : null
+}
+
+/** The typed total minus the calculated one, in halalas then riyals. */
+export const typedTotalDifference = (
+  typedTotal: number | string,
+  calculatedTotal: number | string,
+): number => (toCents(typedTotal) - toCents(calculatedTotal)) / 100
+
+/** A stored amount shown back in its field: «1250.5» → «1250.50». */
+export const typedTotalText = (value: number | string | null | undefined) =>
+  value === null || value === undefined || value === ''
+    ? ''
+    : toAmount(value).toFixed(2)
 
 // --- The months of «فاتورة جديدة» ----------------------------------------------------
 
@@ -316,20 +362,32 @@ export interface SalesInvoicePreview extends SalesInvoiceTotals {
   count: number
   /** The months shown and not on this invoice. */
   outside: number
+  /** 0294: the total the ticked months calculate (= `total` when no amount
+   *  is typed). */
+  calculatedTotal: number
+  /** 0294: the typed total, or null. */
+  typedTotal: number | null
 }
 
-/** «خلاصة الفاتورة», live. */
+/** «خلاصة الفاتورة», live; with a typed total (0294) its figures are the
+ *  typed total's and the calculated total stays beside them. */
 export function salesInvoicePreview(
   rows: readonly InvoiceableMonth[],
   choices: InvoiceMonthChoices,
+  typedTotal: number | null = null,
 ): SalesInvoicePreview {
   const ticked = rows.filter(
     (row) => !invoiceMonthBlock(row) && choices[row.id]?.ticked,
   )
+  const calculated = salesInvoiceTotals(
+    ticked.map((row) => row.client_due_total),
+  )
   return {
-    ...salesInvoiceTotals(ticked.map((row) => row.client_due_total)),
+    ...(typedTotal === null ? calculated : typedInvoiceTotals(typedTotal)),
     count: ticked.length,
     outside: rows.length - ticked.length,
+    calculatedTotal: calculated.total,
+    typedTotal,
   }
 }
 
@@ -363,6 +421,15 @@ export interface SalesInvoiceRow {
   created_by_name: string | null
   created_at: string
   updated_at: string
+  /** 0294: the typed total with VAT (null = calculated). Absent (undefined)
+   *  while the migration is not applied: the screens hide the field. */
+  typed_total?: number | string | null
+  /** 0294: what the lines calculate (the sum, its VAT, both). */
+  calculated_subtotal?: number | string
+  calculated_vat?: number | string
+  calculated_total?: number | string
+  /** 0294: typed − calculated, null without a typed total. */
+  total_difference?: number | string | null
 }
 
 /** A line of `sales_invoice_lines` with its unit's type and project. */
@@ -730,6 +797,8 @@ export const SALES_INVOICE_ERROR_MESSAGES: Readonly<
   // cannot be deleted, nor its total brought below what is paid.
   receivable_item_has_payments: 'salesInvoiceErrHasReceivablePayments',
   receivable_below_paid: 'salesInvoiceErrBelowReceivablePaid',
+  // 0294: the typed total.
+  invalid_invoice_total: 'salesInvoiceErrTypedTotal',
 }
 
 /** Every token of the map, for the tests. */
@@ -768,6 +837,8 @@ export interface SalesInvoiceFormValues {
   company_id: string
   invoice_number: string
   invoice_date: string
+  /** 0294: «مبلغ الفاتورة شامل الضريبة» as typed (empty = calculated). */
+  typed_total: string
   /** The shown months and their choices (the rows the save reads). */
   rows: SalesInvoiceFormRow[]
 }
@@ -815,6 +886,20 @@ export const SALES_INVOICE_FIELD_RULES: readonly DatabaseFieldRule<SalesInvoiceF
       match: 'invalid_company',
       field: 'company_id',
       key: 'salesInvoiceErrCompany',
+    },
+    // 0294: the typed total's own rule, and a typed total below what the
+    // receivables show paid or credited on the invoice.
+    {
+      on: 'raised',
+      match: 'invalid_invoice_total',
+      field: 'typed_total',
+      key: 'salesInvoiceErrTypedTotal',
+    },
+    {
+      on: 'raised',
+      match: 'receivable_below_paid',
+      field: 'typed_total',
+      key: 'salesInvoiceErrTypedBelowPaid',
     },
     {
       on: 'raised',

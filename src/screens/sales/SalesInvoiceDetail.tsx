@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import {
+  Calculator,
   Calendar,
   CalendarRange,
   Clock,
@@ -19,6 +20,7 @@ import {
   EditSalesInvoiceDialog,
 } from '@/components/salesInvoices/SalesInvoiceDialogs'
 import { SalesInvoiceFileButton } from '@/components/salesInvoices/SalesInvoiceFileButton'
+import { TypedTotalCheck } from '@/components/salesInvoices/SalesInvoiceFormParts'
 import {
   HeldOutsideCard,
   SalesInvoiceLinesCard,
@@ -223,6 +225,8 @@ function SalesInvoiceDetailInner({
         : ''
   const months = invoiceMonthsRange(invoice.month_from, invoice.month_to, lang)
   const vatRate = Number(invoice.vat_rate)
+  // 0294: the total typed from the paper, or null (calculated).
+  const typedTotal = invoice.typed_total ?? null
 
   const done = (title: TranslationKey) => {
     setDialog(null)
@@ -346,7 +350,11 @@ function SalesInvoiceDetailInner({
             size="sm"
             label={t('salesInvoiceTotal')}
             value={<Price value={invoice.total} />}
-            hint={t('salesInvoiceWithVat')}
+            hint={
+              typedTotal !== null
+                ? `${t('salesInvoiceWithVat')} · ${t('salesInvoiceTypedMark')}`
+                : t('salesInvoiceWithVat')
+            }
           />
         </div>
       </Card>
@@ -354,7 +362,10 @@ function SalesInvoiceDetailInner({
       {/* 2. The lines beside the facts and the held months. */}
       <div className="grid gap-4 xl:grid-cols-3 xl:items-start">
         <div className="min-w-0 xl:col-span-2">
-          <SalesInvoiceLinesCard lines={lines} subtotal={invoice.subtotal} />
+          <SalesInvoiceLinesCard
+            lines={lines}
+            subtotal={invoice.calculated_subtotal ?? invoice.subtotal}
+          />
         </div>
         <div className="space-y-4">
           <Card className="space-y-3 p-4" as="section">
@@ -377,6 +388,31 @@ function SalesInvoiceDetailInner({
                   label: t('salesInvoiceMonth'),
                   value: months,
                 },
+                ...(typedTotal !== null
+                  ? [
+                      {
+                        key: 'typed',
+                        icon: <Calculator size={16} aria-hidden="true" />,
+                        label: t('salesInvoiceTypedTotal'),
+                        value: (
+                          <span className="block space-y-1">
+                            <span className="flex flex-wrap items-baseline gap-x-2">
+                              <Price value={typedTotal} />
+                              <span className="text-xs text-muted">
+                                {t('salesInvoiceTypedMark')}
+                              </span>
+                            </span>
+                            <TypedTotalCheck
+                              typedTotal={typedTotal}
+                              calculatedTotal={
+                                invoice.calculated_total ?? invoice.total
+                              }
+                            />
+                          </span>
+                        ),
+                      },
+                    ]
+                  : []),
                 {
                   key: 'created',
                   icon: <UserRound size={16} aria-hidden="true" />,

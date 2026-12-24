@@ -1927,6 +1927,14 @@ export function equipmentDocumentFormSchema(options: {
 // equipment-documents-tab — end
 
 // sales-invoices (0236) — start
+/** 0294: «مبلغ الفاتورة شامل الضريبة» — empty (the calculated total), or an
+ *  amount above zero with two decimals at most. Lenient: no rule against a
+ *  difference from the calculated total; the screen shows it. */
+const salesInvoiceTypedTotal = z.string().refine((text) => {
+  const value = receivableAmountValue(text)
+  return value === null || (!Number.isNaN(value) && value > 0 && value < 1e12)
+}, message('salesInvoiceErrTypedTotal'))
+
 /**
  * «فاتورة جديدة» and «تعديل الفاتورة» (0236): the client, the number (1 to
  * 50 characters once trimmed), the date, at least one month on the invoice,
@@ -1941,6 +1949,7 @@ export const salesInvoiceFormSchema = z
       lengthKey: 'salesInvoiceErrNumber',
     }),
     invoice_date: selected('salesInvoiceErrDateRequired'),
+    typed_total: salesInvoiceTypedTotal,
     rows: z.array(
       z.object({
         id: z.string(),
@@ -2008,13 +2017,14 @@ export function salesInvoiceFormErrors(
   return errors
 }
 
-/** «تعديل الفاتورة»: the number and the date. */
+/** «تعديل الفاتورة»: the number, the date and (0294) the typed total. */
 export const salesInvoiceEditSchema = z.object({
   invoice_number: requiredText('salesInvoiceErrNumberRequired', {
     max: SALES_INVOICE_NUMBER_MAX,
     lengthKey: 'salesInvoiceErrNumber',
   }),
   invoice_date: selected('salesInvoiceErrDateRequired'),
+  typed_total: salesInvoiceTypedTotal,
 })
 // sales-invoices (0236) — end
 

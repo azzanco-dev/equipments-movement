@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Trash2 } from 'lucide-react'
-import { SalesInvoiceFileField } from '@/components/salesInvoices/SalesInvoiceFormParts'
+import { AmountInput } from '@/components/receivables/dialogParts'
+import {
+  SalesInvoiceFileField,
+  TypedTotalCheck,
+} from '@/components/salesInvoices/SalesInvoiceFormParts'
 import {
   Button,
   DatePicker,
@@ -24,6 +28,8 @@ import {
   SALES_INVOICE_NUMBER_MAX,
   salesInvoiceErrorMessage,
   salesInvoiceFileError,
+  typedTotalText,
+  typedTotalValue,
   type SalesInvoiceFormValues,
   type SalesInvoiceRow,
 } from '@/lib/salesInvoices'
@@ -35,11 +41,19 @@ import {
   uploadSalesInvoiceFile,
 } from '@/lib/salesInvoicesData'
 
-type EditValues = Pick<SalesInvoiceFormValues, 'invoice_number' | 'invoice_date'>
+type EditValues = Pick<
+  SalesInvoiceFormValues,
+  'invoice_number' | 'invoice_date' | 'typed_total'
+>
+
+const EDIT_FIELD_ORDER = ['invoice_number', 'invoice_date', 'typed_total'] as const
 
 /**
- * «تعديل الفاتورة»: the number, the date and the file (`sales.manage`). The
- * number and the date go through `update_sales_invoice`; a picked file is
+ * «تعديل الفاتورة»: the number, the date, «مبلغ الفاتورة شامل الضريبة»
+ * (0294, shown once the database has it; empty = the calculated total, with
+ * the calculated total and the difference under it) and the file
+ * (`sales.manage`). The number, the date and the typed total go through
+ * `update_sales_invoice`; a picked file is
  * uploaded and replaces the stored one, a removed file is taken off. The
  * months of an invoice are not edited here. A refusal stays inside the
  * dialog: a field message when a rule matches, else one message.
@@ -62,6 +76,9 @@ export function EditSalesInvoiceDialog({
   const { t } = useI18n()
   const [number, setNumber] = useState(invoice.invoice_number)
   const [date, setDate] = useState(invoice.invoice_date)
+  const typedSupported = invoice.typed_total !== undefined
+  const storedTyped = typedTotalText(invoice.typed_total)
+  const [typed, setTyped] = useState(storedTyped)
   const [file, setFile] = useState<File | null>(null)
   const [removeStored, setRemoveStored] = useState(false)
   const [fileError, setFileError] = useState<TranslationKey | null>(null)
@@ -73,13 +90,14 @@ export function EditSalesInvoiceDialog({
     if (!open) return
     setNumber(invoice.invoice_number)
     setDate(invoice.invoice_date)
+    setTyped(storedTyped)
     setFile(null)
     setRemoveStored(false)
     setFileError(null)
     setErrors({})
     setMessage(null)
     setSaving(false)
-  }, [open, invoice.invoice_number, invoice.invoice_date])
+  }, [open, invoice.invoice_number, invoice.invoice_date, storedTyped])
 
   const stored =
     invoice.file_path && !removeStored && invoice.file_name
@@ -89,14 +107,16 @@ export function EditSalesInvoiceDialog({
   const save = async () => {
     if (saving) return
     setMessage(null)
-    const values: EditValues = { invoice_number: number, invoice_date: date }
+    const values: EditValues = {
+      invoice_number: number,
+      invoice_date: date,
+      typed_total: typedSupported ? typed : '',
+    }
     const found = validateWithSchema<EditValues>(salesInvoiceEditSchema, values)
     const pickedError = file ? salesInvoiceFileError(file) : null
     setErrors(found)
     setFileError(pickedError)
-    const first = (['invoice_number', 'invoice_date'] as const).find(
-      (field) => found[field],
-    )
+    const first = EDIT_FIELD_ORDER.find((field) => found[field])
     if (first) {
       requestAnimationFrame(() => focusFieldControl(`edit-${first}`))
       return
@@ -104,13 +124,19 @@ export function EditSalesInvoiceDialog({
     if (pickedError) return
 
     setSaving(true)
+    const typedValue = typedTotalValue(typed)
+    const typedChanged =
+      typedSupported && typedTotalText(typedValue) !== storedTyped
     const headChanged =
-      number.trim() !== invoice.invoice_number || date !== invoice.invoice_date
+      number.trim() !== invoice.invoice_number ||
+      date !== invoice.invoice_date ||
+      typedChanged
     if (headChanged) {
       const result = await updateSalesInvoice({
         id: invoice.id,
         invoiceNumber: number,
         invoiceDate: date,
+        ...(typedChanged ? { typedTotal: typedValue } : {}),
       })
       if (result.error) {
         setSaving(false)
@@ -118,11 +144,19 @@ export function EditSalesInvoiceDialog({
           result.error,
           SALES_INVOICE_FIELD_RULES,
         )
-        if (mapped?.invoice_number || mapped?.invoice_date) {
+        if (
+          mapped?.invoice_number ||
+          mapped?.invoice_date ||
+          (typedChanged && mapped?.typed_total)
+        ) {
           setErrors({
             invoice_number: mapped.invoice_number,
             invoice_date: mapped.invoice_date,
+            typed_total: mapped.typed_total,
           })
+          const field = EDIT_FIELD_ORDER.find((item) => mapped[item])
+          if (field)
+            requestAnimationFrame(() => focusFieldControl(`edit-${field}`))
           return
         }
         setMessage(salesInvoiceErrorMessage(result.error))
@@ -220,6 +254,40 @@ export function EditSalesInvoiceDialog({
             />
           )}
         </Field>
+        {typedSupported && (
+          <Field
+            label={
+              <>
+                {t('salesInvoiceTypedTotal')}{' '}
+                <span className="text-xs font-normal text-muted">
+                  {t('salesInvoiceOptional')}
+                </span>
+              </>
+            }
+            name="edit-typed_total"
+            hint={t('salesInvoiceTypedTotalHint')}
+            error={errors.typed_total ? t(errors.typed_total) : undefined}
+          >
+            {(control) => (
+              <AmountInput
+                {...control}
+                value={typed}
+                disabled={saving}
+                onChange={(value) => {
+                  setTyped(value)
+                  setErrors((current) => ({ ...current, typed_total: undefined }))
+                }}
+              />
+            )}
+          </Field>
+        )}
+        {typedSupported && typedTotalValue(typed) !== null && (
+          <TypedTotalCheck
+            typedTotal={typedTotalValue(typed) ?? 0}
+            calculatedTotal={invoice.calculated_total ?? invoice.total}
+            className="rounded-lg bg-surface p-3"
+          />
+        )}
         <Field
           label={t('salesInvoiceFileLabel')}
           name="edit-file"

@@ -7,6 +7,7 @@ import {
   type AsyncSearchSelectOption,
 } from '@/components/AsyncSearchSelect'
 import { Price } from '@/components/purchasing/Price'
+import { AmountInput } from '@/components/receivables/dialogParts'
 import { InvoiceableMonthsCard } from '@/components/salesInvoices/InvoiceableMonthsCard'
 import {
   SalesInvoiceFileField,
@@ -47,6 +48,7 @@ import {
   salesInvoicePath,
   salesInvoicePreview,
   salesInvoiceSavePayload,
+  typedTotalValue,
   unitsCountText,
   type InvoiceableMonth,
   type InvoiceMonthChoice,
@@ -60,6 +62,7 @@ import {
   fetchInvoiceableScopes,
   fetchSalesInvoiceCompany,
   fetchSalesInvoiceHoldReasons,
+  fetchTypedTotalReady,
   loadSalesInvoiceCompanies,
   uploadSalesInvoiceFile,
 } from '@/lib/salesInvoicesData'
@@ -86,6 +89,7 @@ const FIELD_ORDER: readonly (keyof SalesInvoiceFormValues)[] = [
   'company_id',
   'invoice_number',
   'invoice_date',
+  'typed_total',
 ]
 
 /**
@@ -145,6 +149,9 @@ export function SalesInvoiceNewScreen({
   // «بيانات الفاتورة».
   const [invoiceNumber, setInvoiceNumber] = useState('')
   const [invoiceDate, setInvoiceDate] = useState(() => saudiDateKey())
+  // 0294: «مبلغ الفاتورة شامل الضريبة», offered once the database has it.
+  const [typedTotal, setTypedTotal] = useState('')
+  const [typedReady, setTypedReady] = useState(false)
   const [file, setFile] = useState<File | null>(null)
   const [fileError, setFileError] = useState<TranslationKey | null>(null)
 
@@ -170,6 +177,17 @@ export function SalesInvoiceNewScreen({
       active = false
     }
   }, [query.companyId, lang])
+
+  // Whether the typed total exists yet (0294 applied); hidden otherwise.
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchTypedTotalReady(controller.signal)
+      .then((ready) => {
+        if (!controller.signal.aborted) setTypedReady(ready)
+      })
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [])
 
   // The hold reasons, once.
   useEffect(() => {
@@ -256,9 +274,10 @@ export function SalesInvoiceNewScreen({
     [lang],
   )
 
+  const typedValue = typedReady ? typedTotalValue(typedTotal) : null
   const preview = useMemo(
-    () => salesInvoicePreview(rows, choices),
-    [rows, choices],
+    () => salesInvoicePreview(rows, choices, typedValue),
+    [rows, choices, typedValue],
   )
 
   const setChoice = (id: string, patch: Partial<InvoiceMonthChoice>) => {
@@ -315,6 +334,7 @@ export function SalesInvoiceNewScreen({
     company_id: companyId,
     invoice_number: invoiceNumber,
     invoice_date: invoiceDate,
+    typed_total: typedReady ? typedTotal : '',
     rows: rows
       .filter((row) => !invoiceMonthBlock(row))
       .map((row) => {
@@ -377,6 +397,7 @@ export function SalesInvoiceNewScreen({
       invoiceDate,
       monthIds: payload.monthIds,
       holds: payload.holds,
+      typedTotal: typedValue,
     })
     if (result.error) {
       setSaving(false)
@@ -607,6 +628,35 @@ export function SalesInvoiceNewScreen({
                 />
               )}
             </Field>
+            {typedReady && (
+              <Field
+                label={
+                  <>
+                    {t('salesInvoiceTypedTotal')}{' '}
+                    <span className="text-xs font-normal text-muted">
+                      {t('salesInvoiceOptional')}
+                    </span>
+                  </>
+                }
+                name="typed_total"
+                hint={t('salesInvoiceTypedTotalHint')}
+                error={
+                  fieldErrors.typed_total ? t(fieldErrors.typed_total) : undefined
+                }
+              >
+                {(control) => (
+                  <AmountInput
+                    {...control}
+                    value={typedTotal}
+                    disabled={saving}
+                    onChange={(value) => {
+                      setTypedTotal(value)
+                      clearField('typed_total')
+                    }}
+                  />
+                )}
+              </Field>
+            )}
             <Field
               label={
                 <>

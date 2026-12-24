@@ -1,12 +1,20 @@
 import { useRef, type ReactNode } from 'react'
 import { FileText, Upload, X } from 'lucide-react'
 import { Price } from '@/components/purchasing/Price'
-import { Button, Card, IconButton, SectionHeader } from '@/components/ui'
+import {
+  Button,
+  Card,
+  IconButton,
+  RiyalSign,
+  SectionHeader,
+} from '@/components/ui'
 import { cn } from '@/components/ui/cn'
 import { useI18n } from '@/i18n/I18nContext'
+import { formatSupplierPoPrice } from '@/lib/purchasing'
 import {
   formatFileSize,
   SALES_INVOICE_FILE_ACCEPT,
+  typedTotalDifference,
   unitsCountText,
   type SalesInvoicePreview,
 } from '@/lib/salesInvoices'
@@ -137,8 +145,61 @@ function SummaryLine({
 }
 
 /**
+ * 0294: the amount calculated from the hours beside a typed total, and the
+ * difference between the two (typed − calculated) in the warning colour, so
+ * a typing mistake shows; «مطابق للمحسوب» when they agree. Nothing is
+ * refused for a difference.
+ */
+export function TypedTotalCheck({
+  typedTotal,
+  calculatedTotal,
+  className,
+}: {
+  typedTotal: number | string
+  calculatedTotal: number | string
+  className?: string
+}) {
+  const { t } = useI18n()
+  const difference = typedTotalDifference(typedTotal, calculatedTotal)
+  return (
+    <dl className={cn('space-y-1 text-xs', className)}>
+      <div className="flex items-baseline justify-between gap-3">
+        <dt className="text-muted">{t('salesInvoiceCalculatedTotal')}</dt>
+        <dd className="text-end tabular-nums">
+          <Price value={calculatedTotal} />
+        </dd>
+      </div>
+      <div className="flex items-baseline justify-between gap-3">
+        <dt className="text-muted">{t('salesInvoiceTypedDifference')}</dt>
+        <dd
+          className={cn(
+            'text-end tabular-nums',
+            difference !== 0 ? 'font-medium text-warning' : 'text-success',
+          )}
+        >
+          {difference === 0 ? (
+            t('salesInvoiceTypedMatches')
+          ) : (
+            // As Price, the sign inside the digits' left-to-right run.
+            <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
+              <bdi dir="ltr">
+                {`${difference > 0 ? '+' : '−'}${formatSupplierPoPrice(Math.abs(difference))}`}
+              </bdi>
+              <RiyalSign className="text-muted" size="0.8em" />
+              <span className="sr-only">{t('currencySar')}</span>
+            </span>
+          )}
+        </dd>
+      </div>
+    </dl>
+  )
+}
+
+/**
  * «خلاصة الفاتورة» of «فاتورة جديدة», live: the ticked units, the total
  * before VAT, the VAT (15%), the total, and how many shown units stay out.
+ * With a typed total (0294) the figures are its split, marked «مدخل
+ * يدويا», and the calculated total with the difference sit under them.
  */
 export function SalesInvoicePreviewCard({
   preview,
@@ -163,8 +224,20 @@ export function SalesInvoicePreviewCard({
           <SummaryLine label={t('salesInvoiceTotal')} strong>
             <Price value={preview.total} />
           </SummaryLine>
+          {preview.typedTotal !== null && (
+            <p className="text-end text-xs text-muted">
+              {t('salesInvoiceTypedMark')}
+            </p>
+          )}
         </div>
       </dl>
+      {preview.typedTotal !== null && (
+        <TypedTotalCheck
+          typedTotal={preview.typedTotal}
+          calculatedTotal={preview.calculatedTotal}
+          className="border-t pt-2"
+        />
+      )}
       {preview.outside > 0 && (
         <p className="text-xs text-muted">
           {t('salesInvoiceOutsideCount').replace(
