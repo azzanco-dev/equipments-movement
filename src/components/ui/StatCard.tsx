@@ -39,6 +39,16 @@ export interface StatCardProps {
    * is exactly the plain card every other screen already uses.
    */
   accent?: StatCardAccent
+  /**
+   * Opts into the tinted look (the documents page, owner 2026-12-23, his
+   * picture «لوحة المعدات»): the whole card in the tone's soft fill with no
+   * border («شيل الحدود حق الكروت»), the label bold in the tone and the icon
+   * at the end. Not combined with `accent`.
+   */
+  tinted?: StatCardTone
+  /** With `onClick`: the card is a filter that is on (`aria-pressed`); a
+   *  tinted card is marked by a stronger fill. Leave it out for a card that only opens something. */
+  pressed?: boolean
   /** Makes the whole card a button, for example to open a filtered list. */
   onClick?: () => void
   /** With `onClick`: the id of the region the button reveals
@@ -76,6 +86,27 @@ function accentColors(accent: StatCardAccent): {
   return { strong: `var(--${accent})`, soft: `var(--${accent}-soft)` }
 }
 
+/** Muted, a little darker: muted alone is too faint on a soft fill. */
+const TINT_MUTED = 'color-mix(in srgb, var(--muted) 80%, var(--fg))'
+
+/** The colours of a tinted card for its classes. It has no border, so the
+ *  pressed one is told apart by a stronger fill, under a deeper ink that
+ *  stays readable on it. */
+function tintStyle(tone: StatCardTone, pressed = false): CSSProperties {
+  const { strong: accent, soft } = accentColors(tone)
+  const strong = tone === 'neutral' ? TINT_MUTED : accent
+  const fill = (percent: number) =>
+    `color-mix(in srgb, ${strong} ${percent}%, ${soft})`
+  return {
+    '--card-tone': pressed
+      ? `color-mix(in srgb, ${strong} 75%, var(--fg))`
+      : strong,
+    '--card-fill': pressed ? fill(14) : soft,
+    '--card-fill-hover': fill(pressed ? 18 : 6),
+    '--card-hint': TINT_MUTED,
+  } as CSSProperties
+}
+
 /**
  * One number on a dashboard. It never fetches: the caller owns the value and
  * the loading state, so the same card works for live data and for review.
@@ -87,6 +118,8 @@ export function StatCard({
   icon,
   tone = 'neutral',
   accent,
+  tinted,
+  pressed,
   onClick,
   ariaControls,
   loading = false,
@@ -97,10 +130,13 @@ export function StatCard({
   const { t } = useI18n()
   const colors = accent ? accentColors(accent) : null
   const classes = cn(
-    'flex w-full items-start justify-between gap-2 rounded-xl border bg-bg text-start transition-colors',
+    'flex w-full items-start justify-between gap-2 rounded-xl text-start transition-colors',
+    tinted ? 'bg-[var(--card-fill)]' : 'border bg-bg',
     small ? 'p-2.5' : 'p-3',
     onClick &&
-      'cursor-pointer hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+      (tinted ? 'hover:bg-[var(--card-fill-hover)]' : 'hover:bg-surface-hover'),
+    onClick &&
+      'cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
     className,
   )
   const body = (
@@ -124,8 +160,10 @@ export function StatCard({
         ) : (
           <span
             className={cn(
-              'truncate-safe block text-muted',
-              small ? 'text-[11px]' : 'text-xs',
+              'truncate-safe block',
+              tinted
+                ? 'text-sm font-bold text-[var(--card-tone)]'
+                : cn('text-muted', small ? 'text-[11px]' : 'text-xs'),
             )}
           >
             {label}
@@ -141,17 +179,22 @@ export function StatCard({
             className={cn(
               'block leading-tight tabular-nums',
               small ? 'text-lg' : 'text-2xl',
-              colors ? 'mt-1 font-bold' : 'mt-0.5 font-semibold',
+              colors || tinted ? 'mt-1 font-bold' : 'mt-0.5 font-semibold',
             )}
             style={valueStyle(tone)}
           >
             {value}
           </span>
         )}
-        {hint && !loading && (
+        {/* A tinted card keeps its line while it loads: it says what the
+            number will be, and the card does not grow. */}
+        {hint && (!loading || tinted) && (
           <span
             className={cn(
-              'truncate-safe mt-0.5 block text-muted',
+              'mt-0.5 block',
+              tinted
+                ? 'break-words text-[var(--card-hint)]'
+                : 'truncate-safe text-muted',
               small ? 'text-[11px]' : 'text-xs',
             )}
           >
@@ -160,7 +203,13 @@ export function StatCard({
         )}
       </span>
       {icon && !colors && (
-        <span aria-hidden="true" className="shrink-0 text-muted">
+        <span
+          aria-hidden="true"
+          className={cn(
+            'shrink-0',
+            tinted ? 'text-[var(--card-tone)]' : 'text-muted',
+          )}
+        >
           {icon}
         </span>
       )}
@@ -172,14 +221,20 @@ export function StatCard({
         type="button"
         onClick={onClick}
         aria-controls={ariaControls}
+        aria-pressed={pressed}
         aria-busy={loading || undefined}
         className={classes}
+        style={tinted && tintStyle(tinted, pressed)}
       >
         {body}
       </button>
     )
   return (
-    <div aria-busy={loading || undefined} className={classes}>
+    <div
+      aria-busy={loading || undefined}
+      className={classes}
+      style={tinted && tintStyle(tinted, pressed)}
+    >
       {body}
     </div>
   )

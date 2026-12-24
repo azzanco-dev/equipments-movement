@@ -27,6 +27,13 @@ const PAGE_TITLES: Readonly<
   // 0251: the foremen's hours page.
   hours: { kind: 'top', name: 'operationsTabHours' },
   equipment: { kind: 'top', name: 'equipment' },
+  // 2026-12-23: the parent, and «قائمة المستندات · المعدات».
+  fleet: { kind: 'top', name: 'equipment' },
+  'equipment/documents': {
+    kind: 'sub',
+    name: 'navEquipmentDocuments',
+    section: 'equipment',
+  },
   // 2026-12-05: «العملاء» and its two pages, «الشركات · العملاء».
   clients: { kind: 'top', name: 'navClients' },
   projects: { kind: 'sub', name: 'projects', section: 'navClients' },

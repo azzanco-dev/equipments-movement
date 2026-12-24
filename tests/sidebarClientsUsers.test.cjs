@@ -103,13 +103,13 @@ test('«العملاء» is a parent under «البيانات» with «الشر�
   // Where the two stood: after «المعدات», before «الموردون»; and they are no
   // top-level entries any more.
   const keys = nav.NAV_ENTRIES.map((item) => item.key)
-  assert.equal(keys[keys.indexOf('equipment') + 1], 'clients')
+  assert.equal(keys[keys.indexOf('fleet') + 1], 'clients')
   assert.equal(keys[keys.indexOf('clients') + 1], 'lessors')
   assert.ok(!keys.includes('companies'))
   assert.ok(!keys.includes('projects'))
   assert.deepEqual(
     plain(groups.NAV_GROUPS.find((group) => group.key === 'data').items),
-    ['equipment', 'clients', 'lessors', 'drivers'],
+    ['fleet', 'clients', 'lessors', 'drivers'],
   )
   const state = ready([
     ['equipment.read', 'all'],
@@ -118,7 +118,7 @@ test('«العملاء» is a parent under «البيانات» with «الشر�
   ])
   const menu = nav.visibleNavItems(state, nav.planShell(state).pages)
   assert.deepEqual(plain(menu), [
-    { key: 'equipment' },
+    { key: 'fleet', children: ['equipment'] },
     { key: 'clients', children: ['companies', 'projects'] },
     { key: 'lessors' },
   ])
@@ -128,7 +128,7 @@ test('«العملاء» is a parent under «البيانات» with «الشر�
         .groupNavItems(menu)
         .map((group) => [group.key, group.items.map((item) => item.key)]),
     ),
-    [['data', ['equipment', 'clients', 'lessors']]],
+    [['data', ['fleet', 'clients', 'lessors']]],
   )
   // Nothing without the key.
   const none = ready([['equipment.read', 'all']])
@@ -159,9 +159,10 @@ test('the two pages keep their URLs and gates; /clients opens the first', () => 
   // the parent shows open and selected while one of them is open.
   const layout = read('src', 'components', 'Layout.tsx')
   assert.match(layout, /href=\{`\/\$\{child\.key\}`\}/)
-  assert.match(
-    layout,
-    /item\.children\?\.some\(\(child\) =>\s+pathname\.startsWith\(`\/\$\{child\.key\}`\),/,
+  assert.match(layout, /const activeChild = activeNavChild\(item\.children, pathname\)/)
+  assert.equal(
+    groups.activeNavChild([{ key: 'companies' }, { key: 'projects' }], '/projects'),
+    'projects',
   )
   assert.match(layout, /const open = expanded\[item\.key\] \?\? hasActiveChild/)
   assert.match(layout, /const selected = active \|\| hasActiveChild/)

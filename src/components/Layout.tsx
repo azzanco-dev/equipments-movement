@@ -19,7 +19,7 @@ import { canSeeIntegrationsStatus } from '@/lib/actionPermissions'
 import { localizedName } from '@/lib/localizedName'
 import { saudiClockLabel, saudiDayLabel } from '@/lib/homeGreeting'
 import { GlobalSearch } from '@/components/GlobalSearch'
-import { groupNavItems } from '@/lib/navGroups'
+import { activeNavChild, groupNavItems } from '@/lib/navGroups'
 import { useEffect, useState } from 'react'
 import {
   AppLink,
@@ -105,11 +105,8 @@ function SidebarNav({
             {t(group.labelKey)}
           </p>
           {group.items.map((item) => {
-            const hasActiveChild = Boolean(
-              item.children?.some((child) =>
-                pathname.startsWith(`/${child.key}`),
-              ),
-            )
+            const activeChild = activeNavChild(item.children, pathname)
+            const hasActiveChild = activeChild !== null
             const open = expanded[item.key] ?? hasActiveChild
             const active = activePage === item.key
             // A section whose page is open shows as selected too (the
@@ -178,7 +175,7 @@ function SidebarNav({
                         )}
                       >
                         {item.children.map((child, index) => {
-                          const childActive = pathname.startsWith(`/${child.key}`)
+                          const childActive = child.key === activeChild
                           const last = index === item.children!.length - 1
                           return (
                             <div key={child.key} className="relative ps-4 pt-0.5">
@@ -351,10 +348,12 @@ export function Layout({
       style={{
         // The installments pages sit on a white page (owner 2026-11-21,
         // «خليه ابيض لصفحة الاقساط فقط»), and the receivables pages
-        // (2026-12-23, «وخلي الخلفية بيضاء»); every other page keeps the grey.
+        // (2026-12-23, «وخلي الخلفية بيضاء») and «قائمة المستندات» (the same
+        // day, «خلي الصفحة بيضاء»); every other page keeps the grey.
         background:
           activePage.startsWith('installments') ||
-          activePage.startsWith('receivables')
+          activePage.startsWith('receivables') ||
+          pathname === '/equipment/documents'
           ? 'var(--bg)'
           : 'var(--surface)',
         color: 'var(--fg)',

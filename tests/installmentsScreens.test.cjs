@@ -187,7 +187,7 @@ test('a listed top-level entry, gated on installments.view', () => {
     'installments.manage',
   ])
   const listed = Array.from(nav.visibleNavItems(admin), (item) => item.key)
-  assert.ok(listed.includes('equipment'))
+  assert.ok(listed.includes('fleet'))
   assert.ok(listed.includes('installments'))
   const shell = nav.planShell(admin)
   assert.ok(

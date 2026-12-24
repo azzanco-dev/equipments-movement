@@ -35,7 +35,8 @@ export type NavItemKey =
   | 'dashboard'
   | 'logs'
   | 'inquiry'
-  | 'equipment'
+  // «المعدات»: a parent since 2026-12-23; its list keeps /equipment.
+  | 'fleet'
   | 'clients'
   | 'lessors'
   | 'purchasing'
@@ -54,6 +55,9 @@ export type NavItemKey =
   | 'settings'
 
 export type NavChildKey =
+  // «المعدات»: «قائمة المعدات» and «قائمة المستندات» (0283).
+  | 'equipment'
+  | 'equipment/documents'
   // «العملاء»: its two pages keep their own top-level URLs.
   | 'companies'
   | 'projects'
@@ -135,7 +139,27 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // للفورمان»): the foremen type the month's hours of the units of their
   // assigned projects; sales has its own page under «العمليات والتشغيل».
   { key: 'hours', requires: [{ key: 'hours.foreman_entry' }] },
-  { key: 'equipment', requires: [{ key: 'equipment.read' }] },
+  // «المعدات» (owner 2026-12-23, «بيصير تاب المعدات تحته اثنين, قائمة
+  // المعدات, قائمة المستندات»): a parent like «العملاء» whose list keeps its
+  // URL /equipment (a child key is its path), so the parent's own key is
+  // `fleet`; /fleet opens the list. The documents need the key that shows
+  // them on the unit page, and the unit page's own key.
+  {
+    key: 'fleet',
+    requires: [{ key: 'equipment.read' }],
+    children: [
+      { key: 'equipment', requires: [{ key: 'equipment.read' }] },
+      {
+        key: 'equipment/documents',
+        requires: [
+          {
+            key: 'equipment.documents.view',
+            with: [{ key: 'equipment.read' }],
+          },
+        ],
+      },
+    ],
+  },
   // «العملاء» (owner 2026-12-05, «خلي الشركات والمشاريع submenu للعملاء»): a
   // parent like «المشتريات», «الشركات» first, then «المشاريع». Unlike the
   // other parents its pages keep their OWN top-level URLs, /companies and
@@ -556,6 +580,8 @@ export function routePageOf(segments: readonly string[]): RoutePage {
   // 2026-11-28: /equipment/new and /equipment/:id/edit are the form pages.
   if (first === 'equipment' && second) {
     if (second === 'new') return 'equipment/new'
+    // 2026-12-23: «قائمة المستندات», before the unit id fallback.
+    if (second === 'documents') return 'equipment/documents'
     return third === 'edit' ? 'equipment/:id/edit' : 'equipment/:id'
   }
   if (first === 'drivers' && second) return 'drivers/:id'
@@ -627,6 +653,8 @@ export function routePageOf(segments: readonly string[]): RoutePage {
   // «الفواتير» (2026-12-13): /invoices opens its first page; the two pages
   // keep their URLs under /sales and /purchasing.
   if (first === 'invoices') return 'sales/invoices'
+  // «المعدات»: /fleet opens its first page, the list at /equipment.
+  if (first === 'fleet' || first === 'equipment') return 'equipment'
   // «العملاء»: /clients opens its first page; the two pages keep their own
   // top-level URLs.
   if (first === 'clients' || first === 'companies') return 'companies'
@@ -646,6 +674,8 @@ export function navKeyOfPage(page: RoutePage): NavItemKey {
   // «الشركات» and «المشاريع» are the pages of «العملاء»; the users pages hang
   // under «الاعدادات» (their hub card).
   if (page === 'companies' || page === 'projects') return 'clients'
+  // The equipment pages (list, documents, unit, form) hang under «المعدات».
+  if (page.split('/')[0] === 'equipment') return 'fleet'
   // 2026-12-21: «استخراج كروت الساعات» is a page of «العمليات والتشغيل».
   if (page === 'timesheet-extract') return 'operations'
   // 2026-12-13: the two invoice lists, their new-invoice and invoice pages
@@ -699,7 +729,9 @@ const ADMIN_SHELL_PAGES: readonly RoutePage[] = [
   'logs',
   'inquiry',
   'hours',
+  'fleet',
   'equipment',
+  'equipment/documents',
   'clients',
   'projects',
   'companies',

@@ -3,12 +3,15 @@
 /**
  * The equipment list's filters BESIDE the search (owner 2026-11-28: «نقدر
  * نخلي الفلاتر لحال برا؟ بدال ماهي في dialog؟ بحكم انه قليل اصلا», approved
- * on the local preview): from the start edge the search, المالك (a
- * `MultiSelect`), الحالة التشغيلية (a `Select`, empty = all), المورد (an
- * `AsyncMultiSelect`, only while «مالك اخر» is picked), حالة الاصل (a
- * `Select`, «نشطة» by default), «جديدة», a ghost X to clear, and the sort at
- * the far end. Every value lives in the unified list state (URL); this
- * component only maps the controls (`equipmentListState.ts`).
+ * on the local preview), in the order of «قائمة المستندات». The search is
+ * back at the start edge since 2026-12-24 («في قائمة المعدات رجع البحث
+ * يمين»; it sat at the far end for a day): from the start edge the search,
+ * المالك (a `MultiSelect`), الحالة التشغيلية (a `Select`, empty = all),
+ * المورد (an `AsyncMultiSelect`, only while «مالك اخر» is picked), حالة الاصل
+ * (a `Select`, «نشطة» by default), «جديدة» and a ghost X to clear in the free
+ * room after them («زر الاكس … يدف الصف يمين»: it moves nothing there); the
+ * sort alone at the far end. Every value lives in the unified list state
+ * (URL); this component only maps the controls (`equipmentListState.ts`).
  */
 
 import type { ReactNode } from 'react'
@@ -72,7 +75,7 @@ const SORT_LABEL: Record<EquipmentSortField, TranslationKey> = {
 }
 /** The row: 32 px controls, the select triggers in the sort button's look. */
 const ROW_CLASS = cn(
-  'flex flex-wrap items-center justify-between gap-2',
+  'flex flex-wrap items-center gap-2 md:justify-between',
   '[&_.input]:!h-8 [&_.input]:bg-bg',
   '[&_.select-trigger]:!text-sm [&_.select-trigger]:!text-fg',
   '[&_.select-trigger:hover]:bg-surface-hover',
@@ -139,6 +142,19 @@ export function EquipmentListFilters({
   const { t } = useI18n()
   const set = (patch: Partial<EquipmentListFilterValues>) =>
     onChange({ ...value, ...patch })
+  const active = equipmentListFiltersActive(value, freshOwners)
+  // a small X so the row keeps to one line; its name on hover
+  const clear = (className: string, disabled = false) => (
+    <IconButton
+      variant="ghost"
+      label={t('eqListClear')}
+      title={t('eqListClear')}
+      icon={<X size={16} />}
+      className={cn('!h-8 !w-8', className)}
+      disabled={disabled}
+      onClick={onClear}
+    />
+  )
   const count = (key: StateChoice | typeof ALL_STATES) => {
     const n = stateCounts?.[key]
     return n === undefined ? null : (
@@ -151,9 +167,11 @@ export function EquipmentListFilters({
 
   return (
     // One row (owner 2026-11-29, «في صف واحد, بس اقصد justify-content-space»):
-    // the search alone at a fixed width at the start, the filters with the
-    // sort as one group at the end, the room between them. A narrower screen
-    // puts the group on its own line.
+    // the search with the filters as one group at the start, the sort at the
+    // end, the room between them, where the X shows without moving anything.
+    // On a phone the search takes the first line, the controls flow under it
+    // and the X keeps its place beside the sort, off until something is
+    // filtered.
     // Every control of the row is 32 px high (owner 2026-11-29, «قلل الارتفاع
     // حق الكل الى 32»): the field triggers through their shared `.input`
     // class, the buttons through their own class. The select triggers look
@@ -161,9 +179,9 @@ export function EquipmentListFilters({
     // background, the text colour at 14 px even while nothing is picked (no
     // grey placeholder), the same hover.
     <div className={ROW_CLASS}>
-      <div className="w-full sm:w-72">{search}</div>
+      <div className="contents md:flex md:flex-wrap md:items-center md:gap-2">
+        <div className="w-full sm:w-72">{search}</div>
 
-      <div className="flex flex-wrap items-center gap-2">
         <WithIcon icon={UserRound} className="w-full sm:w-48">
           <MultiSelect
             triggerClassName="ps-9"
@@ -273,20 +291,11 @@ export function EquipmentListFilters({
           />
         </div>
 
-        {equipmentListFiltersActive(value, freshOwners) && (
-          // a small X so the row keeps to one line; its name on hover
-          <IconButton
-            variant="ghost"
-            label={t('eqListClear')}
-            title={t('eqListClear')}
-            icon={<X size={16} />}
-            className="!h-8 !w-8"
-            onClick={onClear}
-          />
-        )}
+        {active && clear('hidden md:inline-flex')}
+      </div>
 
-        {/* The sort at the end of the group (owner «واضف الفرز اخر الصف»),
-          the site's own sort menu with «تصاعدي» / «تنازلي». */}
+      <div className="contents md:ms-auto md:flex md:flex-wrap md:items-center md:gap-2">
+        {/* The site's own sort menu with «تصاعدي» / «تنازلي». */}
         <div className="shrink-0">
           <SortMenu
             fields={EQUIPMENT_SORT_FIELDS.map((field) => ({
@@ -299,6 +308,7 @@ export function EquipmentListFilters({
             buttonClassName="!h-8"
           />
         </div>
+        {clear('md:hidden', !active)}
       </div>
     </div>
   )

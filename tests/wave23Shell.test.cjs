@@ -383,6 +383,9 @@ const ACTIVE_DIFFERENCES = new Map([
   ['admin /users', 'settings'],
   ['admin /users/u1', 'settings'],
 ])
+// - 2026-12-23: the equipment pages mark the parent «المعدات» (`fleet`).
+for (const url of URLS)
+  if (/^\/equipment(\/|$)/.test(url)) ACTIVE_DIFFERENCES.set(`admin ${url}`, 'fleet')
 const KNOWN_DIFFERENCES = new Set([
   ...PRINT_DIFFERENCES,
   ...LOG_DIFFERENCES,
@@ -576,16 +579,18 @@ test('equipment.read alone: the admin shell with «المعدات» only', () =>
   assert.equal(plan.kind, 'admin')
   assert.equal(plan.source, 'permissions')
   assert.equal(plan.landing, 'equipment')
-  assert.deepEqual(sorted(plan.pages), ['equipment', 'equipment/:id'])
-  assert.deepEqual(menu(state), [{ key: 'equipment' }])
+  assert.deepEqual(sorted(plan.pages), ['equipment', 'equipment/:id', 'fleet'])
+  assert.deepEqual(menu(state), [
+    { key: 'fleet', children: ['equipment'] },
+  ])
   assert.deepEqual(after(state, '/equipment'), {
     shell: 'admin',
-    active: 'equipment',
+    active: 'fleet',
     screen: 'AdminEquipment',
   })
   assert.deepEqual(after(state, '/equipment/e1'), {
     shell: 'admin',
-    active: 'equipment',
+    active: 'fleet',
     screen: 'EquipmentDetail',
   })
   // Anything else, the dashboard and the print page included, is replaced
@@ -748,21 +753,22 @@ test('a field home keeps precedence and opens the sections it passes', () => {
     'dashboard',
     'equipment',
     'equipment/:id',
+    'fleet',
     'inquiry',
   ])
   assert.deepEqual(menu(state), [
     { key: 'dashboard' },
     { key: 'inquiry' },
-    { key: 'equipment' },
+    { key: 'fleet', children: ['equipment'] },
   ])
   assert.deepEqual(after(state, '/equipment'), {
     shell: 'foreman',
-    active: 'equipment',
+    active: 'fleet',
     screen: 'AdminEquipment',
   })
   assert.deepEqual(after(state, '/equipment/e1'), {
     shell: 'foreman',
-    active: 'equipment',
+    active: 'fleet',
     screen: 'EquipmentDetail',
   })
   // A page its permissions do not open still renders its home.

@@ -25,7 +25,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
   {
     key: 'data',
     labelKey: 'navGroupData',
-    items: ['equipment', 'clients', 'lessors', 'drivers'],
+    items: ['fleet', 'clients', 'lessors', 'drivers'],
   },
   // One item: the parent «العمليات والتشغيل» and its pages (NAV_ENTRIES);
   // «استخراج كروت الساعات» (0266) is one of them since 2026-12-21.
@@ -46,6 +46,25 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: ['settings', 'users', 'activity', 'movement-import'],
   },
 ]
+
+/**
+ * The page of a parent that is open: the child whose path the URL is under,
+ * the longest one when a child's path lies under another's (/equipment and
+ * /equipment/documents, 2026-12-23), so one page is marked at a time.
+ */
+export function activeNavChild(
+  children: readonly { key: string }[] | undefined,
+  pathname: string,
+): string | null {
+  let active: string | null = null
+  for (const { key } of children ?? [])
+    if (
+      (pathname === `/${key}` || pathname.startsWith(`/${key}/`)) &&
+      key.length > (active?.length ?? 0)
+    )
+      active = key
+  return active
+}
 
 /**
  * The visible items in their sections: a section without a visible item is

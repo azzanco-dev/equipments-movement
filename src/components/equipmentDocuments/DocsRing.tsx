@@ -13,7 +13,8 @@ import { cn } from '@/components/ui/cn'
 /**
  * «كم رفعت؟» as a dotted ring (approved 2026-11-26 «دائرة منقطة», on the nine
  * documents 2026-11-28): one piece per document the unit NEEDS — the uploaded
- * ones muted grey, the expired ones red (last among the filled), the missing
+ * ones muted grey, the expired ones red (last among the filled; the expiring
+ * ones amber before them where the caller passes them), the missing
  * ones the bare track —, «uploaded/required» inside. Pure presentation: the
  * counts come from equipment_document_summary.
  */
@@ -21,12 +22,15 @@ export function DocsRing({
   required,
   uploaded,
   expired,
+  expiring = 0,
   size = 36,
   className,
 }: {
   required: number
   uploaded: number
   expired: number
+  /** The equipment list only (2026-12-23): amber pieces. */
+  expiring?: number
   size?: number
   className?: string
 }) {
@@ -38,7 +42,8 @@ export function DocsRing({
   const seg = c / n
   // a thin gap between pieces, never more than a third of a piece
   const gap = Math.min(c * 0.015 + stroke, seg * 0.38)
-  const valid = Math.max(uploaded - expired, 0)
+  const beforeExpired = Math.max(uploaded - expired, 0)
+  const valid = Math.max(beforeExpired - expiring, 0)
   const label = t('eqDocRingLabel')
     .replace('{uploaded}', String(uploaded))
     .replace('{required}', String(required))
@@ -62,9 +67,11 @@ export function DocsRing({
             stroke={
               i < valid
                 ? 'var(--muted)'
-                : i < uploaded
-                  ? 'var(--danger)'
-                  : 'var(--border)'
+                : i < beforeExpired
+                  ? 'var(--warning)'
+                  : i < uploaded
+                    ? 'var(--danger)'
+                    : 'var(--border)'
             }
             strokeDasharray={`${seg - gap} ${c - seg + gap}`}
             strokeDashoffset={-(i * seg + gap / 2)}

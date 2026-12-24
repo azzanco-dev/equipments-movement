@@ -107,7 +107,9 @@ const CAPTURED = {
     { key: 'dashboard' },
     { key: 'logs' },
     { key: 'inquiry' },
-    { key: 'equipment' },
+    // 2026-12-23 (owner «بيصير تاب المعدات تحته اثنين»): «المعدات» is a
+    // parent; «قائمة المستندات» needs equipment.documents.view, a later key.
+    { key: 'fleet', children: ['equipment'] },
     // 2026-12-05 (owner «خلي الشركات والمشاريع submenu للعملاء»): the two
     // are the pages of the parent «العملاء», «الشركات» first.
     { key: 'clients', children: ['companies', 'projects'] },
@@ -265,7 +267,7 @@ test('without home.admin the menu lists the sections, not the home', () => {
   assert.equal(nav.planShell(ready(map)).landing, 'logs')
   // one section alone
   assert.deepEqual(shownMenu(ready(new Map([['equipment.read', 'all']]))), [
-    { key: 'equipment' },
+    { key: 'fleet', children: ['equipment'] },
   ])
   // 2026-10-28: home alone is a menu of one entry (the sidebar is always
   // there for a user with a home)
@@ -294,7 +296,7 @@ test('a field home lists every section its permissions pass', () => {
       { key: 'dashboard' },
       { key: 'logs' },
       { key: 'inquiry' },
-      { key: 'equipment' },
+      { key: 'fleet', children: ['equipment'] },
       { key: 'purchasing', children: ['purchasing/orders', 'purchasing/units'] },
       { key: 'invoices', children: ['purchasing/invoices'] },
     ]

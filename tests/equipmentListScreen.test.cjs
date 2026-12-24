@@ -240,14 +240,16 @@ test('rows from 1360 px with a black open link, cards below as links', () => {
 test('the filters beside the search, in the owner order', () => {
   const source = read(FILTERS)
   const order = [
+    // the search first again since 2026-12-24 («رجع البحث يمين»)
     '{search}',
     '<MultiSelect',
     "t('eqListFilterState')",
     '<AsyncMultiSelect',
     "t('eqListFilterStatus')",
     '<Checkbox',
-    "label={t('eqListClear')}",
+    "clear('hidden md:inline-flex')",
     '<SortMenu',
+    "clear('md:hidden', !active)",
   ].map((needle) => source.indexOf(needle))
   assert.ok(
     order.every((index) => index >= 0),
@@ -318,6 +320,23 @@ test('«مسؤول المعدات» opens on العزاني, F and B; other role
   assert.match(screen, /list\.setFilters\(\[\.\.\.listConfig\.defaultFilters\]\)/)
   assert.match(screen, /freshOwners=\{freshOwners\}/)
   assert.match(read(FILTERS), /equipmentListFiltersActive\(value, freshOwners\)/)
+})
+
+test('no documents figure or filter above the list, no state boxes (owner 2026-12-23)', () => {
+  const screen = read('src/screens/equipment/EquipmentListScreen.tsx')
+  assert.match(screen, /\/>\s*<EquipmentListFilters/)
+  assert.doesNotMatch(screen, /EquipmentDocsFigures|DocumentFigure|equipmentDocumentList/)
+  assert.doesNotMatch(read('src/i18n/translations.ts'), /eqListFigure/)
+  assert.ok(!fs.existsSync(path.join(__dirname, '..', 'src/components/equipment/list/EquipmentDocsFigures.tsx')))
+})
+
+test('the documents cell shows the expiring ones in amber beside the expired', () => {
+  const rows = read('src/components/equipment/list/EquipmentListRows.tsx')
+  assert.match(
+    rows,
+    /summary\.expiring_count > 0 && \(\s*<span className="text-warning">\s*\{t\('eqListDocsExpiring'\)/,
+  )
+  assert.match(rows, /expiring=\{summary\.expiring_count\}/)
 })
 
 test('a multi-select filter reloads the list on «تم» only (owner 2026-12-24)', () => {

@@ -194,18 +194,31 @@ function DocsCell({
         required={summary.required_count}
         uploaded={summary.uploaded_count}
         expired={summary.expired_count}
+        expiring={summary.expiring_count}
         size={size}
       />
-      {summary.expired_count > 0 && (
+      {(summary.expired_count > 0 || summary.expiring_count > 0) && (
         <span
           className={cn(
-            'font-medium text-danger',
+            'flex flex-col font-medium leading-snug',
             size > 40 ? 'text-[11px]' : 'text-[12px]',
           )}
         >
-          {t('eqListDocsExpired').replace(
-            '{count}',
-            String(summary.expired_count),
+          {summary.expired_count > 0 && (
+            <span className="text-danger">
+              {t('eqListDocsExpired').replace(
+                '{count}',
+                String(summary.expired_count),
+              )}
+            </span>
+          )}
+          {summary.expiring_count > 0 && (
+            <span className="text-warning">
+              {t('eqListDocsExpiring').replace(
+                '{count}',
+                String(summary.expiring_count),
+              )}
+            </span>
           )}
         </span>
       )}

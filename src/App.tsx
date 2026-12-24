@@ -175,6 +175,13 @@ const AdminEquipment = dynamic(
     import('@/screens/AdminEquipment').then((module) => module.AdminEquipment),
   { loading: listLoading },
 )
+const EquipmentDocumentsScreen = dynamic(
+  () =>
+    import('@/screens/equipment/EquipmentDocumentsScreen').then(
+      (module) => module.EquipmentDocumentsScreen,
+    ),
+  { loading: listLoading },
+)
 const EquipmentDetail = dynamic(
   () =>
     import('@/screens/EquipmentDetail').then(
@@ -480,7 +487,8 @@ const NAV_PRESENTATION: Record<
   logs: { label: 'navLogs', icon: <FileText size={18} /> },
   inquiry: { label: 'inquiryPageTitle', icon: <Search size={18} /> },
   hours: { label: 'operationsTabHours', icon: <Clock size={18} /> },
-  equipment: { label: 'equipment', icon: <Truck size={18} /> },
+  // «المعدات» (2026-12-23): the parent of the list and the documents.
+  fleet: { label: 'equipment', icon: <Truck size={18} /> },
   // «العملاء» (2026-12-05): the parent of «الشركات» and «المشاريع», with the
   // icon the companies had (the client's icon of the details dialog too).
   clients: { label: 'navClients', icon: <Briefcase size={18} /> },
@@ -503,6 +511,8 @@ const NAV_PRESENTATION: Record<
 }
 
 const NAV_CHILD_LABELS: Record<NavChildKey, TranslationKey> = {
+  equipment: 'navEquipmentList',
+  'equipment/documents': 'navEquipmentDocuments',
   companies: 'companies',
   projects: 'projects',
   'purchasing/orders': 'supplierPos',
@@ -981,6 +991,7 @@ function AppContent() {
                 onSelectEquipment={(id) => router.push(`/equipment/${id}`)}
               />
             )}
+            {page === 'equipment/documents' && <EquipmentDocumentsScreen />}
             {page === 'projects' && <AdminProjects />}
             {page === 'companies' && <AdminCompanies />}
             {page === 'lessors' && <AdminLessors />}

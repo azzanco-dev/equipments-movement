@@ -137,3 +137,16 @@ test('the custom range holds a lone end and gives it on unmount', () => {
     /const \{ from, to \} = saudiMonthKeys\(MONTH_PRESET_BACK\[next\], today\)\s*onChange\(\{ preset: next, from, to \}\)/,
   )
 })
+
+test('the documents list custom period is one load for one period', () => {
+  const source = read('src', 'components', 'equipment', 'documents', 'DocumentPeriodFilter.tsx')
+  assert.match(source, /const custom = draft \?\? applied/)
+  assert.match(source, /picked\.current\.add\(end\)\s*if \(customRangeReady\(next, picked\.current\)\) give\(next\)\s*else setDraft\(next\)/)
+  // closing the popover gives a held end; opening starts afresh
+  assert.match(source, /if \(!next && draft\) give\(draft\)/)
+  assert.match(source, /<Popover open=\{open\} onOpenChange=\{openChange\}>/)
+  assert.match(source, /onChange=\{\(from\) => setCustomEnd\('from', from\)\}/)
+  assert.match(source, /onChange=\{\(to\) => setCustomEnd\('to', to\)\}/)
+  // a ready period still applies at once and drops a held edit
+  assert.match(source, /setDraft\(null\)\s*picked\.current = new Set\(\)\s*onChange\(next\)\s*setOpen\(false\)/)
+})

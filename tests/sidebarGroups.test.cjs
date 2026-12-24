@@ -29,10 +29,10 @@ const lib = load('navGroups')
 const keys = (groups) => JSON.parse(JSON.stringify(groups.map((g) => [g.key, g.items.map((i) => i.key)])))
 
 test('the admin menu in its five sections, equipment first under data', () => {
-  const admin = ['dashboard', 'logs', 'inquiry', 'equipment', 'clients', 'lessors', 'purchasing', 'sales', 'operations', 'drivers', 'settings'].map((key) => ({ key }))
+  const admin = ['dashboard', 'logs', 'inquiry', 'fleet', 'clients', 'lessors', 'purchasing', 'sales', 'operations', 'drivers', 'settings'].map((key) => ({ key }))
   assert.deepEqual(keys(lib.groupNavItems(admin)), [
     ['home', ['dashboard', 'logs', 'inquiry']],
-    ['data', ['equipment', 'clients', 'lessors', 'drivers']],
+    ['data', ['fleet', 'clients', 'lessors', 'drivers']],
     ['operations', ['operations']],
     ['finance', ['purchasing', 'sales']],
     ['admin', ['settings']],
@@ -40,8 +40,8 @@ test('the admin menu in its five sections, equipment first under data', () => {
 })
 
 test('an empty section is left out and an unknown item is never dropped', () => {
-  assert.deepEqual(keys(lib.groupNavItems([{ key: 'equipment' }, { key: 'settings' }])), [
-    ['data', ['equipment']],
+  assert.deepEqual(keys(lib.groupNavItems([{ key: 'fleet' }, { key: 'settings' }])), [
+    ['data', ['fleet']],
     ['admin', ['settings']],
   ])
   assert.deepEqual(keys(lib.groupNavItems([{ key: 'dashboard' }, { key: 'something-new' }])), [
