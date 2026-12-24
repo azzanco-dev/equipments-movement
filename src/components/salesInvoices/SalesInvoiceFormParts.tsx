@@ -224,11 +224,6 @@ export function SalesInvoicePreviewCard({
           <SummaryLine label={t('salesInvoiceTotal')} strong>
             <Price value={preview.total} />
           </SummaryLine>
-          {preview.typedTotal !== null && (
-            <p className="text-end text-xs text-muted">
-              {t('salesInvoiceTypedMark')}
-            </p>
-          )}
         </div>
       </dl>
       {preview.typedTotal !== null && (

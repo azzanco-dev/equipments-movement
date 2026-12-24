@@ -350,11 +350,7 @@ function SalesInvoiceDetailInner({
             size="sm"
             label={t('salesInvoiceTotal')}
             value={<Price value={invoice.total} />}
-            hint={
-              typedTotal !== null
-                ? `${t('salesInvoiceWithVat')} · ${t('salesInvoiceTypedMark')}`
-                : t('salesInvoiceWithVat')
-            }
+            hint={t('salesInvoiceWithVat')}
           />
         </div>
       </Card>
@@ -396,12 +392,7 @@ function SalesInvoiceDetailInner({
                         label: t('salesInvoiceTypedTotal'),
                         value: (
                           <span className="block space-y-1">
-                            <span className="flex flex-wrap items-baseline gap-x-2">
-                              <Price value={typedTotal} />
-                              <span className="text-xs text-muted">
-                                {t('salesInvoiceTypedMark')}
-                              </span>
-                            </span>
+                            <Price value={typedTotal} />
                             <TypedTotalCheck
                               typedTotal={typedTotal}
                               calculatedTotal={

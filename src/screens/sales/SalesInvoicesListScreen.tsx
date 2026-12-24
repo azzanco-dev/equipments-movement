@@ -237,17 +237,7 @@ function SalesInvoicesList({
       header: t('salesInvoiceTotalWithVat'),
       sortable: true,
       align: 'end',
-      cell: (row) => (
-        <span className="inline-flex flex-col items-end">
-          <Price value={row.total} className="font-semibold" />
-          {/* 0294: a total typed from the paper. */}
-          {row.typed_total != null && (
-            <span className="text-xs text-muted">
-              {t('salesInvoiceTypedMark')}
-            </span>
-          )}
-        </span>
-      ),
+      cell: (row) => <Price value={row.total} className="font-semibold" />,
     },
     {
       key: 'invoice_date',
@@ -432,11 +422,6 @@ function SalesInvoicesList({
                           </dt>
                           <dd className="font-semibold">
                             <Price value={row.total} />
-                            {row.typed_total != null && (
-                              <span className="block text-xs font-normal text-muted">
-                                {t('salesInvoiceTypedMark')}
-                              </span>
-                            )}
                           </dd>
                         </div>
                       </dl>

@@ -271,7 +271,9 @@ test('the screens show the calculated total and the difference beside a typed to
   const DIALOG = read('src', 'components', 'salesInvoices', 'SalesInvoiceDialogs.tsx')
   assert.match(DIALOG, /<TypedTotalCheck/)
   const LIST = read('src', 'screens', 'sales', 'SalesInvoicesListScreen.tsx')
-  assert.equal(LIST.split("t('salesInvoiceTypedMark')").length - 1, 2)
+  // Owner 2026-12-24, «شيل كلمة مدخل يدويا»: no word marks a typed total.
+  for (const text of [PARTS, DETAIL, LIST]) assert.doesNotMatch(text, /salesInvoiceTypedMark/)
+  assert.doesNotMatch(read('src', 'i18n', 'translations.ts'), /salesInvoiceTypedMark|مدخل يدويا/)
 })
 
 test('the copy: both languages, no hamza-alif, none of the banned words', () => {
@@ -282,7 +284,6 @@ test('the copy: both languages, no hamza-alif, none of the banned words', () => 
     'salesInvoiceCalculatedTotal',
     'salesInvoiceTypedDifference',
     'salesInvoiceTypedMatches',
-    'salesInvoiceTypedMark',
     'salesInvoiceErrTypedTotal',
     'salesInvoiceErrTypedBelowPaid',
   ]
