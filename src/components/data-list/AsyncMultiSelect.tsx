@@ -38,6 +38,13 @@ export interface AsyncMultiSelectProps {
   invalid?: boolean
   id?: string
   className?: string
+  /**
+   * The open panel keeps its ticks to itself and gives them to
+   * `onValueChange` only on «تم», as `MultiSelect`'s `applyOnDone` (owner
+   * 2026-12-24): «مسح» empties the panel's ticks only, and closing any other
+   * way drops them. Opt-in; nothing else changes without it.
+   */
+  applyOnDone?: boolean
   'aria-label'?: string
   'aria-describedby'?: string
 }
@@ -75,6 +82,7 @@ export function AsyncMultiSelect({
   invalid,
   id,
   className,
+  applyOnDone = false,
   ...aria
 }: AsyncMultiSelectProps) {
   const { t } = useI18n()
@@ -85,6 +93,12 @@ export function AsyncMultiSelect({
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState(false)
   const [retry, setRetry] = useState(0)
+  // `applyOnDone`: the ticks of the open panel with their labels, not yet
+  // given to the caller.
+  const [draft, setDraft] = useState<{
+    ids: string[]
+    options: AsyncSearchSelectOption[]
+  } | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const requestRef = useRef(0)
 
@@ -117,16 +131,25 @@ export function AsyncMultiSelect({
     }
   }, [open, query, loadOptions, retry])
 
-  const selectedSet = useMemo(() => new Set(value), [value])
+  // What the panel ticks: the draft while it is open under `applyOnDone`,
+  // the applied value otherwise. The trigger always shows the applied value.
+  const current = applyOnDone && open && draft ? draft.ids : value
+  const dirty =
+    current !== value &&
+    [...current].sort().join('\n') !== [...value].sort().join('\n')
+  const selectedSet = useMemo(() => new Set(current), [current])
+  const draftOptions = draft?.options
   const known = useMemo(() => {
     const map = new Map<string, AsyncSearchSelectOption>()
     for (const option of selectedOptions) map.set(option.value, option)
+    // a row ticked under an earlier search keeps its label in the draft
+    for (const option of draftOptions ?? []) map.set(option.value, option)
     for (const option of options) map.set(option.value, option)
     return map
-  }, [options, selectedOptions])
+  }, [options, selectedOptions, draftOptions])
 
   // Selected rows missing from the current results are pinned above them.
-  const pinned = value
+  const pinned = current
     .filter((entry) => !options.some((option) => option.value === entry))
     .map((entry) => known.get(entry))
     .filter((option): option is AsyncSearchSelectOption => !!option)
@@ -134,12 +157,11 @@ export function AsyncMultiSelect({
 
   const emit = (next: Set<string>) => {
     const ids = Array.from(next).sort()
-    onValueChange(
-      ids,
-      ids
-        .map((entry) => known.get(entry))
-        .filter((option): option is AsyncSearchSelectOption => !!option),
-    )
+    const picked = ids
+      .map((entry) => known.get(entry))
+      .filter((option): option is AsyncSearchSelectOption => !!option)
+    if (applyOnDone) setDraft({ ids, options: picked })
+    else onValueChange(ids, picked)
   }
 
   const toggle = (entry: string, checked: boolean) => {
@@ -164,6 +186,13 @@ export function AsyncMultiSelect({
         onOpenChange={(next) => {
           setOpen(next)
           if (!next) setQuery('')
+          // a fresh draft on every opening; any closing drops it («تم» has
+          // already given it to the caller by then)
+          setDraft(
+            next && applyOnDone
+              ? { ids: value, options: selectedOptions }
+              : null,
+          )
         }}
       >
         <PopoverTrigger asChild>
@@ -265,7 +294,7 @@ export function AsyncMultiSelect({
           <div className="flex items-center justify-between gap-2 border-t p-1">
             <button
               type="button"
-              disabled={value.length === 0}
+              disabled={current.length === 0}
               onClick={() => emit(new Set())}
               className="rounded-md px-2 py-1.5 text-xs text-muted transition-colors hover:bg-surface-hover hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
             >
@@ -274,7 +303,16 @@ export function AsyncMultiSelect({
             <PopoverClose asChild>
               <button
                 type="button"
-                className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={() => {
+                  if (applyOnDone && draft && dirty)
+                    onValueChange(draft.ids, draft.options)
+                }}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  applyOnDone && dirty
+                    ? 'bg-primary text-primary-contrast hover:bg-primary-hover'
+                    : 'hover:bg-surface-hover',
+                )}
               >
                 <Check size={13} aria-hidden="true" />
                 {t('multiSelectDone')}

@@ -142,7 +142,10 @@ export function EquipmentListFilters({
   const count = (key: StateChoice | typeof ALL_STATES) => {
     const n = stateCounts?.[key]
     return n === undefined ? null : (
-      <span className="text-xs text-muted">{n.toLocaleString('en-US')}</span>
+      // on a phone the half-width field has no room for it beside the label
+      <span className="text-xs text-muted max-sm:[.select-trigger_&]:hidden">
+        {n.toLocaleString('en-US')}
+      </span>
     )
   }
 
@@ -169,6 +172,7 @@ export function EquipmentListFilters({
             heading={t('ownershipStatus')}
             contentClassName="!w-[280px]"
             rowToggle
+            applyOnDone
             summaryLabel={(n) =>
               t('eqListOwnersCount').replace('{count}', String(n))
             }
@@ -190,7 +194,8 @@ export function EquipmentListFilters({
           />
         </WithIcon>
 
-        <WithIcon icon={Gauge} className="w-[calc(50%-4px)] sm:w-44">
+        {/* 208 px: the icon, the dot, «خارج الخدمة» and its count on one line */}
+        <WithIcon icon={Gauge} className="w-[calc(50%-4px)] sm:w-52">
           <Select
             className="ps-9"
             aria-label={t('eqListFilterState')}
@@ -204,7 +209,7 @@ export function EquipmentListFilters({
               {
                 value: ALL_STATES,
                 label: (
-                  <span className="inline-flex items-center gap-2">
+                  <span className="inline-flex items-center gap-2 whitespace-nowrap">
                     {t('all')}
                     {count(ALL_STATES)}
                   </span>
@@ -213,7 +218,7 @@ export function EquipmentListFilters({
               ...STATE_CHOICES.map((choice) => ({
                 value: choice,
                 label: (
-                  <span className="inline-flex items-center gap-2">
+                  <span className="inline-flex items-center gap-2 whitespace-nowrap">
                     <span
                       className="h-2 w-2 shrink-0 rounded-full"
                       style={{ backgroundColor: STATE_DOT[choice] }}
@@ -234,6 +239,7 @@ export function EquipmentListFilters({
               className="[&_button]:ps-9"
               aria-label={t('supplierFilter')}
               allLabel={t('supplierFilter')}
+              applyOnDone
               value={value.suppliers}
               selectedOptions={supplierOptions}
               onValueChange={(suppliers, options) => {

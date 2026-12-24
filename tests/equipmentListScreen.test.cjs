@@ -319,3 +319,21 @@ test('«مسؤول المعدات» opens on العزاني, F and B; other role
   assert.match(screen, /freshOwners=\{freshOwners\}/)
   assert.match(read(FILTERS), /equipmentListFiltersActive\(value, freshOwners\)/)
 })
+
+test('a multi-select filter reloads the list on «تم» only (owner 2026-12-24)', () => {
+  const filters = read(FILTERS)
+  assert.match(filters, /<MultiSelect[^>]*?rowToggle\s+applyOnDone/)
+  assert.match(filters, /<AsyncMultiSelect[^>]*?applyOnDone/)
+  const multi = read('src/components/ui/MultiSelect.tsx')
+  // the ticks go to a draft, «تم» gives it to the caller, a closing drops it
+  assert.match(multi, /if \(applyOnDone\) setDraft\(next\)\s+else onValueChange\(next\)/)
+  assert.match(multi, /if \(applyOnDone && dirty\) onValueChange\(shown\)/)
+  assert.match(multi, /setDraft\(next && applyOnDone \? selected : null\)/)
+  // the trigger and the chips keep showing the applied value
+  assert.match(multi, /selected\.length === 0\s+\? emptyLabel/)
+  assert.match(multi, /applyOnDone = false/)
+  const search = read('src/components/data-list/AsyncMultiSelect.tsx')
+  assert.match(search, /if \(applyOnDone\) setDraft\(\{ ids, options: picked \}\)\s+else onValueChange\(ids, picked\)/)
+  assert.match(search, /onValueChange\(draft\.ids, draft\.options\)/)
+  assert.match(search, /applyOnDone = false/)
+})

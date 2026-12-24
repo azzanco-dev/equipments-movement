@@ -64,6 +64,16 @@ export interface MultiSelectProps {
    * toggles too. Opt-in; nothing else changes without it.
    */
   rowToggle?: boolean
+  /**
+   * The open panel keeps its ticks to itself and gives them to
+   * `onValueChange` only on «تم» (owner 2026-12-24, «مفروض مايجلب البيانات
+   * لين اسوي تم»): a filter whose every change reloads a list no longer
+   * reloads on each tick. «مسح» empties the ticks of the panel only; closing
+   * any other way (a press outside, Escape) drops them. «تم» turns black
+   * while the ticks differ from the applied value. Opt-in; nothing else
+   * changes without it.
+   */
+  applyOnDone?: boolean
   'aria-label'?: string
   'aria-describedby'?: string
 }
@@ -110,6 +120,7 @@ export const MultiSelect = forwardRef<HTMLButtonElement, MultiSelectProps>(
       contentClassName,
       heading,
       rowToggle = false,
+      applyOnDone = false,
       ...aria
     },
     ref,
@@ -117,6 +128,8 @@ export const MultiSelect = forwardRef<HTMLButtonElement, MultiSelectProps>(
     const { t } = useI18n()
     const listId = useId()
     const [open, setOpen] = useState(false)
+    // `applyOnDone`: the ticks of the open panel, not yet given to the caller.
+    const [draft, setDraft] = useState<string[] | null>(null)
 
     // Only values the caller actually offers may reach the trigger or the
     // callback, so a stale value (an option removed while it was selected)
@@ -125,15 +138,24 @@ export const MultiSelect = forwardRef<HTMLButtonElement, MultiSelectProps>(
       const known = new Set(options.map((option) => option.value))
       return value.filter((entry) => known.has(entry))
     }, [options, value])
-    const selectedSet = useMemo(() => new Set(selected), [selected])
+    // What the panel ticks: the draft while it is open under `applyOnDone`,
+    // the applied value otherwise. The trigger and the chips always show the
+    // applied value.
+    const shown = applyOnDone && open && draft ? draft : selected
+    const shownSet = useMemo(() => new Set(shown), [shown])
+    const dirty = shown !== selected && shown.join('\n') !== selected.join('\n')
+    const change = (next: string[]) => {
+      if (applyOnDone) setDraft(next)
+      else onValueChange(next)
+    }
 
     const toggle = (option: string, checked: boolean) => {
       // Emitted in the options' own order rather than click order, so the same
       // selection always serializes to the same URL.
-      const next = new Set(selectedSet)
+      const next = new Set(shownSet)
       if (checked) next.add(option)
       else next.delete(option)
-      onValueChange(
+      change(
         options.map((entry) => entry.value).filter((entry) => next.has(entry)),
       )
     }
@@ -155,7 +177,15 @@ export const MultiSelect = forwardRef<HTMLButtonElement, MultiSelectProps>(
 
     return (
       <div className={cn('min-w-0', chips && 'space-y-1.5', className)}>
-        <Popover open={open} onOpenChange={setOpen}>
+        <Popover
+          open={open}
+          onOpenChange={(next) => {
+            setOpen(next)
+            // a fresh draft on every opening; any closing drops it («تم»
+            // has already given it to the caller by then)
+            setDraft(next && applyOnDone ? selected : null)
+          }}
+        >
           <PopoverTrigger asChild>
             <button
               ref={ref}
@@ -194,7 +224,7 @@ export const MultiSelect = forwardRef<HTMLButtonElement, MultiSelectProps>(
             )}
             <ul className="min-h-0 flex-1 overflow-y-auto p-1">
               {options.map((option) => {
-                const checked = selectedSet.has(option.value)
+                const checked = shownSet.has(option.value)
                 const optionId = `${listId}-${option.value}`
                 return (
                   <li key={option.value}>
@@ -257,8 +287,8 @@ export const MultiSelect = forwardRef<HTMLButtonElement, MultiSelectProps>(
             <div className="flex items-center justify-between gap-2 border-t p-1">
               <button
                 type="button"
-                disabled={selected.length === 0}
-                onClick={() => onValueChange([])}
+                disabled={shown.length === 0}
+                onClick={() => change([])}
                 className="rounded-md px-2 py-1.5 text-xs text-muted transition-colors hover:bg-surface-hover hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
               >
                 {t('clear')}
@@ -266,7 +296,15 @@ export const MultiSelect = forwardRef<HTMLButtonElement, MultiSelectProps>(
               <PopoverClose asChild>
                 <button
                   type="button"
-                  className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onClick={() => {
+                    if (applyOnDone && dirty) onValueChange(shown)
+                  }}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    applyOnDone && dirty
+                      ? 'bg-primary text-primary-contrast hover:bg-primary-hover'
+                      : 'hover:bg-surface-hover',
+                  )}
                 >
                   <Check size={13} aria-hidden="true" />
                   {t('multiSelectDone')}
@@ -284,7 +322,9 @@ export const MultiSelect = forwardRef<HTMLButtonElement, MultiSelectProps>(
                 <li key={entry}>
                   <button
                     type="button"
-                    onClick={() => toggle(entry, false)}
+                    onClick={() =>
+                      onValueChange(selected.filter((item) => item !== entry))
+                    }
                     className="inline-flex items-center gap-1 rounded-full border bg-surface px-2 py-0.5 text-xs transition-colors hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <span>{option?.label ?? entry}</span>
