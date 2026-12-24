@@ -164,6 +164,9 @@ test('the file sorts last after 0237, LF only, forward only, ends with its guard
     // 0282: one company's opening balance split by project (a reader and a
     // writer over 0276's, neither function of this file).
     '20261223160000_0282_receivable_company_balances.sql',
+    // 0283: «قائمة المستندات» (a view and two readers over 0216's, neither
+    // function of this file).
+    '20261223170000_0283_equipment_document_rows.sql',
     // 0284: a client payment edited (one writer over 0276's tables, not a
     // function of this file).
     '20261223180000_0284_receivable_payment_edit.sql',
@@ -176,8 +179,14 @@ test('the file sorts last after 0237, LF only, forward only, ends with its guard
     // 0287: an installment's amount typed by hand (the installments'
     // division and save, not a function of this file).
     '20261223210000_0287_installment_fixed_amounts.sql',
+    // 0288: the four cards of «قائمة المستندات» count units (two readers over
+    // 0283's view, neither function of this file).
+    '20261223220000_0288_equipment_document_units.sql',
+    // 0289: the client's status, a column on companies and an AFTER trigger
+    // of its own on entry_exit_logs (neither function of this file).
+    '20261224100000_0289_company_active_status.sql',
   ]
-  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0287 sort after 0238')
+  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0289 sort after 0238')
   assert.ok(!SQL.includes('\r'))
   assert.match(SQL.trimEnd(), /END;\n\$\$;\n\nNOTIFY pgrst, 'reload schema';$/)
   assert.match(CODE, /DO \$\$[\s\S]*RAISE EXCEPTION '0238:/)
