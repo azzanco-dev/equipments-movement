@@ -63,6 +63,7 @@ const DIALOG_FILES = [
   // Stage 4: «كشف حساب».
   ['src', 'components', 'receivables', 'ReceivableStatementDialog.tsx'],
   ['src', 'components', 'receivables', 'ReceivableStatementSheet.tsx'],
+  ['src', 'components', 'receivables', 'ReceivableFigureCards.tsx'],
 ]
 const MIGRATION_0276 = read(
   'supabase',
@@ -677,7 +678,7 @@ test('«رصيد افتتاحي»: ONE dialog per company, one call, lines with 
 })
 
 test('«السدادات»: every payment, voided ones marked, the client page on a press', () => {
-  assert.deepEqual([...lib.RECEIVABLES_TABS], ['board', 'invoices', 'clients', 'payments'])
+  assert.deepEqual([...lib.RECEIVABLES_TABS], ['board', 'clients', 'invoices', 'payments'])
   assert.equal(lib.readReceivablesTab('payments'), 'payments')
   assert.equal(lib.RECEIVABLE_PAYMENTS_PREFIX, 'p')
   const share = (kind, number) => ({ item_id: number ?? 'b', kind, number, issue_date: null, amount: 1 })
@@ -862,7 +863,7 @@ test('«رصيد افتتاحي»: each project line on a light fill, its fields
 test('«نظرة عامة»: the first card is what remains on the invoices, «المتبقي» everywhere', () => {
   // Owner 2026-12-24, «خلي اجمالي الفواتير ينقص, مايكون ثابت, يعني اجمالي
   // المتبقي» (it replaced the card's «اجمالي الفواتير» of 2026-12-23).
-  const tab = read('src', 'components', 'receivables', 'ReceivablesOverviewTab.tsx')
+  const tab = read('src', 'components', 'receivables', 'ReceivableFigureCards.tsx')
   const first = tab.slice(tab.indexOf('<FigureCard'), tab.indexOf('<FigureCard', tab.indexOf('<FigureCard') + 1))
   assert.match(first, /title=\{t\('rcvRemainingInvoicesTotal'\)\}/)
   assert.match(first, /value=\{<Price value=\{remaining\} \/>\}/)

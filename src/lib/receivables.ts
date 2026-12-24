@@ -8,10 +8,12 @@ import type { TranslationKey } from '@/i18n/translations'
 
 /** The page's tabs; «لوحة» is the default (no `tab` in the URL). */
 export type ReceivablesTab = 'board' | 'invoices' | 'clients' | 'payments'
+/** The tabs in their order (owner 2026-12-24, «تاب العملاء … خليه ثاني
+ *  تاب والفواتير الثالث»). */
 export const RECEIVABLES_TABS: readonly ReceivablesTab[] = [
   'board',
-  'invoices',
   'clients',
+  'invoices',
   'payments',
 ]
 

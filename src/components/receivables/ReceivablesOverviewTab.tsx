@@ -1,16 +1,8 @@
 import { useCallback } from 'react'
-import {
-  AlertCircle,
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  Minus,
-  TrendingDown,
-  TrendingUp,
-  Wallet,
-} from 'lucide-react'
+import { ChevronLeft, ChevronRight, Wallet } from 'lucide-react'
 import { useLoad } from '@/components/installments/useLoad'
 import { Price } from '@/components/purchasing/Price'
+import { ReceivableFigureCards } from '@/components/receivables/ReceivableFigureCards'
 import {
   AppLink,
   Badge,
@@ -18,26 +10,20 @@ import {
   Card,
   EmptyState,
   ErrorState,
-  FigureCard,
   SectionHeader,
   Skeleton,
   cn,
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import {
-  ageWords,
   amountOf,
   countWords,
   INVOICE_COUNT_KEYS,
-  LATE_INVOICE_COUNT_KEYS,
   monthColumns,
-  paidMonthTrend,
   percentOf,
-  previousMonthStart,
   RECEIVABLE_AGE_BAND_LABEL,
   RECEIVABLE_AGE_BANDS,
   receivableOldestClientsHref,
-  type ReceivablePaidTrend,
   type ReceivableProjectRow,
   type ReceivablesBoard,
 } from '@/lib/receivables'
@@ -45,9 +31,7 @@ import {
   fetchReceivableClientsWithRemaining,
   fetchReceivableMonthColumns,
   fetchReceivableOldestAccounts,
-  fetchReceivablePaidDays,
 } from '@/lib/receivablesData'
-import { saudiDateKey } from '@/lib/saudiTime'
 import {
   MonthColumnsLegend,
   ReceivableAccountCard,
@@ -55,7 +39,6 @@ import {
   ReceivableMonthColumns,
 } from './overviewParts'
 import {
-  formatAmount,
   RECEIVABLE_BAND_FILL as BAND_FILL,
   RECEIVABLE_BAND_INK as BAND_INK,
 } from './parts'
@@ -66,7 +49,7 @@ export const OLDEST_ACCOUNTS = 6
 /**
  * «نظرة عامة» of «مديونيات العملاء» (owner 2026-12-23, «نظرة عامة بدال
  * لوحة», built on the local site without a Figma step), from top to bottom:
- * the three figures of `receivables_board()`; «اقدم المديونيات», six cards
+ * the three figure cards (`ReceivableFigureCards`, shared with «العملاء»); «اقدم المديونيات», six cards
  * of client + project accounts (the installments' contract card) the
  * oldest open invoice first, with «عرض الكل» to «العملاء» sorted by it; the
  * invoices by month (0279) beside the ages of the remaining; and every
@@ -87,29 +70,21 @@ export function ReceivablesOverviewTab({
   const { t, dir } = useI18n()
   const total = amountOf(board.total)
   const remaining = amountOf(board.remaining)
-  const paid = amountOf(board.paid)
-  const overdue = amountOf(board.overdue)
   const Chevron = dir === 'rtl' ? ChevronLeft : ChevronRight
 
   const oldest = useLoad(
     useCallback(
-      (signal: AbortSignal) => fetchReceivableOldestAccounts(OLDEST_ACCOUNTS, signal),
+      (signal: AbortSignal) =>
+        fetchReceivableOldestAccounts(OLDEST_ACCOUNTS, signal),
       [],
     ),
     version,
   )
-  const today = saudiDateKey()
-  const paidDays = useLoad(
-    useCallback(
-      (signal: AbortSignal) =>
-        fetchReceivablePaidDays(previousMonthStart(today), signal),
-      [today],
-    ),
-    version,
-  )
-  const trend = paidDays.data ? paidMonthTrend(paidDays.data, today) : null
   const months = useLoad(
-    useCallback((signal: AbortSignal) => fetchReceivableMonthColumns(signal), []),
+    useCallback(
+      (signal: AbortSignal) => fetchReceivableMonthColumns(signal),
+      [],
+    ),
     version,
   )
   const clients = useLoad(
@@ -140,66 +115,7 @@ export function ReceivablesOverviewTab({
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-3 md:grid-cols-3">
-        <FigureCard
-          tone="info"
-          icon={<Wallet />}
-          // Owner 2026-12-24, «خلي اجمالي الفواتير ينقص, مايكون ثابت, يعني
-          // اجمالي المتبقي»: what is still owed on every item (sales
-          // invoices, typed invoices, opening balances), down with every
-          // payment; the invoices' total at its foot.
-          title={t('rcvRemainingInvoicesTotal')}
-          value={<Price value={remaining} />}
-          foot={t('rcvOfInvoicesTotal').replace('{amount}', formatAmount(total))}
-        />
-        <FigureCard
-          tone="success"
-          icon={<CheckCircle2 />}
-          // Owner 2026-12-24, «المسدد الشهر هذا خليه في الكرت, وتحت مقارنة
-          // بالنسبة عن الشهر الماضي نزول او صعود».
-          title={t('rcvPaidThisMonth')}
-          sub={t('rcvPaidAll').replace('{amount}', formatAmount(paid))}
-          loading={paidDays.status !== 'failed' && !paidDays.data}
-          value={
-            paidDays.status === 'failed' ? (
-              '—'
-            ) : (
-              <Price value={trend?.thisMonth ?? 0} />
-            )
-          }
-          foot={
-            paidDays.status === 'failed' ? (
-              <span className="text-danger">
-                {t('rcvPaidMonthLoadError')}{' '}
-                <button
-                  type="button"
-                  className="font-medium underline underline-offset-2"
-                  onClick={paidDays.reload}
-                >
-                  {t('retry')}
-                </button>
-              </span>
-            ) : trend ? (
-              <PaidTrendLine trend={trend} />
-            ) : null
-          }
-        />
-        <FigureCard
-          tone="danger"
-          icon={<AlertCircle />}
-          title={t('rcvOverdue')}
-          sub={countWords(board.late_items, LATE_INVOICE_COUNT_KEYS, t)}
-          value={<Price value={overdue} />}
-          foot={
-            board.oldest_late_age !== null
-              ? t('rcvOldestAge').replace(
-                  '{age}',
-                  ageWords(board.oldest_late_age, t),
-                )
-              : t('rcvNothingLate')
-          }
-        />
-      </div>
+      <ReceivableFigureCards board={board} version={version} />
 
       <section className="space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-2">
@@ -307,7 +223,10 @@ export function ReceivablesOverviewTab({
                   >
                     <span
                       aria-hidden="true"
-                      className={cn('size-2 rounded-full', BAND_FILL[band.band])}
+                      className={cn(
+                        'size-2 rounded-full',
+                        BAND_FILL[band.band],
+                      )}
                     />
                     {t(RECEIVABLE_AGE_BAND_LABEL[band.band])}
                   </dt>
@@ -379,51 +298,5 @@ export function ReceivablesOverviewTab({
         )}
       </Card>
     </div>
-  )
-}
-
-/**
- * Under «المسدد هذا الشهر»: the change against the same days of last month
- * — up in the success ink, down in the warning ink, on a white chip (light
- * colours) — or, last month empty, a muted line with no percent.
- */
-function PaidTrendLine({ trend }: { trend: ReceivablePaidTrend }) {
-  const { t } = useI18n()
-  if (trend.direction === 'none')
-    return <>{t('rcvPaidTrendNone')}</>
-  const Icon =
-    trend.direction === 'up'
-      ? TrendingUp
-      : trend.direction === 'down'
-        ? TrendingDown
-        : Minus
-  return (
-    <span className="inline-flex flex-wrap items-center gap-1.5">
-      <span
-        className={cn(
-          'inline-flex items-center gap-1 rounded bg-bg px-1.5 font-semibold',
-          trend.direction === 'up'
-            ? 'text-success'
-            : trend.direction === 'down'
-              ? 'text-warning'
-              : 'text-muted',
-        )}
-      >
-        <Icon size={12} aria-hidden="true" />
-        <bdi dir="ltr" className="tabular-nums">
-          {trend.percent}%
-        </bdi>
-        <span className="sr-only">
-          {t(
-            trend.direction === 'up'
-              ? 'rcvPaidTrendUp'
-              : trend.direction === 'down'
-                ? 'rcvPaidTrendDown'
-                : 'rcvPaidTrendSame',
-          )}
-        </span>
-      </span>
-      {t('rcvPaidTrendAgainst')}
-    </span>
   )
 }

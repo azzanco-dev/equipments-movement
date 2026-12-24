@@ -145,13 +145,13 @@ function ReceivablesScreenInner() {
               <LayoutDashboard size={16} aria-hidden="true" />
               {t('rcvTabBoard')}
             </TabsTrigger>
-            <TabsTrigger value="invoices">
-              <FileText size={16} aria-hidden="true" />
-              {t('rcvTabInvoices')}
-            </TabsTrigger>
             <TabsTrigger value="clients">
               <Users size={16} aria-hidden="true" />
               {t('rcvTabClients')}
+            </TabsTrigger>
+            <TabsTrigger value="invoices">
+              <FileText size={16} aria-hidden="true" />
+              {t('rcvTabInvoices')}
             </TabsTrigger>
             <TabsTrigger value="payments">
               <Banknote size={16} aria-hidden="true" />

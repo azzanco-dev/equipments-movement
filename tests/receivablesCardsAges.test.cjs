@@ -58,7 +58,7 @@ test('ageWords: days under 60, months to a year, then years and months', () => {
 
 test('every age on the receivables screens goes through ageWords; sorting keeps the days', () => {
   for (const [file, pattern] of [
-    [['src', 'components', 'receivables', 'ReceivablesOverviewTab.tsx'], /ageWords\(board\.oldest_late_age, t\)/],
+    [['src', 'components', 'receivables', 'ReceivableFigureCards.tsx'], /ageWords\(board\.oldest_late_age, t\)/],
     [['src', 'components', 'receivables', 'overviewParts.tsx'], /ageWords\(line\.oldest_open_age, t\)/],
     [['src', 'components', 'receivables', 'ReceivablesClientsTab.tsx'], /ageWords\(project\.oldest_open_age, t\)/],
     [['src', 'components', 'receivables', 'ReceivablesInvoicesTab.tsx'], /ageWords\(row\.age_days, t\)/],
@@ -116,7 +116,7 @@ test('the card: «المسدد هذا الشهر» from the posted payments of t
   const reader = data.slice(data.indexOf('export async function fetchReceivablePaidDays'))
   assert.match(reader, /\.from\('receivable_payment_list'\)\s+\.select\('amount,paid_on'\)\s+\.eq\('status', 'posted'\)\s+\.gte\('paid_on', from\)/)
   assert.match(reader, /if \(rows\.length >= PAID_DAYS_LIMIT\) throw/)
-  const tab = read('src', 'components', 'receivables', 'ReceivablesOverviewTab.tsx')
+  const tab = read('src', 'components', 'receivables', 'ReceivableFigureCards.tsx')
   assert.match(tab, /fetchReceivablePaidDays\(previousMonthStart\(today\), signal\)/)
   assert.match(tab, /const today = saudiDateKey\(\)/)
   assert.match(tab, /title=\{t\('rcvPaidThisMonth'\)\}/)
@@ -126,6 +126,23 @@ test('the card: «المسدد هذا الشهر» from the posted payments of t
   const line = tab.slice(tab.indexOf('function PaidTrendLine'))
   assert.match(line, /rounded bg-bg px-1\.5/)
   assert.match(line, /'up'\n\s+\? 'text-success'\n\s+: trend\.direction === 'down'\n\s+\? 'text-warning'/)
-  assert.match(line, /if \(trend\.direction === 'none'\)\n\s+return <>\{t\('rcvPaidTrendNone'\)\}<\/>/)
+  assert.match(line, /if \(trend\.direction === 'none'\)\s+return <>\{t\('rcvPaidTrendNone'\)\}<\/>/)
   assert.equal(ar('rcvPaidThisMonth'), 'المسدد هذا الشهر')
+})
+
+test('the tabs: «نظرة عامة», «العملاء», «الفواتير», «السدادات»; the cards over «العملاء»', () => {
+  // Owner 2026-12-24, «تاب العملاء ممكن تخليه بعد كروت نفس نظرة عامة,
+  // وخليه ثاني تاب والفواتير الثالث».
+  assert.deepEqual([...lib.RECEIVABLES_TABS], ['board', 'clients', 'invoices', 'payments'])
+  const screen = read('src', 'screens', 'receivables', 'ReceivablesScreen.tsx')
+  const triggers = [...screen.matchAll(/<TabsTrigger value="(\w+)">/g)].map((m) => m[1])
+  assert.deepEqual(triggers, ['board', 'clients', 'invoices', 'payments'])
+  // One component for the cards, on both tabs.
+  const overview = read('src', 'components', 'receivables', 'ReceivablesOverviewTab.tsx')
+  const clients = read('src', 'components', 'receivables', 'ReceivablesClientsTab.tsx')
+  for (const tab of [overview, clients]) {
+    assert.match(tab, /<ReceivableFigureCards board=\{board\} version=\{version\} \/>/)
+    assert.doesNotMatch(tab, /<FigureCard\b/)
+  }
+  assert.ok(clients.indexOf('<ReceivableFigureCards') < clients.indexOf('<DataListToolbar'))
 })

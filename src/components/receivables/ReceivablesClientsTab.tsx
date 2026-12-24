@@ -7,6 +7,7 @@ import { useCompanyProjectFilters } from '@/components/data-list/relationFilters
 import { useDataListState } from '@/components/data-list/useDataListState'
 import { useListRequest } from '@/components/data-list/useListRequest'
 import { Price } from '@/components/purchasing/Price'
+import { ReceivableFigureCards } from '@/components/receivables/ReceivableFigureCards'
 import {
   AppLink,
   DataTable,
@@ -357,6 +358,9 @@ export function ReceivablesClientsTab({
 
   return (
     <div className="space-y-4">
+      {/* Owner 2026-12-24, «تاب العملاء ممكن تخليه بعد كروت نفس نظرة
+          عامة»: the cards of «نظرة عامة» above the table. */}
+      <ReceivableFigureCards board={board} version={version} />
       <DataListToolbar
         config={receivableClientsListConfig}
         search={list.searchInput}
