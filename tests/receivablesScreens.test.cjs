@@ -1061,7 +1061,7 @@ test('arrows move between the fields of the receivables dialogs (owner 2026-12-2
   // alone, no phones, modifiers left alone, the landed text selected.
   const nav = read('src', 'lib', 'gridNav.ts')
   assert.match(nav, /if \(!container\.contains\(target\)\) return/)
-  assert.match(nav, /getAttribute\('aria-expanded'\) === 'true'\) return/)
+  assert.match(nav, /getAttribute\('aria-expanded'\) === 'true' && !isTypedDateField\(target\)\) return/)
   assert.match(nav, /\(max-width: 767px\)/)
   assert.match(nav, /event\.shiftKey \|\| event\.ctrlKey \|\| event\.altKey \|\| event\.metaKey/)
   assert.match(nav, /control\.select\(\)/)
@@ -1084,6 +1084,38 @@ test('arrows move between the fields of the receivables dialogs (owner 2026-12-2
   for (const file of ['Input.tsx', 'Field.tsx', 'DatePicker.tsx', 'Select.tsx'])
     assert.doesNotMatch(read('src', 'components', 'ui', file), /gridNav|data-grid/)
   assert.doesNotMatch(read('src', 'components', 'AsyncSearchSelect.tsx'), /gridNav|data-grid/)
+})
+
+test('typed dates in every receivables date field; in a grid the typed date is a cell (owner 2026-12-24)', () => {
+  // «اكتب التاريخ بصيغة يوم/شهر/سنة»: the shared field's opt-in mode
+  // (572c0a00), switched on for each date field of the receivables dialogs.
+  const fields = {
+    ReceivableBalanceDialog: 2,
+    ReceivableInvoiceDialog: 1,
+    ReceivablePaymentDialog: 1,
+    ReceivableCreditNoteDialog: 1,
+    ReceivableStatementDialog: 2,
+  }
+  for (const [file, count] of Object.entries(fields)) {
+    const source = read('src', 'components', 'receivables', `${file}.tsx`)
+    const pickers = source.match(/<DatePicker\b[\s\S]*?\/>/g) || []
+    assert.equal(pickers.length, count, file)
+    for (const picker of pickers) assert.match(picker, /\n\s+allowTyping\n/, file)
+  }
+  // No other date control in the receivables screens.
+  for (const dir of [['src', 'components', 'receivables'], ['src', 'screens', 'receivables']])
+    for (const file of fs.readdirSync(path.join(ROOT, ...dir)))
+      assert.doesNotMatch(read(...dir, file), /type="date"/, file)
+  // The grid: the typed date's calendar opens on focus, so its aria-expanded
+  // does not stop the move; Alt (its way into the calendar) is left alone.
+  const nav = read('src', 'lib', 'gridNav.ts')
+  const typed = nav.slice(nav.indexOf('export function isTypedDateField('))
+  assert.match(typed, /element instanceof HTMLInputElement &&\s+element\.type === 'text' &&\s+element\.getAttribute\('aria-haspopup'\) === 'dialog'/)
+  assert.match(nav, /Alt\+ArrowDown/)
+  // The field itself is the shared one, unchanged by this.
+  const picker = read('src', 'components', 'ui', 'DatePicker.tsx')
+  assert.match(picker, /aria-haspopup="dialog"/)
+  assert.match(picker, /type="text"/)
 })
 
 test('«رصيد افتتاحي» is wider: the shared Dialog size xl, the room to the names (owner 2026-12-23)', () => {

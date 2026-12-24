@@ -20,6 +20,15 @@ import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
  * not from a field box, or it says `aria-expanded="true"`); and in a text
  * field an arrow that still moves the caret (`caretLeaves`). Closed, a
  * control's own arrows (a Select opening on Down) give way to the move.
+ *
+ * The typed date field (`DatePicker allowTyping`, 2026-12-24) opens its
+ * calendar by itself on focus, so its `aria-expanded` says nothing about a
+ * list the user opened: it is a cell like a text field (`isTypedDateField`).
+ * Right / Left move the caret in the date, then leave at its edge; Up / Down
+ * go to the row above / below; leaving saves a valid date as Tab does (the
+ * field's own blur). Its own ArrowDown into the calendar is Alt+ArrowDown
+ * here (a key with Alt is left alone); inside the calendar the arrows move
+ * the days (its keys come from the portal).
  */
 
 export type GridArrow = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight'
@@ -137,6 +146,15 @@ function caretOf(element: HTMLElement): CaretState | null {
   }
 }
 
+/** The text box of `DatePicker allowTyping`: its calendar opens on focus. */
+export function isTypedDateField(element: Element): boolean {
+  return (
+    element instanceof HTMLInputElement &&
+    element.type === 'text' &&
+    element.getAttribute('aria-haspopup') === 'dialog'
+  )
+}
+
 /** The container's key handler (capture, so it runs before the control). */
 export function gridKeyDownCapture(event: ReactKeyboardEvent<HTMLElement>): void {
   const key = event.key
@@ -152,7 +170,7 @@ export function gridKeyDownCapture(event: ReactKeyboardEvent<HTMLElement>): void
   const cell = target.closest('[data-grid-col]')
   const rowBox = cell?.closest('[data-grid-row]')
   if (!cell || !rowBox || !container.contains(rowBox)) return
-  if (target.getAttribute('aria-expanded') === 'true') return
+  if (target.getAttribute('aria-expanded') === 'true' && !isTypedDateField(target)) return
   const caret = caretOf(target)
   if (caret && !caretLeaves(key, caret)) return
 

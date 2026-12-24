@@ -273,6 +273,7 @@ export function ReceivableCreditNoteDialog({
           <Field label={t('rcvCreditDate')} required {...control('issued_on')}>
             {(props) => (
               <DatePicker
+                allowTyping
                 id={props.id}
                 invalid={props.invalid}
                 value={values.issued_on}

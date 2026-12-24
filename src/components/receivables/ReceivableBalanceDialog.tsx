@@ -734,6 +734,7 @@ function BalanceLine({
           <Field label={t('rcvBalanceDate')} required name={name('date')} error={error('date')}>
             {(props) => (
               <DatePicker
+                allowTyping
                 id={props.id}
                 invalid={props.invalid}
                 value={line.balance_date}
@@ -829,6 +830,7 @@ function BalanceLine({
                       <Field label={t('rcvIssueDate')} name={name(`inv-${row.key}-date`)}>
                         {(props) => (
                           <DatePicker
+                            allowTyping
                             id={props.id}
                             value={row.issue_date}
                             max={today}

@@ -308,6 +308,7 @@ export function ReceivableInvoiceDialog({
             <Field label={t('rcvIssueDate')} required {...control('issue_date')}>
               {(props) => (
                 <DatePicker
+                  allowTyping
                   id={props.id}
                   invalid={props.invalid}
                   value={values.issue_date}

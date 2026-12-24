@@ -111,6 +111,7 @@ export function ReceivableStatementDialog({
             <Field label={t('rcvStatementFrom')} name="rcv-statement-from">
               {(props) => (
                 <DatePicker
+                  allowTyping
                   id={props.id}
                   value={from}
                   max={to || today}
@@ -122,6 +123,7 @@ export function ReceivableStatementDialog({
             <Field label={t('rcvStatementTo')} name="rcv-statement-to">
               {(props) => (
                 <DatePicker
+                  allowTyping
                   id={props.id}
                   value={to}
                   min={from || undefined}

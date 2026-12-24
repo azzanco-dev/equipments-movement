@@ -583,6 +583,7 @@ export function ReceivablePaymentDialog({
             <Field label={t('rcvPaidOn')} required {...control('paid_on')}>
               {(props) => (
                 <DatePicker
+                  allowTyping
                   id={props.id}
                   invalid={props.invalid}
                   value={values.paid_on}
