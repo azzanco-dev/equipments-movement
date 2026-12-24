@@ -60,7 +60,8 @@ test('(1) the top part keeps its answers through a press on another project', ()
   // The app remounts on every path change: the company read, its status
   // badge and its month card are kept by the module.
   const company = from(PAGE, 'function ReceivableCompany(')
-  assert.match(company, /useCachedLoad\(`receivable-company:\$\{companyId\}`, loader, version\)/)
+  assert.match(company, /useCachedLoad\(receivableCompanyKey\(companyId\), loader, version\)/)
+  assert.match(read('src', 'components', 'receivables', 'openingAccount.tsx'), /export const receivableCompanyKey = \(companyId: string\) =>\s+`receivable-company:\$\{companyId\}`/)
   assert.doesNotMatch(PAGE, /\buseLoad\(/)
   assert.match(STATUS, /`company-status:\$\{key\}`/)
   assert.match(FIGURES, /useCachedLoad\(\s+`paid-days:\$\{companyId \?\? 'all'\}:\$\{today\}`/)

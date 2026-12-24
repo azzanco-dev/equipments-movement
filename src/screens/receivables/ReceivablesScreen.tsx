@@ -4,18 +4,24 @@ import {
   FilePlus2,
   FileText,
   LayoutDashboard,
+  ReceiptText,
   Users,
   Wallet,
 } from 'lucide-react'
 import { usePermissions } from '@/auth/PermissionsContext'
 import { useLoad } from '@/components/installments/useLoad'
 import { ReceivableBalanceDialog } from '@/components/receivables/ReceivableBalanceDialog'
+import { ReceivableCreditNoteDialog } from '@/components/receivables/ReceivableCreditNoteDialog'
 import { ReceivableInvoiceDialog } from '@/components/receivables/ReceivableInvoiceDialog'
 import { ReceivablePaymentDialog } from '@/components/receivables/ReceivablePaymentDialog'
 import { ReceivablesClientsTab } from '@/components/receivables/ReceivablesClientsTab'
 import { ReceivablesInvoicesTab } from '@/components/receivables/ReceivablesInvoicesTab'
 import { ReceivablesOverviewTab } from '@/components/receivables/ReceivablesOverviewTab'
 import { ReceivablesPaymentsTab } from '@/components/receivables/ReceivablesPaymentsTab'
+import {
+  OpeningAccountBar,
+  useFinishOpeningAccount,
+} from '@/components/receivables/openingAccount'
 import { clientName } from '@/components/receivables/parts'
 import { useReceivablesUrl } from '@/components/receivables/useReceivablesUrl'
 import {
@@ -58,7 +64,7 @@ export function ReceivablesScreen() {
   )
 }
 
-type PageDialog = 'invoice' | 'balance' | 'payment'
+type PageDialog = 'invoice' | 'balance' | 'payment' | 'credit'
 
 function ReceivablesScreenInner() {
   const { t, lang } = useI18n()
@@ -68,6 +74,8 @@ function ReceivablesScreenInner() {
   const canManage = can('receivables.manage')
   const canPay = can('receivables.payments')
   const url = useReceivablesUrl()
+  // A company page that was opening is gone (back here, or never came).
+  useFinishOpeningAccount()
   const tab = readReceivablesTab(url.get(RECEIVABLES_URL_KEYS.tab))
   // Bumped after every write: each read of the page runs again.
   const [version, setVersion] = useState(0)
@@ -96,6 +104,8 @@ function ReceivablesScreenInner() {
 
   return (
     <div className="space-y-4">
+      {/* From the press on a company to its page (openingAccount.tsx). */}
+      <OpeningAccountBar />
       <PageHeader
         title={t('receivables')}
         description={t('receivablesDesc')}
@@ -118,6 +128,18 @@ function ReceivablesScreenInner() {
                   onClick={() => setDialog('payment')}
                 >
                   {t('rcvRecordPayment')}
+                </Button>
+              )}
+              {canPay && (
+                // Owner 2026-12-24, «خلي زر اشعار دائن يكون في مكان اضافي
+                // ايضا, مثل النظرة العامة»: the client, his line and the
+                // invoice picked in the dialog, as «تسجيل سداد».
+                <Button
+                  variant="outline"
+                  icon={<ReceiptText size={16} aria-hidden="true" />}
+                  onClick={() => setDialog('credit')}
+                >
+                  {t('rcvCreditNote')}
                 </Button>
               )}
               {canManage && (
@@ -217,6 +239,14 @@ function ReceivablesScreenInner() {
         <ReceivableBalanceDialog
           open={dialog === 'balance'}
           onOpenChange={(open) => setDialog(open ? 'balance' : null)}
+          onSaved={saved}
+        />
+      )}
+      {canPay && (
+        <ReceivableCreditNoteDialog
+          open={dialog === 'credit'}
+          onOpenChange={(open) => setDialog(open ? 'credit' : null)}
+          preselect={null}
           onSaved={saved}
         />
       )}

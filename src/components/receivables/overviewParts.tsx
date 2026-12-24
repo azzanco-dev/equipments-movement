@@ -33,6 +33,7 @@ import {
 } from '@/lib/receivables'
 import { fetchReceivableProjects } from '@/lib/receivablesData'
 import { CompanyStatusBadge } from './companyStatus'
+import { ReceivableAccountLink, useOpeningAccount } from './openingAccount'
 import { clientName, projectName } from './parts'
 
 /**
@@ -84,17 +85,28 @@ export function ReceivableCompanyCard({
   const Chevron = dir === 'rtl' ? ChevronLeft : ChevronRight
   const href = receivableAccountPath(client.company_id)
   const name = clientName(lang, client)
+  // A press on the card's links answers at once (openingAccount.tsx): the
+  // card on the info tint and a spinner by «فتح الحساب» until the page is
+  // there.
+  const opening = useOpeningAccount() === href
   return (
-    <article className="flex min-w-0 flex-col gap-2 rounded-xl border bg-bg p-3 shadow-sm">
+    <article
+      aria-busy={opening || undefined}
+      className={cn(
+        'flex min-w-0 flex-col gap-2 rounded-xl border p-3 shadow-sm transition-colors',
+        opening ? 'border-info bg-info-soft' : 'bg-bg',
+      )}
+    >
       <div className="flex items-start justify-between gap-2">
         <span className="flex min-w-0 flex-1 items-start gap-2">
           <FinancierTile tone={clientTone(client.company_id)} size={24} />
-          <AppLink
+          <ReceivableAccountLink
             href={href}
+            companyId={client.company_id}
             className="min-w-0 flex-1 text-[13px] font-bold leading-snug [overflow-wrap:anywhere] hover:underline"
           >
             {name}
-          </AppLink>
+          </ReceivableAccountLink>
         </span>
         <CompanyStatusBadge active={active} />
       </div>
@@ -148,13 +160,18 @@ export function ReceivableCompanyCard({
         )}
       </div>
       <div className="mt-auto flex items-center justify-between gap-2">
-        <AppLink
+        <ReceivableAccountLink
           href={href}
+          companyId={client.company_id}
           className="inline-flex items-center gap-1 text-xs hover:underline"
         >
           {t('rcvCardOpen')}
-          <Chevron size={14} aria-hidden="true" />
-        </AppLink>
+          {opening ? (
+            <Spinner size="sm" />
+          ) : (
+            <Chevron size={14} aria-hidden="true" />
+          )}
+        </ReceivableAccountLink>
         {canPay && (
           <Button
             size="sm"
@@ -464,11 +481,13 @@ export function ReceivableClientsBreakdown({
                       const lineLate = amountOf(line.overdue)
                       return (
                         <li key={line.project_id ?? 'none'}>
-                          <AppLink
+                          <ReceivableAccountLink
                             href={receivableAccountPath(
                               line.company_id,
                               line.project_id,
                             )}
+                            companyId={line.company_id}
+                            spinner
                             className="flex items-center gap-3 px-3 py-2.5 hover:bg-surface-hover"
                           >
                             <span className="min-w-0 flex-1">
@@ -500,7 +519,7 @@ export function ReceivableClientsBreakdown({
                               aria-hidden="true"
                               className="shrink-0 text-muted"
                             />
-                          </AppLink>
+                          </ReceivableAccountLink>
                         </li>
                       )
                     })}

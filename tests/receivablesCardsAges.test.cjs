@@ -187,7 +187,10 @@ test('the company level: one card per company, the company page with its project
   // project, else the largest remaining; a write reads the company again.
   const page = read('src', 'screens', 'receivables', 'ReceivableAccountScreen.tsx')
   assert.doesNotMatch(page, /ReceivableTopProject|router\.replace/)
-  assert.match(page, /fetchReceivableClient\(companyId, signal\),\s*fetchReceivableProjects\(\[companyId\], signal\)/)
+  // Since 2026-12-24 the read lives beside the press that may start it.
+  assert.match(page, /\(signal: AbortSignal\) => loadReceivableCompany\(companyId, signal\)/)
+  const opening = read('src', 'components', 'receivables', 'openingAccount.tsx')
+  assert.match(opening, /fetchReceivableClient\(companyId, signal\),\s*fetchReceivableProjects\(\[companyId\], signal\)/)
   assert.match(page, /const chosen = project === undefined \? lines\[0\]\.project_id : project/)
   assert.match(page, /<CompanyCard\s+client=\{client\}\s+lines=\{lines\}\s+chosen=\{chosen\}\s+version=\{version\}\s+onStatement=\{\(\) => setStatementOpen\(true\)\}\s+\/>\s*<ReceivableAccount\s+key=\{chosen \?\? 'none'\}/)
   assert.match(page, /onChanged=\{\(\) => setVersion\(\(current\) => current \+ 1\)\}/)

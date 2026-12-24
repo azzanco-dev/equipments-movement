@@ -35,6 +35,11 @@ import {
   CompanyStatusBadge,
   useCompanyStatuses,
 } from '@/components/receivables/companyStatus'
+import {
+  loadReceivableCompany,
+  receivableCompanyKey,
+  useFinishOpeningAccount,
+} from '@/components/receivables/openingAccount'
 import { useCachedLoad } from '@/components/receivables/useCachedLoad'
 import {
   ReceivableVoidDialog,
@@ -109,11 +114,9 @@ import {
 import {
   fetchReceivableAccountItems,
   fetchReceivableAllocations,
-  fetchReceivableClient,
   fetchReceivableCreditNotes,
   fetchReceivableEvents,
   fetchReceivableProject,
-  fetchReceivableProjects,
 } from '@/lib/receivablesData'
 import { invoiceMonthsRange } from '@/lib/salesInvoices'
 
@@ -167,6 +170,8 @@ export function ReceivableAccountScreen({
   onBack,
 }: ReceivableAccountScreenProps) {
   const { t } = useI18n()
+  // The page is here: the pressed link and the top bar stop.
+  useFinishOpeningAccount()
   // Owner 2026-12-23, «ونسيت زر الرجوع كنك؟»: the shared trail on every
   // state of the page (loading, failed, not found, the account): back +
   // «مديونيات العملاء › <client · project>» from 768 px, one back line on a
@@ -199,20 +204,16 @@ function ReceivableCompany({
   // A write on the project moves the company's figures too.
   const [version, setVersion] = useState(0)
   const loader = useCallback(
-    async (signal: AbortSignal) => {
-      const [client, lines] = await Promise.all([
-        fetchReceivableClient(companyId, signal),
-        fetchReceivableProjects([companyId], signal),
-      ])
-      return { client, lines }
-    },
+    (signal: AbortSignal) => loadReceivableCompany(companyId, signal),
     [companyId],
   )
   // Kept by the module (owner 2026-12-24, «مفروض الي فوق تبقى بس الي تحت
   // يتغير بانيميشن وskeleton»): a press on another project is a new URL and
   // the app remounts, so the company card shows its kept answer at once
   // while it reads again; only the project part below waits.
-  const load = useCachedLoad(`receivable-company:${companyId}`, loader, version)
+  // A press on the company started this read already (openingAccount.tsx):
+  // it is taken instead of reading again.
+  const load = useCachedLoad(receivableCompanyKey(companyId), loader, version)
   const [statementOpen, setStatementOpen] = useState(false)
 
   if (load.status === 'failed' && !load.data)
@@ -653,7 +654,8 @@ export type AccountDialog =
   | { kind: 'invoice'; item: ReceivableItemRow | null }
   | { kind: 'delete'; item: ReceivableItemRow }
   /** 0290: «اشعار دائن» on an invoice, and its cancellation. */
-  | { kind: 'credit'; itemId: string }
+  /** itemId null: the project box's button, the invoice picked in it. */
+  | { kind: 'credit'; itemId: string | null }
   | { kind: 'voidCredit'; note: ReceivableCreditNoteRow }
 
 /** What the client + project page reads. */
@@ -725,6 +727,8 @@ export function ReceivableAccountView({
   const project = projectName(lang, t, line)
   const overdue = amountOf(line.overdue)
   const openItems = data.items.filter((item) => item.is_open)
+  // What «اشعار دائن» may go on: an open invoice, never a balance's part.
+  const creditableCount = openItems.filter((item) => item.kind !== 'balance').length
   const oldestOpen = openItems[0] ?? null
   const remaining = amountOf(line.remaining)
   const foldedPaid = view.folded.reduce(
@@ -783,6 +787,19 @@ export function ReceivableAccountView({
                   onClick={() => onAction({ kind: 'invoice', item: null })}
                 >
                   {t('rcvAddInvoiceTitle')}
+                </Button>
+              )}
+              {canCredit && (
+                // Owner 2026-12-24, «خلي زر اشعار دائن يكون في مكان اضافي
+                // ايضا»: beside «تسجيل سداد» too, the invoice picked in the
+                // dialog (the card's button stays).
+                <Button
+                  variant="outline"
+                  icon={<ReceiptText size={16} aria-hidden="true" />}
+                  disabled={creditableCount === 0}
+                  onClick={() => onAction({ kind: 'credit', itemId: null })}
+                >
+                  {t('rcvCreditNote')}
                 </Button>
               )}
               {canPay && (

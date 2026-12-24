@@ -178,7 +178,9 @@ test('the dialog follows the drawing: its fields, no hints, «المتبقي ب�
   assert.doesNotMatch(DIALOG, /\bhint=/)
   assert.doesNotMatch(DIALOG, /اختياري/)
   // Five required fields, the file without a star.
-  assert.equal((DIALOG.match(/\brequired\b/g) ?? []).length, 6) // five fields + the cancel reason
+  // Five fields + the cancel reason, and since 2026-12-24 the client and
+  // the project of the main page's «اشعار دائن» (picked in the dialog).
+  assert.equal((DIALOG.match(/\brequired\b/g) ?? []).length, 8)
   assert.match(DIALOG, /name="rcv-credit-file"/)
   // Only open invoices, never the balance's unlisted part.
   assert.match(DIALOG, /item\.is_open && item\.kind !== 'balance'/)

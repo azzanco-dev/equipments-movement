@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Price } from '@/components/purchasing/Price'
 import { SalesInvoiceFileField } from '@/components/salesInvoices/SalesInvoiceFormParts'
 import {
@@ -7,7 +7,9 @@ import {
   Dialog,
   Field,
   Input,
+  Notice,
   Select,
+  Spinner,
   StatCard,
   Textarea,
   cn,
@@ -33,15 +35,26 @@ import {
   receivableFileError,
   type ReceivableCreditNoteRow,
   type ReceivableItemRow,
+  type ReceivableProjectRow,
 } from '@/lib/receivables'
 import {
+  fetchReceivableOpenItems,
+  fetchReceivableProjects,
   recordReceivableCreditNote,
   uploadReceivableFile,
   voidReceivableCreditNote,
 } from '@/lib/receivablesData'
 import { saudiDateKey } from '@/lib/saudiTime'
-import { AmountInput, DialogMessage } from './dialogParts'
-import { formatAmount } from './parts'
+import {
+  AmountInput,
+  DialogMessage,
+  ReceivableClientSelect,
+  type NamedPick,
+} from './dialogParts'
+import { formatAmount, projectName } from './parts'
+
+/** The «بدون مشروع» line in the project select. */
+const NO_PROJECT_LINE = 'none'
 
 interface Values {
   item_id: string
@@ -82,6 +95,12 @@ const FIELD_OF_TOKEN: Record<string, keyof Values> = {
  * «المتبقي بعد الاشعار» (the drawing's «الباقي» follows the section's word
  * of 2026-12-23: «المتبقي», never «الباقي»). Saved through `record_receivable_credit_note`
  * (`receivables.payments`), then the file.
+ *
+ * Opened without `items` (owner 2026-12-24, «خلي زر اشعار دائن يكون في مكان
+ * اضافي ايضا, مثل النظرة العامة»: the main page's header), the client and
+ * his line are picked first, as «تسجيل سداد» does there: «العميل»* (searched),
+ * «المشروع»* (his lines with something open; alone when only one), then that
+ * line's open invoices are read.
  */
 export function ReceivableCreditNoteDialog({
   open,
@@ -93,16 +112,30 @@ export function ReceivableCreditNoteDialog({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** The line's items; the open invoices are offered. */
-  items: readonly ReceivableItemRow[]
+  /** The line's items; the open invoices are offered. Without them the
+   *  client and his line are picked in the dialog. */
+  items?: readonly ReceivableItemRow[]
   /** The invoice of the card it opens from. */
   preselect: string | null
-  /** The client's name, for the description. */
-  client: string
+  /** The client's name, for the description (the picked one without
+   *  `items`). */
+  client?: string
   onSaved: (message: TranslationKey) => void
 }) {
-  const { t } = useI18n()
-  const offered = items.filter((item) => item.is_open && item.kind !== 'balance')
+  const { t, lang } = useI18n()
+  const picking = items === undefined
+  const [pickedClient, setPickedClient] = useState<NamedPick>(null)
+  const [accounts, setAccounts] = useState<ReceivableProjectRow[] | null>(null)
+  const [account, setAccount] = useState('')
+  const [loadedItems, setLoadedItems] = useState<ReceivableItemRow[] | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState(false)
+  const [clientError, setClientError] = useState(false)
+  const ticket = useRef(0)
+  const offered = (items ?? loadedItems ?? []).filter(
+    (item) => item.is_open && item.kind !== 'balance',
+  )
+  const clientLabel = picking ? (pickedClient?.label ?? '') : (client ?? '')
   const [values, setValues] = useState<Values>(emptyValues(preselect))
   const [errors, setErrors] = useState<FieldErrors<Values>>({})
   const [file, setFile] = useState<File | null>(null)
@@ -110,8 +143,58 @@ export function ReceivableCreditNoteDialog({
   const [message, setMessage] = useState<TranslationKey | null>(null)
   const [saving, setSaving] = useState(false)
 
+  /** The open invoices of one line («بدون مشروع» = null). */
+  const loadItems = async (companyId: string, projectId: string | null) => {
+    const mine = (ticket.current += 1)
+    setLoading(true)
+    setLoadError(false)
+    setLoadedItems(null)
+    try {
+      const rows = await fetchReceivableOpenItems(companyId, projectId)
+      if (mine !== ticket.current) return
+      setLoadedItems(rows)
+    } catch {
+      if (mine === ticket.current) setLoadError(true)
+    }
+    if (mine === ticket.current) setLoading(false)
+  }
+
+  /** The client's lines with something open; the only one is picked. */
+  const loadAccounts = async (companyId: string) => {
+    const mine = (ticket.current += 1)
+    setLoading(true)
+    setLoadError(false)
+    setAccounts(null)
+    setLoadedItems(null)
+    try {
+      const rows = (await fetchReceivableProjects([companyId])).filter(
+        (row) => row.open_items > 0,
+      )
+      if (mine !== ticket.current) return
+      setAccounts(rows)
+      setLoading(false)
+      if (rows.length === 1) {
+        setAccount(rows[0].project_id ?? NO_PROJECT_LINE)
+        void loadItems(companyId, rows[0].project_id)
+      }
+    } catch {
+      if (mine === ticket.current) {
+        setLoadError(true)
+        setLoading(false)
+      }
+    }
+  }
+
   useEffect(() => {
     if (!open) return
+    ticket.current += 1
+    setPickedClient(null)
+    setAccounts(null)
+    setAccount('')
+    setLoadedItems(null)
+    setLoading(false)
+    setLoadError(false)
+    setClientError(false)
     setValues(emptyValues(preselect))
     setErrors({})
     setFile(null)
@@ -147,6 +230,12 @@ export function ReceivableCreditNoteDialog({
     const pickedError = file ? receivableFileError(file) : null
     setErrors(found)
     setFileError(pickedError)
+    const noClient = picking && !pickedClient
+    setClientError(noClient)
+    if (noClient) {
+      requestAnimationFrame(() => focusFieldControl('rcv-credit-client'))
+      return
+    }
     const first = FIELD_ORDER.find((field) => found[field])
     if (first) {
       requestAnimationFrame(() => focusFieldControl(`rcv-credit-${first}`))
@@ -202,8 +291,8 @@ export function ReceivableCreditNoteDialog({
         item
           ? t('rcvCreditNoteOn')
               .replace('{invoice}', item.invoice_number ?? '—')
-              .replace('{client}', client)
-          : client
+              .replace('{client}', clientLabel)
+          : clientLabel || undefined
       }
       size="md"
       footer={
@@ -223,13 +312,88 @@ export function ReceivableCreditNoteDialog({
     >
       <div className="space-y-4">
         <DialogMessage message={message} />
+        {picking && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              label={t('rcvClient')}
+              required
+              name="rcv-credit-client"
+              error={clientError ? t('rcvErrClientRequired') : undefined}
+            >
+              {(props) => (
+                <ReceivableClientSelect
+                  id={props.id}
+                  invalid={props.invalid}
+                  disabled={saving}
+                  value={pickedClient}
+                  onChange={(next) => {
+                    setPickedClient(next)
+                    setClientError(false)
+                    setAccount('')
+                    setAccounts(null)
+                    setLoadedItems(null)
+                    set('item_id', '')
+                    if (next) void loadAccounts(next.value)
+                    else ticket.current += 1
+                  }}
+                />
+              )}
+            </Field>
+            <Field label={t('rcvProject')} required name="rcv-credit-account">
+              {(props) => (
+                <Select
+                  id={props.id}
+                  value={account || undefined}
+                  placeholder={
+                    pickedClient && accounts?.length === 0
+                      ? t('rcvNothingOpen')
+                      : t('rcvPickProject')
+                  }
+                  disabled={saving || !accounts || accounts.length === 0}
+                  options={(accounts ?? []).map((row) => ({
+                    value: row.project_id ?? NO_PROJECT_LINE,
+                    label: projectName(lang, t, row),
+                    description: t('rcvRemainingIs').replace(
+                      '{amount}',
+                      formatAmount(amountOf(row.remaining)),
+                    ),
+                  }))}
+                  onValueChange={(next) => {
+                    setAccount(next)
+                    set('item_id', '')
+                    if (pickedClient)
+                      void loadItems(
+                        pickedClient.value,
+                        next === NO_PROJECT_LINE ? null : next,
+                      )
+                  }}
+                />
+              )}
+            </Field>
+          </div>
+        )}
+        {picking && loading && (
+          <div className="flex items-center gap-2 text-sm text-muted">
+            <Spinner size="sm" />
+            {t('loading')}
+          </div>
+        )}
+        {picking && loadError && (
+          <Notice tone="danger" size="compact">
+            {t('rcvErrItemsLoad')}
+          </Notice>
+        )}
         <Field label={t('rcvInvoice')} required {...control('item_id')}>
           {(props) => (
             <Select
               id={props.id}
               invalid={props.invalid}
               value={values.item_id || undefined}
-              placeholder={t('rcvErrPickInvoice')}
+              placeholder={
+                picking && loadedItems && offered.length === 0
+                  ? t('rcvNothingOpen')
+                  : t('rcvErrPickInvoice')
+              }
               disabled={saving || offered.length === 0}
               options={offered.map((row) => ({
                 value: row.id,

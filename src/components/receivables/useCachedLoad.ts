@@ -7,6 +7,10 @@ const KEEP_MS = 5 * 60_000
 const KEEP_COUNT = 30
 
 const kept = new Map<string, { at: number; data: unknown }>()
+/** Reads started before their screen is there (a press on a company). */
+const started = new Map<string, { at: number; promise: Promise<unknown> }>()
+/** An early read older than this is not taken (its page never came). */
+const EARLY_MS = 30_000
 
 function keptData<T>(key: string): T | null {
   const entry = kept.get(key)
@@ -26,6 +30,29 @@ function keep(key: string, data: unknown) {
     if (oldest === undefined) break
     kept.delete(oldest)
   }
+}
+
+/**
+ * Starts the read of `key` now, before the screen that shows it is mounted
+ * (a press on a company: the read runs while the router fetches the page);
+ * that screen's `useCachedLoad` of the same key takes it instead of reading
+ * again. A failed early read is dropped: the screen reads itself.
+ */
+export function startCachedLoad<T>(key: string, run: () => Promise<T>) {
+  const before = started.get(key)
+  if (before && Date.now() - before.at <= EARLY_MS) return
+  const promise = run().then(
+    (data) => {
+      keep(key, data)
+      return data
+    },
+    (error: unknown) => {
+      started.delete(key)
+      throw error
+    },
+  )
+  promise.catch(() => undefined)
+  started.set(key, { at: Date.now(), promise })
 }
 
 /**
@@ -58,7 +85,17 @@ export function useCachedLoad<T>(
       status: 'loading',
       data: current.key === key ? current.data : keptData<T>(key),
     }))
-    loader(controller.signal)
+    // A read started at the press is taken once; later runs read anew.
+    const entry = started.get(key)
+    started.delete(key)
+    const early =
+      entry && Date.now() - entry.at <= EARLY_MS
+        ? (entry.promise as Promise<T>)
+        : undefined
+    const run = early
+      ? early.catch(() => loader(controller.signal))
+      : loader(controller.signal)
+    run
       .then((data) => {
         if (controller.signal.aborted) return
         keep(key, data)

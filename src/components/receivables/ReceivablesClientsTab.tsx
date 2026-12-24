@@ -9,10 +9,10 @@ import { useListRequest } from '@/components/data-list/useListRequest'
 import { Price } from '@/components/purchasing/Price'
 import { ReceivableFigureCards } from '@/components/receivables/ReceivableFigureCards'
 import {
-  AppLink,
   DataTable,
   EmptyState,
   ErrorState,
+  Spinner,
   cn,
   type DataTableColumn,
 } from '@/components/ui'
@@ -38,6 +38,11 @@ import {
 } from '@/lib/receivablesData'
 import { clientName, projectName } from './parts'
 import { CompanyStatusBadge, useCompanyStatuses } from './companyStatus'
+import {
+  ReceivableAccountLink,
+  startOpeningAccount,
+  useOpeningAccount,
+} from './openingAccount'
 
 const ALLOWED_FILTERS = new Set(
   receivableClientsListConfig.filterFields.map((field) => field.key),
@@ -74,6 +79,7 @@ export function ReceivablesClientsTab({
 }) {
   const { t, lang } = useI18n()
   const router = useRouter()
+  const opening = useOpeningAccount()
   const list = useDataListState(
     receivableClientsListConfig,
     RECEIVABLE_CLIENTS_PREFIX,
@@ -344,24 +350,32 @@ export function ReceivablesClientsTab({
       header: <span className="sr-only">{t('rcvOpenAccount')}</span>,
       align: 'center',
       width: '3rem',
-      cell: (row) =>
-        row.kind === 'total' ? null : (
-          <AppLink
-            href={
-              row.kind === 'client'
-                ? receivableAccountPath(row.client.company_id)
-                : receivableAccountPath(
-                    row.project.company_id,
-                    row.project.project_id,
-                  )
+      cell: (row) => {
+        if (row.kind === 'total') return null
+        const href =
+          row.kind === 'client'
+            ? receivableAccountPath(row.client.company_id)
+            : receivableAccountPath(row.project.company_id, row.project.project_id)
+        // A press answers at once (openingAccount.tsx): a spinner in place
+        // of the arrow until the page is there.
+        return (
+          <ReceivableAccountLink
+            href={href}
+            companyId={
+              row.kind === 'client' ? row.client.company_id : row.project.company_id
             }
             onClick={(event) => event.stopPropagation()}
             className="inline-flex size-7 items-center justify-center rounded-md text-muted hover:bg-surface-hover hover:text-fg"
             aria-label={t('rcvOpenAccount')}
           >
-            <ChevronLeft size={16} aria-hidden="true" className="ltr:rotate-180" />
-          </AppLink>
-        ),
+            {opening === href ? (
+              <Spinner size="sm" />
+            ) : (
+              <ChevronLeft size={16} aria-hidden="true" className="ltr:rotate-180" />
+            )}
+          </ReceivableAccountLink>
+        )
+      },
     },
   ]
 
@@ -407,13 +421,14 @@ export function ReceivablesClientsTab({
           onSortChange={list.setSort}
           onRowClick={(row) => {
             if (row.kind === 'client') toggle(row.client.company_id)
-            else if (row.kind === 'project')
-              router.push(
-                receivableAccountPath(
-                  row.project.company_id,
-                  row.project.project_id,
-                ),
+            else if (row.kind === 'project') {
+              const href = receivableAccountPath(
+                row.project.company_id,
+                row.project.project_id,
               )
+              startOpeningAccount(row.project.company_id, href)
+              router.push(href)
+            }
           }}
           rowHref={(row) =>
             row.kind === 'project'
