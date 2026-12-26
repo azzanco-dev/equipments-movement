@@ -157,10 +157,12 @@ export function SupplierPoPrintSheet({
     void fontsReady.then(() =>
       window.requestAnimationFrame(() => window.print()),
     )
-    return () => {
-      window.removeEventListener('afterprint', finish)
-      window.clearTimeout(fallback)
-    }
+    // No cleanup on purpose (the quotation sheet's reason): once the print
+    // started, the listener and the fallback belong to it and `finish` removes
+    // them. A cleanup here ran when a logo's load event re-ran this effect
+    // after a cached logo had already printed; the next run returned early,
+    // so `onDone` never came, the sheet stayed mounted and a second print did
+    // nothing until the page was reloaded (owner 2026-12-26).
   }, [logoSettled, poNumber, draft])
 
   // 0157: one total per price unit (a month and a day are never added).
