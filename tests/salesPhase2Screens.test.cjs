@@ -681,6 +681,10 @@ test('the card event details: «اكتوبر (10): 248 ساعة», «سبتمب�
     // 0185: the manual end and the reopening.
     card_ended: 'equipmentCardEventEnded',
     card_reopened: 'equipmentCardEventReopened',
+    // 0296: «البدل» of a month.
+    month_allowance_added: 'cardMonthEventAllowanceAdded',
+    month_allowance_changed: 'cardMonthEventAllowanceChanged',
+    month_allowance_removed: 'cardMonthEventAllowanceRemoved',
   })
 })
 

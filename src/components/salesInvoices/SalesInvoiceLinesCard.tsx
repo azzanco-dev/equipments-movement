@@ -13,6 +13,7 @@ import {
   type DataTableColumn,
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
+import type { InvoiceLineAllowance } from '@/lib/hoursAllowancesData'
 import { localizedName } from '@/lib/localizedName'
 import {
   countsDays,
@@ -37,9 +38,13 @@ const isTotal = (row: LineRow): row is { id: '__total__' } =>
 export function SalesInvoiceLinesCard({
   lines,
   subtotal,
+  allowances,
 }: {
   lines: SalesInvoiceLine[]
   subtotal: number | string
+  /** 0296: the frozen allowances of each line, by line id (the line's
+   *  amount already includes them); absent or empty before 0296. */
+  allowances?: ReadonlyMap<string, readonly InvoiceLineAllowance[]> | null
 }) {
   const { t, lang } = useI18n()
   // The total of the hours of the lines priced by hours (a day price counts
@@ -117,7 +122,18 @@ export function SalesInvoiceLinesCard({
         isTotal(row) ? (
           <Price value={subtotal} className="font-bold" />
         ) : (
-          <Price value={row.amount} />
+          <div className="space-y-0.5">
+            <Price value={row.amount} />
+            {(allowances?.get(row.id) ?? []).map((item) => (
+              <p
+                key={item.id}
+                className="flex items-baseline justify-end gap-1 text-xs text-muted"
+              >
+                <span>{item.name}</span>
+                <Price value={item.amount} />
+              </p>
+            ))}
+          </div>
         ),
     },
   ]

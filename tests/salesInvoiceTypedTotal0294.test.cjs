@@ -66,9 +66,11 @@ const plain = (value) => JSON.parse(JSON.stringify(value))
 test('0294 sorts after 0293, LF only, forward only, ends with NOTIFY', () => {
   const files = fs.readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort()
   assert.ok(FILE > '20261224140000_0293_receivable_company_statement.sql')
-  // Only 0295, its data backfill, sorts after it.
+  // Only 0295, its data backfill, and 0296 («اضافة بدل», which keeps
+  // refresh_totals as it is) sort after it.
   assert.deepEqual(files.slice(files.indexOf(FILE) + 1), [
     '20261224160000_0295_sales_invoice_default_typed_total.sql',
+    '20261226100000_0296_card_month_allowances.sql',
   ])
   assert.ok(!RAW.includes('\r'))
   assert.match(SQL.trimEnd(), /NOTIFY pgrst, 'reload schema';$/)

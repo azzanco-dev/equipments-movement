@@ -1042,7 +1042,7 @@ test('a unit with no rental contract: the link button reuses the contracts dialo
     /\) : onLinkContract && !locked && row\.card_rate_unit \? \([\s\S]*?<Button\s+size="sm"\s+variant="outline"\s+className="shrink-0 max-md:h-10"\s+icon=\{<Plus size=\{14\} aria-hidden="true" \/>\}\s+disabled=\{busy\}\s+aria-label=\{t\('opsHubLinkContractFor'\)\.replace\('\{code\}', code\)\}\s+onClick=\{\(\) => onLinkContract\(row\)\}\s+>\s+\{t\('opsHubLinkContract'\)\}\s+<\/Button>\s+\) : \(\s+<span className="inline-flex items-center gap-1 text-xs text-warning">\s+<Info size=\{13\} aria-hidden="true" \/>\s+\{t\('opsHubNoContract'\)\}/,
   )
   assert.match(row, /onLinkContract\?: \(\(row: HoursSlotRow\) => void\) \| null/)
-  assert.match(row, /onLinkContract = null,\n  \} = props/)
+  assert.match(row, /onLinkContract = null,\n(?:    \w+ = null,\n)*  \} = props/)
   // The panel hands it to every row.
   const panel = component('HoursProjectPanel')
   assert.match(panel, /onLinkContract=\{onLinkContract\}/)

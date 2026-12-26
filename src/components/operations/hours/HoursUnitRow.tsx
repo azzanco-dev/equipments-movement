@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   ArrowUp,
   Ban,
+  BadgePlus,
   Check,
   Info,
   MessageSquareText,
@@ -67,6 +68,12 @@ import {
   type HoursSlotRow,
 } from '@/lib/operationsHours'
 import type { ForemanMark } from '@/lib/foremanHoursData'
+import {
+  allowanceLocked,
+  allowanceMenuShown,
+  allowancesTotal,
+  type MonthAllowance,
+} from '@/lib/hoursAllowances'
 import type { HoursMonthInvoice } from '@/lib/operationsHoursData'
 import { rentalContractHref } from '@/lib/rentalContracts'
 import { salesInvoicePath } from '@/lib/salesInvoices'
@@ -261,6 +268,13 @@ export interface HoursUnitRowProps {
    *  opens the rental contracts' link dialog for this unit; null = no
    *  button (the user may not link, `sales.manage`). */
   onLinkContract?: ((row: HoursSlotRow) => void) | null
+  /** «البدل» of the month (0296, owner 2026-12-26): each shows as a small
+   *  mark with its name and amount, and the due includes them. */
+  allowances?: readonly MonthAllowance[] | null
+  /** «اضافة بدل» in the row menu and a press on a mark (null = the user may
+   *  not write them, `hours.manage`): opens the dialog on a new allowance
+   *  (null) or on the one pressed. */
+  onAllowance?: ((row: HoursSlotRow, allowance: MonthAllowance | null) => void) | null
   /** The multi-select; null = no checkbox (nothing the user may act on). */
   selection?: {
     checked: boolean
@@ -294,6 +308,8 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
     invoiceHref = null,
     foreman = null,
     onLinkContract = null,
+    allowances = null,
+    onAllowance = null,
   } = props
   const { t, lang } = useI18n()
   const fieldId = useId()
@@ -354,8 +370,13 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
       : estimateAdditionalDue(price, priceUnit, typedExtra, std, pct)
     shown = true
   }
+  // 0296: the month's allowances are part of the client's due, shown as
+  // their own marks under it (never mixed into the basic or the additional).
+  const allowanceSum = allowancesTotal(allowances)
   const total =
-    basicDue === null ? null : toNumber(basicDue) + toNumber(extraDue)
+    basicDue === null
+      ? null
+      : toNumber(basicDue) + toNumber(extraDue) + (allowanceSum ?? 0)
   const waitsPct = shown && extraDue === null && basicDue !== null
   const breakdown = dueBreakdown({
     unit: priceUnit,
@@ -461,6 +482,45 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
     </div>
   )
 
+  // «البدل» marks (0296): a press opens the allowance for whoever may write
+  // it while the month is on no invoice; otherwise they only read.
+  const allowanceWritable =
+    Boolean(onAllowance) && allowanceMenuShown(row, canManage) && !allowanceLocked(row)
+  const allowanceMarks =
+    allowances && allowances.length ? (
+      <span className="mt-1 flex flex-wrap gap-1">
+        {allowances.map((allowance) => {
+          const content = (
+            <>
+              <span className="truncate-safe min-w-0 max-w-[96px]">
+                {allowance.name}
+              </span>
+              <SalePrice value={allowance.amount} className="font-medium" />
+            </>
+          )
+          return allowanceWritable ? (
+            <button
+              key={allowance.id}
+              type="button"
+              disabled={busy}
+              aria-label={`${t('allowanceMarkEdit').replace('{name}', allowance.name)} ${code}`}
+              onClick={() => onAllowance?.(row, allowance)}
+              className="inline-flex max-w-full min-h-6 items-center gap-1 rounded-full border bg-bg px-2 text-[11px] text-fg hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50 max-md:min-h-10"
+            >
+              {content}
+            </button>
+          ) : (
+            <span
+              key={allowance.id}
+              className="inline-flex max-w-full min-h-6 items-center gap-1 rounded-full bg-surface-hover px-2 text-[11px] text-fg"
+            >
+              {content}
+            </span>
+          )
+        })}
+      </span>
+    ) : null
+
   const due = (
     <div className={cn('flex min-w-0 flex-col gap-0.5', HOURS_COLS.due)}>
       {!shown ? (
@@ -497,6 +557,7 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
           ) : null}
         </>
       )}
+      {allowanceMarks}
     </div>
   )
 
@@ -725,6 +786,16 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
               </AppLink>
             </DropdownMenuItem>
           ))}
+        {onAllowance && allowanceMenuShown(row, canManage) && (
+          <DropdownMenuItem
+            icon={<BadgePlus size={14} aria-hidden="true" />}
+            disabled={busy || allowanceLocked(row)}
+            aria-label={t('allowanceAddFor').replace('{code}', code)}
+            onSelect={() => onAllowance(row, null)}
+          >
+            {t('allowanceAdd')}
+          </DropdownMenuItem>
+        )}
         {menu.map((action) => (
           <DropdownMenuItem
             key={action}

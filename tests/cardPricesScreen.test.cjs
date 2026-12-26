@@ -204,6 +204,10 @@ test('the card page hides the months behind SHOW_CARD_MONTHS = false and shows t
     pricing_returned: 'cardPricingEventReturned',
     card_ended: 'equipmentCardEventEnded',
     card_reopened: 'equipmentCardEventReopened',
+    // 0296: «البدل» of a month.
+    month_allowance_added: 'cardMonthEventAllowanceAdded',
+    month_allowance_changed: 'cardMonthEventAllowanceChanged',
+    month_allowance_removed: 'cardMonthEventAllowanceRemoved',
   })
   // The select carries the trailing columns of the view.
   const data = read('src', 'lib', 'salesData.ts')

@@ -92,6 +92,10 @@ test('the file: its own version after 0251, LF only, the closing guard and NOTIF
     // 0291: delete_supplier_po copied whole from 0267 (it reads the table to
     // keep a visit's card), with the number rule for an empty PO.
     '20261224120000_0291_delete_empty_numbered_po.sql',
+    // 0296: the allowances table guards its card month through the visits
+    // (guard_card_month_in_visits) and split_equipment_card is copied whole
+    // from this file with the allowances moved.
+    '20261226100000_0296_card_month_allowances.sql',
   ]
   for (const f of files.filter((x) => x !== FILE && !LATER_USERS.includes(x))) {
     assert.ok(!read(f).includes('equipment_card_visits'), f)

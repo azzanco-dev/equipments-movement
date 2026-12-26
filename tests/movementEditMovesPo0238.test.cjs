@@ -203,8 +203,10 @@ test('the file sorts last after 0237, LF only, forward only, ends with its guard
     '20261224150000_0294_sales_invoice_typed_total.sql',
     // 0295: a default typed total on the existing sales invoices (data only).
     '20261224160000_0295_sales_invoice_default_typed_total.sql',
+    // 0296: «اضافة بدل» on a card month (neither function of this file).
+    '20261226100000_0296_card_month_allowances.sql',
   ]
-  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0295 sort after 0238')
+  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0296 sort after 0238')
   assert.ok(!SQL.includes('\r'))
   assert.match(SQL.trimEnd(), /END;\n\$\$;\n\nNOTIFY pgrst, 'reload schema';$/)
   assert.match(CODE, /DO \$\$[\s\S]*RAISE EXCEPTION '0238:/)

@@ -23,6 +23,7 @@ import {
 import { cn } from '@/components/ui/cn'
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
+import type { MonthAllowance } from '@/lib/hoursAllowances'
 import { localizedName } from '@/lib/localizedName'
 import {
   invoiceMonthBlock,
@@ -55,6 +56,9 @@ export interface InvoiceableMonthsCardProps {
   listError?: TranslationKey | null
   /** «عرض كل الجاهز لهذا العميل» (the page was opened with months). */
   extra?: ReactNode
+  /** 0296: the allowances of a month, shown by name under its amount
+   *  (`client_due_total` already includes them). */
+  allowancesOf?: ((row: InvoiceableMonth) => readonly MonthAllowance[]) | null
 }
 
 const HEAD = 'px-3 py-2 text-start text-xs font-medium text-muted'
@@ -81,6 +85,7 @@ export function InvoiceableMonthsCard({
   errors,
   listError,
   extra,
+  allowancesOf,
 }: InvoiceableMonthsCardProps) {
   const { t, lang } = useI18n()
   const ticked = rows.filter(
@@ -320,6 +325,17 @@ export function InvoiceableMonthsCard({
                                   !isTicked && 'text-muted line-through',
                                 )}
                               />
+                              {(allowancesOf ? allowancesOf(row) : []).map(
+                                (item) => (
+                                  <span
+                                    key={item.id}
+                                    className="flex items-baseline gap-1 text-xs text-muted"
+                                  >
+                                    <span>{item.name}</span>
+                                    <Price value={item.amount} />
+                                  </span>
+                                ),
+                              )}
                               {!isTicked && (
                                 <span className="text-xs text-danger">
                                   {held

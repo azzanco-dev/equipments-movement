@@ -5,6 +5,7 @@ import { usePermissions } from '@/auth/PermissionsContext'
 import { HoursFigures } from '@/components/operations/hours/HoursFigures'
 import { ForemanReturnDialog } from '@/components/operations/hours/ForemanReturnDialog'
 import { HoursHoldDialog } from '@/components/operations/hours/HoursHoldDialog'
+import { HoursAllowanceDialog } from '@/components/operations/hours/HoursAllowanceDialog'
 import { HoursMonthBar } from '@/components/operations/hours/HoursMonthBar'
 import { HoursProjectPanel } from '@/components/operations/hours/HoursProjectPanel'
 import {
@@ -104,8 +105,21 @@ import {
   currentSaudiMonthKey,
   monthKeyOf,
   monthLabel,
+  monthStartOf,
   type MonthKey,
 } from '@/lib/sales'
+import {
+  allowanceErrorMessage,
+  allowanceKey,
+  groupAllowances,
+  type MonthAllowance,
+} from '@/lib/hoursAllowances'
+import {
+  addMonthAllowance,
+  deleteMonthAllowance,
+  fetchMonthAllowances,
+  updateMonthAllowance,
+} from '@/lib/hoursAllowancesData'
 import {
   fetchForemanMarks,
   returnCardMonthsToForeman,
@@ -491,6 +505,95 @@ function HoursHub() {
   const refresh = () => {
     loadRows(true)
     loadHub(true)
+  }
+
+  // --- «البدل» (0296, owner 2026-12-26: «اضافة بدل, الاسم والقيمة»): the
+  // allowances of the units shown, read from their own table (never through
+  // new columns of the slots view), so the page reads as before while 0296
+  // is not applied — no allowance then, and «اضافة بدل» answers that it is
+  // not available yet. A failed read shows none.
+  const cardIdsKey = useMemo(
+    () => [...new Set(rows.map((row) => row.card_id))].sort().join(','),
+    [rows],
+  )
+  const [allowances, setAllowances] = useState<Map<string, MonthAllowance[]>>(
+    () => new Map(),
+  )
+  const [allowancesTick, setAllowancesTick] = useState(0)
+  useEffect(() => {
+    const ids = cardIdsKey ? cardIdsKey.split(',') : []
+    if (!ids.length) {
+      setAllowances(new Map())
+      return
+    }
+    const controller = new AbortController()
+    fetchMonthAllowances(ids, [monthStartOf(month)], controller.signal)
+      .then((read) => {
+        if (!controller.signal.aborted) setAllowances(groupAllowances(read.rows))
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setAllowances(new Map())
+      })
+    return () => controller.abort()
+  }, [cardIdsKey, month, allowancesTick])
+  const allowancesOf = (row: HoursSlotRow) =>
+    allowances.get(allowanceKey(row.card_id, row.month)) ?? null
+  const [allowanceEdit, setAllowanceEdit] = useState<{
+    row: HoursSlotRow
+    allowance: MonthAllowance | null
+  } | null>(null)
+  const [allowanceSaving, setAllowanceSaving] = useState(false)
+  const [allowanceError, setAllowanceError] = useState<TranslationKey | null>(
+    null,
+  )
+  const openAllowance = (row: HoursSlotRow, allowance: MonthAllowance | null) => {
+    setAllowanceError(null)
+    setAllowanceEdit({ row, allowance })
+  }
+  // After a write: the allowances, the units (quietly, what was typed stays)
+  // and the project list's figures are read again.
+  const allowanceDone = (title: string) => {
+    setAllowanceEdit(null)
+    toast({ title, tone: 'success' })
+    setAllowancesTick((tick) => tick + 1)
+    loadRows(true, true)
+    loadHub(true)
+  }
+  const saveAllowance = async (input: { name: string; amount: number }) => {
+    if (!allowanceEdit) return
+    const { row, allowance } = allowanceEdit
+    setAllowanceSaving(true)
+    setAllowanceError(null)
+    const result = allowance
+      ? await updateMonthAllowance({ id: allowance.id, ...input })
+      : await addMonthAllowance({ cardId: row.card_id, month: row.month, ...input })
+    setAllowanceSaving(false)
+    if (result.error) {
+      setAllowanceError(allowanceErrorMessage(result.error))
+      return
+    }
+    allowanceDone(t(allowance ? 'allowanceSaved' : 'allowanceAdded'))
+  }
+  const removeAllowance = async () => {
+    const target = allowanceEdit?.allowance
+    if (!target) return
+    const confirmed = await confirm({
+      title: t('allowanceDeleteTitle').replace('{name}', target.name),
+      description: t('allowanceDeleteDesc'),
+      confirmLabel: t('delete'),
+      tone: 'danger',
+    })
+    if (!confirmed) return
+    setAllowanceSaving(true)
+    setAllowanceError(null)
+    const result = await deleteMonthAllowance(target.id)
+    setAllowanceSaving(false)
+    if (result.error) {
+      const key = allowanceErrorMessage(result.error)
+      setAllowanceError(key === 'allowanceErrSave' ? 'allowanceErrDelete' : key)
+      return
+    }
+    allowanceDone(t('allowanceDeleted'))
   }
 
   const draftOf = useCallback(
@@ -924,7 +1027,10 @@ function HoursHub() {
   // فقط» with ticked units. Every read throws on failure: no short file.
   const [exportOpen, setExportOpen] = useState(false)
   const exportColumnsWith = useCallback(
-    (found: ReadonlyMap<string, HoursMonthInvoice>) =>
+    (
+      found: ReadonlyMap<string, HoursMonthInvoice>,
+      allowanceMap: ReadonlyMap<string, MonthAllowance[]>,
+    ) =>
       operationsHoursExportColumns(t, lang, {
         monthText: (key) => monthLabel(key as MonthKey, lang),
         ownerOf: (row) =>
@@ -935,12 +1041,18 @@ function HoursHub() {
         rateUnitText: (unit) => t(SALE_RATE_UNIT_LABEL_KEYS[unit]),
         invoiceNumberOf: (row) =>
           row.month_id ? (found.get(row.month_id)?.number ?? null) : null,
+        // 0296: «البدل» and its details, only when a month of the file has
+        // one (the file stays as it was otherwise, and before 0296).
+        allowancesOf: allowanceMap.size
+          ? (row) =>
+              allowanceMap.get(allowanceKey(row.card_id, row.month)) ?? null
+          : undefined,
       }),
     [t, lang],
   )
   const exportColumns = useMemo(
-    () => exportColumnsWith(invoices),
-    [exportColumnsWith, invoices],
+    () => exportColumnsWith(invoices, allowances),
+    [exportColumnsWith, invoices, allowances],
   )
   const visibleRows = useMemo(
     () => rows.filter((row) => slotMatchesState(row, stateChoice)),
@@ -995,9 +1107,14 @@ function HoursHub() {
           ids.slice(i, i + EXPORT_INVOICES_CHUNK),
         ))
           found.set(id, invoice)
+      // 0296: every month's allowances, read like the page's (none before 0296).
+      const allowanceRead = await fetchMonthAllowances(
+        written.map((row) => row.card_id),
+        [monthStartOf(month)],
+      )
       return {
         rows: written,
-        columns: exportColumnsWith(found),
+        columns: exportColumnsWith(found, groupAllowances(allowanceRead.rows)),
         total: all.length,
         capped: all.length > maxRows,
       }
@@ -1111,6 +1228,8 @@ function HoursHub() {
       foremanOf={(row) =>
         row.month_id ? (foremanMarks.get(row.month_id) ?? null) : null
       }
+      allowancesOf={allowancesOf}
+      onAllowance={canManage ? openAllowance : null}
       onLinkContract={
         canInvoice
           ? (row) => {
@@ -1336,6 +1455,19 @@ function HoursHub() {
         saving={holdSaving}
         error={holdError}
         onConfirm={confirmHold}
+      />
+      <HoursAllowanceDialog
+        open={allowanceEdit !== null}
+        onOpenChange={(open) => {
+          if (!open) setAllowanceEdit(null)
+        }}
+        code={allowanceEdit ? code(allowanceEdit.row) : ''}
+        monthText={monthLabel(month, lang)}
+        allowance={allowanceEdit?.allowance ?? null}
+        saving={allowanceSaving}
+        error={allowanceError}
+        onSave={saveAllowance}
+        onDelete={allowanceEdit?.allowance ? removeAllowance : null}
       />
       <ForemanReturnDialog
         open={foremanReturnRow !== null}

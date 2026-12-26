@@ -1345,6 +1345,10 @@ export type EquipmentCardEventType =
   // 0185: the manual end and the reopening.
   | 'card_ended'
   | 'card_reopened'
+  // 0296: «البدل» of a month (name and amount).
+  | 'month_allowance_added'
+  | 'month_allowance_changed'
+  | 'month_allowance_removed'
 
 export const EQUIPMENT_CARD_EVENT_LABEL_KEYS: Readonly<
   Record<EquipmentCardEventType, TranslationKey>
@@ -1357,6 +1361,9 @@ export const EQUIPMENT_CARD_EVENT_LABEL_KEYS: Readonly<
   pricing_returned: 'cardPricingEventReturned',
   card_ended: 'equipmentCardEventEnded',
   card_reopened: 'equipmentCardEventReopened',
+  month_allowance_added: 'cardMonthEventAllowanceAdded',
+  month_allowance_changed: 'cardMonthEventAllowanceChanged',
+  month_allowance_removed: 'cardMonthEventAllowanceRemoved',
 }
 
 /** The optional renderers of `equipmentCardEventDetail` (0185). */
@@ -1487,6 +1494,27 @@ export function equipmentCardEventDetail(
       return typeof payload.note === 'string' && payload.note
         ? payload.note
         : null
+    // 0296: «نوفمبر (11): بدل سكن 500.00», a change «بدل 500.00 ← بدل سكن 600.00».
+    case 'month_allowance_added':
+    case 'month_allowance_changed':
+    case 'month_allowance_removed': {
+      const name = typeof payload.name === 'string' ? payload.name : null
+      const amount = number(payload.amount)
+      const part = (label: string | null, value: number | null) =>
+        [label, value === null ? null : priceText(value)]
+          .filter((piece): piece is string => Boolean(piece))
+          .join(' ')
+      let body = part(name, amount)
+      if (event.event_type === 'month_allowance_changed') {
+        const oldName =
+          typeof payload.old_name === 'string' ? payload.old_name : null
+        const oldAmount = number(payload.old_amount)
+        const before = part(oldName, oldAmount)
+        if (before && before !== body) body = `${before} ${arrow} ${body}`
+      }
+      if (!body) return month
+      return `${month ? `${month}: ` : ''}${body}`
+    }
     default:
       return null
   }

@@ -47,6 +47,7 @@ import {
   type HoursStateFilter,
 } from '@/lib/operationsHours'
 import type { ForemanMark } from '@/lib/foremanHoursData'
+import type { MonthAllowance } from '@/lib/hoursAllowances'
 import type { HoursMonthInvoice } from '@/lib/operationsHoursData'
 import { rentalUnitsWords } from '@/lib/rentalContracts'
 import { monthLabel, monthNameOf, type MonthKey } from '@/lib/sales'
@@ -144,6 +145,12 @@ export interface HoursProjectPanelProps {
   /** «ربط مع عقد تاجير» of a unit with no rental contract (owner
    *  2026-12-22); null = the user may not link (`sales.manage`). */
   onLinkContract?: ((row: HoursSlotRow) => void) | null
+  /** 0296: the allowances of a row's month («البدل»). */
+  allowancesOf?: (row: HoursSlotRow) => readonly MonthAllowance[] | null
+  /** «اضافة بدل» / a press on a mark; null = the user may not write them. */
+  onAllowance?:
+    | ((row: HoursSlotRow, allowance: MonthAllowance | null) => void)
+    | null
   /** «فلتر الحالة» (owner 2026-12-16): the chosen chip, kept by the
    *  screen in the URL. Absent = no chips, every row shown. */
   stateFilter?: HoursStateChips | null
@@ -216,6 +223,8 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
     invoiceHrefOf,
     foremanOf,
     onLinkContract = null,
+    allowancesOf,
+    onAllowance = null,
     stateFilter = null,
     sortControl = null,
     exportAction = null,
@@ -571,6 +580,8 @@ export function HoursProjectPanel(props: HoursProjectPanelProps) {
               invoiceHref={invoiceHrefOf ? invoiceHrefOf(row) : null}
               foreman={foremanOf ? foremanOf(row) : null}
               onLinkContract={onLinkContract}
+              allowances={allowancesOf ? allowancesOf(row) : null}
+              onAllowance={onAllowance}
               selection={
                 selection
                   ? {

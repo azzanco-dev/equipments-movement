@@ -19,11 +19,14 @@ const CODE = RAW.split('\n')
   .join('\n')
 const flat = (text) => text.replace(/\s+/g, ' ')
 
-test('0295 sorts right after 0294 and last, LF only', () => {
+test('0295 sorts right after 0294, LF only', () => {
   const files = fs.readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort()
   assert.ok(FILE > M0294)
-  assert.equal(files.at(-1), FILE)
-  assert.equal(files.at(-2), M0294)
+  assert.equal(files[files.indexOf(FILE) - 1], M0294)
+  // Only 0296 («اضافة بدل») sorts after it.
+  assert.deepEqual(files.slice(files.indexOf(FILE) + 1), [
+    '20261226100000_0296_card_month_allowances.sql',
+  ])
   assert.ok(!RAW.includes('\r'))
 })
 

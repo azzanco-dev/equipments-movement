@@ -33,6 +33,12 @@ import {
   salesInvoiceFormErrors,
   type FieldErrors,
 } from '@/lib/formValidation'
+import {
+  allowanceKey,
+  groupAllowances,
+  type MonthAllowance,
+} from '@/lib/hoursAllowances'
+import { fetchMonthAllowances } from '@/lib/hoursAllowancesData'
 import { localizedName } from '@/lib/localizedName'
 import {
   initialInvoiceChoices,
@@ -254,6 +260,43 @@ export function SalesInvoiceNewScreen({
       })
     return () => controller.abort()
   }, [companyId, projectId, month, monthIdsKey, fromHours, reloadKey])
+
+  // 0296: the allowances of the listed months, read on their own so the page
+  // loads as before the migration; a failure shows none (the amounts already
+  // include them).
+  const allowanceRowsKey = rows
+    .map((row) => `${row.card_id}:${row.month.slice(0, 10)}`)
+    .sort()
+    .join(',')
+  const [allowances, setAllowances] = useState<
+    Map<string, MonthAllowance[]>
+  >(() => new Map())
+  useEffect(() => {
+    if (!allowanceRowsKey) {
+      setAllowances(new Map())
+      return
+    }
+    const pairs = allowanceRowsKey.split(',')
+    const controller = new AbortController()
+    fetchMonthAllowances(
+      pairs.map((pair) => pair.split(':')[0]),
+      pairs.map((pair) => pair.split(':')[1]),
+      controller.signal,
+    )
+      .then((read) => {
+        if (!controller.signal.aborted)
+          setAllowances(groupAllowances(read.rows))
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setAllowances(new Map())
+      })
+    return () => controller.abort()
+  }, [allowanceRowsKey])
+  const allowancesOf = useCallback(
+    (row: InvoiceableMonth) =>
+      allowances.get(allowanceKey(row.card_id, row.month)) ?? [],
+    [allowances],
+  )
 
   // A client found through the months: its name.
   useEffect(() => {
@@ -560,6 +603,7 @@ export function SalesInvoiceNewScreen({
             canApprove={canApprove}
             errors={rowErrors}
             listError={fieldErrors.rows ?? null}
+            allowancesOf={allowancesOf}
             extra={
               fromHours ? (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">

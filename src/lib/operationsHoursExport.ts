@@ -41,6 +41,12 @@ export interface HoursExportHelpers {
   rateUnitText: (unit: SaleRateUnit) => string
   /** The sales invoice number of an invoiced month, when known. */
   invoiceNumberOf: (row: HoursExportRow) => string | null
+  /** 0296: «البدل» of the month, when the screen read them. Given, the file
+   *  gains «البدل» (their sum) and its details after «المستحق», and
+   *  «المستحق» includes them as the row does. */
+  allowancesOf?: (
+    row: HoursExportRow,
+  ) => readonly { name: string; amount: number }[] | null
 }
 
 /** The name in the file's language, the other one when it is missing. */
@@ -58,15 +64,29 @@ function amount(value: number | string | null | undefined): number | null {
 }
 
 /** The client's stored due as the row shows it: none while the month has
- *  no hours record or no basic due (an unpriced unit). */
-export function hoursExportDue(row: HoursExportRow): number | null {
+ *  no hours record or no basic due (an unpriced unit); 0296: with the
+ *  month's allowances when given. */
+export function hoursExportDue(
+  row: HoursExportRow,
+  allowance: number | null = null,
+): number | null {
   if (!row.recorded || amount(row.client_due_basic) === null) return null
   return (
     Math.round(
-      (toNumber(row.client_due_basic) + toNumber(row.client_due_additional)) *
+      (toNumber(row.client_due_basic) +
+        toNumber(row.client_due_additional) +
+        (allowance ?? 0)) *
         100,
     ) / 100
   )
+}
+
+/** 0296: the sum of a month's allowances to the halala, null without one. */
+export function hoursExportAllowance(
+  items: readonly { amount: number }[] | null | undefined,
+): number | null {
+  if (!items || !items.length) return null
+  return items.reduce((sum, item) => sum + Math.round(item.amount * 100), 0) / 100
 }
 
 /** The status word the row shows; a held month adds its reason. */
@@ -94,6 +114,31 @@ export function operationsHoursExportColumns(
 ): ExcelColumn<HoursExportRow>[] {
   const unit = t('opsHoursExportGroupUnit')
   const hours = t('opsHoursExportGroupHours')
+  const allowancesOf = helpers.allowancesOf
+  const allowanceOf = (row: HoursExportRow) =>
+    allowancesOf ? hoursExportAllowance(allowancesOf(row)) : null
+  // 0296: «البدل» and its details, only when the screen read them.
+  const allowanceColumns: ExcelColumn<HoursExportRow>[] = allowancesOf
+    ? [
+        {
+          key: 'allowance',
+          group: hours,
+          header: t('allowanceExportColumn'),
+          width: 12,
+          value: (row) => allowanceOf(row),
+        },
+        {
+          key: 'allowance_names',
+          group: hours,
+          header: t('allowanceExportNames'),
+          width: 28,
+          value: (row) =>
+            (allowancesOf(row) ?? [])
+              .map((item) => `${item.name}: ${item.amount}`)
+              .join('، '),
+        },
+      ]
+    : []
   return [
     {
       key: 'month',
@@ -207,8 +252,9 @@ export function operationsHoursExportColumns(
       group: hours,
       header: t('opsHoursExportDue'),
       width: 14,
-      value: (row) => hoursExportDue(row),
+      value: (row) => hoursExportDue(row, allowanceOf(row)),
     },
+    ...allowanceColumns,
     {
       key: 'status',
       mandatory: true,

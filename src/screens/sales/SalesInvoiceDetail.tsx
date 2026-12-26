@@ -49,6 +49,10 @@ import {
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
 import { formatDate, formatDateTime } from '@/lib/dateFormat'
+import {
+  fetchInvoiceLineAllowances,
+  type InvoiceLineAllowance,
+} from '@/lib/hoursAllowancesData'
 import { localizedName } from '@/lib/localizedName'
 import {
   formatFileSize,
@@ -188,6 +192,25 @@ function SalesInvoiceDetailInner({
   useEffect(() => {
     void loadHeld()
   }, [loadHeld])
+
+  // 0296: the frozen allowances of the lines, read on their own so the page
+  // loads as before the migration (the line amounts already include them).
+  const [lineAllowances, setLineAllowances] = useState<
+    Map<string, InvoiceLineAllowance[]>
+  >(() => new Map())
+  const loadedInvoiceId = data?.invoice.id
+  useEffect(() => {
+    if (!loadedInvoiceId) return
+    const controller = new AbortController()
+    fetchInvoiceLineAllowances(loadedInvoiceId, controller.signal)
+      .then((map) => {
+        if (!controller.signal.aborted) setLineAllowances(map)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setLineAllowances(new Map())
+      })
+    return () => controller.abort()
+  }, [loadedInvoiceId])
 
   useEffect(() => {
     if (dialog && !canManage) setDialog(null)
@@ -361,6 +384,7 @@ function SalesInvoiceDetailInner({
           <SalesInvoiceLinesCard
             lines={lines}
             subtotal={invoice.calculated_subtotal ?? invoice.subtotal}
+            allowances={lineAllowances}
           />
         </div>
         <div className="space-y-4">

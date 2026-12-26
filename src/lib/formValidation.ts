@@ -26,6 +26,11 @@ import {
 } from '@/lib/installments'
 import { parseInstallmentAmount } from '@/lib/installmentsView'
 import {
+  ALLOWANCE_AMOUNT_TOP,
+  ALLOWANCE_NAME_MAX,
+  parseAllowanceAmount,
+} from '@/lib/hoursAllowances'
+import {
   buildInstallmentPlan,
   firstPaymentValue,
   planInputOf,
@@ -2298,3 +2303,25 @@ export const receivableCreditNoteSchema = z.object({
   }),
 })
 // receivables (0276) — end
+
+// «اضافة بدل» (0296) — start
+/** «اضافة بدل» / «تعديل البدل»: the name (1 to 60) and the amount (above 0,
+ *  two decimals at most), typed as it is: no days, no formula, no cap. */
+export const allowanceFormSchema = z.object({
+  name: requiredText('allowanceErrNameRequired', {
+    max: ALLOWANCE_NAME_MAX,
+    lengthKey: 'allowanceErrName',
+  }),
+  amount: z
+    .string()
+    .trim()
+    .min(1, message('allowanceErrAmountRequired'))
+    .refine((text) => {
+      const value = parseAllowanceAmount(text)
+      return (
+        value === null ||
+        (!Number.isNaN(value) && value > 0 && value <= ALLOWANCE_AMOUNT_TOP)
+      )
+    }, message('allowanceErrAmount')),
+})
+// «اضافة بدل» (0296) — end
