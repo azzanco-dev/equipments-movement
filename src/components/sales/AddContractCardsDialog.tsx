@@ -27,6 +27,7 @@ import {
 } from '@/lib/formValidation'
 import {
   contractQuantityUnitWord,
+  initialContractUnit,
   linkableCardOf,
   rentalLinkedMessage,
   type LinkableCard,
@@ -51,8 +52,10 @@ interface Picked {
   card: LinkableCard
   price: string
   quantity: string
-  /** 0252: the line's unit — chosen for an Al-Azani card, else the card's. */
-  rateUnit: SaleRateUnit
+  /** 0252: the line's unit — chosen for an Al-Azani card, else the card's.
+   *  null = an Al-Azani card whose unit is not chosen yet (owner
+   *  2026-12-27: never assumed, `initialContractUnit`). */
+  rateUnit: SaleRateUnit | null
 }
 
 const SEARCH_DEBOUNCE_MS = 300
@@ -66,7 +69,8 @@ const SEARCH_DEBOUNCE_MS = 300
  * that unit. Saved through `linkCardsToContract`. The ticks survive a new
  * search. 0252: an Al-Azani card has no supplier line, so its unit is chosen
  * here (`ContractRateUnitSelect`) and sent as the item's `rate_unit`; a
- * supplier card keeps its unit, read only.
+ * supplier card keeps its unit, read only. Owner 2026-12-27: that choice is
+ * required, and it starts empty for a card no contract has taken yet.
  */
 export function AddContractCardsDialog({
   open,
@@ -92,6 +96,8 @@ export function AddContractCardsDialog({
   const [itemErrors, setItemErrors] = useState<
     Record<string, FieldErrors<RentalLinkItemFormValues>>
   >({})
+  // The ticked Al-Azani cards whose unit was still missing on the last save.
+  const [unitMissing, setUnitMissing] = useState<Record<string, boolean>>({})
   const [message, setMessage] = useState<TranslationKey | null>(null)
   const [messageText, setMessageText] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -103,6 +109,7 @@ export function AddContractCardsDialog({
     setTerm('')
     setPicked({})
     setItemErrors({})
+    setUnitMissing({})
     setMessage(null)
     setMessageText(null)
     setSaving(false)
@@ -150,7 +157,7 @@ export function AddContractCardsDialog({
           card,
           price: card.price === null ? '' : String(card.price),
           quantity: '',
-          rateUnit: row.card_rate_unit,
+          rateUnit: initialContractUnit(card),
         }
       } else delete next[row.card_id]
       return next
@@ -160,6 +167,7 @@ export function AddContractCardsDialog({
       delete next[row.card_id]
       return next
     })
+    setUnitMissing((current) => ({ ...current, [row.card_id]: false }))
   }
 
   const setItem = (cardId: string, patch: Partial<Picked>) => {
@@ -172,6 +180,8 @@ export function AddContractCardsDialog({
       delete next[cardId]
       return next
     })
+    if (patch.rateUnit)
+      setUnitMissing((current) => ({ ...current, [cardId]: false }))
   }
 
   const pickedList = Object.values(picked)
@@ -189,6 +199,25 @@ export function AddContractCardsDialog({
         { price: item.price, quantity: item.quantity, note: '' },
       )
       if (hasErrors(errors)) invalid[item.card.cardId] = errors
+    }
+    // An Al-Azani card must have its unit chosen: nothing is assumed.
+    const noUnit: Record<string, boolean> = {}
+    for (const item of pickedList)
+      if (item.rateUnit === null) noUnit[item.card.cardId] = true
+    const firstNoUnit = Object.keys(noUnit)[0]
+    if (firstNoUnit) {
+      setItemErrors(invalid)
+      setUnitMissing(noUnit)
+      setMessage(null)
+      setMessageText(null)
+      focusFirstError(
+        { [`rate_unit_${firstNoUnit}`]: 'rentalUnitRequired' } as FieldErrors<
+          Record<string, string>
+        >,
+        [`rate_unit_${firstNoUnit}`],
+        { root: bodyRef.current },
+      )
+      return
     }
     if (Object.keys(invalid).length > 0) {
       setItemErrors(invalid)
@@ -310,9 +339,12 @@ export function AddContractCardsDialog({
               const item = picked[row.card_id]
               const errors = itemErrors[row.card_id] ?? {}
               const alazani = row.equipment_ownership_status === 'alazani'
-              const rateUnit =
-                alazani && item ? item.rateUnit : row.card_rate_unit
-              const unitKey = SALE_PER_UNIT_KEYS[rateUnit]
+              // An Al-Azani card shows the unit chosen here; before a choice
+              // it shows none (the card's default is not a decision).
+              const rateUnit: SaleRateUnit | null = alazani
+                ? (item?.rateUnit ?? initialContractUnit(linkableCardOf(row)))
+                : row.card_rate_unit
+              const unitKey = rateUnit ? SALE_PER_UNIT_KEYS[rateUnit] : null
               const otherUnit = item?.card.otherUnitPrice ?? null
               return (
                 <li key={row.card_id} className="rounded-xl border bg-bg p-3">
@@ -341,21 +373,30 @@ export function AddContractCardsDialog({
                         </bdi>
                       )}
                     </div>
-                    <Badge size="sm" tone="neutral">
-                      {t(unitKey)}
-                    </Badge>
+                    {unitKey && (
+                      <Badge size="sm" tone="neutral">
+                        {t(unitKey)}
+                      </Badge>
+                    )}
                   </div>
                   {item && alazani && (
                     <div className="mt-3">
                       <Field
                         label={t('supplierPoRateUnit')}
                         name={`rate_unit_${row.card_id}`}
+                        required
                         hint={t('cardRateUnitFromContractHint')}
+                        error={
+                          unitMissing[row.card_id]
+                            ? t('rentalUnitRequired')
+                            : undefined
+                        }
                       >
                         {(control) => (
                           <ContractRateUnitSelect
                             {...control}
                             value={item.rateUnit}
+                            placeholder={t('rentalUnitPick')}
                             disabled={saving}
                             onValueChange={(unit) =>
                               setItem(row.card_id, { rateUnit: unit })
@@ -398,9 +439,11 @@ export function AddContractCardsDialog({
                                 })
                               }
                             />
-                            <span className="shrink-0 text-xs text-muted">
-                              {t(unitKey)}
-                            </span>
+                            {unitKey && (
+                              <span className="shrink-0 text-xs text-muted">
+                                {t(unitKey)}
+                              </span>
+                            )}
                           </div>
                         )}
                       </Field>
@@ -424,9 +467,11 @@ export function AddContractCardsDialog({
                                 })
                               }
                             />
-                            <span className="shrink-0 text-xs text-muted">
-                              {contractQuantityUnitWord(rateUnit, lang)}
-                            </span>
+                            {rateUnit && (
+                              <span className="shrink-0 text-xs text-muted">
+                                {contractQuantityUnitWord(rateUnit, lang)}
+                              </span>
+                            )}
                           </div>
                         )}
                       </Field>

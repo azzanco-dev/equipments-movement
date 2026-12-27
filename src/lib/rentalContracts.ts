@@ -983,6 +983,33 @@ export interface LinkableCard {
   /** 0252: an Al-Azani card — its unit is chosen on the rental contract
    *  line («شهري» / «يومي» …), not taken from a supplier line. */
   alazani?: boolean
+  /** The card already sits on a contract line (open or closed), so its unit
+   *  was chosen there. False for a card no contract has taken yet: its
+   *  `rateUnit` is only the database default. */
+  unitFromContract?: boolean
+}
+
+/**
+ * The unit a link dialog starts with for one card (owner 2026-12-27, «على
+ * اي اساس افترض انها شهرية؟»). An Al-Azani card that no contract has taken
+ * yet has NO unit of its own — `month` on it is the column's default, not
+ * a decision — so the dialog starts empty (null) and asks for a choice. A
+ * card whose unit came from a contract, and every supplier card (its unit is
+ * purchasing's), starts with the card's unit.
+ */
+export function initialContractUnit(
+  card: Pick<LinkableCard, 'rateUnit' | 'alazani' | 'unitFromContract'>,
+): SaleRateUnit | null {
+  return card.alazani && !card.unitFromContract ? null : card.rateUnit
+}
+
+/** True while an Al-Azani row still shows the column's default unit: no
+ *  contract line has set it, so the screens do not print it as a fact. */
+export function isUnitUndecided(row: {
+  equipment_ownership_status?: string | null
+  client_price_source?: string | null
+}): boolean {
+  return isAlazaniUnit(row) && row.client_price_source !== 'contract'
 }
 
 /** What `onLinked` receives once the cards are on a contract. */
@@ -1087,6 +1114,7 @@ export function linkableCardOf(
         ? { price: stored, unit: storedUnit }
         : null,
     alazani: isAlazaniUnit(row),
+    unitFromContract: row.client_price_source === 'contract',
   }
 }
 

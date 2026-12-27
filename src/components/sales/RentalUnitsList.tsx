@@ -49,6 +49,7 @@ import {
   RENTAL_UNITS_CHIP_LABEL_KEYS,
   RENTAL_UNITS_CHIP_TONE,
   isAlazaniUnit,
+  isUnitUndecided,
   isLegacyUnitMismatch,
   isLinkableUnit,
   rentValueMode,
@@ -712,7 +713,10 @@ function RentalUnitCard({
               changed && 'font-semibold',
             )}
           />
-          <UnitLine unit={row.card_rate_unit} />
+          {/* Owner 2026-12-27: an Al-Azani card no contract has taken yet
+            has no unit of its own (`month` is only the default): none is
+            printed; it is chosen in «ربط بعقد تاجير». */}
+          {!isUnitUndecided(row) && <UnitLine unit={row.card_rate_unit} />}
           {mismatch && (
             <span className="basis-full text-xs text-warning">
               {t('rentalUnitsOldPrice')}{' '}

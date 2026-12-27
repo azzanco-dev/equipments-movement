@@ -254,6 +254,8 @@ export const translations = {
     rentalAddCardsLoadError: 'تعذر تحميل المعدات، حاول مرة اخرى.',
     rentalAddCardsPickOne: 'اختر معدة واحدة على الاقل.',
     rentalQuantityPlaceholder: 'حسب العمل',
+    rentalUnitPick: 'اختر الوحدة',
+    rentalUnitRequired: 'اختر وحدة السعر',
     rentalRemove: 'ازالة',
     rentalRemoveLineTitle: 'ازالة المعدة من العقد؟',
     rentalRemoveLineDesc:
@@ -6083,6 +6085,8 @@ export const translations = {
     rentalAddCardsLoadError: 'Could not load the equipment, try again.',
     rentalAddCardsPickOne: 'Pick at least one unit.',
     rentalQuantityPlaceholder: 'As the work goes',
+    rentalUnitPick: 'Choose the unit',
+    rentalUnitRequired: 'Choose the price unit',
     rentalRemove: 'Remove',
     rentalRemoveLineTitle: 'Remove the unit from the contract?',
     rentalRemoveLineDesc:

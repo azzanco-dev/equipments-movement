@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AsyncSearchSelect } from '@/components/AsyncSearchSelect'
 import type { AsyncSearchSelectOption } from '@/components/AsyncSearchSelect'
+import { ContractRateUnitSelect } from '@/components/sales/ContractRateUnitSelect'
 import { RentalContractFields } from '@/components/sales/RentalContractFields'
 import { SalePrice, SalePricePreview } from '@/components/sales/SalePrice'
 import { UnitIdentityCell } from '@/components/sales/UnitIdentityCell'
@@ -31,6 +32,7 @@ import {
   EMPTY_RENTAL_CONTRACT_FORM,
   RENTAL_CONTRACT_FIELD_ORDER,
   contractQuantityUnitWord,
+  initialContractUnit,
   linkSelectionBlocker,
   rentalLinkButtonLabel,
   rentalLinkedMessage,
@@ -46,6 +48,7 @@ import {
   SALE_PER_UNIT_KEYS,
   cardNotAtProjectCode,
   clientPoFormMessage,
+  type SaleRateUnit,
 } from '@/lib/sales'
 import {
   createRentalContract,
@@ -59,6 +62,7 @@ type LinkMode = 'new' | 'existing'
 /** The `data-field` names of one unit's two inputs (focus on error). */
 const priceFieldName = (cardId: string) => `link-price-${cardId}`
 const quantityFieldName = (cardId: string) => `link-quantity-${cardId}`
+const unitFieldName = (cardId: string) => `link-unit-${cardId}`
 const CONTRACT_FIELD = 'contract_id'
 
 const EMPTY_ITEM: RentalLinkItemFormValues = {
@@ -85,6 +89,10 @@ const numberOrNull = (value: string): number | null =>
  * CONTRACT LINE, in the card's unit (purchasing's; never chosen here) — and
  * its optional «الكمية التعاقدية». The form is reset on every open; the
  * caller must render it under a `ToastProvider`.
+ * Owner 2026-12-27: an AL-AZANI card has no supplier line, so its unit is
+ * chosen here (`ContractRateUnitSelect`, sent as the item's `rateUnit`) —
+ * required, and empty at first for a card no contract has taken yet
+ * (`initialContractUnit`).
  */
 export function LinkCardsToContractDialog({
   open,
@@ -116,6 +124,10 @@ export function LinkCardsToContractDialog({
   const [itemErrors, setItemErrors] = useState<
     Record<string, FieldErrors<RentalLinkItemFormValues>>
   >({})
+  // The unit of each Al-Azani card (null = not chosen yet), and the cards
+  // whose unit was still missing on the last submit.
+  const [units, setUnits] = useState<Record<string, SaleRateUnit | null>>({})
+  const [unitMissing, setUnitMissing] = useState<Record<string, boolean>>({})
   const [message, setMessage] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   // A second press before React re-renders the disabled button is refused.
@@ -150,6 +162,12 @@ export function LinkCardsToContractDialog({
       Object.fromEntries(cards.map((card) => [card.cardId, itemOf(card)])),
     )
     setItemErrors({})
+    setUnits(
+      Object.fromEntries(
+        cards.map((card) => [card.cardId, initialContractUnit(card)]),
+      ),
+    )
+    setUnitMissing({})
     setMessage(null)
     setSaving(false)
     sendingRef.current = false
@@ -184,12 +202,23 @@ export function LinkCardsToContractDialog({
     }))
   }
 
+  /** The unit of a card's line: the chosen one for an Al-Azani card, the
+   *  card's own (purchasing's) for any other. */
+  const unitOf = (card: LinkableCard): SaleRateUnit | null =>
+    card.alazani ? (units[card.cardId] ?? null) : card.rateUnit
+
+  const chooseUnit = (cardId: string, unit: SaleRateUnit) => {
+    setUnits((current) => ({ ...current, [cardId]: unit }))
+    setUnitMissing((current) => ({ ...current, [cardId]: false }))
+  }
+
   /** The `data-field` order of the whole dialog, top to bottom. */
   const focusOrder = (): string[] => [
     ...(mode === 'new'
       ? RENTAL_CONTRACT_FIELD_ORDER.map(String)
       : [CONTRACT_FIELD]),
     ...cards.flatMap((card) => [
+      unitFieldName(card.cardId),
       priceFieldName(card.cardId),
       quantityFieldName(card.cardId),
     ]),
@@ -233,17 +262,28 @@ export function LinkCardsToContractDialog({
       )
       if (hasErrors(invalid)) byCard[card.cardId] = invalid
     }
+    // An Al-Azani card must have its unit chosen: nothing is assumed.
+    const noUnit: Record<string, boolean> = {}
+    for (const card of cards) if (unitOf(card) === null) noUnit[card.cardId] = true
     if (
       hasErrors(formErrors) ||
       missingContract ||
-      Object.keys(byCard).length > 0
+      Object.keys(byCard).length > 0 ||
+      Object.keys(noUnit).length > 0
     ) {
       setErrors(formErrors)
       setContractError(missingContract)
       setItemErrors(byCard)
+      setUnitMissing(noUnit)
       focusFirst({
         ...formErrors,
         [CONTRACT_FIELD]: missingContract ?? undefined,
+        ...Object.fromEntries(
+          Object.keys(noUnit).map((cardId) => [
+            unitFieldName(cardId),
+            'rentalUnitRequired' as TranslationKey,
+          ]),
+        ),
         ...namedItemErrors(byCard),
       })
       return
@@ -256,6 +296,9 @@ export function LinkCardsToContractDialog({
         price: numberOrNull(item.price),
         quantity: numberOrNull(item.quantity),
         note: item.note,
+        // 0252: only an Al-Azani card sends its unit; any other keeps the
+        // card's own in the database.
+        ...(card.alazani ? { rateUnit: unitOf(card) } : {}),
       }
     })
 
@@ -476,8 +519,11 @@ export function LinkCardsToContractDialog({
                   card={card}
                   item={items[card.cardId] ?? EMPTY_ITEM}
                   errors={itemErrors[card.cardId] ?? {}}
+                  unit={unitOf(card)}
+                  unitMissing={Boolean(unitMissing[card.cardId])}
                   disabled={saving}
                   onChange={(patch) => updateItem(card.cardId, patch)}
+                  onUnit={(unit) => chooseUnit(card.cardId, unit)}
                 />
               ))}
             </ul>
@@ -497,22 +543,30 @@ export function LinkCardsToContractDialog({
 
 /**
  * One unit: the identity, the rent value (pre-filled from the card, the
- * card's unit after it, never a unit select) and «الكمية التعاقدية». From
- * `sm` a row under the table header; on a phone stacked, each input with its
- * own label.
+ * card's unit after it) and «الكمية التعاقدية». From `sm` a row under the
+ * table header; on a phone stacked, each input with its own label. A
+ * supplier card never gets a unit select (its unit is purchasing's); an
+ * Al-Azani card gets one in place of the unit text, and it must be chosen.
  */
 function LinkUnitRow({
   card,
   item,
   errors,
+  unit,
+  unitMissing,
   disabled,
   onChange,
+  onUnit,
 }: {
   card: LinkableCard
   item: RentalLinkItemFormValues
   errors: FieldErrors<RentalLinkItemFormValues>
+  /** The line's unit; null = an Al-Azani card whose unit is not chosen. */
+  unit: SaleRateUnit | null
+  unitMissing: boolean
   disabled: boolean
   onChange: (patch: Partial<RentalLinkItemFormValues>) => void
+  onUnit: (unit: SaleRateUnit) => void
 }) {
   const { t, lang } = useI18n()
   const priceId = `link-price-input-${card.cardId}`
@@ -550,12 +604,29 @@ function LinkUnitRow({
             className="min-w-0 flex-1 text-end"
             onChange={(event) => onChange({ price: event.target.value })}
           />
-          <span className="shrink-0 whitespace-nowrap text-xs text-muted">
-            {t(SALE_PER_UNIT_KEYS[card.rateUnit])}
-          </span>
+          {card.alazani ? (
+            <span data-field={unitFieldName(card.cardId)} className="shrink-0">
+              <ContractRateUnitSelect
+                value={unit}
+                placeholder={t('rentalUnitPick')}
+                aria-label={`${t('supplierPoRateUnit')} ${code}`}
+                aria-required
+                invalid={unitMissing}
+                disabled={disabled}
+                className="w-28"
+                onValueChange={onUnit}
+              />
+            </span>
+          ) : (
+            <span className="shrink-0 whitespace-nowrap text-xs text-muted">
+              {t(SALE_PER_UNIT_KEYS[card.rateUnit])}
+            </span>
+          )}
         </div>
         <div id={priceHintId} className="mt-1 min-h-4 text-xs">
-          {errors.price ? (
+          {unitMissing ? (
+            <span className="text-danger">{t('rentalUnitRequired')}</span>
+          ) : errors.price ? (
             <span className="text-danger">{t(errors.price)}</span>
           ) : card.otherUnitPrice && !item.price.trim() ? (
             <span className="flex flex-col items-start gap-0.5 text-warning">
@@ -593,9 +664,11 @@ function LinkUnitRow({
             aria-describedby={errors.quantity ? quantityErrorId : undefined}
             onChange={(event) => onChange({ quantity: event.target.value })}
           />
-          <span className="shrink-0 whitespace-nowrap text-xs text-muted">
-            {contractQuantityUnitWord(card.rateUnit, lang)}
-          </span>
+          {unit && (
+            <span className="shrink-0 whitespace-nowrap text-xs text-muted">
+              {contractQuantityUnitWord(unit, lang)}
+            </span>
+          )}
         </div>
         {errors.quantity && (
           <p id={quantityErrorId} className="mt-1 text-xs text-danger">

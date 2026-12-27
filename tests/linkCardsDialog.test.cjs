@@ -91,7 +91,9 @@ test('it validates with the two schemas and focuses the first invalid field', ()
   assert.match(DIALOG, /RENTAL_CONTRACT_FIELD_ORDER/)
 })
 
-test('the rent value is an input in the card unit, never a unit select', () => {
+// 2026-12-27: an Al-Azani card alone gets `ContractRateUnitSelect` (see
+// tests/alazaniUnitChoice.test.cjs); a supplier card keeps the unit text.
+test('the rent value is an input in the card unit, a supplier card never gets a unit select', () => {
   assert.doesNotMatch(DIALOG, /<Select\b/)
   assert.doesNotMatch(
     DIALOG,

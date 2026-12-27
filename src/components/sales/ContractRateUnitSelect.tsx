@@ -13,6 +13,9 @@ import {
  * («شهري» / «يومي» …) is chosen on the contract and written to the card. A
  * supplier card never shows it: its unit stays purchasing's, read only.
  * The same valid units as the client PO screens (month, week, day, hour).
+ * Owner 2026-12-27 («على اي اساس افترض انها شهرية؟»): `value` null = not
+ * chosen yet — the trigger shows `placeholder` and the caller asks for a
+ * choice; the card's default unit is never offered as if it were decided.
  */
 export function ContractRateUnitSelect({
   value,
@@ -20,16 +23,21 @@ export function ContractRateUnitSelect({
   disabled,
   id,
   size = 'md',
+  placeholder,
+  className,
   'aria-label': ariaLabel,
   'aria-describedby': ariaDescribedBy,
   'aria-required': ariaRequired,
   invalid,
 }: {
-  value: SaleRateUnit
+  /** null = no unit chosen yet (the placeholder shows). */
+  value: SaleRateUnit | null
   onValueChange: (unit: SaleRateUnit) => void
   disabled?: boolean
   id?: string
   size?: 'sm' | 'md'
+  placeholder?: string
+  className?: string
   'aria-label'?: string
   'aria-describedby'?: string
   'aria-required'?: boolean
@@ -40,7 +48,9 @@ export function ContractRateUnitSelect({
     <Select
       id={id}
       size={size}
-      value={value}
+      value={value ?? ''}
+      placeholder={placeholder}
+      className={className}
       disabled={disabled}
       invalid={invalid}
       aria-label={ariaLabel}
