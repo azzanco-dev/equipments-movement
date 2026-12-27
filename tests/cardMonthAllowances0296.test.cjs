@@ -108,7 +108,11 @@ const plain = (value) => JSON.parse(JSON.stringify(value))
 
 test('0296 sorts last after 0295, LF only, forward only, ends with its guard and NOTIFY', () => {
   const files = fs.readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort()
-  assert.equal(files.at(-1), FILE)
+  // Only 0301 (a photo slot of a unit, no card code) sorts after it.
+  assert.deepEqual(files.slice(files.indexOf(FILE) + 1), [
+    // 0301: a ninth named photo slot on a unit («صورة الهيكل (الشاصي)»).
+    '20261227120000_0301_equipment_photo_chassis_frame.sql',
+  ])
   assert.equal(
     files.at(-2),
     '20261224160000_0295_sales_invoice_default_typed_total.sql',

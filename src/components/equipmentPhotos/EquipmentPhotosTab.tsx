@@ -51,8 +51,8 @@ type Pick = { mode: 'add'; kind: EquipmentPhotoKind } | { mode: 'replace'; photo
 
 /**
  * «الصور» of the unit page (0219; named slots since 0272, drawn in Figma and
- * approved 2026-12-21): «الصور الاساسية» — eight named slots, one photo each,
- * none required, «N من 8» — then «صور اخرى» («N صور»; at most 5, enforced but
+ * approved 2026-12-21): «الصور الاساسية» — the named slots (nine since 0301), one photo each,
+ * none required, «N من 9» — then «صور اخرى» («N صور»; at most 5, enforced but
  * not written, owner 2026-11-29; «رفع صور» and the dashed «اضف صورة»). An empty slot opens the picker for itself and shows the
  * upload inside it; a filled slot replaces through a confirmation (the old
  * photo goes only after the new one is in). A photo of «صور اخرى» is named

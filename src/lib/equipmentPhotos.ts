@@ -3,7 +3,7 @@ import type { TranslationKey } from '@/i18n/translations'
 /**
  * Equipment photos («صور المعدات», migration 0219, owner 2026-11-29): shown
  * and uploaded on the unit's page only. Since 0272 (owner 2026-12-21) a unit
- * has eight named slots, one photo each and none required, beside at most
+ * has named slots (nine since 0301), one photo each and none required, beside at most
  * five unnamed photos («صور اخرى»); the front photo is the main one. Pure
  * rules and labels; the reads and writes are in `equipmentPhotosData.ts`.
  */
@@ -22,9 +22,12 @@ export const EQUIPMENT_PHOTO_ACCEPT = EQUIPMENT_PHOTO_MIMES.join(',')
 export const EQUIPMENT_PHOTO_SELECT =
   'id,equipment_id,storage_path,file_name,mime_type,size_bytes,is_cover,photo_kind,uploaded_by,created_at'
 
-/** The eight named slots in the owner's order (0272): «صورة من جهة اليمين,
+/** The named slots in the owner's order (0272): «صورة من جهة اليمين,
  *  واليسار وامام وخلف, وصورة اللوحة المعدنية (بليته), وصورة لرقم الهيكل,
- *  وصورة للطبلون, وصورة لعداد ساعات التشغيل». */
+ *  وصورة للطبلون, وصورة لعداد ساعات التشغيل». Owner 2026-12-27: `plate` is
+ *  shown as «بليتة المعدة», `chassis` as «بليتة الغمارة» (the stored values
+ *  keep their names), and a ninth slot `chassis_frame`, «صورة الهيكل
+ *  (الشاصي)», follows them (migration 0301). */
 export const EQUIPMENT_PHOTO_KINDS = [
   'right',
   'left',
@@ -32,6 +35,7 @@ export const EQUIPMENT_PHOTO_KINDS = [
   'back',
   'plate',
   'chassis',
+  'chassis_frame',
   'dashboard',
   'hour_meter',
 ] as const
@@ -46,6 +50,7 @@ export const EQUIPMENT_PHOTO_KIND_LABEL: Readonly<Record<EquipmentPhotoKind, Tra
   back: 'eqPhotoKindBack',
   plate: 'eqPhotoKindPlate',
   chassis: 'eqPhotoKindChassis',
+  chassis_frame: 'eqPhotoKindChassisFrame',
   dashboard: 'eqPhotoKindDashboard',
   hour_meter: 'eqPhotoKindHourMeter',
 }

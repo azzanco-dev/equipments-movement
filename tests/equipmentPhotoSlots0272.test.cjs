@@ -21,6 +21,8 @@ const fn = (name) => {
   return CODE.slice(at, CODE.indexOf('$$;', CODE.indexOf('AS $$', at)) + 3)
 }
 const KINDS = ['right', 'left', 'front', 'back', 'plate', 'chassis', 'dashboard', 'hour_meter']
+// 0301 (owner 2026-12-27): a ninth slot after the two plates.
+const LIB_KINDS = ['right', 'left', 'front', 'back', 'plate', 'chassis', 'chassis_frame', 'dashboard', 'hour_meter']
 
 test('0272 sorts right after 0271', () => {
   const files = fs.readdirSync(path.join(ROOT, 'supabase/migrations')).sort()
@@ -110,8 +112,8 @@ function loadLib() {
 }
 const lib = loadLib()
 
-test('the library: the eight kinds in his order, 5 unnamed, 10 MB', () => {
-  assert.deepEqual([...lib.EQUIPMENT_PHOTO_KINDS], KINDS)
+test('the library: the nine kinds in his order, 5 unnamed, 10 MB', () => {
+  assert.deepEqual([...lib.EQUIPMENT_PHOTO_KINDS], LIB_KINDS)
   assert.equal(lib.EQUIPMENT_FRONT_KIND, 'front')
   assert.equal(lib.EQUIPMENT_PHOTO_LIMIT, 5)
   assert.equal(lib.EQUIPMENT_PHOTO_MAX_BYTES, 10 * 1024 * 1024)
@@ -132,7 +134,7 @@ test('splitting: one photo a slot, the rest under «صور اخرى»', () => {
   ])
   assert.equal(slots.front.id, 'b')
   assert.equal(slots.right, null)
-  assert.deepEqual(Object.keys(slots), KINDS)
+  assert.deepEqual(Object.keys(slots), LIB_KINDS)
   // the cover first, then the newest; an unknown kind is kept with the others
   assert.deepEqual(JSON.parse(JSON.stringify(others.map((x) => x.id))), ['a', 'd', 'c'])
 })
@@ -159,10 +161,10 @@ test('the data layer: replace swaps rows before the old file goes; a slot upload
   assert.match(data, /rpc\('set_equipment_photo_kind', \{\s+p_photo_id: photoId,\s+p_kind: kind,/)
 })
 
-test('the translations of the slots: his eight names, no alif with hamza or madda', () => {
+test('the translations of the slots: his nine names, no alif with hamza or madda', () => {
   const tr = read('src/i18n/translations.ts')
   const ar = tr.slice(tr.indexOf('// named photo slots (0272'), tr.indexOf('// equipment-photos — end'))
-  for (const name of ['من اليمين', 'من اليسار', 'من الامام', 'من الخلف', 'اللوحة المعدنية (بليته)', 'رقم الهيكل', 'الطبلون', 'عداد ساعات التشغيل'])
+  for (const name of ['من اليمين', 'من اليسار', 'من الامام', 'من الخلف', 'بليتة المعدة', 'بليتة الغمارة', 'صورة الهيكل (الشاصي)', 'الطبلون', 'عداد ساعات التشغيل'])
     assert.ok(ar.includes(`'${name}'`), name)
   for (const line of ar.split('\n')) assert.doesNotMatch(line, /[أإآ]|يرجى|بنجاح/, line)
   assert.ok(tr.includes("eqPhotoSizeLimit: 'الحد 10 ميقا للصورة'"))
@@ -170,11 +172,12 @@ test('the translations of the slots: his eight names, no alif with hamza or madd
 })
 
 // ------------------------------------------------------------------ screen
-test('the tab: the slots in order with «N من 8», «صور اخرى» with the upload, no maximum written', () => {
+test('the tab: the slots in order with «N من 9», «صور اخرى» with the upload, no maximum written', () => {
   const tab = read('src/components/equipmentPhotos/EquipmentPhotosTab.tsx')
   assert.match(tab, /splitEquipmentPhotos\(photos\)/)
   assert.match(tab, /EQUIPMENT_PHOTO_KINDS\.map\(\(kind\) => \{/)
   assert.match(tab, /t\('eqPhotoSlotsCount'\)\.replace\('\{count\}', String\(filled\)\)/)
+  assert.ok(read('src/i18n/translations.ts').includes("eqPhotoSlotsCount: '{count} من 9',"))
   assert.match(tab, /t\('eqPhotoCount'\)\.replace\('\{count\}', String\(others\.length\)\)/)
   assert.match(tab, /const left = photosLeft\(others\.length\)/)
   assert.doesNotMatch(tab, /من 5|eqPhotoOthersCount/)

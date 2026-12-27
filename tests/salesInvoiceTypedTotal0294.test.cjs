@@ -71,6 +71,8 @@ test('0294 sorts after 0293, LF only, forward only, ends with NOTIFY', () => {
   assert.deepEqual(files.slice(files.indexOf(FILE) + 1), [
     '20261224160000_0295_sales_invoice_default_typed_total.sql',
     '20261226100000_0296_card_month_allowances.sql',
+    // 0301: a ninth named photo slot on a unit («صورة الهيكل (الشاصي)»).
+    '20261227120000_0301_equipment_photo_chassis_frame.sql',
   ])
   assert.ok(!RAW.includes('\r'))
   assert.match(SQL.trimEnd(), /NOTIFY pgrst, 'reload schema';$/)
