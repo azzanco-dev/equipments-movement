@@ -41,6 +41,9 @@ const LIST_SELECT =
 // 0289: the status «نشط» / «غير نشط» (read only; the form never sends it).
 const STATUS_LIST_SELECT = `${LIST_SELECT},${COMPANY_STATUS_COLUMN}`
 const NO_FILTERS: typeof companiesListConfig.filterFields = []
+// «الحالة» is a select beside the search, not inside the filter dialog
+// (owner 2026-12-27).
+const INLINE_FILTERS = [COMPANY_STATUS_COLUMN] as const
 
 /** Orchestrator for the companies list; same shape as the equipment and
  *  drivers screens. */
@@ -239,6 +242,7 @@ export function CompaniesListScreen() {
         filterFields={filterFields}
         filters={list.filters}
         onFilters={list.setFilters}
+        inlineFilters={INLINE_FILTERS}
       />
 
       <CompaniesTable

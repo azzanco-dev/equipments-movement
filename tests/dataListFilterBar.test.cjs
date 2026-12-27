@@ -341,10 +341,45 @@ test('the toolbar opens the filter dialog only when there are fields', () => {
     false,
   )
   assert.doesNotMatch(source, /createPortal/)
-  assert.match(source, /hasFilters = !!filterFields\?\.length && !!onFilters/)
+  // The button follows the fields that stay in the dialog (see the next test).
+  assert.match(source, /hasFilters = !!dialogFields\.length && !!onFilters/)
   assert.match(source, /<FilterDialog\b/)
   assert.match(source, /t\('filters'\)/)
-  assert.match(source, /countActiveFilters\(filters\)/)
+  assert.match(source, /countActiveFilters\(dialogFilters\)/)
+})
+
+// Owner 2026-12-27, «الحالة في الشركات تكون في select برا مو داخل dialog»,
+// then «وفي تاب العملاء برضه».
+test('an inline filter is a select in the toolbar row and leaves the dialog', () => {
+  const source = read('src/components/data-list/DataListToolbar.tsx')
+  assert.match(source, /inlineFilters\?: readonly string\[\]/)
+  // Only a field with fixed options, and only with a writer.
+  assert.match(
+    source,
+    /const inlineFields = onFilters\s*\? \(filterFields \?\? \[\]\)\.filter\(\s*\(field\) => inlineFilters\?\.includes\(field\.key\) && !!field\.options\?\.length,\s*\)\s*: \[\]/,
+  )
+  // The dialog gets the other fields and their filters only ...
+  assert.match(source, /const dialogFields = \(filterFields \?\? \[\]\)\.filter\(\s*\(field\) => !inlineKeys\.has\(field\.key\),\s*\)/)
+  assert.match(source, /fields=\{dialogFields\}\s*filters=\{dialogFilters\}/)
+  // ... and its «تم» (and «مسح الكل») keeps the row's selects.
+  assert.match(
+    source,
+    /onChange=\{\(next\) =>\s*onFilters\(\[\s*\.\.\.filters\.filter\(\(filter\) => inlineKeys\.has\(filter\.field\)\),\s*\.\.\.next,\s*\]\)\s*\}/,
+  )
+  // The select: «<label>: الكل» removes the filter, a value writes `eq`
+  // through the same filters (URL state, server-side read).
+  assert.match(source, /<Select\s+key=\{field\.key\}/)
+  assert.match(source, /label: `\$\{listLabel\(field\.label\)\}: \$\{t\('all'\)\}`/)
+  assert.match(source, /value === INLINE_ALL\s*\? rest\s*:/)
+  assert.match(source, /operator: 'eq',\s*value,/)
+  assert.match(source, /label: optionLabel\(option\)/)
+  // The two screens that use it.
+  const companies = read('src/screens/companies/CompaniesListScreen.tsx')
+  assert.match(companies, /const INLINE_FILTERS = \[COMPANY_STATUS_COLUMN\] as const/)
+  assert.match(companies, /inlineFilters=\{INLINE_FILTERS\}/)
+  const clients = read('src/components/receivables/ReceivablesClientsTab.tsx')
+  assert.match(clients, /const INLINE_FILTERS = \[STATUS_FILTER\] as const/)
+  assert.match(clients, /inlineFilters=\{INLINE_FILTERS\}/)
 })
 
 test('the filter dialog has a title, a description and footer actions', () => {

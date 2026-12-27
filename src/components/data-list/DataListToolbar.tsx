@@ -3,10 +3,14 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { countActiveFilters, type FilterBarAsyncField } from './FilterBar'
 import { FilterDialog } from './FilterDialog'
 import { SortMenu } from './SortMenu'
-import { useListLabel } from './labels'
+import { useListLabel, useOptionLabel } from './labels'
 import { type DataListConfig, type FilterField, type ListFilter } from './types'
 import { useI18n } from '@/i18n/I18nContext'
-import { Button, IconButton, SearchInput } from '@/components/ui'
+import { Button, IconButton, SearchInput, Select } from '@/components/ui'
+import { createClientId } from '@/lib/clientId'
+
+/** The value of an inline filter's «الكل» choice (Radix reserves ''). */
+const INLINE_ALL = 'all'
 
 /**
  * Search, filters, sort and actions row of the shared list system.
@@ -15,6 +19,10 @@ import { Button, IconButton, SearchInput } from '@/components/ui'
  * 2026-09-29): it opens `FilterDialog`, whose body is `FilterBar` (one small
  * select-style control per allowlisted field, not the old field / operator /
  * value builder). Lists no longer render `FilterBar` inline.
+ *
+ * One exception (owner 2026-12-27, «الحالة في الشركات تكون في select برا مو
+ * داخل dialog»): a field named in `inlineFilters` is a select in this row,
+ * beside the search, and leaves the dialog.
  */
 interface ToolbarProps {
   config: DataListConfig
@@ -69,6 +77,15 @@ interface ToolbarProps {
   onFilters?: (filters: ListFilter[]) => void
   /** Relational filter searches by field key; see `filterFields`. */
   asyncFields?: Record<string, FilterBarAsyncField>
+  /**
+   * Keys of `filterFields` shown as a select in the toolbar's row, beside
+   * the search, instead of inside the dialog. Only for a single-value field
+   * with fixed options (`eq`); its first choice, «<label>: الكل», removes
+   * the filter. The same `filters` / `onFilters` carry it (so the URL and
+   * the server-side read do not change); the «الفلاتر» button counts and
+   * opens the remaining fields only, and hides when none remain.
+   */
+  inlineFilters?: readonly string[]
 }
 
 export function DataListToolbar({
@@ -88,13 +105,45 @@ export function DataListToolbar({
   filters = [],
   onFilters,
   asyncFields,
+  inlineFilters,
 }: ToolbarProps) {
   const { t } = useI18n()
   const listLabel = useListLabel()
+  const optionLabel = useOptionLabel()
   const [open, setOpen] = useState<'actions' | null>(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
-  const hasFilters = !!filterFields?.length && !!onFilters
-  const activeFilters = countActiveFilters(filters)
+  // The fields shown as a select in the row; the rest stay in the dialog.
+  const inlineFields = onFilters
+    ? (filterFields ?? []).filter(
+        (field) => inlineFilters?.includes(field.key) && !!field.options?.length,
+      )
+    : []
+  const inlineKeys = new Set(inlineFields.map((field) => field.key))
+  const dialogFields = (filterFields ?? []).filter(
+    (field) => !inlineKeys.has(field.key),
+  )
+  const dialogFilters = inlineKeys.size
+    ? filters.filter((filter) => !inlineKeys.has(filter.field))
+    : filters
+  const hasFilters = !!dialogFields.length && !!onFilters
+  const activeFilters = countActiveFilters(dialogFilters)
+  const setInlineFilter = (field: FilterField, value: string) => {
+    const rest = filters.filter((filter) => filter.field !== field.key)
+    const existing = filters.find((filter) => filter.field === field.key)
+    onFilters?.(
+      value === INLINE_ALL
+        ? rest
+        : [
+            ...rest,
+            {
+              id: existing?.id ?? createClientId(),
+              field: field.key,
+              operator: 'eq',
+              value,
+            },
+          ],
+    )
+  }
   useEffect(() => {
     const close = (event: MouseEvent) => {
       const target = event.target as Element
@@ -126,6 +175,29 @@ export function DataListToolbar({
           placeholder={listLabel(config.searchPlaceholder)}
           aria-label={listLabel(config.searchPlaceholder)}
         />
+        {inlineFields.map((field) => (
+          <Select
+            key={field.key}
+            className="w-36"
+            size={controlSize}
+            aria-label={listLabel(field.label)}
+            value={
+              filters.find((filter) => filter.field === field.key && filter.value)
+                ?.value ?? INLINE_ALL
+            }
+            onValueChange={(value) => setInlineFilter(field, value)}
+            options={[
+              {
+                value: INLINE_ALL,
+                label: `${listLabel(field.label)}: ${t('all')}`,
+              },
+              ...(field.options ?? []).map((option) => ({
+                value: option.value,
+                label: optionLabel(option),
+              })),
+            ]}
+          />
+        ))}
         <div className="flex items-center gap-2 sm:ms-auto">
           {hasFilters && (
             <Button
@@ -196,9 +268,15 @@ export function DataListToolbar({
         <FilterDialog
           open={filtersOpen}
           onOpenChange={setFiltersOpen}
-          fields={filterFields ?? []}
-          filters={filters}
-          onChange={onFilters}
+          fields={dialogFields}
+          filters={dialogFilters}
+          // the dialog gives its own fields back; the row's selects are kept
+          onChange={(next) =>
+            onFilters([
+              ...filters.filter((filter) => inlineKeys.has(filter.field)),
+              ...next,
+            ])
+          }
           asyncFields={asyncFields}
         />
       )}

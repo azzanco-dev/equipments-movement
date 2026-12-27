@@ -55,6 +55,9 @@ const ALLOWED_WITH_STATUS = new Set(FILTERS_WITH_STATUS.map((field) => field.key
 const ALLOWED_WITHOUT_STATUS = new Set(
   FILTERS_WITHOUT_STATUS.map((field) => field.key),
 )
+// «الحالة» is a select beside the search, not inside the filter dialog
+// (owner 2026-12-27, «وفي تاب العملاء برضه»); «العميل» stays in the dialog.
+const INLINE_FILTERS = [STATUS_FILTER] as const
 
 /** «اخر سداد» (owner 2026-12-26): the days since the last payment in words
  *  («قبل 12 يوم», «ما سدد»). The shared badge since 2026-12-27 («ماينفع
@@ -463,6 +466,7 @@ export function ReceivablesClientsTab({
         filterFields={statusReady ? FILTERS_WITH_STATUS : FILTERS_WITHOUT_STATUS}
         onFilters={list.setFilters}
         asyncFields={{ company_id: relations.company_id }}
+        inlineFilters={INLINE_FILTERS}
       />
 
       {loadError ? (
