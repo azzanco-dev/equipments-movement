@@ -259,7 +259,12 @@ test('the list configs name only columns of the 0277 views', () => {
       ...searchBlock.matchAll(/'(\w+)'/g),
     ].map((m) => m[1])
     assert.ok(fields.length >= 4, config)
-    const body = viewBody(view)
+    // 0299 appends the client's status to receivable_client_list.
+    const body =
+      view === 'receivable_client_list'
+        ? viewBody(view) +
+          read('supabase', 'migrations', '20261226130000_0299_receivable_client_status.sql')
+        : viewBody(view)
     for (const field of fields)
       assert.match(body, new RegExp(`\\b${field}\\b`), `${view}.${field}`)
   }
@@ -492,8 +497,10 @@ test('the statement: the 0277 rows, «رصيد اول الفترة», the totals
     closing: 1199.5,
   })
   assert.equal(lib.statementRowLabel(rows[0], t), 'rcvStatementOpening')
-  assert.equal(lib.statementRowLabel(rows[1], t), 'rcvStatementRowListed')
-  assert.equal(lib.statementRowLabel(rows[2], t), 'rcvStatementRowBalance')
+  // Owner 2026-12-27: every invoice row reads «فاتورة مبيعات»
+  // (tests/receivableStatementPrint.test.cjs).
+  assert.equal(lib.statementRowLabel(rows[1], t), 'rcvStatementRowSales')
+  assert.equal(lib.statementRowLabel(rows[2], t), 'rcvStatementRowSales')
   assert.equal(lib.statementRowLabel(rows[3], t), 'rcvStatementRowPayment')
   assert.equal(lib.statementReference(rows[3], t), 'rcvFromBalanceChoice')
   assert.equal(lib.statementReference(rows[4], t), 'SI-9')
@@ -583,7 +590,8 @@ test('«نظرة عامة»: the month columns, the links, the oldest cards, the
   assert.match(oldestRead, /\.from\('receivable_client_list'\)\s*\.select\(CLIENT_SELECT\)\s*\.gt\('open_items', 0\)\s*\.order\('oldest_open_age', \{ ascending: false, nullsFirst: false \}\)/)
   assert.match(oldestRead, /\.limit\(limit\)/)
   assert.match(data, /\.gt\('remaining', 0\)[\s\S]*?\.limit\(OVERVIEW_CLIENTS_LIMIT\)/)
-  assert.match(data, /\.order\(query\.sort, \{ ascending, nullsFirst: false \}\)\s*\.order\('company_id'/)
+  // Since 2026-12-26 «اخر سداد» sorts by days: the date order turns round.
+  assert.match(data, /\.order\(query\.sort, \{ ascending: dateAscending, nullsFirst: false \}\)\s*\.order\('company_id'/)
 
   // The tab: each part with its own error state; six cards; no Recharts;
   // the installments' ring and tile shared, not copied.

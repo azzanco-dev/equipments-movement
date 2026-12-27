@@ -1461,9 +1461,15 @@ function timelineItems(
 ): TimelineItem[] {
   const fromEvents = events.map((event): TimelineItem => {
     const payload = event.payload ?? {}
+    // 0302: a payment over several lines logs on each its own share
+    // (line_amount) beside the whole amount.
+    const part = event.event_type.startsWith('payment') && payload.line_amount != null
     const label = t(EVENT_LABEL[event.event_type])
       .replace('{number}', payloadText(payload.number))
-      .replace('{amount}', payloadAmount(payload.amount))
+      .replace('{amount}', payloadAmount(part ? payload.line_amount : payload.amount))
+    const whole = part
+      ? t('rcvPartOfPayment').replace('{amount}', payloadAmount(payload.amount))
+      : null
     let detail: string | null = null
     if (event.event_type.startsWith('invoice'))
       detail = payloadAmount(payload.total)
@@ -1475,20 +1481,28 @@ function timelineItems(
         : ''
       const method = payloadText(payload.method) as keyof typeof RECEIVABLE_METHOD_LABEL
       detail = [
+        whole,
         numbers ? t('rcvOnInvoices').replace('{numbers}', numbers) : null,
         RECEIVABLE_METHOD_LABEL[method] ? t(RECEIVABLE_METHOD_LABEL[method]) : null,
       ]
         .filter(Boolean)
         .join(' · ')
     } else if (event.event_type === 'payment_voided')
-      detail = payloadText(payload.reason) || null
-    // 0284: an edit keeps the amount before.
-    else if (event.event_type === 'payment_updated')
+      detail = [whole, payloadText(payload.reason) || null].filter(Boolean).join(' · ') || null
+    // 0284: an edit keeps the amount before (0302: this line's share).
+    else if (event.event_type === 'payment_updated') {
+      const now = part ? payload.line_amount : payload.amount
+      const before = part ? payload.old_line_amount : payload.old_amount
       detail =
-        amountOf(payload.old_amount as number | string | null) !==
-        amountOf(payload.amount as number | string | null)
-          ? t('rcvWasAmount').replace('{amount}', payloadAmount(payload.old_amount))
-          : null
+        [
+          whole,
+          amountOf(before as number | string | null) !== amountOf(now as number | string | null)
+            ? t('rcvWasAmount').replace('{amount}', payloadAmount(before))
+            : null,
+        ]
+          .filter(Boolean)
+          .join(' · ') || null
+    }
     else if (event.event_type.startsWith('balance'))
       detail = payloadAmount(payload.amount)
     // 0290: the invoice it is on, and its reason.

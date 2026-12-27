@@ -1,5 +1,5 @@
-import { forwardRef, useId, useMemo, useState, type ReactNode } from 'react'
-import { Check, ChevronDown, X } from 'lucide-react'
+import { forwardRef, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Check, ChevronDown, Search, X } from 'lucide-react'
 import { useI18n } from '@/i18n/I18nContext'
 import { Checkbox } from './Checkbox'
 import { cn } from './cn'
@@ -17,6 +17,9 @@ export interface MultiSelectOption {
   /** Secondary line under the label inside the panel only. */
   description?: ReactNode
   disabled?: boolean
+  /** More words the panel's search matches (`searchable`), beside the label
+   *  and a description that is plain text. */
+  searchText?: string
 }
 
 export interface MultiSelectProps {
@@ -74,6 +77,15 @@ export interface MultiSelectProps {
    * changes without it.
    */
   applyOnDone?: boolean
+  /**
+   * A search box at the top of the open panel that narrows the options the
+   * caller already holds, by their label, a plain-text description and
+   * `searchText` (owner 2026-12-27, the invoices of «تسجيل سداد»: «الفواتير
+   * خلي فيها بحث»). The ticks of hidden options stay. For a list read from
+   * the server use `AsyncMultiSelect`. Opt-in; nothing else changes without
+   * it.
+   */
+  searchable?: boolean
   'aria-label'?: string
   'aria-describedby'?: string
 }
@@ -121,6 +133,7 @@ export const MultiSelect = forwardRef<HTMLButtonElement, MultiSelectProps>(
       heading,
       rowToggle = false,
       applyOnDone = false,
+      searchable = false,
       ...aria
     },
     ref,
@@ -130,6 +143,23 @@ export const MultiSelect = forwardRef<HTMLButtonElement, MultiSelectProps>(
     const [open, setOpen] = useState(false)
     // `applyOnDone`: the ticks of the open panel, not yet given to the caller.
     const [draft, setDraft] = useState<string[] | null>(null)
+    // `searchable`: the words typed in the panel's search box.
+    const [query, setQuery] = useState('')
+    const searchRef = useRef<HTMLInputElement>(null)
+    const visible = useMemo(() => {
+      const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+      if (!searchable || words.length === 0) return options
+      return options.filter((option) => {
+        const text = [
+          option.label,
+          typeof option.description === 'string' ? option.description : '',
+          option.searchText ?? '',
+        ]
+          .join(' ')
+          .toLowerCase()
+        return words.every((word) => text.includes(word))
+      })
+    }, [options, query, searchable])
 
     // Only values the caller actually offers may reach the trigger or the
     // callback, so a stale value (an option removed while it was selected)
@@ -184,6 +214,7 @@ export const MultiSelect = forwardRef<HTMLButtonElement, MultiSelectProps>(
             // a fresh draft on every opening; any closing drops it («تم»
             // has already given it to the caller by then)
             setDraft(next && applyOnDone ? selected : null)
+            setQuery('')
           }}
         >
           <PopoverTrigger asChild>
@@ -212,6 +243,14 @@ export const MultiSelect = forwardRef<HTMLButtonElement, MultiSelectProps>(
             </button>
           </PopoverTrigger>
           <PopoverContent
+            onOpenAutoFocus={
+              searchable
+                ? (event) => {
+                    event.preventDefault()
+                    searchRef.current?.focus({ preventScroll: true })
+                  }
+                : undefined
+            }
             className={cn(
               'flex max-h-[min(var(--radix-popover-content-available-height),22rem)] w-[min(20rem,90vw)] flex-col p-0',
               contentClassName,
@@ -222,8 +261,30 @@ export const MultiSelect = forwardRef<HTMLButtonElement, MultiSelectProps>(
                 {heading}
               </div>
             )}
+            {searchable && (
+              <div className="relative shrink-0 border-b">
+                <Search
+                  size={14}
+                  aria-hidden="true"
+                  className="absolute start-3 top-1/2 -translate-y-1/2 text-muted"
+                />
+                <input
+                  ref={searchRef}
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder={t('searchInList')}
+                  aria-label={t('searchInList')}
+                  className="w-full bg-transparent py-2 pe-3 ps-9 text-base outline-none md:text-sm"
+                />
+              </div>
+            )}
             <ul className="min-h-0 flex-1 overflow-y-auto p-1">
-              {options.map((option) => {
+              {visible.length === 0 && (
+                <li className="px-3 py-5 text-center text-sm text-muted">
+                  {t('noResults')}
+                </li>
+              )}
+              {visible.map((option) => {
                 const checked = shownSet.has(option.value)
                 const optionId = `${listId}-${option.value}`
                 return (

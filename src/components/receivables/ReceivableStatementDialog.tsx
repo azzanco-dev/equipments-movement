@@ -20,7 +20,9 @@ import { ReceivableStatementSheet } from './ReceivableStatementSheet'
 /**
  * «كشف حساب» of the company page (`receivables.view`): the period (both
  * dates may stay empty: the whole account; a start date brings «رصيد اول
- * الفترة»), then the ledger is read and the sheet prints. Two levels (owner
+ * الفترة»), then the ledger is read and the sheet prints. «من تاريخ» starts
+ * on the first day of the current Saudi year (owner 2026-12-27, «خلي من
+ * تاريخ افتراضي على بداية السنة»); the user may change or clear it. Two levels (owner
  * 2026-12-24, «كشف الحساب خليه متاح للشركة والمشروع»): one project
  * (`receivable_statement`; a «بدون مشروع» line has its own, like a project)
  * or, with `wholeCompany`, every line of the company in one ledger with a
@@ -49,7 +51,7 @@ export function ReceivableStatementDialog({
   wholeCompany?: { projectName: (projectId: string | null) => string }
 }) {
   const { t } = useI18n()
-  const [from, setFrom] = useState('')
+  const [from, setFrom] = useState(() => `${saudiDateKey().slice(0, 4)}-01-01`)
   const [to, setTo] = useState('')
   const [message, setMessage] = useState<TranslationKey | null>(null)
   const [loading, setLoading] = useState(false)

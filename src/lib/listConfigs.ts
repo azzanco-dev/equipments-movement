@@ -1820,12 +1820,28 @@ export const receivableClientsListConfig: DataListConfig = {
       options: [],
       multiple: true,
     },
+    // «الحالة» (owner 2026-12-26, «فلتر باسم العميل, والحالة»): 0289's
+    // stored status, in the view since 0299, server-side over `eq`; "All"
+    // removes it. The tab hides it until 0299 is applied.
+    {
+      key: 'has_units_inside',
+      label: 'companyStatus',
+      type: 'boolean',
+      operators: ['eq'],
+      options: [
+        { value: 'true', label: 'نشط', labelI18n: 'companyStatusActive' },
+        { value: 'false', label: 'غير نشط', labelI18n: 'companyStatusInactive' },
+      ],
+    },
   ],
   sortableFields: [
     { key: 'remaining', label: 'rcvRemaining' },
     { key: 'overdue', label: 'rcvOverdue' },
     { key: 'total', label: 'rcvTotal' },
     { key: 'paid', label: 'rcvPaid' },
+    // «اخر سداد»: by days (the data layer turns the date order round);
+    // never paid last either way.
+    { key: 'last_paid_on', label: 'rcvLastPaidColumn' },
     { key: 'company_name_ar', label: 'rcvClient' },
     // «عرض الكل» of the oldest accounts on «نظرة عامة».
     { key: 'oldest_open_age', label: 'rcvOldestOpen' },

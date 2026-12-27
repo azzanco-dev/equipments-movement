@@ -4,6 +4,7 @@ import { Price } from '@/components/purchasing/Price'
 import { translations, type TranslationKey } from '@/i18n/translations'
 import { COMPANY_PROFILE } from '@/lib/companyProfile'
 import { formatDate } from '@/lib/dateFormat'
+import { formatSupplierPoPrice } from '@/lib/purchasing'
 import { printIssuedAtLabel, quotationPageCss } from '@/lib/quotationPrint'
 import {
   amountOf,
@@ -13,10 +14,10 @@ import {
   statementReference,
   statementRowLabel,
   statementTotals,
+  statementWorkMonth,
   type ReceivableAgeBand,
   type ReceivableStatementRow,
 } from '@/lib/receivables'
-import { invoiceMonthsRange } from '@/lib/salesInvoices'
 import { saudiDateKey } from '@/lib/saudiTime'
 
 /** If the browser never reports the dialog closed, the sheet leaves anyway. */
@@ -41,19 +42,31 @@ function Fact({ label, children }: { label: ReactNode; children: ReactNode }) {
   )
 }
 
-/** An amount with the riyal sign at its left; a zero shows as a dash. */
+/**
+ * An amount; a zero shows as a dash. The riyal sign only with `sign` (owner
+ * 2026-12-27, «رمز الريال شيله, خليه فقط في الرصيد الاجمالي المستحق تحت»:
+ * the final «الرصيد المستحق» alone).
+ */
 function Amount({
   value,
   dashZero = false,
+  sign = false,
 }: {
   value: number | string | null
   dashZero?: boolean
+  sign?: boolean
 }) {
   if (dashZero && amountOf(value) === 0)
     return <span className="text-muted">—</span>
   return (
     <span dir="rtl" className="inline-block whitespace-nowrap">
-      <Price value={value} />
+      {sign ? (
+        <Price value={value} />
+      ) : (
+        <bdi dir="ltr" className="tabular-nums">
+          {formatSupplierPoPrice(value)}
+        </bdi>
+      )}
     </span>
   )
 }
@@ -82,7 +95,12 @@ export interface ReceivableStatementSheetProps {
  * what is open and «الرصيد المستحق», and the electronic-issue line. It
  * prints the way that sheet does: portaled to `document.body` only while
  * printing, hidden on screen and the only thing printed (`src/index.css`,
- * «receivable statement sheet»), unmounted on `afterprint`.
+ * «receivable statement sheet»), unmounted on `afterprint`. Owner 2026-12-27:
+ * smaller text (body 10, facts and ledger 9.5, the ages 9.5 / 10.5, the due
+ * box 9.5 / 17, the footer 8.5; the title stays), «البيان» from
+ * `statementRowLabel`, «شهر الاعمال» as the month's short English name
+ * («OCT 2026»), the final box titled «اجمالي الرصيد» (it read «الرصيد
+ * المستحق»), and the riyal sign on that final amount only.
  */
 export function ReceivableStatementSheet({
   client,
@@ -148,7 +166,7 @@ export function ReceivableStatementSheet({
       aria-hidden="true"
     >
       <style>{quotationPageCss(issuedAt, 'ar')}</style>
-      <div className="mx-auto max-w-[210mm] px-[10mm] pb-[2mm] pt-[10mm] text-[11.5px] leading-[16px] [-webkit-box-decoration-break:clone] [box-decoration-break:clone]">
+      <div className="mx-auto max-w-[210mm] px-[10mm] pb-[2mm] pt-[10mm] text-[10px] leading-[14px] [-webkit-box-decoration-break:clone] [box-decoration-break:clone]">
         {/* 1. The title and the logo. */}
         <header className="mb-[10px] flex items-start justify-between gap-4">
           <div className="flex flex-col items-start">
@@ -171,7 +189,7 @@ export function ReceivableStatementSheet({
         </header>
 
         {/* 2. The account on one line. */}
-        <dl className="m-0 mb-[10px] flex flex-wrap gap-x-6 gap-y-0.5 text-[10.5px] leading-[15px]">
+        <dl className="m-0 mb-[10px] flex flex-wrap gap-x-6 gap-y-0.5 text-[9.5px] leading-[13px]">
           <Fact label={ar('rcvClient')}>{client}</Fact>
           <Fact label={ar('rcvProject')}>{project}</Fact>
           <Fact label={ar('rcvStatementPeriod')}>
@@ -183,7 +201,7 @@ export function ReceivableStatementSheet({
         </dl>
 
         {/* 3. The ledger. */}
-        <table className={`${TABLE} text-[11px] leading-[14px]`}>
+        <table className={`${TABLE} text-[9.5px] leading-[12.5px]`}>
           {projectOf ? (
             <colgroup>
               <col style={{ width: '10%' }} />
@@ -249,16 +267,25 @@ export function ReceivableStatementSheet({
                   </td>
                   {projectOf && (
                     <td className={`${CELL} break-words`}>
-                      {opening ? '' : projectOf(row.project_id ?? null)}
+                      {opening
+                        ? ''
+                        : // 0302: one payment row over several projects.
+                          (row.payment_lines ?? 0) > 1
+                          ? ar('rcvSeveralProjects')
+                          : projectOf(row.project_id ?? null)}
                     </td>
                   )}
                   <td className={`${CELL} break-words`}>
                     <bdi dir="auto">{statementReference(row, ar) || '—'}</bdi>
                   </td>
                   <td className={`${CELL} break-words`}>
-                    {row.work_month_from
-                      ? invoiceMonthsRange(row.work_month_from, row.work_month_to, 'ar')
-                      : '—'}
+                    {row.work_month_from ? (
+                      <bdi dir="ltr">
+                        {statementWorkMonth(row.work_month_from, row.work_month_to)}
+                      </bdi>
+                    ) : (
+                      '—'
+                    )}
                   </td>
                   <td className={CELL}>
                     {opening ? '' : <Amount value={row.debit} dashZero />}
@@ -300,11 +327,11 @@ export function ReceivableStatementSheet({
           <dl className="m-0 flex min-w-0 gap-5 rounded-md border px-3 py-1.5">
             {RECEIVABLE_AGE_BANDS.map((band) => (
               <div key={band}>
-                <dt className="text-[10.5px] text-muted">
+                <dt className="text-[9.5px] text-muted">
                   {ar(RECEIVABLE_AGE_BAND_LABEL[band])}
                 </dt>
                 <dd
-                  className={`m-0 text-[12px] font-bold ${
+                  className={`m-0 text-[10.5px] font-bold ${
                     band !== '0_30' && bands[band] > 0 ? 'text-danger' : ''
                   }`}
                 >
@@ -316,17 +343,17 @@ export function ReceivableStatementSheet({
           <div
             className={`shrink-0 rounded-md border-[1.5px] border-[var(--brand-amber)] px-3 py-1.5 text-end ${AMBER_TINT}`}
           >
-            <p className="text-[10.5px] font-medium text-muted">
+            <p className="text-[9.5px] font-medium text-muted">
               {ar('rcvStatementDue')}
             </p>
-            <p className={`text-[19px] font-bold leading-[26px] ${BRAND}`}>
-              <Amount value={totals.closing} />
+            <p className={`text-[17px] font-bold leading-[24px] ${BRAND}`}>
+              <Amount value={totals.closing} sign />
             </p>
           </div>
         </div>
 
         {/* 5. The electronic-issue line closes the sheet. */}
-        <footer className="mt-[10px] break-inside-avoid border-t pt-1.5 text-[9.5px] leading-[13px] text-muted">
+        <footer className="mt-[10px] break-inside-avoid border-t pt-1.5 text-[8.5px] leading-[12px] text-muted">
           <p className="text-start">
             {ar('quotationPrintElectronic').replace(
               '{company}',

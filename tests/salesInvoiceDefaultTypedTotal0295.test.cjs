@@ -23,11 +23,15 @@ test('0295 sorts right after 0294, LF only', () => {
   const files = fs.readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort()
   assert.ok(FILE > M0294)
   assert.equal(files[files.indexOf(FILE) - 1], M0294)
-  // Only 0296 («اضافة بدل») sorts after it.
+  // Only 0296 («اضافة بدل») and 0297 («مصادقة حساب») sort after it.
   assert.deepEqual(files.slice(files.indexOf(FILE) + 1), [
     '20261226100000_0296_card_month_allowances.sql',
+    // 0299: the client's status in receivable_client_list (the «الحالة» filter).
+    '20261226130000_0299_receivable_client_status.sql',
     // 0301: a ninth named photo slot on a unit («صورة الهيكل (الشاصي)»).
     '20261227120000_0301_equipment_photo_chassis_frame.sql',
+    // 0302: a client payment over several projects (the shares decide the line).
+    '20261227130000_0302_receivable_client_payment.sql',
   ])
   assert.ok(!RAW.includes('\r'))
 })

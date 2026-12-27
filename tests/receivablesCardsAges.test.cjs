@@ -176,12 +176,12 @@ test('the company level: one card per company, the company page with its project
   // The card opens the company page, not a project.
   assert.match(card, /const href = receivableAccountPath\(client\.company_id\)/)
   assert.match(card, /ageWords\(client\.oldest_open_age, t\)/)
-  // «تسديد» of a card starts the payment on that company, its line picked
-  // in the dialog.
+  // «تسديد» of a card starts the payment on that company; since 0302 the
+  // dialog lists all his lines' open items (no line to pick).
   const screen = read('src', 'screens', 'receivables', 'ReceivablesScreen.tsx')
   assert.match(screen, /startClient=\{\s*payFor\s*\? \{ value: payFor\.company_id, label: clientName\(lang, payFor\) \}/)
   const dialog = read('src', 'components', 'receivables', 'ReceivablePaymentDialog.tsx')
-  assert.match(dialog, /else if \(startClient\) void loadAccounts\(startClient\.value\)/)
+  assert.match(dialog, /else if \(startClient\) void loadItems\(startClient\.value, null, null\)/)
 
   // The company page: the company card over the chosen project; the URL's
   // project, else the largest remaining; a write reads the company again.

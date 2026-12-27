@@ -145,7 +145,10 @@ test('(3) both levels on the page: the company header and the project box', () =
   assert.match(DIALOG, /project=\{wholeCompany \? translations\.ar\.rcvAllProjects : project\}/)
   assert.match(SHEET, /\.\.\.\(projectOf \? \(\['rcvProject'\] as const\) : \[\]\)/)
   assert.match(SHEET, /colSpan=\{projectOf \? 5 : 4\}/)
-  assert.match(SHEET, /\{opening \? '' : projectOf\(row\.project_id \?\? null\)\}/)
+  assert.match(
+    SHEET,
+    /\{opening\s*\? ''\s*: \/\/ 0302: one payment row over several projects\.\s*\(row\.payment_lines \?\? 0\) > 1\s*\? ar\('rcvSeveralProjects'\)\s*: projectOf\(row\.project_id \?\? null\)\}/,
+  )
 })
 
 test('the new copy: no hamza, both languages', () => {

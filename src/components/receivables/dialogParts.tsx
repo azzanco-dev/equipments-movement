@@ -201,12 +201,22 @@ export function AmountInput({
 }
 
 /** The dialog's own message (a refusal that belongs to no field). */
-export function DialogMessage({ message }: { message: TranslationKey | null }) {
+export function DialogMessage({
+  message,
+  values,
+}: {
+  message: TranslationKey | null
+  /** Placeholders of the message («{limit}» → its text). */
+  values?: Readonly<Record<string, string>>
+}) {
   const { t } = useI18n()
   if (!message) return null
+  let text = t(message)
+  for (const [name, value] of Object.entries(values ?? {}))
+    text = text.replace(`{${name}}`, value)
   return (
     <Notice tone="danger" size="compact">
-      {t(message)}
+      {text}
     </Notice>
   )
 }

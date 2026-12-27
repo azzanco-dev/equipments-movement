@@ -8,6 +8,7 @@ import { useListRequest } from '@/components/data-list/useListRequest'
 import { Price } from '@/components/purchasing/Price'
 import { ReceivableFigureCards } from '@/components/receivables/ReceivableFigureCards'
 import {
+  Badge,
   DataTable,
   EmptyState,
   ErrorState,
@@ -15,13 +16,17 @@ import {
   type DataTableColumn,
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
+import { companyStatusColumnMissing } from '@/lib/companyStatus'
 import { receivableClientsListConfig } from '@/lib/listConfigs'
 import {
   ageWords,
   amountOf,
   CLIENT_COUNT_KEYS,
   countWords,
+  daysSincePaid,
   INVOICE_COUNT_KEYS,
+  lastPaidTone,
+  lastPaidWords,
   PROJECT_COUNT_KEYS,
   RECEIVABLE_CLIENTS_PREFIX,
   receivableAccountPath,
@@ -34,13 +39,45 @@ import {
   fetchReceivableProjects,
   fetchReceivableTotalsCounts,
 } from '@/lib/receivablesData'
+import { saudiDateKey } from '@/lib/saudiTime'
 import { clientName, projectName } from './parts'
 import { CompanyStatusBadge, useCompanyStatuses } from './companyStatus'
 import { ReceivableAccountLink, openReceivableAccount } from './openingAccount'
 
-const ALLOWED_FILTERS = new Set(
-  receivableClientsListConfig.filterFields.map((field) => field.key),
+// «الحالة» needs 0299's column in the view: until then the tab reads
+// without it and offers the client filter alone.
+const STATUS_FILTER = 'has_units_inside'
+const FILTERS_WITH_STATUS = receivableClientsListConfig.filterFields
+const FILTERS_WITHOUT_STATUS = FILTERS_WITH_STATUS.filter(
+  (field) => field.key !== STATUS_FILTER,
 )
+const ALLOWED_WITH_STATUS = new Set(FILTERS_WITH_STATUS.map((field) => field.key))
+const ALLOWED_WITHOUT_STATUS = new Set(
+  FILTERS_WITHOUT_STATUS.map((field) => field.key),
+)
+
+/** «اخر سداد» (owner 2026-12-26): the days since the last payment in words
+ *  («قبل 12 يوم», «ما سدد»). The shared badge since 2026-12-27 («ماينفع
+ *  الدايرة خليها بادج», after a round pill and then a circle with the bare
+ *  number): the light fill of its tone, green / orange / red. A client who
+ *  never paid shows the table's muted dash, no badge («ماسدد خليها -», the
+ *  same day); the words stay its title (src/lib/receivables.ts). */
+function LastPaidMark({ lastPaidOn, today }: { lastPaidOn: string | null; today: string }) {
+  const { t } = useI18n()
+  const days = daysSincePaid(lastPaidOn, today)
+  if (days === null) {
+    return (
+      <span className="text-muted" title={lastPaidWords(days, t)}>
+        —
+      </span>
+    )
+  }
+  return (
+    <Badge tone={lastPaidTone(days)} size="sm">
+      {lastPaidWords(days, t)}
+    </Badge>
+  )
+}
 
 type Row =
   | { kind: 'client'; key: string; client: ReceivableClientRow; open: boolean }
@@ -62,7 +99,9 @@ interface Figures {
  * projects, sorted — the remaining largest first — and paged in the
  * database); the plus opens his project lines (and his «بدون مشروع» line)
  * in the same columns, each opening its client + project page; a totals row
- * closes the table with the figures of `receivables_board()`.
+ * closes the table with the figures of `receivables_board()`. Owner
+ * 2026-12-26: «اخر سداد» in days on the client and project rows, and the
+ * filters «العميل» and «الحالة» (the latter from 0299's column).
  */
 export function ReceivablesClientsTab({
   board,
@@ -88,6 +127,8 @@ export function ReceivablesClientsTab({
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(false)
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+  // False once a read found the view without 0299's status column.
+  const [statusReady, setStatusReady] = useState(true)
 
   const startListRequest = useListRequest()
   const fetchRows = useCallback(async () => {
@@ -101,13 +142,16 @@ export function ReceivablesClientsTab({
             search: list.search,
             searchFields: receivableClientsListConfig.searchFields,
             filters: list.filters,
-            allowedFilterFields: ALLOWED_FILTERS,
+            allowedFilterFields: statusReady
+              ? ALLOWED_WITH_STATUS
+              : ALLOWED_WITHOUT_STATUS,
             sort: list.sort,
             direction: list.direction,
             page: list.page,
             pageSize: list.pageSize,
           },
           signal,
+          statusReady,
         ),
         fetchReceivableTotalsCounts(signal),
       ])
@@ -120,8 +164,17 @@ export function ReceivablesClientsTab({
       setCount(page.count)
       setProjects(lines)
       setTotals(totalsCounts)
-    } catch {
+    } catch (error) {
       if (signal.aborted) return
+      if (
+        statusReady &&
+        companyStatusColumnMissing(error as { code?: string; message?: string })
+      ) {
+        // 0299 not applied: read again without the status (the effect
+        // follows `statusReady`).
+        setStatusReady(false)
+        return
+      }
       setLoadError(true)
       setClients([])
       setProjects([])
@@ -138,6 +191,7 @@ export function ReceivablesClientsTab({
     list.search,
     list.sort,
     startListRequest,
+    statusReady,
     version,
   ])
 
@@ -145,12 +199,18 @@ export function ReceivablesClientsTab({
     void fetchRows()
   }, [fetchRows])
 
-  // 0289's «نشط» / «غير نشط» beside each client (no badge on a failed
-  // read). A filter by it needs the view: not offered yet.
+  // 0289's «نشط» / «غير نشط» beside each client: from the row once 0299
+  // put it in the view; before that read from the companies (no badge on a
+  // failed read), and no read at all while the view carries it.
   const statuses = useCompanyStatuses(
-    clients.map((client) => client.company_id),
+    statusReady ? [] : clients.map((client) => client.company_id),
     version,
   )
+  const statusOf = (client: ReceivableClientRow) =>
+    typeof client.has_units_inside === 'boolean'
+      ? client.has_units_inside
+      : statuses.get(client.company_id)
+  const today = saudiDateKey()
 
   const toggle = (companyId: string) =>
     setOpen((current) => {
@@ -247,7 +307,7 @@ export function ReceivablesClientsTab({
         <span className="flex flex-col text-start">
           <span className="flex flex-wrap items-center gap-1.5">
             <span className="font-semibold">{label}</span>
-            <CompanyStatusBadge active={statuses.get(client.company_id)} />
+            <CompanyStatusBadge active={statusOf(client)} />
           </span>
           <span className="text-xs text-muted">
             {[
@@ -269,6 +329,25 @@ export function ReceivablesClientsTab({
       key: 'client',
       header: t('rcvClientProject'),
       cell: nameCell,
+    },
+    {
+      // «اخر سداد»: the first column after the client (owner 2026-12-27),
+      // on the client and on each project line (both views carry
+      // last_paid_on), none on the totals row; hidden on a phone.
+      key: 'last_paid_on',
+      header: t('rcvLastPaidColumn'),
+      sortable: true,
+      align: 'center',
+      hideBelow: 'md',
+      cell: (row) =>
+        row.kind === 'total' ? null : (
+          <LastPaidMark
+            lastPaidOn={
+              row.kind === 'client' ? row.client.last_paid_on : row.project.last_paid_on
+            }
+            today={today}
+          />
+        ),
     },
     {
       key: 'invoices',
@@ -381,6 +460,7 @@ export function ReceivablesClientsTab({
         direction={list.direction}
         onSort={list.setSort}
         filters={list.filters}
+        filterFields={statusReady ? FILTERS_WITH_STATUS : FILTERS_WITHOUT_STATUS}
         onFilters={list.setFilters}
         asyncFields={{ company_id: relations.company_id }}
       />

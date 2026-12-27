@@ -247,6 +247,8 @@ export interface ReceivableClientRow {
   open_items: number
   oldest_open_age: number | null
   last_paid_on: string | null
+  /** 0299: the client's 0289 status (read only once 0299 is applied). */
+  has_units_inside?: boolean | null
 }
 
 /** 0277 `receivable_allocation_list`: a share of a payment on an item. */
@@ -300,6 +302,17 @@ export interface ReceivablePaymentShare {
   number: string | null
   issue_date: string | null
   amount: number | string
+  /** 0302: the share's line (null = «بدون مشروع»; absent before 0302). */
+  project_id?: string | null
+}
+
+/** 0302: a line («مشروع» or «بدون مشروع») a payment's shares sit on, with
+ *  its share of the payment. */
+export interface ReceivablePaymentLine {
+  project_id: string | null
+  project_name_ar: string | null
+  project_name_en: string | null
+  amount: number | string
 }
 
 /** 0277 `receivable_payment_list`: one client payment, voided ones kept. */
@@ -325,6 +338,10 @@ export interface ReceivablePaymentListRow {
   created_by_name: string | null
   created_at: string
   shares: ReceivablePaymentShare[] | null
+  /** 0302: the lines its shares sit on, oldest first (absent before 0302
+   *  and on the single-payment read). */
+  lines?: ReceivablePaymentLine[] | null
+  line_count?: number | null
 }
 
 /**
@@ -635,6 +652,48 @@ export function paymentBalance(
   return { received, spread, difference: round2(received - spread) }
 }
 
+/**
+ * 0302 (owner 2026-12-27, «مرات يكون مبلغ الحوالة زايد ومايكون حق اي فاتورة
+ * … المهم انها تمشي, بس يوضح لي قبل ارفع انها زايدة او ناقصة»): the most a
+ * payment's amount may differ from the sum of its shares, over or under.
+ * Mirrors `receivable_payment_tolerance()` (10.00 riyals, the lead's limit).
+ */
+export const RECEIVABLE_PAYMENT_TOLERANCE = 10
+
+/** Where the amount stands against the picked invoices. */
+export interface PaymentFit {
+  /** matched: the shares equal the amount and nothing small is left;
+   *  over: the amount is above its shares (within the limit);
+   *  under: its shares are above the amount (within the limit);
+   *  short: the shares equal the amount, and the invoices need a little
+   *  more (within the limit) to close in full;
+   *  beyond: the amount and its shares differ by more than the limit. */
+  fit: 'matched' | 'over' | 'under' | 'short' | 'beyond'
+  /** The amount over (over) or under (under, short) the invoices. */
+  by: number
+  /** Closing every picked invoice in full stays within the limit (and
+   *  something is still left on one). */
+  canCloseAll: boolean
+}
+
+export function paymentFit(
+  amount: number,
+  items: readonly { remaining: number; share: number }[],
+  limit = RECEIVABLE_PAYMENT_TOLERANCE,
+): PaymentFit {
+  const spread = round2(items.reduce((sum, item) => sum + item.share, 0))
+  const total = round2(items.reduce((sum, item) => sum + Math.max(0, item.remaining), 0))
+  const difference = round2(amount - spread)
+  const gap = round2(items.reduce((sum, item) => sum + Math.max(0, item.remaining - item.share), 0))
+  const canCloseAll = gap > 0 && Math.abs(round2(amount - total)) <= limit
+  if (Math.abs(difference) > limit) return { fit: 'beyond', by: Math.abs(difference), canCloseAll }
+  if (difference > 0) return { fit: 'over', by: difference, canCloseAll }
+  if (difference < 0) return { fit: 'under', by: -difference, canCloseAll }
+  const short = round2(total - amount)
+  if (short > 0 && short <= limit) return { fit: 'short', by: short, canCloseAll }
+  return { fit: 'matched', by: 0, canCloseAll: false }
+}
+
 /** The months «شهر الاعمال» offers: this one and the `count - 1` before,
  *  newest first, as the first day of each month (YYYY-MM-01). */
 export function recentWorkMonths(today: string, count = 24): string[] {
@@ -807,8 +866,10 @@ export const RECEIVABLE_ERROR_MESSAGES: readonly (readonly [
   ['receivable_balance_exists', 'rcvErrBalanceExists'],
   ['breakdown_exceeds_balance', 'rcvErrBreakdownAbove'],
   ['allocation_exceeds_remaining', 'rcvErrShareAbove'],
-  ['allocations_not_equal', 'rcvErrSharesNotEqual'],
-  ['allocation_item_mismatch', 'rcvErrSharesNotEqual'],
+  // 0302: refused only beyond the limit (receivable_payment_tolerance()).
+  ['allocations_not_equal', 'rcvErrDifferenceAboveLimit'],
+  // 0302: only an invoice of another client is refused now.
+  ['allocation_item_mismatch', 'rcvErrOtherClient'],
   ['receivable_item_has_payments', 'rcvErrHasPayments'],
   ['receivable_below_paid', 'rcvErrBelowPaid'],
   ['payment_already_voided', 'rcvErrAlreadyVoided'],
@@ -942,11 +1003,22 @@ export interface ReceivableStatementRow {
   credit_note_id?: string | null
   credit_note_number?: string | null
   /** 0293, the company statement only: the row's project (null = «بدون
-   *  مشروع», and on the opening row). */
+   *  مشروع», and on the opening row; 0302: null on a payment over several
+   *  lines). */
   project_id?: string | null
+  /** 0302, the company statement only: on a payment row, how many lines
+   *  its shares sit on (one row per payment, its full amount). */
+  payment_lines?: number | null
 }
 
-/** «البيان» of a statement row. */
+/**
+ * «البيان» of a statement row. Owner 2026-12-27 («البيان بيكون فاتورة مبيعات
+ * في كل الاحوال, والسداد بيكون سداد - خيار السداد»): every invoice row reads
+ * «فاتورة مبيعات» whatever its source (a sales invoice of the program, a
+ * typed one, one listed under an opening balance, the balance's unlisted
+ * part: all come from the accounting program); a payment «سداد - <its
+ * method>», «سداد» alone when no method is stored.
+ */
 export function statementRowLabel(
   row: ReceivableStatementRow,
   t: (key: TranslationKey) => string,
@@ -955,13 +1027,44 @@ export function statementRowLabel(
   if (row.row_kind === 'credit_note')
     return t('rcvStatementRowCredit').replace('{number}', row.credit_note_number ?? '')
   if (row.row_kind === 'payment')
-    return t('rcvStatementRowPayment').replace(
-      '{method}',
-      row.method ? t(RECEIVABLE_METHOD_LABEL[row.method]) : '',
-    )
-  if (row.item_kind === 'sales') return t('rcvStatementRowSales')
-  if (row.item_kind === 'balance') return t('rcvStatementRowBalance')
-  return row.from_balance ? t('rcvStatementRowListed') : t('rcvStatementRowOld')
+    return row.method
+      ? t('rcvStatementRowPayment').replace(
+          '{method}',
+          t(RECEIVABLE_METHOD_LABEL[row.method]),
+        )
+      : t('rcvStatementRowPaymentOnly')
+  return t('rcvStatementRowSales')
+}
+
+const STATEMENT_MONTH_SHORT = [
+  'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN',
+  'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC',
+] as const
+
+/**
+ * «شهر الاعمال» on the printed statement (owner 2026-12-27, first «خليه
+ * 01/2026, 12/2026», then the same day «خليه اختصار الشهر OCT NOV 2026»):
+ * the month's short English name in capitals and the year, «OCT 2026»; a
+ * range of months «OCT - NOV 2026» within one year, «NOV 2025 - FEB 2026»
+ * across two; empty without a month.
+ */
+export function statementWorkMonth(
+  from: string | null | undefined,
+  to: string | null | undefined,
+): string {
+  const month = (value: string | null | undefined) => {
+    const match = /^(\d{4})-(\d{2})/.exec(value ?? '')
+    const name = match ? STATEMENT_MONTH_SHORT[Number(match[2]) - 1] : undefined
+    return match && name ? { name, year: match[1] } : null
+  }
+  const first = month(from)
+  if (!first) return ''
+  const last = month(to)
+  if (!last || (last.name === first.name && last.year === first.year))
+    return `${first.name} ${first.year}`
+  return last.year === first.year
+    ? `${first.name} - ${last.name} ${last.year}`
+    : `${first.name} ${first.year} - ${last.name} ${last.year}`
 }
 
 /** «المرجع»: the invoice an item is or a share paid; «من الرصيد» for the
@@ -1230,6 +1333,59 @@ export function ageWords(
   if (whole < AGE_YEARS_FROM)
     return countWords(Math.min(11, Math.floor(whole / 30)), AGE_MONTH_KEYS, t)
   return countWords(Math.floor(whole / AGE_YEARS_FROM), AGE_YEAR_KEYS, t)
+}
+
+// --- «اخر سداد» on «العملاء» (owner 2026-12-26) --------------------------------
+
+/**
+ * «اخر سداد بس مش تاريخ, يكون بالايام, اخر سدد قبل كذا, يكون في دائرة خضراء
+ * اذا اقل من 30 واذا من 31 الى 60 برتقالي واذا فوق ال90 يكون احمر»: the
+ * days since the client's (or the line's) last posted payment, always in
+ * days, in a light round mark. Up to 30 days green, from 31 orange, above 90
+ * red; 61 to 90 was left unsaid and is read as orange (the lead's reading,
+ * not objected to). Never paid: a grey «ما سدد».
+ */
+export const LAST_PAID_GREEN_UNTIL = 30
+export const LAST_PAID_RED_AFTER = 90
+
+export const DAY_COUNT_KEYS: CountWordKeys = {
+  one: 'rcvDaysOne',
+  two: 'rcvDaysTwo',
+  few: 'rcvDaysFew',
+  many: 'rcvDaysMany',
+}
+
+export type LastPaidTone = 'success' | 'warning' | 'danger' | 'neutral'
+
+/** Whole days from `lastPaidOn` (a date) to `today` (the Saudi
+ *  `saudiDateKey()`); null when he never paid or the date is unreadable.
+ *  A day after today (not expected) counts as today. */
+export function daysSincePaid(
+  lastPaidOn: string | null | undefined,
+  today: string,
+): number | null {
+  if (!lastPaidOn) return null
+  const from = Date.parse(`${lastPaidOn.slice(0, 10)}T00:00:00Z`)
+  const to = Date.parse(`${today.slice(0, 10)}T00:00:00Z`)
+  if (Number.isNaN(from) || Number.isNaN(to)) return null
+  return Math.max(0, Math.round((to - from) / 86_400_000))
+}
+
+export function lastPaidTone(days: number | null): LastPaidTone {
+  if (days === null) return 'neutral'
+  if (days <= LAST_PAID_GREEN_UNTIL) return 'success'
+  if (days <= LAST_PAID_RED_AFTER) return 'warning'
+  return 'danger'
+}
+
+/** «اليوم», «قبل يوم», «قبل يومين», «قبل 5 ايام», «قبل 12 يوم», «ما سدد». */
+export function lastPaidWords(
+  days: number | null,
+  t: (key: TranslationKey) => string,
+): string {
+  if (days === null) return t('rcvNeverPaid')
+  if (days === 0) return t('rcvPaidToday')
+  return t('rcvPaidAgo').replace('{days}', countWords(days, DAY_COUNT_KEYS, t))
 }
 
 // --- «المسدد هذا الشهر» (owner 2026-12-24) -----------------------------------

@@ -205,10 +205,14 @@ test('the file sorts last after 0237, LF only, forward only, ends with its guard
     '20261224160000_0295_sales_invoice_default_typed_total.sql',
     // 0296: «اضافة بدل» on a card month (neither function of this file).
     '20261226100000_0296_card_month_allowances.sql',
+    // 0299: the client's status in receivable_client_list (the «الحالة» filter).
+    '20261226130000_0299_receivable_client_status.sql',
     // 0301: a ninth named photo slot on a unit («صورة الهيكل (الشاصي)»).
     '20261227120000_0301_equipment_photo_chassis_frame.sql',
+    // 0302: a client payment over several projects (the shares decide the line).
+    '20261227130000_0302_receivable_client_payment.sql',
   ]
-  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0296 and 0301 sort after 0238')
+  assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0302 sort after 0238')
   assert.ok(!SQL.includes('\r'))
   assert.match(SQL.trimEnd(), /END;\n\$\$;\n\nNOTIFY pgrst, 'reload schema';$/)
   assert.match(CODE, /DO \$\$[\s\S]*RAISE EXCEPTION '0238:/)

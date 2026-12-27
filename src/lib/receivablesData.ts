@@ -1,5 +1,5 @@
 import type { ListFilter } from '@/components/data-list/types'
-import { applyListFilters } from '@/lib/applyListFilters'
+import { applyListFilters, EMPTY_FILTER_VALUE } from '@/lib/applyListFilters'
 import type {
   ReceivableAllocationRow,
   ReceivableClientRow,
@@ -95,6 +95,8 @@ export async function fetchReceivableItemPage(
 
 const PAYMENT_SELECT =
   'id,company_id,company_name_ar,company_name_en,project_id,project_name_ar,project_name_en,amount,paid_on,method,reference,note,status,void_reason,file_path,file_name,created_by_name,created_at,shares'
+/** 0302: the «السدادات» page also reads the lines a payment covers. */
+const PAYMENT_PAGE_SELECT = `${PAYMENT_SELECT},lines,line_count`
 
 /** One payment of `receivable_payment_list` with its shares («تعديل
  *  السداد»); null when it is gone. Throws on a failed query. */
@@ -111,29 +113,78 @@ export async function fetchReceivablePayment(
 }
 
 /** «السدادات»: one page of `receivable_payment_list`, searched, filtered,
- *  sorted and paged in the database. Throws on a failed query. */
+ *  sorted and paged in the database. Throws on a failed query.
+ *
+ *  0302: each row also carries the lines its shares sit on (`lines`), the
+ *  project filter matches a payment touching ANY ticked project
+ *  (`project_ids` overlap) and the search reads every line's name
+ *  (`lines_search`). Until 0302 is applied (the columns are missing) the
+ *  page is read again the way it was: the stored line only. */
 export async function fetchReceivablePaymentPage(
   query: ReceivableListQuery,
   signal?: AbortSignal,
 ): Promise<{ rows: ReceivablePaymentListRow[]; count: number }> {
-  const ascending = query.direction === 'asc'
-  let request = supabase
-    .from('receivable_payment_list')
-    .select(PAYMENT_SELECT, { count: 'exact' })
-    .order(query.sort, { ascending })
-    .order('created_at', { ascending })
-    .order('id', { ascending })
-    .range((query.page - 1) * query.pageSize, query.page * query.pageSize - 1)
-  const searchFilter = buildSearchFilter(query.searchFields, query.search)
-  if (searchFilter) request = request.or(searchFilter)
-  request = applyListFilters(request, query.filters, query.allowedFilterFields)
-  if (signal) request = request.abortSignal(signal)
-  const { data, error, count } = await request
+  const read = async (withLines: boolean) => {
+    const ascending = query.direction === 'asc'
+    let request = supabase
+      .from('receivable_payment_list')
+      .select(withLines ? PAYMENT_PAGE_SELECT : PAYMENT_SELECT, { count: 'exact' })
+      .order(query.sort, { ascending })
+      .order('created_at', { ascending })
+      .order('id', { ascending })
+      .range((query.page - 1) * query.pageSize, query.page * query.pageSize - 1)
+    const searchFilter = buildSearchFilter(
+      withLines ? paymentSearchFields(query.searchFields) : query.searchFields,
+      query.search,
+    )
+    if (searchFilter) request = request.or(searchFilter)
+    const projects = withLines
+      ? query.filters.find(
+          (filter) =>
+            filter.field === 'project_id' &&
+            filter.operator === 'in' &&
+            query.allowedFilterFields.has('project_id'),
+        )
+      : undefined
+    request = applyListFilters(
+      request,
+      projects ? query.filters.filter((filter) => filter !== projects) : query.filters,
+      query.allowedFilterFields,
+    )
+    if (projects) {
+      const ids = projects.value
+        .split(',')
+        .map((value) => value.trim())
+        .filter((value) => value && value !== EMPTY_FILTER_VALUE)
+      if (ids.length > 0) request = request.overlaps('project_ids', ids)
+    }
+    if (signal) request = request.abortSignal(signal)
+    return request
+  }
+  let result = await read(true)
+  if (result.error && paymentLinesMissing(result.error)) result = await read(false)
+  const { data, error, count } = result
   if (error) throw error
   return {
     rows: (data as unknown as ReceivablePaymentListRow[] | null) ?? [],
     count: count ?? 0,
   }
+}
+
+/** 0302 not applied: the payment list has no `lines` columns yet. */
+function paymentLinesMissing(error: { code?: string | null; message?: string | null }) {
+  return (
+    (error.code === '42703' || error.code === 'PGRST204' || error.code === 'PGRST100') &&
+    /lines|line_count|project_ids/.test(error.message ?? '')
+  )
+}
+
+/** 0302: the search reads every line's names instead of the stored one's. */
+function paymentSearchFields(fields: readonly string[]): string[] {
+  const kept = fields.filter(
+    (field) => field !== 'project_name_ar' && field !== 'project_name_en',
+  )
+  return kept.length === fields.length ? [...fields] : [...kept, 'lines_search']
 }
 
 /** The counts of the chips of «الفواتير» under the same search and filters. */
@@ -183,13 +234,22 @@ export async function fetchReceivableChipCounts(
 export async function fetchReceivableClientPage(
   query: ReceivableListQuery,
   signal?: AbortSignal,
+  // 0299's `has_units_inside` (the status, for the badge and the filter
+  // «الحالة»); off until 0299 is applied (the caller reads again without it
+  // on `companyStatusColumnMissing`).
+  withStatus = false,
 ): Promise<{ rows: ReceivableClientRow[]; count: number }> {
   const ascending = query.direction === 'asc'
+  // «اخر سداد» shows DAYS: ascending is the fewest days, the latest date.
+  const dateAscending = query.sort === 'last_paid_on' ? !ascending : ascending
   let request = supabase
     .from('receivable_client_list')
-    .select(CLIENT_SELECT, { count: 'exact' })
-    // A client with nothing open has no oldest age: last either way.
-    .order(query.sort, { ascending, nullsFirst: false })
+    .select(withStatus ? `${CLIENT_SELECT}, ${COMPANY_STATUS_COLUMN}` : CLIENT_SELECT, {
+      count: 'exact',
+    })
+    // A client with nothing open has no oldest age, one who never paid no
+    // last payment day: last either way.
+    .order(query.sort, { ascending: dateAscending, nullsFirst: false })
     .order('company_id', { ascending })
     .range((query.page - 1) * query.pageSize, query.page * query.pageSize - 1)
   const searchFilter = buildSearchFilter(query.searchFields, query.search)
@@ -505,6 +565,30 @@ export function mergeProjectMatches(
     merged.push({ id, name_ar, name_en })
   }
   return merged
+}
+
+/** 0302, «تسجيل سداد» on the client: the open items of EVERY line of a
+ *  client (his projects and «بدون مشروع»), oldest first, with the ones an
+ *  edited payment covers (`alsoIds`) open or not. Throws on a failed query. */
+export async function fetchReceivableClientOpenItems(
+  companyId: string,
+  alsoIds: readonly string[] = [],
+): Promise<ReceivableItemRow[]> {
+  let request = supabase
+    .from('receivable_item_list')
+    .select(ITEM_SELECT)
+    .eq('company_id', companyId)
+  request =
+    alsoIds.length > 0
+      ? request.or(`is_open.eq.true,id.in.(${alsoIds.join(',')})`)
+      : request.eq('is_open', true)
+  const { data, error } = await request
+    .order('issue_date', { ascending: true })
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
+    .limit(500)
+  if (error) throw error
+  return (data as unknown as ReceivableItemRow[] | null) ?? []
 }
 
 /** The open items of one client + project, oldest first (the payment

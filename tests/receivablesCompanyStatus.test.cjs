@@ -71,8 +71,10 @@ test('(a) the badge replaces «عليه متاخر» on the company card; the na
 })
 
 test('(a) the status in the «العملاء» table and the company page header', () => {
-  assert.match(CLIENTS, /useCompanyStatuses\(\s*clients\.map\(\(client\) => client\.company_id\),\s*version,\s*\)/)
-  assert.match(CLIENTS, /<CompanyStatusBadge active=\{statuses\.get\(client\.company_id\)\} \/>/)
+  // Since 0299 the row carries the status; the companies read is the
+  // fallback until 0299 is applied (tests/receivablesClientsTab0299.test.cjs).
+  assert.match(CLIENTS, /useCompanyStatuses\(\s*statusReady \? \[\] : clients\.map\(\(client\) => client\.company_id\),\s*version,\s*\)/)
+  assert.match(CLIENTS, /<CompanyStatusBadge active=\{statusOf\(client\)\} \/>/)
   const company = from(PAGE, 'export function CompanyCard(')
   assert.match(company, /useCompanyStatuses\(\[client\.company_id\], version\)/)
   assert.match(company, /<h1 className="min-w-0 text-xl font-bold \[overflow-wrap:anywhere\]">[\s\S]*<CompanyStatusBadge active=\{statuses\.get\(client\.company_id\)\} \/>/)

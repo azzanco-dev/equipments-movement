@@ -108,10 +108,14 @@ const plain = (value) => JSON.parse(JSON.stringify(value))
 
 test('0296 sorts after 0295, LF only, forward only, ends with its guard and NOTIFY', () => {
   const files = fs.readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort()
-  // Only 0301 (a photo slot of a unit, no card code) sorts after it.
+  // Only migrations with no card code sort after it.
   assert.deepEqual(files.slice(files.indexOf(FILE) + 1), [
+    // 0299: the client's status in receivable_client_list (the «الحالة» filter).
+    '20261226130000_0299_receivable_client_status.sql',
     // 0301: a ninth named photo slot on a unit («صورة الهيكل (الشاصي)»).
     '20261227120000_0301_equipment_photo_chassis_frame.sql',
+    // 0302: a client payment over several projects (the shares decide the line).
+    '20261227130000_0302_receivable_client_payment.sql',
   ])
   assert.equal(
     files[files.indexOf(FILE) - 1],

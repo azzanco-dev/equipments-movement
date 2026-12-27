@@ -34,7 +34,7 @@ import { fetchReceivablePaymentPage } from '@/lib/receivablesData'
 import { ReceivablePaymentDialog } from './ReceivablePaymentDialog'
 import { ReceivableVoidDialog, type VoidTarget } from './ReceivableVoidDialog'
 import { StoredFileButton } from './dialogParts'
-import { clientName, projectName } from './parts'
+import { clientName, paymentLinesName } from './parts'
 
 const ALLOWED_FILTERS = new Set(
   receivablePaymentsListConfig.filterFields.map((field) => field.key),
@@ -198,7 +198,7 @@ export function ReceivablesPaymentsTab({
       cell: (row) => (
         <span className="flex flex-col text-start">
           <span className="font-semibold">{clientName(lang, row)}</span>
-          <span className="text-xs text-muted">{projectName(lang, t, row)}</span>
+          <span className="text-xs text-muted">{paymentLinesName(lang, t, row)}</span>
         </span>
       ),
     },
@@ -360,7 +360,7 @@ export function ReceivablesPaymentsTab({
                               {clientName(lang, row)}
                             </span>
                             <span className="text-xs text-muted">
-                              {projectName(lang, t, row)}
+                              {paymentLinesName(lang, t, row)}
                             </span>
                           </span>
                           {voided(row) && (

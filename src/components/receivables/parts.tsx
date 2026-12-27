@@ -39,6 +39,27 @@ export function projectName(
   return localizedName(lang, row.project_name_ar, row.project_name_en) || '—'
 }
 
+/** 0302: the lines a payment covers, oldest first, joined; its stored
+ *  line while the lines are not read (before 0302). */
+export function paymentLinesName(
+  lang: Language,
+  t: (key: TranslationKey) => string,
+  row: {
+    project_id: string | null
+    project_name_ar: string | null
+    project_name_en: string | null
+    lines?: readonly {
+      project_id: string | null
+      project_name_ar: string | null
+      project_name_en: string | null
+    }[] | null
+  },
+): string {
+  const lines = row.lines ?? []
+  if (lines.length === 0) return projectName(lang, t, row)
+  return lines.map((line) => projectName(lang, t, line)).join('، ')
+}
+
 export function ReceivableStatusBadge({
   status,
   size = 'sm',

@@ -22,10 +22,10 @@ const fn = (sql) => {
 const EIGHT = "'right', 'left', 'front', 'back', 'plate', 'chassis', 'dashboard', 'hour_meter'"
 const NINE = "'right', 'left', 'front', 'back', 'plate', 'chassis', 'chassis_frame', 'dashboard', 'hour_meter'"
 
-test('0301 is the last migration, LF only', () => {
+test('0301 sorts after 0300 and 0302 after it, LF only', () => {
   const files = fs.readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort()
-  assert.equal(files[files.length - 1], FILE)
-  assert.ok(FILE > files[files.length - 2])
+  assert.ok(FILE > files[files.indexOf(FILE) - 1])
+  assert.match(files[files.indexOf(FILE) + 1], /_0302_receivable_client_payment\.sql$/)
   assert.ok(!RAW.includes('\r'))
   assert.match(RAW.trimEnd(), /NOTIFY pgrst, 'reload schema';$/)
 })
