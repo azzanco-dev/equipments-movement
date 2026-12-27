@@ -1,0 +1,326 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import {
+  LETTERHEAD_PAGE_CSS,
+  LETTERHEAD_SHEET_HEIGHT,
+  LetterheadFooter,
+  LetterheadHeader,
+} from '@/components/print/Letterhead'
+import { Price } from '@/components/purchasing/Price'
+import { translations, type TranslationKey } from '@/i18n/translations'
+import {
+  accountConfirmationFileName,
+  type AccountConfirmationRow,
+} from '@/lib/accountConfirmation'
+import { formatDate } from '@/lib/dateFormat'
+import { LETTERHEAD } from '@/lib/letterhead'
+
+/** If the browser never reports the dialog closed, the sheet leaves anyway. */
+const AFTERPRINT_FALLBACK_MS = 120_000
+
+const ar = (key: TranslationKey) => translations.ar[key]
+const en = (key: TranslationKey) => translations.en[key]
+
+const EN = '[font-family:var(--font-latin)]'
+/** A box of the sheet (Figma «خانة»): 300 wide, 4 px corners. A filled box
+ *  (our values) has the plain border, an empty one (theirs) the darker one. */
+const BOX = 'w-[300px] shrink-0 rounded-[4px] border px-[10px]'
+const EMPTY = 'border-placeholder'
+
+/** A row: the Arabic label at the right, the box, the English label at the left. */
+function Row({
+  label,
+  children,
+  filled = false,
+  tall,
+}: {
+  label: TranslationKey
+  children?: ReactNode
+  filled?: boolean
+  /** The box height in px (28 by default). */
+  tall?: number
+}) {
+  return (
+    <div className="flex items-center justify-between">
+      <span className="w-[196px] shrink-0 text-[11px] leading-[14px]">{ar(label)}</span>
+      <div
+        className={`${BOX} flex items-center justify-center text-center ${filled ? 'bg-surface' : EMPTY}`}
+        style={{ minHeight: tall ?? 28 }}
+      >
+        {children}
+      </div>
+      <span
+        dir="ltr"
+        className={`w-[196px] shrink-0 text-start text-[11px] leading-[13px] ${EN}`}
+      >
+        {en(label)}
+      </span>
+    </div>
+  )
+}
+
+/** The two boxes of a signature: «التوقيع» at the right, «الختم» at the left. */
+function SignatureBoxes() {
+  return (
+    <div className="flex gap-4">
+      {(['rcvConfirmSignature', 'rcvConfirmStamp'] as const).map((key) => (
+        <div key={key} className="flex flex-1 flex-col gap-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] leading-[14px]">{ar(key)}</span>
+            <span dir="ltr" className={`text-[10.5px] leading-[13px] ${EN}`}>
+              {en(key)}
+            </span>
+          </div>
+          <div className={`h-[64px] rounded-[4px] border ${EMPTY}`} />
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** One sentence of the confirming party, the square at the start of each side. */
+function Choice({ text }: { text: TranslationKey }) {
+  const square = (
+    <span
+      aria-hidden="true"
+      className="inline-block size-[13px] shrink-0 rounded-[2px] border-[1.25px] border-[var(--brand-charcoal)]"
+    />
+  )
+  return (
+    <div className="flex items-center justify-between gap-2 text-[12px] leading-[15px]">
+      <span className="flex items-center gap-1.5">
+        {square}
+        <span>{ar(text)}</span>
+      </span>
+      <span dir="ltr" className={`flex items-center gap-1.5 ${EN}`}>
+        {square}
+        <span>{en(text)}</span>
+      </span>
+    </div>
+  )
+}
+
+export interface AccountConfirmationSheetProps {
+  /** The client's name as the page shows it (the PDF file name). */
+  client: string
+  /** The client's Arabic and English names (`companies.name_ar` /
+   *  `name_en`), printed in the grey box after «السادة». */
+  clientNames: { ar: string | null; en: string | null }
+  /** The project's name, «بدون مشروع», or «كل المشاريع» (the file name). */
+  project: string
+  confirmation: AccountConfirmationRow
+  /** «مبلغ الرصيد كتابة», with «فقط … لا غير» (`amountInWordsAr`). */
+  words: string
+  /** The print dialog closed (or never opened): the sheet is unmounted. */
+  onDone: () => void
+}
+
+/**
+ * «مصادقة حساب» on the company letterhead (Figma `668:23843` «مصادقة حساب /
+ * بالقالب», approved 2026-12-27, «خلاص اعتمد في الموقع وارفع»): one A4 page.
+ * The letterhead (`src/components/print/Letterhead.tsx`) brings the logo,
+ * «C.R.», the title and the footer bar. The body: the request number and
+ * date at its top left, «السادة» / «Messrs» with the client's two names in
+ * one grey box, the request text, the balance date, the balance in digits
+ * and in words (centred), our signature and stamp; a dashed line; their
+ * part: the bar «اقرار الجهة المصادقة», «السادة: …» naming us, the two
+ * sentences with a square each, the amount and the amount in words between
+ * a printed «فقط» and «لا غير», the differences, the authorised name, the
+ * date, their signature and stamp; the closing sentence ends the body. It
+ * prints as the statement sheet does: portaled to `document.body`, hidden
+ * on screen and the only thing printed (`src/index.css`), unmounted on
+ * `afterprint`. No page number and no issue time: the page has no margin.
+ */
+export function AccountConfirmationSheet({
+  client,
+  clientNames,
+  project,
+  confirmation,
+  words,
+  onDone,
+}: AccountConfirmationSheetProps) {
+  const logoRef = useRef<HTMLImageElement>(null)
+  const [logoSettled, setLogoSettled] = useState(false)
+  const printed = useRef(false)
+  const doneRef = useRef(onDone)
+  doneRef.current = onDone
+  const title = ar('rcvConfirmSheetTitle')
+  const fileName = accountConfirmationFileName(
+    title,
+    client,
+    project,
+    confirmation.confirmation_number,
+  )
+  const nameAr = clientNames.ar?.trim() || clientNames.en?.trim() || client
+  const nameEn = clientNames.en?.trim() || ''
+
+  useEffect(() => {
+    // Once per mount: the ref survives React's development double-mount.
+    if (printed.current) return
+    if (!logoSettled && !logoRef.current?.complete) return
+    printed.current = true
+    const previousTitle = document.title
+    let finished = false
+    const finish = () => {
+      if (finished) return
+      finished = true
+      window.removeEventListener('afterprint', finish)
+      window.clearTimeout(fallback)
+      document.title = previousTitle
+      doneRef.current()
+    }
+    const fallback = window.setTimeout(finish, AFTERPRINT_FALLBACK_MS)
+    window.addEventListener('afterprint', finish)
+    // The suggested PDF file name.
+    document.title = fileName
+    const fontsReady =
+      typeof document.fonts?.ready?.then === 'function'
+        ? document.fonts.ready
+        : Promise.resolve()
+    void fontsReady.then(() =>
+      window.requestAnimationFrame(() => window.print()),
+    )
+    // No cleanup on purpose: once the print started, the listener and the
+    // fallback belong to it.
+  }, [logoSettled, fileName])
+
+  return createPortal(
+    <div
+      className="account-confirmation-sheet print-export hidden bg-bg text-fg [-webkit-print-color-adjust:exact] [print-color-adjust:exact]"
+      dir="rtl"
+      lang="ar"
+      aria-hidden="true"
+    >
+      <style>{LETTERHEAD_PAGE_CSS}</style>
+      <div
+        className="mx-auto flex max-w-[210mm] flex-col overflow-hidden"
+        style={{ height: LETTERHEAD_SHEET_HEIGHT }}
+      >
+        <LetterheadHeader
+          title={{ ar: title, en: en('rcvConfirmSheetTitle') }}
+          logoRef={logoRef}
+          onLogoSettled={() => setLogoSettled(true)}
+        />
+        <div className="flex min-h-0 flex-1 flex-col gap-[10px] px-[39px] pb-[14px] pt-[18px]">
+          {/* 1. The request number and date, at the top left. */}
+          <div className="flex h-[63px] shrink-0 justify-end">
+            <dl className="m-0 flex flex-col items-end gap-1.5">
+              {(
+                [
+                  ['rcvConfirmRequestNumber', confirmation.confirmation_number],
+                  ['rcvConfirmRequestDate', formatDate(confirmation.issued_on)],
+                ] as const
+              ).map(([key, value]) => (
+                <div key={key} className="flex items-center gap-1">
+                  <dt className="text-[11px] leading-[14px] text-muted">{ar(key)}:</dt>
+                  <dd dir="ltr" className={`m-0 text-[11.5px] font-semibold leading-[14px] ${EN}`}>
+                    {value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+
+          {/* 2. Our part. */}
+          <section className="flex flex-col gap-1.5">
+            <div className="flex h-[28px] items-center gap-[10px]">
+              <span className="shrink-0 text-[13px] font-medium leading-[16px]">
+                {ar('rcvConfirmMessrs')}
+              </span>
+              <div className="flex h-full min-w-0 flex-1 items-center justify-between gap-1.5 rounded-[4px] border bg-surface px-[10px] text-[12px] leading-[15px]">
+                <span className="truncate font-bold">{nameAr}</span>
+                {nameEn && nameEn !== nameAr && (
+                  <span dir="ltr" className={`truncate font-semibold ${EN}`}>
+                    {nameEn}
+                  </span>
+                )}
+              </div>
+              <span dir="ltr" className={`shrink-0 text-[13px] font-medium leading-[16px] ${EN}`}>
+                {en('rcvConfirmMessrs')}
+              </span>
+            </div>
+            <div className="flex items-stretch gap-[17px]">
+              <p className="m-0 flex-1 text-[11.5px] leading-[19px]">{ar('rcvConfirmRequestText')}</p>
+              <span aria-hidden="true" className="w-px shrink-0 bg-border" />
+              <p dir="ltr" className={`m-0 flex-1 text-start text-[10.5px] leading-[16px] ${EN}`}>
+                {en('rcvConfirmRequestText')}
+              </p>
+            </div>
+            <Row label="rcvConfirmBalanceDate" filled>
+              <bdi dir="ltr" className={`text-[12px] font-semibold leading-[15px] ${EN}`}>
+                {formatDate(confirmation.balance_date)}
+              </bdi>
+            </Row>
+            <Row label="rcvConfirmBalanceAmount" filled>
+              <span className={`text-[12px] font-semibold leading-[15px] ${EN}`}>
+                <Price value={confirmation.amount} />
+              </span>
+            </Row>
+            <Row label="rcvConfirmBalanceWords" filled tall={52}>
+              <span className="py-[7px] text-[12px] font-bold leading-[18px]">{words}</span>
+            </Row>
+            <SignatureBoxes />
+          </section>
+
+          {/* 3. The dashed line between the two parts. */}
+          <div aria-hidden="true" className="shrink-0 py-1">
+            <div className="border-t border-dashed border-placeholder" />
+          </div>
+
+          {/* 4. Their part. */}
+          <section className="flex flex-col gap-[10px]">
+            <div className="flex h-[26px] items-center justify-between rounded-[4px] bg-[var(--brand-charcoal)] px-[10px] text-bg">
+              <span className="text-[12px] font-bold leading-[15px]">{ar('rcvConfirmResponseBar')}</span>
+              <span dir="ltr" className={`text-[11px] font-semibold leading-[13px] ${EN}`}>
+                {en('rcvConfirmResponseBar')}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-[13px] font-medium leading-[16px]">
+              <span>
+                {ar('rcvConfirmMessrs')}: {LETTERHEAD.nameAr}
+              </span>
+              <span dir="ltr" className={EN}>
+                {en('rcvConfirmMessrs')}: {LETTERHEAD.nameEn}
+              </span>
+            </div>
+            <Choice text="rcvConfirmAgrees" />
+            <Choice text="rcvConfirmDisagrees" />
+            <Row label="rcvConfirmAmount" />
+            <Row label="rcvConfirmAmountWords" tall={44}>
+              <span className="flex h-[42px] w-full flex-col justify-between py-[6px] text-[11px] leading-[14px] text-muted">
+                <span className="self-start">{ar('rcvConfirmOnly')}</span>
+                <span className="self-end">{ar('rcvConfirmNothingElse')}</span>
+              </span>
+            </Row>
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] leading-[14px]">{ar('rcvConfirmDifferences')}</span>
+                <span dir="ltr" className={`text-[10.5px] leading-[13px] ${EN}`}>
+                  {en('rcvConfirmDifferences')}
+                </span>
+              </div>
+              <div className={`flex flex-col gap-3 rounded-[4px] border px-3 py-2.5 ${EMPTY}`}>
+                {[1, 2, 3].map((line) => (
+                  <div key={line} className="flex h-3 items-end gap-2">
+                    <span className={`text-[10px] leading-[12px] text-muted ${EN}`}>{line}</span>
+                    <span aria-hidden="true" className="h-px flex-1 bg-border" />
+                  </div>
+                ))}
+              </div>
+            </div>
+            <Row label="rcvConfirmAuthorized" />
+            <Row label="rcvConfirmResponseDate" />
+            <SignatureBoxes />
+          </section>
+
+          {/* 5. The closing sentence ends the body. */}
+          <p className="m-0 mt-auto text-[10px] leading-[14px] text-muted">
+            {ar('rcvConfirmClosing').replace('{company}', LETTERHEAD.nameAr)}
+          </p>
+        </div>
+        <LetterheadFooter />
+      </div>
+    </div>,
+    document.body,
+  )
+}

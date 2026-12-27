@@ -183,7 +183,7 @@ test('before 0299: the missing column reads again without it, the badge from the
 
 // --- 0299 ---------------------------------------------------------------------------
 
-test('0299 sorts after 0296 (0297 and 0298 are not on main yet), LF only, forward only, ends with its check and NOTIFY', () => {
+test('0299 sorts after 0297 (0298 is not on main yet), LF only, forward only, ends with its check and NOTIFY', () => {
   const files = fs.readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort()
   // Only 0300 (the supplier waiting figure), 0301 (a photo slot of a unit)
   // and 0302 (the client payment, which leaves receivable_client_list as it
@@ -193,7 +193,7 @@ test('0299 sorts after 0296 (0297 and 0298 are not on main yet), LF only, forwar
     // 0302: a client payment over several projects (the shares decide the line).
     '20261227130000_0302_receivable_client_payment.sql',
   ])
-  assert.equal(files[files.indexOf(FILE) - 1], '20261226100000_0296_card_month_allowances.sql')
+  assert.equal(files[files.indexOf(FILE) - 1], '20261226110000_0297_receivable_account_confirmations.sql')
   assert.ok(!RAW.includes('\r'))
   assert.match(RAW.trimEnd(), /END;\n\$\$;\n\nNOTIFY pgrst, 'reload schema';$/)
   assert.match(CODE, /RAISE EXCEPTION '0299: apply 0289 first'/)

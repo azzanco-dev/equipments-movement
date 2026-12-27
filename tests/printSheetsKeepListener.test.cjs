@@ -15,6 +15,7 @@ const SHEETS = [
   'src/components/sales/QuotationPrintSheet.tsx',
   'src/components/installments/InstallmentPrintSheet.tsx',
   'src/components/receivables/ReceivableStatementSheet.tsx',
+  'src/components/receivables/AccountConfirmationSheet.tsx',
 ]
 
 for (const file of SHEETS) {

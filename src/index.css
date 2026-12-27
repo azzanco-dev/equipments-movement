@@ -832,6 +832,19 @@ textarea::placeholder {
 }
 /* ===== receivables: receivable statement sheet — end ===== */
 
+/* ===== receivables: account confirmation sheet — start =====
+   «مصادقة حساب» (0297, 2026-12-26) prints from the company page the same
+   way: while mounted it is the only child of body that prints. */
+@media print {
+  html:has(.account-confirmation-sheet) body > :not(.account-confirmation-sheet) {
+    display: none !important;
+  }
+  .account-confirmation-sheet {
+    display: block !important;
+  }
+}
+/* ===== receivables: account confirmation sheet — end ===== */
+
 /* Inquiry page background (owner 2026-10-27: «تقدر تسوي gradient للخلفية
    حق الصفحة؟»): the one gradient of the page, behind everything; the cards
    on it stay flat. In use: the two glows at the top corners, blue on the

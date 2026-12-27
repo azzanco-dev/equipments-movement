@@ -205,6 +205,9 @@ test('the file sorts last after 0237, LF only, forward only, ends with its guard
     '20261224160000_0295_sales_invoice_default_typed_total.sql',
     // 0296: «اضافة بدل» on a card month (neither function of this file).
     '20261226100000_0296_card_month_allowances.sql',
+    // 0297: «مصادقة حساب», its tables and its writer (neither function of
+    // this file).
+    '20261226110000_0297_receivable_account_confirmations.sql',
     // 0299: the client's status in receivable_client_list (the «الحالة» filter).
     '20261226130000_0299_receivable_client_status.sql',
     // 0301: a ninth named photo slot on a unit («صورة الهيكل (الشاصي)»).

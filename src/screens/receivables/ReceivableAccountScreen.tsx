@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock,
+  FileCheck,
   Files,
   FileText,
   FolderKanban,
@@ -31,6 +32,7 @@ import {
 import { ReceivablePaymentDialog } from '@/components/receivables/ReceivablePaymentDialog'
 import { ReceivableCompanyFigureCards } from '@/components/receivables/ReceivableFigureCards'
 import { ReceivableStatementDialog } from '@/components/receivables/ReceivableStatementDialog'
+import { AccountConfirmationDialog } from '@/components/receivables/AccountConfirmationDialog'
 import {
   CompanyStatusBadge,
   useCompanyStatuses,
@@ -212,6 +214,7 @@ function ReceivableCompany({
   // it is taken instead of reading again.
   const load = useCachedLoad(receivableCompanyKey(companyId), loader, version)
   const [statementOpen, setStatementOpen] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
 
   if (load.status === 'failed' && !load.data)
     return (
@@ -230,6 +233,7 @@ function ReceivableCompany({
         chosen={chosen}
         version={version}
         onStatement={() => setStatementOpen(true)}
+        onConfirm={() => setConfirmOpen(true)}
       />
       <ReceivableAccount
         key={chosen ?? 'none'}
@@ -251,6 +255,16 @@ function ReceivableCompany({
           },
         }}
       />
+      <AccountConfirmationDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        companyId={client.company_id}
+        projectId={null}
+        client={clientName(lang, client)}
+        clientNames={{ ar: client.company_name_ar, en: client.company_name_en }}
+        project=""
+        wholeCompany
+      />
     </div>
   )
 }
@@ -270,6 +284,7 @@ export function CompanyCard({
   chosen,
   version = 0,
   onStatement,
+  onConfirm,
 }: {
   client: ReceivableClientRow
   lines: readonly ReceivableProjectRow[]
@@ -277,6 +292,8 @@ export function CompanyCard({
   version?: number
   /** «كشف حساب الشركة» (all its projects); no button without it. */
   onStatement?: () => void
+  /** «مصادقة حساب» of the whole company (0297); no button without it. */
+  onConfirm?: () => void
 }) {
   const { t, lang } = useI18n()
   const statuses = useCompanyStatuses([client.company_id], version)
@@ -313,15 +330,27 @@ export function CompanyCard({
               .join(' · ')}
           </p>
         </div>
-        {onStatement && (
-          <Button
-            variant="outline"
-            className="shrink-0"
-            icon={<Printer size={16} aria-hidden="true" />}
-            onClick={onStatement}
-          >
-            {t('rcvCompanyStatement')}
-          </Button>
+        {(onStatement || onConfirm) && (
+          <div className="flex shrink-0 flex-wrap gap-2">
+            {onStatement && (
+              <Button
+                variant="outline"
+                icon={<Printer size={16} aria-hidden="true" />}
+                onClick={onStatement}
+              >
+                {t('rcvCompanyStatement')}
+              </Button>
+            )}
+            {onConfirm && (
+              <Button
+                variant="outline"
+                icon={<FileCheck size={16} aria-hidden="true" />}
+                onClick={onConfirm}
+              >
+                {t('rcvConfirmButton')}
+              </Button>
+            )}
+          </div>
         )}
       </div>
       <ReceivableCompanyFigureCards
@@ -565,6 +594,15 @@ function ReceivableAccount({
         project={project ?? ''}
         bands={bandsOfItems(data.items)}
       />
+      <AccountConfirmationDialog
+        open={dialog?.kind === 'confirm'}
+        onOpenChange={close}
+        companyId={line.company_id}
+        projectId={line.project_id}
+        client={client ?? ''}
+        clientNames={{ ar: line.company_name_ar, en: line.company_name_en }}
+        project={project ?? ''}
+      />
       {canPay && (
         <ReceivablePaymentDialog
           open={dialog?.kind === 'payment'}
@@ -642,6 +680,8 @@ function ReceivableAccount({
 /** The dialog the client + project page has open. */
 export type AccountDialog =
   | { kind: 'statement' }
+  /** 0297: «مصادقة حساب» of this line. */
+  | { kind: 'confirm' }
   | { kind: 'payment'; itemId: string | null }
   | { kind: 'void'; target: VoidTarget }
   /** «تعديل السداد» (0284). */
@@ -767,6 +807,13 @@ export function ReceivableAccountView({
                 onClick={() => onAction({ kind: 'statement' })}
               >
                 {t('rcvProjectStatement')}
+              </Button>
+              <Button
+                variant="outline"
+                icon={<FileCheck size={16} aria-hidden="true" />}
+                onClick={() => onAction({ kind: 'confirm' })}
+              >
+                {t('rcvConfirmButton')}
               </Button>
               {canManage && (
                 <Button

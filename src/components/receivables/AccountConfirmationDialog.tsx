@@ -1,0 +1,218 @@
+import { useEffect, useState } from 'react'
+import { Printer } from 'lucide-react'
+import { Price } from '@/components/purchasing/Price'
+import { Button, DatePicker, Dialog, Field, Notice, Spinner } from '@/components/ui'
+import { useI18n } from '@/i18n/I18nContext'
+import { translations, type TranslationKey } from '@/i18n/translations'
+import {
+  accountConfirmationErrorKey,
+  type AccountConfirmationRow,
+} from '@/lib/accountConfirmation'
+import { statementTotals } from '@/lib/receivables'
+import {
+  fetchReceivableCompanyStatement,
+  fetchReceivableStatement,
+  issueAccountConfirmation,
+} from '@/lib/receivablesData'
+import { saudiDateKey } from '@/lib/saudiTime'
+import { AccountConfirmationSheet } from './AccountConfirmationSheet'
+import { DialogMessage } from './dialogParts'
+
+type Balance =
+  | { status: 'loading' }
+  | { status: 'ready'; amount: number }
+  | { status: 'failed' }
+
+/**
+ * «مصادقة حساب» of the company page (`receivables.view`, migration 0297),
+ * beside «كشف حساب» and at the same two levels: the whole client
+ * (`wholeCompany`, the balance of `receivable_company_statement`) or one
+ * line (`receivable_statement`; project null = «بدون مشروع»). The dialog
+ * asks «تاريخ الرصيد» (today by default, a Saudi day) and shows the balance
+ * the statement gives for it; a balance of zero or in the client's favour
+ * cannot be asked. «طباعة» issues the number on the server (the amount is
+ * read there again) and prints the approved sheet (Figma 630:6523). Until
+ * 0297 is applied the page loads as before and «طباعة» says
+ * «مصادقة الحساب غير متاحة بعد».
+ */
+export function AccountConfirmationDialog({
+  open,
+  onOpenChange,
+  companyId,
+  projectId,
+  client,
+  clientNames,
+  project,
+  wholeCompany = false,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  companyId: string
+  projectId: string | null
+  client: string
+  /** The client's two names, printed on the sheet after «السادة». */
+  clientNames: { ar: string | null; en: string | null }
+  /** The project's name or «بدون مشروع»; unused with `wholeCompany`. */
+  project: string
+  wholeCompany?: boolean
+}) {
+  const { t } = useI18n()
+  const today = saudiDateKey()
+  const [date, setDate] = useState(today)
+  const [balance, setBalance] = useState<Balance>({ status: 'loading' })
+  const [message, setMessage] = useState<TranslationKey | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [sheet, setSheet] = useState<{
+    confirmation: AccountConfirmationRow
+    words: string
+  } | null>(null)
+
+  useEffect(() => {
+    if (!open) return
+    setDate(saudiDateKey())
+    setMessage(null)
+    setLoading(false)
+  }, [open])
+
+  // The balance the statement gives on the chosen day.
+  useEffect(() => {
+    if (!open || !date) return
+    let live = true
+    setBalance({ status: 'loading' })
+    const read = wholeCompany
+      ? fetchReceivableCompanyStatement(companyId, null, date)
+      : fetchReceivableStatement(companyId, projectId, null, date)
+    read.then(
+      (rows) => {
+        if (live) setBalance({ status: 'ready', amount: statementTotals(rows).closing })
+      },
+      () => {
+        if (live) setBalance({ status: 'failed' })
+      },
+    )
+    return () => {
+      live = false
+    }
+  }, [open, date, companyId, projectId, wholeCompany])
+
+  const notDue = balance.status === 'ready' && balance.amount <= 0
+
+  const print = async () => {
+    if (loading || notDue) return
+    if (!date || date > today) {
+      setMessage('rcvConfirmDateInvalid')
+      return
+    }
+    setMessage(null)
+    setLoading(true)
+    try {
+      // The words first: a number is never taken for a sheet that cannot print.
+      const { amountInWordsAr } = await import('@/lib/tafqeet')
+      let confirmation: AccountConfirmationRow
+      try {
+        confirmation = await issueAccountConfirmation(companyId, projectId, wholeCompany, date)
+      } catch (error) {
+        setLoading(false)
+        setMessage(
+          accountConfirmationErrorKey(error as { code?: string; message?: string }),
+        )
+        return
+      }
+      setSheet({
+        confirmation,
+        words: amountInWordsAr(Number(confirmation.amount)),
+      })
+      setLoading(false)
+      onOpenChange(false)
+    } catch {
+      setLoading(false)
+      setMessage('rcvConfirmFailed')
+    }
+  }
+
+  const scope = wholeCompany ? t('rcvAllProjects') : project
+  return (
+    <>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!next && loading) return
+          onOpenChange(next)
+        }}
+        title={t('rcvConfirmButton')}
+        description={`${client} · ${scope}`}
+        size="sm"
+        footer={
+          <>
+            <Button
+              variant="outline"
+              disabled={loading}
+              onClick={() => onOpenChange(false)}
+            >
+              {t('cancel')}
+            </Button>
+            <Button
+              variant="primary"
+              loading={loading}
+              disabled={notDue}
+              icon={<Printer size={16} aria-hidden="true" />}
+              onClick={() => void print()}
+            >
+              {t('rcvConfirmPrint')}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <DialogMessage message={message} />
+          {notDue && !message && (
+            <Notice tone="warning" size="compact">
+              {t('rcvConfirmNotDue')}
+            </Notice>
+          )}
+          <Field label={t('rcvConfirmBalanceDate')} name="rcv-confirm-date">
+            {(props) => (
+              <DatePicker
+                allowTyping
+                id={props.id}
+                value={date}
+                max={today}
+                disabled={loading}
+                onChange={(next) => {
+                  setMessage(null)
+                  setDate(next)
+                }}
+              />
+            )}
+          </Field>
+          <div className="flex items-center justify-between gap-3 rounded-lg bg-surface px-3 py-2.5">
+            <span className="text-sm text-muted">{t('rcvConfirmBalanceOnDate')}</span>
+            <span className="text-base font-semibold">
+              {!date ? (
+                '—'
+              ) : balance.status === 'loading' ? (
+                <Spinner size="sm" />
+              ) : balance.status === 'failed' ? (
+                <span className="text-sm font-normal text-danger">
+                  {t('rcvConfirmBalanceLoadError')}
+                </span>
+              ) : (
+                <Price value={balance.amount} />
+              )}
+            </span>
+          </div>
+        </div>
+      </Dialog>
+      {sheet && (
+        <AccountConfirmationSheet
+          client={client}
+          clientNames={clientNames}
+          project={wholeCompany ? translations.ar.rcvAllProjects : project}
+          confirmation={sheet.confirmation}
+          words={sheet.words}
+          onDone={() => setSheet(null)}
+        />
+      )}
+    </>
+  )
+}

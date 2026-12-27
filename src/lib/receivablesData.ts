@@ -15,6 +15,7 @@ import type {
   ReceivableStatus,
 } from '@/lib/receivables'
 import type { PostgresLikeError } from '@/lib/formValidation'
+import type { AccountConfirmationRow } from '@/lib/accountConfirmation'
 import type { TranslationKey } from '@/i18n/translations'
 import {
   RECEIVABLE_BUCKET,
@@ -999,6 +1000,28 @@ export async function fetchReceivableCompanyStatement(
   })
   if (error) throw error
   return (data as ReceivableStatementRow[] | null) ?? []
+}
+
+/** 0297 `issue_receivable_confirmation`: issues one «مصادقة حساب» (the
+ *  number BC-<year>-<serial>, the balance read on the server for the date)
+ *  and returns it. The whole client (`wholeCompany`) or one line (project
+ *  null = «بدون مشروع»). Throws the database / PostgREST error as it came
+ *  (`accountConfirmationErrorKey` reads it), also while 0297 is not applied. */
+export async function issueAccountConfirmation(
+  companyId: string,
+  projectId: string | null,
+  wholeCompany: boolean,
+  balanceDate: string,
+): Promise<AccountConfirmationRow> {
+  const { data, error } = await supabase.rpc('issue_receivable_confirmation', {
+    p_company_id: companyId,
+    p_project_id: wholeCompany ? null : projectId,
+    p_whole_company: wholeCompany,
+    p_balance_date: balanceDate,
+  })
+  if (error) throw error
+  if (!data) throw new Error('account_confirmation_empty')
+  return data as AccountConfirmationRow
 }
 
 /** The open items of a whole company, for the ages under its statement
