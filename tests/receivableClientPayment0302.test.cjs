@@ -56,7 +56,7 @@ const LIST = block('CREATE OR REPLACE VIEW public.receivable_payment_list')
 test('0302 sorts after 0301, LF only, ends with its checks and NOTIFY', () => {
   const files = fs.readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort()
   assert.equal(files[files.indexOf(FILE) - 1], '20261227120000_0301_equipment_photo_chassis_frame.sql')
-  assert.equal(files[files.length - 1], FILE)
+  assert.match(files[files.indexOf(FILE) + 1], /_0303_company_stamp_bucket\.sql$/)
   assert.ok(!RAW.includes('\r'))
   assert.match(RAW.trimEnd(), /END;\n\$\$;\n\nNOTIFY pgrst, 'reload schema';$/)
   assert.match(CODE, /RAISE EXCEPTION '0302: a stored share sits off its payment''s line'/)

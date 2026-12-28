@@ -91,8 +91,15 @@ function WordsRows({ words, wordsEn }: { words: string; wordsEn: string }) {
   )
 }
 
-/** The two boxes of a signature: «التوقيع» at the right, «الختم» at the left. */
-function SignatureBoxes() {
+/**
+ * The two boxes of a signature: «التوقيع» at the right, «الختم» at the left.
+ * `stamp` (ours only, owner 2026-12-28) prints the company stamp over the
+ * stamp box: STAMP_SIZE across, centred on the box and larger than it, as a
+ * real stamp sits over the lines around it. It never takes room in the
+ * layout, so the sheet stays one page.
+ */
+const STAMP_SIZE = 104
+function SignatureBoxes({ stamp, onStampSettled }: { stamp?: string | null; onStampSettled?: () => void }) {
   return (
     <div className="flex gap-4">
       {(['rcvConfirmSignature', 'rcvConfirmStamp'] as const).map((key) => (
@@ -103,7 +110,18 @@ function SignatureBoxes() {
               {en(key)}
             </span>
           </div>
-          <div className={`h-[64px] rounded-[4px] border ${EMPTY}`} />
+          <div className={`relative h-[64px] rounded-[4px] border ${EMPTY}`}>
+            {key === 'rcvConfirmStamp' && stamp && (
+              <img
+                src={stamp}
+                alt=""
+                onLoad={onStampSettled}
+                onError={onStampSettled}
+                className="pointer-events-none absolute left-1/2 top-1/2 max-w-none -translate-x-1/2 -translate-y-1/2 object-contain"
+                style={{ width: STAMP_SIZE, height: STAMP_SIZE }}
+              />
+            )}
+          </div>
         </div>
       ))}
     </div>
@@ -145,6 +163,9 @@ export interface AccountConfirmationSheetProps {
   words: string
   /** The same amount in English words (`amountInWordsEn`). */
   wordsEn: string
+  /** The company stamp as a data URL when «مع ختم الشركة» was ticked
+   *  (`fetchCompanyStamp`); null prints the empty box. */
+  stamp?: string | null
   /** The print dialog closed (or never opened): the sheet is unmounted. */
   onDone: () => void
 }
@@ -157,7 +178,8 @@ export interface AccountConfirmationSheetProps {
  * date at its top left, «السادة» / «Messrs» with the client's two names in
  * one grey box, the request text, the balance date and the balance in
  * digits (centred), the balance in Arabic words then in English words (each
- * running from its own label), our signature and stamp; a dashed line; their
+ * running from its own label), our signature and stamp (the company stamp
+ * printed over the stamp box when the dialog's «مع ختم الشركة» was ticked); a dashed line; their
  * part: the bar «اقرار الجهة المصادقة», «السادة: …» naming us, the two
  * sentences with a square each, the amount and the amount in words between
  * a printed «فقط» and «لا غير», the differences, the authorised name, the
@@ -173,10 +195,12 @@ export function AccountConfirmationSheet({
   confirmation,
   words,
   wordsEn,
+  stamp = null,
   onDone,
 }: AccountConfirmationSheetProps) {
   const logoRef = useRef<HTMLImageElement>(null)
   const [logoSettled, setLogoSettled] = useState(false)
+  const [stampSettled, setStampSettled] = useState(false)
   const printed = useRef(false)
   const doneRef = useRef(onDone)
   doneRef.current = onDone
@@ -194,6 +218,8 @@ export function AccountConfirmationSheet({
     // Once per mount: the ref survives React's development double-mount.
     if (printed.current) return
     if (!logoSettled && !logoRef.current?.complete) return
+    // The stamp is a data URL: it settles at once, but only after it is drawn.
+    if (stamp && !stampSettled) return
     printed.current = true
     const previousTitle = document.title
     let finished = false
@@ -218,7 +244,7 @@ export function AccountConfirmationSheet({
     )
     // No cleanup on purpose: once the print started, the listener and the
     // fallback belong to it.
-  }, [logoSettled, fileName])
+  }, [logoSettled, stamp, stampSettled, fileName])
 
   return createPortal(
     <div
@@ -294,7 +320,7 @@ export function AccountConfirmationSheet({
               </span>
             </Row>
             <WordsRows words={words} wordsEn={wordsEn} />
-            <SignatureBoxes />
+            <SignatureBoxes stamp={stamp} onStampSettled={() => setStampSettled(true)} />
           </section>
 
           {/* 3. The dashed line between the two parts. */}

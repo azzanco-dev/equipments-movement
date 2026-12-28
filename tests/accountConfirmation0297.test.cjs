@@ -43,6 +43,8 @@ test('0297 sorts after 0296, LF only, forward only, ends with its guard and NOTI
     '20261227120000_0301_equipment_photo_chassis_frame.sql',
     // 0302: a client payment over several projects (the shares decide the line).
     '20261227130000_0302_receivable_client_payment.sql',
+
+    '20261228100000_0303_company_stamp_bucket.sql',
   ])
   assert.equal(files[files.indexOf(FILE) - 1], '20261226100000_0296_card_month_allowances.sql')
   assert.ok(!RAW.includes('\r'))
@@ -230,7 +232,7 @@ test('the sheet follows the approved frame and prints alone', () => {
     'label="rcvConfirmBalanceDate"',
     'label="rcvConfirmBalanceAmount"',
     '<WordsRows words={words} wordsEn={wordsEn} />',
-    '<SignatureBoxes />',
+    '<SignatureBoxes stamp={stamp}',
     'border-dashed',
     "ar('rcvConfirmResponseBar')",
     "{ar('rcvConfirmMessrs')}: {LETTERHEAD.nameAr}",

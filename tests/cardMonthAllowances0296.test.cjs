@@ -117,6 +117,7 @@ test('0296 sorts after 0295, LF only, forward only, ends with its guard and NOTI
     '20261227120000_0301_equipment_photo_chassis_frame.sql',
     // 0302: a client payment over several projects (the shares decide the line).
     '20261227130000_0302_receivable_client_payment.sql',
+    '20261228100000_0303_company_stamp_bucket.sql',
   ])
   assert.equal(
     files[files.indexOf(FILE) - 1],

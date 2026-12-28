@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Printer } from 'lucide-react'
 import { Price } from '@/components/purchasing/Price'
-import { Button, DatePicker, Dialog, Field, Notice, Spinner } from '@/components/ui'
+import { Button, Checkbox, DatePicker, Dialog, Field, Notice, Spinner } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import { translations, type TranslationKey } from '@/i18n/translations'
 import {
   accountConfirmationErrorKey,
   type AccountConfirmationRow,
 } from '@/lib/accountConfirmation'
+import { fetchCompanyStamp } from '@/lib/companyStamp'
 import { statementTotals } from '@/lib/receivables'
 import {
   fetchReceivableCompanyStatement,
@@ -33,7 +34,10 @@ type Balance =
  * cannot be asked. «طباعة» issues the number on the server (the amount is
  * read there again) and prints the approved sheet (Figma 630:6523). Until
  * 0297 is applied the page loads as before and «طباعة» says
- * «مصادقة الحساب غير متاحة بعد».
+ * «مصادقة الحساب غير متاحة بعد». «مع ختم الشركة» (owner 2026-12-28,
+ * «باختيار»; off every time the dialog opens) reads the stamp from its
+ * private bucket (0303) before the number is issued and prints it in our
+ * stamp box; a stamp that cannot be read stops the print with its own line.
  */
 export function AccountConfirmationDialog({
   open,
@@ -62,10 +66,12 @@ export function AccountConfirmationDialog({
   const [balance, setBalance] = useState<Balance>({ status: 'loading' })
   const [message, setMessage] = useState<TranslationKey | null>(null)
   const [loading, setLoading] = useState(false)
+  const [withStamp, setWithStamp] = useState(false)
   const [sheet, setSheet] = useState<{
     confirmation: AccountConfirmationRow
     words: string
     wordsEn: string
+    stamp: string | null
   } | null>(null)
 
   useEffect(() => {
@@ -73,6 +79,7 @@ export function AccountConfirmationDialog({
     setDate(saudiDateKey())
     setMessage(null)
     setLoading(false)
+    setWithStamp(false)
   }, [open])
 
   // The balance the statement gives on the chosen day.
@@ -109,6 +116,17 @@ export function AccountConfirmationDialog({
     try {
       // The words first: a number is never taken for a sheet that cannot print.
       const { amountInWordsAr, amountInWordsEn } = await import('@/lib/tafqeet')
+      // The stamp too, for the same reason.
+      let stamp: string | null = null
+      if (withStamp) {
+        try {
+          stamp = await fetchCompanyStamp()
+        } catch {
+          setLoading(false)
+          setMessage('rcvConfirmStampLoadError')
+          return
+        }
+      }
       let confirmation: AccountConfirmationRow
       try {
         confirmation = await issueAccountConfirmation(companyId, projectId, wholeCompany, date)
@@ -123,6 +141,7 @@ export function AccountConfirmationDialog({
         confirmation,
         words: amountInWordsAr(Number(confirmation.amount)),
         wordsEn: amountInWordsEn(Number(confirmation.amount)),
+        stamp,
       })
       setLoading(false)
       onOpenChange(false)
@@ -203,6 +222,15 @@ export function AccountConfirmationDialog({
               )}
             </span>
           </div>
+          <Checkbox
+            checked={withStamp}
+            disabled={loading}
+            onCheckedChange={(next) => {
+              setMessage(null)
+              setWithStamp(next === true)
+            }}
+            label={t('rcvConfirmWithStamp')}
+          />
         </div>
       </Dialog>
       {sheet && (
@@ -213,6 +241,7 @@ export function AccountConfirmationDialog({
           confirmation={sheet.confirmation}
           words={sheet.words}
           wordsEn={sheet.wordsEn}
+          stamp={sheet.stamp}
           onDone={() => setSheet(null)}
         />
       )}

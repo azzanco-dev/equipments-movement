@@ -33,6 +33,7 @@ test('0295 sorts right after 0294, LF only', () => {
     '20261227120000_0301_equipment_photo_chassis_frame.sql',
     // 0302: a client payment over several projects (the shares decide the line).
     '20261227130000_0302_receivable_client_payment.sql',
+    '20261228100000_0303_company_stamp_bucket.sql',
   ])
   assert.ok(!RAW.includes('\r'))
 })
