@@ -341,14 +341,17 @@ body {
   --chart-text: #f5f5f5;
 }
 
-/* A second company's identity, TRIAL (owner 2026-12-28, «نقدر نلتزم بالهوية
-   حقهم؟ ابغاك تجرب في ui-kit حقهم»): Takween's two logo colours, sampled
-   from its logo file — navy #31314d and gold #caaa69. Only the brand-bearing
-   tokens change; the functional colours (entry, exit, success, warning,
-   danger, info) stay as they are. Nothing sets the attribute on the site
-   yet: it is read by the /ui-kit preview alone (TakweenBrandShowcase). The
-   block works on <html> and on any wrapper, so a preview can sit beside
-   our own colours. */
+/* A second company's identity (owner 2026-12-28, on the /ui-kit trial:
+   «الكحلي اساسي», then «لا خليك عالكحلي» after the gold was tried as the
+   primary, as small touches and as a sidebar idea): the navy of Takween's
+   logo (#31314d) takes the place of our black in the brand-bearing tokens,
+   and nothing else. The functional colours (entry, exit, success, warning,
+   danger, info) are the same on both sites; the gold (#caaa69) stays in
+   the logo and is only the brand-accent token of the print sheets.
+   app/layout.tsx puts the site's brand on <html> (src/lib/siteBrand.ts);
+   the block also works on a wrapper, which is how /ui-kit shows it beside
+   ours. Dark mode keeps our own light primary: a navy primary does not
+   read on a dark page. */
 [data-brand='takween'] {
   --fg: #1d1d30;
   --primary: #31314d;
@@ -359,37 +362,13 @@ body {
   --brand-charcoal: #31314d;
 }
 
-/* Gold touches on the navy (owner, «طيب الكحلي اساسي بس الذهبي وينه؟»),
-   still the trial: the gold is too light to read as text on white, so it
-   only marks what sits ON the navy or beside it — the icon of a primary
-   button and of the open sidebar item, the tick, the radio dot, the switch
-   knob and the line under the open tab. */
-[data-brand-accent='gold'] .bg-primary svg,
-[data-brand-accent='gold'] [role='checkbox'][data-state='checked'],
-[data-brand-accent='gold'] [role='checkbox'][data-state='indeterminate'] {
-  color: var(--brand-amber);
-}
-
-[data-brand-accent='gold'] [role='radio'][data-state='checked'] > span,
-[data-brand-accent='gold']
-  [role='switch'][data-state='checked']
-  .switch-thumb {
-  background-color: var(--brand-amber);
-}
-
-[data-brand='takween'][data-brand-accent='gold']
-  [data-variant='underline']
-  [role='tab'][data-state='active'] {
-  border-color: var(--brand-amber);
-}
-
 .dark[data-brand='takween'],
 .dark [data-brand='takween'] {
   --fg: #f5f5f5;
-  --primary: #caaa69;
-  --primary-hover: #d7bc85;
-  --primary-contrast: #1d1d30;
-  --ring: #caaa69;
+  --primary: #f5f5f5;
+  --primary-hover: #d4d4d4;
+  --primary-contrast: #0a0a0a;
+  --ring: #f5f5f5;
 }
 
 @layer base {

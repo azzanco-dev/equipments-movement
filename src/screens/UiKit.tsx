@@ -177,12 +177,13 @@ const SCREEN_SECTIONS: SectionDef[] = [
   },
   {
     // Owner 2026-12-28: «نقدر نلتزم بالهوية حقهم؟ ابغاك تجرب في ui-kit
-    // حقهم». Fourth on purpose: tests pin the sections before it. A trial only: the site itself does not take these colours yet.
+    // حقهم», then «الكحلي اساسي» and «لا خليك عالكحلي» after the gold was
+    // tried. Fourth on purpose: tests pin the sections before it.
     id: 'takween-brand',
-    title: 'تجربة هوية تكوين',
+    title: 'هوية تكوين',
     purpose:
-      'نفس عناصر الموقع مرتين: بالواننا، وبلوني شعار تكوين (الكحلي والذهبي). تجربة للعرض فقط: الموقع نفسه ما ياخذ هذي الالوان الا بعد الاعتماد.',
-    status: 'review',
+      'نفس عناصر الموقع مرتين: بالواننا، وبكحلي شعار تكوين مكان الاسود. المعتمد: الكحلي فقط، والذهبي يبقى في الشعار. موقع تكوين ياخذها من اعداد الشعار نفسه.',
+    status: 'approved',
     defaultOpen: true,
     element: <TakweenBrandShowcase />,
   },

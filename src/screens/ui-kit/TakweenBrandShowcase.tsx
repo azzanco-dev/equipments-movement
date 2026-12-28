@@ -25,11 +25,12 @@ import {
 import { Notice } from '@/components/ui/Notice'
 import { SITE_BRANDS, type SiteBrand } from '@/lib/siteBrand'
 
-// A TRIAL of a second company's identity on /ui-kit (owner 2026-12-28,
-// «نقدر نلتزم بالهوية حقهم؟ ابغاك تجرب في ui-kit حقهم»). The same real
-// components are drawn twice: with our tokens, and inside a wrapper that
-// carries `data-brand="takween"` (the block in src/index.css). Nothing here
-// changes the site: no page sets that attribute yet. All copy is sample data.
+// A second company's identity on /ui-kit (owner 2026-12-28, «نقدر نلتزم
+// بالهوية حقهم؟ ابغاك تجرب في ui-kit حقهم», then «لا خليك عالكحلي»). The
+// same real components are drawn twice: with our tokens, and inside a
+// wrapper that carries data-brand="takween" (the block in src/index.css,
+// which app/layout.tsx puts on <html> for that site). All copy is sample
+// data.
 
 const NAV = [
   { label: 'الرئيسية', icon: LayoutDashboard, active: false },
@@ -38,7 +39,7 @@ const NAV = [
   { label: 'الشركات', icon: Building2, active: false },
 ]
 
-function Sample({ brand, accent }: { brand: SiteBrand; accent?: boolean }) {
+function Sample({ brand }: { brand: SiteBrand }) {
   const [kind, setKind] = useState('site')
   return (
     <div className="flex flex-col gap-5 rounded-xl border border-border bg-bg p-4 text-fg">
@@ -51,13 +52,6 @@ function Sample({ brand, accent }: { brand: SiteBrand; accent?: boolean }) {
             className="h-11 w-auto max-w-full object-contain"
           />
         </div>
-        {accent && (
-          <div
-            className="h-0.5"
-            style={{ backgroundColor: 'var(--brand-amber)' }}
-            aria-hidden="true"
-          />
-        )}
         <nav className="flex flex-col gap-0.5 border-t border-border bg-bg p-3">
           {NAV.map(({ label, icon: Icon, active }) => (
             <span
@@ -146,29 +140,19 @@ function Sample({ brand, accent }: { brand: SiteBrand; accent?: boolean }) {
 
 export function TakweenBrandShowcase() {
   return (
-    <div className="grid gap-6 xl:grid-cols-3">
+    <div className="grid gap-6 xl:grid-cols-2">
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-semibold">الواننا (العزاني)</h3>
         <Sample brand={SITE_BRANDS.azzanco} />
       </section>
       <section className="flex flex-col gap-2">
-        <h3 className="text-sm font-semibold">تكوين: الكحلي فقط</h3>
+        <h3 className="text-sm font-semibold">الوان تكوين</h3>
         <div data-brand="takween">
           <Sample brand={SITE_BRANDS.takween} />
         </div>
         <p className="text-xs text-muted">
-          الكحلي ياخذ مكان الاسود في الازرار والاختيار النشط.
-        </p>
-      </section>
-      <section className="flex flex-col gap-2">
-        <h3 className="text-sm font-semibold">تكوين: الكحلي مع الذهبي</h3>
-        <div data-brand="takween" data-brand-accent="gold">
-          <Sample brand={SITE_BRANDS.takween} accent />
-        </div>
-        <p className="text-xs text-muted">
-          الذهبي فوق الكحلي وبجنبه: خط تحت الشعار، ايقونة الزر الاساسي والقسم
-          المفتوح، علامة الاختيار، وخط التاب المفتوح. ما ينكتب به نص على الابيض
-          لانه فاتح.
+          الكحلي ياخذ مكان الاسود في الازرار والاختيار النشط. الذهبي يبقى في
+          الشعار فقط.
         </p>
       </section>
     </div>

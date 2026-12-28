@@ -21,7 +21,12 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="ar" dir="rtl" suppressHydrationWarning>
+    <html
+      lang="ar"
+      dir="rtl"
+      data-brand={SITE_BRAND.key}
+      suppressHydrationWarning
+    >
       <head>
         <title>حركة المعدات</title>
       </head>
