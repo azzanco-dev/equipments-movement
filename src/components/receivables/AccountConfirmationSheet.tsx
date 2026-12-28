@@ -95,8 +95,10 @@ function WordsRows({ words, wordsEn }: { words: string; wordsEn: string }) {
  * The two boxes of a signature: «التوقيع» at the right, «الختم» at the left.
  * `stamp` (ours only, owner 2026-12-28) prints the company stamp over the
  * stamp box: STAMP_SIZE across, centred on the box and larger than it, as a
- * real stamp sits over the lines around it. It never takes room in the
- * layout, so the sheet stays one page.
+ * real stamp sits over the lines around it, tilted a little (owner «خليه
+ * مائل شوي»). The file holds the ink alone, hollow, so the lines under it
+ * show through («خليه مفرغ»). It never takes room in the layout, so the
+ * sheet stays one page.
  */
 const STAMP_SIZE = 104
 function SignatureBoxes({ stamp, onStampSettled }: { stamp?: string | null; onStampSettled?: () => void }) {
@@ -117,7 +119,7 @@ function SignatureBoxes({ stamp, onStampSettled }: { stamp?: string | null; onSt
                 alt=""
                 onLoad={onStampSettled}
                 onError={onStampSettled}
-                className="pointer-events-none absolute left-1/2 top-1/2 max-w-none -translate-x-1/2 -translate-y-1/2 object-contain"
+                className="pointer-events-none absolute left-1/2 top-1/2 max-w-none -translate-x-1/2 -translate-y-1/2 -rotate-[8deg] object-contain"
                 style={{ width: STAMP_SIZE, height: STAMP_SIZE }}
               />
             )}

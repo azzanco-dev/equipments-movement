@@ -69,6 +69,8 @@ test('the sheet prints it over our stamp box only, without taking room', () => {
   assert.match(sheet, /key === 'rcvConfirmStamp' && stamp && \(/)
   const boxes = sheet.slice(sheet.indexOf('function SignatureBoxes('), sheet.indexOf('/** One sentence'))
   assert.match(boxes, /pointer-events-none absolute left-1\/2 top-1\/2/)
+  // Tilted a little, as a hand stamp sits (owner «خليه مائل شوي»).
+  assert.match(boxes, /-rotate-\[8deg\]/)
   // Ours gets the stamp, theirs never.
   const body = sheet.slice(sheet.indexOf('{/* 2. Our part. */}'))
   assert.equal(body.split('<SignatureBoxes').length - 1, 2)
