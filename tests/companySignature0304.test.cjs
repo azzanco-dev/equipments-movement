@@ -67,7 +67,7 @@ test('the dialog offers «مع التوقيع» to everyone who prints, as a tic
 test('the sheet draws it over our signature box only and waits for it', () => {
   const sheet = read('src/components/receivables/AccountConfirmationSheet.tsx')
   assert.match(sheet, /key === 'rcvConfirmSignature' && signature && \(/)
-  assert.match(sheet, /max-h-\[80px\] max-w-\[70%\]/)
+  assert.match(sheet, /max-h-\[100px\] max-w-\[70%\]/)
   assert.match(sheet, /if \(signature && !signatureSettled\) return/)
   const body = sheet.slice(sheet.indexOf('{/* 2. Our part. */}'))
   assert.equal((body.match(/signature=\{signature\}/g) || []).length, 1)
