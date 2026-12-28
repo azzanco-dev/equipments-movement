@@ -258,22 +258,24 @@ test('the sheet follows the approved frame and prints alone', () => {
   // The values of the date and amount boxes sit in their middle.
   const row = sheet.slice(sheet.indexOf('function Row('), sheet.indexOf('function WordsRows('))
   assert.match(row, /flex items-center justify-center text-center/)
-  // The balance in words (owner 2026-12-28): the Arabic line then the English
-  // one, each in a box that runs from its own label to the far edge.
+  // The balance in words (owner 2026-12-28, «في نفس المستوى»): one Row like
+  // the amount over it, the Arabic words then the English ones in the SAME
+  // middle box, the labels beside the first line.
   const wordsRows = sheet.slice(
     sheet.indexOf('function WordsRows('),
     sheet.indexOf('function SignatureBoxes('),
   )
+  assert.match(wordsRows, /<Row label="rcvConfirmBalanceWords" filled top>/)
   assert.ok(
-    wordsRows.indexOf("{ar('rcvConfirmBalanceWords')}") > 0 &&
-      wordsRows.indexOf("{ar('rcvConfirmBalanceWords')}") <
-        wordsRows.indexOf("{en('rcvConfirmBalanceWords')}"),
-    'the Arabic line first',
+    wordsRows.indexOf('{words.replace(') > 0 &&
+      wordsRows.indexOf('{words.replace(') < wordsRows.indexOf('{wordsEn}'),
+    'the Arabic words first',
   )
-  assert.match(wordsRows, /min-w-0 flex-1 items-center[^']*text-start/)
-  assert.match(wordsRows, /<div dir="ltr" className="flex items-center gap-3">/)
-  assert.doesNotMatch(wordsRows, /justify-center|text-center|w-\[300px\]/)
-  assert.match(wordsRows, /\{wordsEn\}/)
+  assert.match(row, /top \? 'items-start' : 'items-center'/)
+  // Lighter (owner «لا تستخدم bold او medium كثير»): no bold or medium left,
+  // semibold only on the client's name, the amount and the dark bar.
+  assert.doesNotMatch(sheet, /font-bold|font-medium/)
+  assert.equal((sheet.match(/font-semibold/g) || []).length, 3)
   const dialog = read('src/components/receivables/AccountConfirmationDialog.tsx')
   assert.match(dialog, /wordsEn: amountInWordsEn\(Number\(confirmation\.amount\)\)/)
   assert.match(dialog, /wordsEn=\{sheet\.wordsEn\}/)
