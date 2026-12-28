@@ -113,7 +113,8 @@ function SignatureBoxes({
   onSignatureSettled,
 }: {
   stamp?: string | null
-  /** The issuer's own signature (ours only), drawn whole inside the box. */
+  /** The company's one signature (ours only), drawn whole over the box:
+   *  up to 80 px high, a little taller than the box, as a pen runs over it. */
   signature?: string | null
   onStampSettled?: () => void
   onSignatureSettled?: () => void
@@ -135,7 +136,7 @@ function SignatureBoxes({
                 alt=""
                 onLoad={onSignatureSettled}
                 onError={onSignatureSettled}
-                className="pointer-events-none absolute left-1/2 top-1/2 max-h-[52px] max-w-[70%] -translate-x-1/2 -translate-y-1/2 object-contain"
+                className="pointer-events-none absolute left-1/2 top-1/2 max-h-[80px] max-w-[70%] -translate-x-1/2 -translate-y-1/2 object-contain"
               />
             )}
             {key === 'rcvConfirmStamp' && stamp && (
@@ -196,8 +197,8 @@ export interface AccountConfirmationSheetProps {
   /** The company stamp as a data URL when «مع ختم الشركة» was ticked
    *  (`fetchCompanyStamp`); null prints the empty box. */
   stamp?: string | null
-  /** The issuer's own signature as a data URL when «مع توقيعي» was ticked
-   *  (`fetchOwnSignature`, 0304); null prints the empty box. */
+  /** The signature as a data URL when «مع التوقيع» was ticked
+   *  (`fetchCompanySignature`, 0304); null prints the empty box. */
   signature?: string | null
   /** The print dialog closed (or never opened): the sheet is unmounted. */
   onDone: () => void

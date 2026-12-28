@@ -1,41 +1,41 @@
 -- ===========================================================================
--- 0304: a person's signature on «مصادقة حساب», readable by its owner only
+-- 0304: the signature of «مصادقة حساب», beside the stamp
 -- ===========================================================================
--- Owner 2026-12-28, «بالنسبة للتواقيع اضف التوقيعين … وخليه مربوط بحسابهم,
--- بحيث لو اصدر عاشور وحدد مع الختم والتوقيع يظهر ختم الشركة وتوقيع عاشور»:
--- two people sign the letter, each with his own signature, and a signature
--- prints only when its owner issues the letter from his own account.
+-- Owner 2026-12-28. He first asked for two signatures, each bound to its
+-- person's account, then settled it the same day: «خليه توقيع واحد بس»,
+-- «توقيع عمر بلبحيث هو المدير المالي», «وخليه اي احد عنده صلاحية طباعة
+-- المصادقة يطلع له التوقيع». So there is ONE signature, the finance
+-- manager's, and whoever may print the letter may print it with that
+-- signature, exactly as with the stamp. (The lead advised binding it to the
+-- signer's own account; the owner chose this.)
 --
 -- The image lives beside the stamp in the PRIVATE bucket company-private
--- (0303), at signatures/<the profile's id>.png. The rule is in the database,
--- not in the screen: the ONE new storage policy lets an account read the
--- object named after its OWN id, and no other; so nobody, the admin
--- included, can print a letter with another person's signature.
+-- (0303), as signature.png: never a file of the site or of the repository.
 --
 -- What this adds
---   1. One storage policy: SELECT of signatures/<auth.uid()>.png in bucket
---      company-private for a caller who holds receivables.view.
+--   1. One storage policy: SELECT of the single object signature.png for a
+--      caller who holds receivables.view (the key of «مصادقة حساب», 0297).
 -- No INSERT / UPDATE / DELETE policy on purpose, as for the stamp: no screen
--- uploads, replaces or removes a signature; a file is put there from the
--- service side, on the owner's word, for the account he names.
+-- uploads, replaces or removes the signature; the file is put there from the
+-- service side, on the owner's word.
 -- No table, no function, no permission key, no data. The bucket's limits of
--- 0303 (PNG, 2 MB) cover the signatures.
+-- 0303 (PNG, 2 MB) cover it.
 --
--- Rollout: the screen offers «مع توقيعي» only to an account whose own file
--- it can see, so before this is applied (or for an account without a file)
--- the option does not show and nothing else changes.
+-- Rollout: the screen reads the signature only when «مع التوقيع» is ticked
+-- (off by default), so the order with the site does not matter. Until this
+-- is applied and the file is uploaded, a ticked print answers «تعذر تحميل
+-- التوقيع …» before any request number is taken.
 --
--- Rehearsal (rolled back): the policy exists once; with two objects in the
--- bucket named after two accounts, each account sees its own and not the
--- other's; an account without receivables.view sees none; anon sees none;
--- the stamp's policy (0303) still answers as before.
+-- Rehearsal (rolled back): the policy exists once; as a receivables.view
+-- holder the SELECT passes for signature.png and stamp.png and for no other
+-- name; an account without the key sees none; anon sees none.
 -- ===========================================================================
 
-DROP POLICY IF EXISTS select_own_signature_object ON storage.objects;
-CREATE POLICY select_own_signature_object ON storage.objects
+DROP POLICY IF EXISTS select_company_signature_object ON storage.objects;
+CREATE POLICY select_company_signature_object ON storage.objects
 FOR SELECT TO authenticated
 USING (
   bucket_id = 'company-private'
-  AND name = 'signatures/' || (SELECT auth.uid())::text || '.png'
+  AND name = 'signature.png'
   AND (SELECT public.has_permission('receivables.view'))
 );
