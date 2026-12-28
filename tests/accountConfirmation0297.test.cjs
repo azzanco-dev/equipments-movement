@@ -265,7 +265,10 @@ test('the sheet follows the approved frame and prints alone', () => {
     sheet.indexOf('function WordsRows('),
     sheet.indexOf('function SignatureBoxes('),
   )
-  assert.match(wordsRows, /<Row label="rcvConfirmBalanceWords" filled top>/)
+  assert.match(wordsRows, /<Row label="rcvConfirmBalanceWords" filled top wide>/)
+  // The box stretches into the labels' room and stays centred («مده زيادة»).
+  assert.match(sheet, /const WIDE_BOX = `mx-3 min-w-0 flex-1 \$\{BOX_LOOK\}`/)
+  assert.match(row, /const labelWidth = wide \? 'w-\[136px\]' : 'w-\[196px\]'/)
   assert.ok(
     wordsRows.indexOf('{words.replace(') > 0 &&
       wordsRows.indexOf('{words.replace(') < wordsRows.indexOf('{wordsEn}'),

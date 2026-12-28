@@ -24,7 +24,11 @@ const en = (key: TranslationKey) => translations.en[key]
 const EN = '[font-family:var(--font-latin)]'
 /** A box of the sheet (Figma «خانة»): 300 wide, 4 px corners. A filled box
  *  (our values) has the plain border, an empty one (theirs) the darker one. */
-const BOX = 'w-[300px] shrink-0 rounded-[4px] border px-[10px]'
+const BOX_LOOK = 'rounded-[4px] border px-[10px]'
+const BOX = `w-[300px] shrink-0 ${BOX_LOOK}`
+/** The wide box of a row (the balance in words): it takes the room the
+ *  labels leave, 136 px each, and stays centred under the boxes above. */
+const WIDE_BOX = `mx-3 min-w-0 flex-1 ${BOX_LOOK}`
 const EMPTY = 'border-placeholder'
 
 /** A row: the Arabic label at the right, the box, the English label at the left. */
@@ -34,6 +38,7 @@ function Row({
   filled = false,
   tall,
   top = false,
+  wide = false,
 }: {
   label: TranslationKey
   children?: ReactNode
@@ -42,20 +47,24 @@ function Row({
   tall?: number
   /** A box of several lines: the labels sit beside its first line. */
   top?: boolean
+  /** The box stretches into the room of the labels (owner 2026-12-28, «مده
+   *  زيادة في المساحة المتاحة»). */
+  wide?: boolean
 }) {
   const labelTop = top ? 'pt-[8px]' : ''
+  const labelWidth = wide ? 'w-[136px]' : 'w-[196px]'
   return (
     <div className={`flex justify-between ${top ? 'items-start' : 'items-center'}`}>
-      <span className={`w-[196px] shrink-0 text-[11px] leading-[14px] ${labelTop}`}>{ar(label)}</span>
+      <span className={`${labelWidth} shrink-0 text-[11px] leading-[14px] ${labelTop}`}>{ar(label)}</span>
       <div
-        className={`${BOX} flex items-center justify-center text-center ${filled ? 'bg-surface' : EMPTY}`}
+        className={`${wide ? WIDE_BOX : BOX} flex items-center justify-center text-center ${filled ? 'bg-surface' : EMPTY}`}
         style={{ minHeight: tall ?? 28 }}
       >
         {children}
       </div>
       <span
         dir="ltr"
-        className={`w-[196px] shrink-0 text-start text-[11px] leading-[13px] ${EN} ${labelTop}`}
+        className={`${labelWidth} shrink-0 text-start text-[11px] leading-[13px] ${EN} ${labelTop}`}
       >
         {en(label)}
       </span>
@@ -66,14 +75,15 @@ function Row({
 /**
  * The balance in words (owner 2026-12-28, «المبلغ رقم وكتابة عربي وانقليزي
  * خليهم في نفس المستوى»): one row like the amount in digits over it, the
- * same middle box, holding the Arabic words and the English words under
+ * box in the middle, stretched into the room the labels leave («مده زيادة
+ * في المساحة المتاحة»), holding the Arabic words and the English words under
  * them. The labels sit beside the first line. This replaced the two full
  * width boxes of the same morning. A long amount wraps inside the box,
  * «لا غير» staying together.
  */
 function WordsRows({ words, wordsEn }: { words: string; wordsEn: string }) {
   return (
-    <Row label="rcvConfirmBalanceWords" filled top>
+    <Row label="rcvConfirmBalanceWords" filled top wide>
       <span className="flex flex-col gap-0.5 py-[6px]">
         <span className="text-[11px] leading-[17px]">
           {words.replace(/ لا غير$/, ' لا\u00A0غير')}
