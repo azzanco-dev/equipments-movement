@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useAuth } from '@/auth/AuthContext'
 import { useI18n } from '@/i18n/I18nContext'
+import { SITE_BRAND } from '@/lib/currentSiteBrand'
 import { useTheme } from '@/theme/ThemeContext'
 import { Sun, Moon, Languages } from 'lucide-react'
 import { PasswordInput } from '@/components/PasswordInput'
@@ -92,7 +93,7 @@ export function AuthScreen() {
           {/* Logo */}
           <div className="mb-5 flex flex-col items-center sm:mb-8">
             <img
-              src="/azzanco-logo.png"
+              src={SITE_BRAND.logoMark}
               alt=""
               aria-hidden="true"
               className="mb-4 h-14 w-14 rounded-2xl object-contain"

@@ -1,6 +1,7 @@
 import type { RoutePage } from '@/lib/navPermissions'
 import { type HTMLAttributes, type ReactNode } from 'react'
 import { useI18n } from '@/i18n/I18nContext'
+import { SITE_BRAND } from '@/lib/currentSiteBrand'
 import {
   Sun,
   Moon,
@@ -402,8 +403,8 @@ export function Layout({
                 onNavigate={goHome}
               >
                 <img
-                  src="/azzanco-logo-full.png"
-                  alt={t('appLogoAlt')}
+                  src={SITE_BRAND.logoFull}
+                  alt={SITE_BRAND.logoAlt[lang]}
                   className="h-11 w-auto object-contain"
                 />
               </AppLink>
@@ -426,7 +427,7 @@ export function Layout({
               onNavigate={goHome}
             >
               <img
-                src="/azzanco-logo.png"
+                src={SITE_BRAND.logoMark}
                 alt=""
                 aria-hidden="true"
                 className="h-9 w-9 shrink-0 rounded-lg object-contain"

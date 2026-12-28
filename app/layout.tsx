@@ -1,16 +1,19 @@
 import type { Metadata } from 'next'
 import '@/index.css'
 import { Providers } from '@/Providers'
+import { SITE_BRAND } from '@/lib/currentSiteBrand'
 
 // No `title` here: the metadata title is re-applied on every navigation and
 // would overwrite the per-page tab title App sets (owner 2026-10-25). The
 // <title> below is only the first one, before the app runs.
 export const metadata: Metadata = {
   description: 'Equipment entry and exit management',
+  // The site's own mark (src/lib/siteBrand.ts; ours unless the build sets
+  // NEXT_PUBLIC_SITE_BRAND).
   icons: {
-    icon: '/azzanco-logo.png',
-    shortcut: '/azzanco-logo.png',
-    apple: '/azzanco-logo.png',
+    icon: SITE_BRAND.logoMark,
+    shortcut: SITE_BRAND.logoMark,
+    apple: SITE_BRAND.logoMark,
   },
 }
 

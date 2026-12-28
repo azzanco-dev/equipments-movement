@@ -36,7 +36,7 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 - Settings cards and cross-page links show only when the shell opens their page.
 - Screen decisions are presentation only; for display the scope `companies` is treated like `site` and the database decides.
 
-### Sections a site hides
+### A second site: hidden sections and its logo
 
 - Decided 2026-12-28 («المفتاح»): a second company's site is built from the same `main` with its own database, and hides the sections it does not use with ONE build-time setting, `NEXT_PUBLIC_HIDDEN_SECTIONS` (comma separated section names), set only in that site's Vercel project. A pruned branch was weighed and refused. Our project does not set it, so nothing is hidden here.
 - The names and their keys live in `SITE_SECTIONS` (`src/lib/siteSections.ts`): `purchasing`, `sales` (the cards, rental contracts, quotations and their terms, sales invoices, «العمليات والتشغيل»), `hours` (with «استخراج كروت الساعات»), `receivables`, `installments`, `equipment-documents`, `extracting`, `activity`, `inquiry`, `integrations` (settings integrations, Afaqy link and location). The second site's list (confirmed the same day): `purchasing,sales,hours,receivables,installments,equipment-documents,extracting,activity`.
@@ -44,6 +44,7 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 - Fail safe: an unknown name is ignored and the setting can only take keys away. Bringing a section back is removing its name from the setting and redeploying.
 - It is a SCREEN measure: the database's permissions stay the real guard (the API routes and RLS still answer from the roles). Taking those keys off the second site's roles in ITS database is a separate step that waits for the owner's word.
 - Not covered: the roles page still lists the hidden keys in its catalogue (a role can still be given them; they stay without effect on the screens). Tests: `tests/siteSections.test.cjs`.
+- The logo (owner 2026-12-28, «ايوه سوه»): `NEXT_PUBLIC_SITE_BRAND` (`azzanco` or `takween`; unset, empty or unknown = ours) picks the wide header logo, the square mark (small-screen header, sign-in page, movement export print page) and the tab icon (`SITE_BRANDS` in `src/lib/siteBrand.ts`, read once in `src/lib/currentSiteBrand.ts`; files `public/takween-logo-full.png`, `public/takween-logo.png`, cut from the company's PDF without its contact band, the mark beside the two names). The printed sheets of the hidden sections and `src/lib/letterhead.ts` keep ours. The app name «ادارة المعدات الثقيلة» is generic and stays. Tests: `tests/siteBrand.test.cjs`.
 
 ### Foreman assignments
 

@@ -57,7 +57,8 @@ test('the logo block is as wide as the sidebar, with the full logo', () => {
     header,
     /hidden w-60 shrink-0 items-center border-e px-4 lg:flex/,
   )
-  assert.match(header, /src="\/azzanco-logo-full\.png"/)
+  // The site brand picks the file (tests/siteBrand.test.cjs); ours stays Al-Azani.
+  assert.match(header, /src=\{SITE_BRAND\.logoFull\}/)
   assert.match(header, /bg-\[var\(--logo-tile\)\]/)
   assert.match(header, /<AppLink\s+href="\/dashboard"/)
   // No collapse button (owner 2026-11-08, «شيل زر الطي»): the desktop

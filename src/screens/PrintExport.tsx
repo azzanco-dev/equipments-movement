@@ -10,6 +10,7 @@ import {
   type PrintExportPayload,
 } from '@/lib/printExport'
 import { saudiDateKey } from '@/lib/saudiTime'
+import { SITE_BRAND } from '@/lib/currentSiteBrand'
 
 type PrintState =
   | { status: 'reading' }
@@ -159,7 +160,7 @@ export function PrintExport({ payloadKey }: PrintExportProps) {
           ref={logoRef}
           onLoad={() => setLogoSettled(true)}
           onError={() => setLogoSettled(true)}
-          src="/azzanco-logo.png"
+          src={SITE_BRAND.logoMark}
           alt=""
           aria-hidden="true"
           className="h-12 w-12 shrink-0 object-contain"
