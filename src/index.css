@@ -341,6 +341,33 @@ body {
   --chart-text: #f5f5f5;
 }
 
+/* A second company's identity, TRIAL (owner 2026-12-28, «نقدر نلتزم بالهوية
+   حقهم؟ ابغاك تجرب في ui-kit حقهم»): Takween's two logo colours, sampled
+   from its logo file — navy #31314d and gold #caaa69. Only the brand-bearing
+   tokens change; the functional colours (entry, exit, success, warning,
+   danger, info) stay as they are. Nothing sets the attribute on the site
+   yet: it is read by the /ui-kit preview alone (TakweenBrandShowcase). The
+   block works on <html> and on any wrapper, so a preview can sit beside
+   our own colours. */
+[data-brand='takween'] {
+  --fg: #1d1d30;
+  --primary: #31314d;
+  --primary-hover: #3d3d5f;
+  --primary-contrast: #ffffff;
+  --ring: #31314d;
+  --brand-amber: #caaa69;
+  --brand-charcoal: #31314d;
+}
+
+.dark[data-brand='takween'],
+.dark [data-brand='takween'] {
+  --fg: #f5f5f5;
+  --primary: #caaa69;
+  --primary-hover: #d7bc85;
+  --primary-contrast: #1d1d30;
+  --ring: #caaa69;
+}
+
 @layer base {
   body {
     background-color: var(--bg);
