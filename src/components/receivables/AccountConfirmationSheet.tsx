@@ -119,13 +119,13 @@ function WordsRows({ words, wordsEn }: { words: string; wordsEn: string }) {
 /**
  * The two boxes of a signature: «التوقيع» at the right, «الختم» at the left.
  * `stamp` (ours only, owner 2026-12-28) prints the company stamp over the
- * stamp box: STAMP_SIZE across, centred on the box and larger than it, as a
+ * stamp box: STAMP_SIZE across (128 px since «كبر حجم الختم», 104 before), centred on the box and larger than it, as a
  * real stamp sits over the lines around it, tilted a little (owner «خليه
  * مائل شوي»). The file holds the ink alone, hollow, so the lines under it
  * show through («خليه مفرغ»). It never takes room in the layout, so the
  * sheet stays one page.
  */
-const STAMP_SIZE = 104
+const STAMP_SIZE = 128
 function SignatureBoxes({
   stamp,
   signature,
@@ -352,11 +352,11 @@ export function AccountConfirmationSheet({
 
           {/* 2. Our part. */}
           <section className="flex flex-col gap-1.5">
-            <div className="flex min-h-[28px] items-center gap-[10px]">
-              <span className="shrink-0 text-[12px] leading-[15px]">
+            <div className="flex min-h-[34px] items-center gap-[10px]">
+              <span className="shrink-0 text-[14px] leading-[18px]">
                 {ar('rcvConfirmMessrs')}
               </span>
-              <div className="flex min-h-[28px] min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-[4px] border bg-surface px-[10px] py-[5px] text-[11.5px] leading-[15px]">
+              <div className="flex min-h-[34px] min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-[4px] border bg-surface px-[10px] py-[6px] text-[13.5px] leading-[18px]">
                 <div className="flex items-center justify-between gap-1.5">
                   <span className="truncate font-semibold">{nameAr}</span>
                   {nameEn && nameEn !== nameAr && (
@@ -379,7 +379,7 @@ export function AccountConfirmationSheet({
                   </div>
                 )}
               </div>
-              <span dir="ltr" className={`shrink-0 text-[12px] leading-[15px] ${EN}`}>
+              <span dir="ltr" className={`shrink-0 text-[14px] leading-[18px] ${EN}`}>
                 {en('rcvConfirmMessrs')}
               </span>
             </div>
@@ -423,7 +423,7 @@ export function AccountConfirmationSheet({
                 {en('rcvConfirmResponseBar')}
               </span>
             </div>
-            <div className="flex items-center justify-between gap-2 text-[12px] leading-[15px]">
+            <div className="flex items-center justify-between gap-2 text-[14px] leading-[18px]">
               <span>
                 {ar('rcvConfirmMessrs')}: {LETTERHEAD.nameAr}
               </span>
