@@ -78,7 +78,7 @@ test('the sheet prints it over our stamp box only, without taking room', () => {
   // Ours gets the stamp, theirs never.
   const body = sheet.slice(sheet.indexOf('{/* 2. Our part. */}'))
   assert.equal(body.split('<SignatureBoxes').length - 1, 2)
-  const ours = body.search(/<SignatureBoxes\s+stamp=\{stamp\}/)
+  const ours = body.search(/<SignatureBoxes\s+boxed=\{false\}\s+stamp=\{stamp\}/)
   const theirs = body.indexOf('<SignatureBoxes />')
   assert.ok(ours > 0 && theirs > ours, 'ours with the stamp, then theirs without')
   assert.ok(theirs > body.indexOf('{/* 4. Their part. */}'))

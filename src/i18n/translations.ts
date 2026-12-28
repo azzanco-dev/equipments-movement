@@ -7886,8 +7886,8 @@ export const translations = {
     rcvConfirmStampLoadError: 'The stamp and signature could not be loaded. Try again or print without them.',
     rcvConfirmBalanceLoadError: 'Could not read the balance, pick the date again',
     rcvConfirmSheetTitle: 'ACCOUNT CONFIRMATION',
-    rcvConfirmRequestDate: 'Request date',
-    rcvConfirmRequestNumber: 'Request number',
+    rcvConfirmRequestDate: 'Date:',
+    rcvConfirmRequestNumber: 'Num.',
     rcvConfirmMessrs: 'Messrs',
     rcvConfirmRequestText:
       'For audit purposes, please confirm the balance stated below per our records, we authorize you to reply directly to our auditor in all cases, detail any differences and attach a supporting statement',

@@ -275,10 +275,21 @@ test('the sheet follows the approved frame and prints alone', () => {
   assert.match(wordsRows, /<Row label="rcvConfirmBalanceWords" top wide>/)
   // The box stretches into the labels' room and stays centred («مده زيادة»).
   assert.match(sheet, /const WIDE_BOX = `mx-3 min-w-0 flex-1 \$\{BOX_LOOK\}`/)
-  assert.match(row, /const labelWidth = wide \? 'w-\[136px\]' : 'w-\[196px\]'/)
+  assert.match(row, /const labelWidth = wide \? 'w-\[96px\]' : 'w-\[196px\]'/)
+  // Each language of the words keeps to ONE line («العربي سطر الانقليزي سطر»):
+  // no wrap, and a size reckoned from the length for a very long amount.
+  assert.equal((wordsRows.match(/whitespace-nowrap/g) || []).length, 2)
+  assert.match(wordsRows, /fontSize: fitSize\(words, WORDS_ROOM, 11, 0\.47, 7\.5\)/)
+  assert.match(wordsRows, /fontSize: fitSize\(wordsEn, WORDS_ROOM, 10\.5, 0\.53, 7\)/)
+  // The request number and date sit in ONE row with the short Latin labels.
+  assert.match(flat(sheet), /<dl dir="ltr" className="m-0 flex items-center gap-6">/)
+  assert.match(read('src/i18n/translations.ts'), /rcvConfirmRequestDate: 'Date:',\n\s+rcvConfirmRequestNumber: 'Num\.',/)
+  // Our signature and stamp have no boxes; theirs keep them.
+  assert.match(flat(sheet), /<SignatureBoxes boxed=\{false\} stamp=\{stamp\}/)
+  assert.match(sheet, /boxed \? `rounded-\[4px\] border \$\{SOFT\}` : ''/)
   assert.ok(
-    wordsRows.indexOf('{words.replace(') > 0 &&
-      wordsRows.indexOf('{words.replace(') < wordsRows.indexOf('{wordsEn}'),
+    wordsRows.indexOf('{words}') > 0 &&
+      wordsRows.indexOf('{words}') < wordsRows.indexOf('{wordsEn}'),
     'the Arabic words first',
   )
   assert.match(row, /top \? 'items-start' : 'items-center'/)

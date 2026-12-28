@@ -26,7 +26,7 @@ const EN = '[font-family:var(--font-latin)]'
 const BOX_LOOK = 'rounded-[4px] border px-[10px]'
 const BOX = `w-[300px] shrink-0 ${BOX_LOOK}`
 /** The wide box of a row (the balance in words): it takes the room the
- *  labels leave, 136 px each, and stays centred under the boxes above. */
+ *  labels leave, 96 px each, and stays centred under the boxes above. */
 const WIDE_BOX = `mx-3 min-w-0 flex-1 ${BOX_LOOK}`
 /** Every box has the one soft look of the boxes at the top: the faint
  *  border and the light fill (owner 2026-12-28, «الحدود كثيرة ومسببة ازعاج
@@ -52,7 +52,7 @@ function Row({
   wide?: boolean
 }) {
   const labelTop = top ? 'pt-[8px]' : ''
-  const labelWidth = wide ? 'w-[136px]' : 'w-[196px]'
+  const labelWidth = wide ? 'w-[96px]' : 'w-[196px]'
   return (
     <div className={`flex justify-between ${top ? 'items-start' : 'items-center'}`}>
       <span className={`${labelWidth} shrink-0 text-[11px] leading-[14px] ${labelTop}`}>{ar(label)}</span>
@@ -78,17 +78,37 @@ function Row({
  * box in the middle, stretched into the room the labels leave («مده زيادة
  * في المساحة المتاحة»), holding the Arabic words and the English words under
  * them. The labels sit beside the first line. This replaced the two full
- * width boxes of the same morning. A long amount wraps inside the box,
- * «لا غير» staying together.
+ * width boxes of the same morning. Each language keeps to ONE line (owner
+ * the same evening, «العربي سطر الانقليزي سطر»): the text never wraps, and a
+ * very long amount is set a little smaller so that it still fits the box
+ * (`fitSize`; the sheet is not laid out until it prints, so the size is
+ * reckoned from the length, with a wide margin, not measured).
  */
+const WORDS_ROOM = 478 // the wide box: 500 px, less its padding and border
+
+/** The font size that keeps `text` on one line of `room` px: `base`, or
+ *  smaller for a long text, never under `min`. `em` is the width of an
+ *  average character in ems, taken on the wide side. */
+export function fitSize(text: string, room: number, base: number, em: number, min: number): number {
+  const fit = Math.floor((room / (Math.max(text.length, 1) * em)) * 4) / 4
+  return Math.max(min, Math.min(base, fit))
+}
+
 function WordsRows({ words, wordsEn }: { words: string; wordsEn: string }) {
   return (
     <Row label="rcvConfirmBalanceWords" top wide>
       <span className="flex flex-col gap-0.5 py-[6px]">
-        <span className="text-[11px] leading-[17px]">
-          {words.replace(/ لا غير$/, ' لا\u00A0غير')}
+        <span
+          className="whitespace-nowrap leading-[17px]"
+          style={{ fontSize: fitSize(words, WORDS_ROOM, 11, 0.47, 7.5) }}
+        >
+          {words}
         </span>
-        <span dir="ltr" className={`text-[10.5px] leading-[15px] ${EN}`}>
+        <span
+          dir="ltr"
+          className={`whitespace-nowrap leading-[15px] ${EN}`}
+          style={{ fontSize: fitSize(wordsEn, WORDS_ROOM, 10.5, 0.53, 7) }}
+        >
           {wordsEn}
         </span>
       </span>
@@ -109,9 +129,14 @@ const STAMP_SIZE = 104
 function SignatureBoxes({
   stamp,
   signature,
+  boxed = true,
   onStampSettled,
   onSignatureSettled,
 }: {
+  /** Ours has no boxes (owner 2026-12-28, «شيل المربعين حق التوقيع والختم
+   *  اللي فوق فقط»): the two labels over an open space where the signature
+   *  and the stamp are printed; theirs keeps its boxes to sign and stamp in. */
+  boxed?: boolean
   stamp?: string | null
   /** The company's one signature (ours only), drawn whole over the box:
    *  up to 100 px high (owner «خليه اكبر شوي»), taller than the box, as a pen
@@ -130,7 +155,7 @@ function SignatureBoxes({
               {en(key)}
             </span>
           </div>
-          <div className={`relative h-[58px] rounded-[4px] border ${SOFT}`}>
+          <div className={`relative h-[58px] ${boxed ? `rounded-[4px] border ${SOFT}` : ''}`}>
             {key === 'rcvConfirmSignature' && signature && (
               <img
                 src={signature}
@@ -304,10 +329,11 @@ export function AccountConfirmationSheet({
           onLogoSettled={() => setLogoSettled(true)}
         />
         <div className="flex min-h-0 flex-1 flex-col gap-[10px] px-[39px] pb-[14px] pt-[18px]">
-          {/* 1. The request number and date, at the top left (45 high, not
-              the drawn 63: the 18 px went to the English words line). */}
-          <div className="flex h-[45px] shrink-0 justify-end">
-            <dl className="m-0 flex flex-col items-end gap-1.5">
+          {/* 1. The request number and date, ONE row at the top left with
+              the short Latin labels «Num.» and «Date:» (owner 2026-12-28,
+              «خليهم في صف واحد»; two lines of Arabic labels before). */}
+          <div className="flex shrink-0 justify-end">
+            <dl dir="ltr" className="m-0 flex items-center gap-6">
               {(
                 [
                   ['rcvConfirmRequestNumber', confirmation.confirmation_number],
@@ -315,8 +341,8 @@ export function AccountConfirmationSheet({
                 ] as const
               ).map(([key, value]) => (
                 <div key={key} className="flex items-center gap-1">
-                  <dt className="text-[11px] leading-[14px] text-muted">{ar(key)}:</dt>
-                  <dd dir="ltr" className={`m-0 text-[11px] leading-[14px] ${EN}`}>
+                  <dt className={`text-[11px] leading-[14px] text-muted ${EN}`}>{en(key)}</dt>
+                  <dd className={`m-0 text-[11px] leading-[14px] ${EN}`}>
                     {value}
                   </dd>
                 </div>
@@ -376,6 +402,7 @@ export function AccountConfirmationSheet({
             </Row>
             <WordsRows words={words} wordsEn={wordsEn} />
             <SignatureBoxes
+              boxed={false}
               stamp={stamp}
               signature={signature}
               onStampSettled={() => setStampSettled(true)}
