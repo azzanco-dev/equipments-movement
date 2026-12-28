@@ -1002,6 +1002,21 @@ export async function fetchReceivableCompanyStatement(
   return (data as ReceivableStatementRow[] | null) ?? []
 }
 
+/**
+ * «الرقم الوطني الموحد» of a client (`companies.commercial_register`), printed
+ * under its name on «مصادقة حساب» (owner 2026-12-28). Never throws: a client
+ * without one, or a failed read, prints the letter without it.
+ */
+export async function fetchCompanyRegister(companyId: string): Promise<string | null> {
+  const { data, error } = await supabase
+    .from('companies')
+    .select('commercial_register')
+    .eq('id', companyId)
+    .maybeSingle()
+  if (error) return null
+  return (data as { commercial_register: string | null } | null)?.commercial_register?.trim() || null
+}
+
 /** 0297 `issue_receivable_confirmation`: issues one «مصادقة حساب» (the
  *  number BC-<year>-<serial>, the balance read on the server for the date)
  *  and returns it. The whole client (`wholeCompany`) or one line (project

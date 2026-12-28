@@ -22,27 +22,27 @@ const ar = (key: TranslationKey) => translations.ar[key]
 const en = (key: TranslationKey) => translations.en[key]
 
 const EN = '[font-family:var(--font-latin)]'
-/** A box of the sheet (Figma «خانة»): 300 wide, 4 px corners. A filled box
- *  (our values) has the plain border, an empty one (theirs) the darker one. */
+/** A box of the sheet (Figma «خانة»): 300 wide, 4 px corners. */
 const BOX_LOOK = 'rounded-[4px] border px-[10px]'
 const BOX = `w-[300px] shrink-0 ${BOX_LOOK}`
 /** The wide box of a row (the balance in words): it takes the room the
  *  labels leave, 136 px each, and stays centred under the boxes above. */
 const WIDE_BOX = `mx-3 min-w-0 flex-1 ${BOX_LOOK}`
-const EMPTY = 'border-placeholder'
+/** Every box has the one soft look of the boxes at the top: the faint
+ *  border and the light fill (owner 2026-12-28, «الحدود كثيرة ومسببة ازعاج
+ *  في النموذج، خصوصا اللي في الاقرار، خليها نفس اللي فوق»). */
+const SOFT = 'bg-surface'
 
 /** A row: the Arabic label at the right, the box, the English label at the left. */
 function Row({
   label,
   children,
-  filled = false,
   tall,
   top = false,
   wide = false,
 }: {
   label: TranslationKey
   children?: ReactNode
-  filled?: boolean
   /** The box height in px (28 by default). */
   tall?: number
   /** A box of several lines: the labels sit beside its first line. */
@@ -57,7 +57,7 @@ function Row({
     <div className={`flex justify-between ${top ? 'items-start' : 'items-center'}`}>
       <span className={`${labelWidth} shrink-0 text-[11px] leading-[14px] ${labelTop}`}>{ar(label)}</span>
       <div
-        className={`${wide ? WIDE_BOX : BOX} flex items-center justify-center text-center ${filled ? 'bg-surface' : EMPTY}`}
+        className={`${wide ? WIDE_BOX : BOX} flex items-center justify-center text-center ${SOFT}`}
         style={{ minHeight: tall ?? 28 }}
       >
         {children}
@@ -83,7 +83,7 @@ function Row({
  */
 function WordsRows({ words, wordsEn }: { words: string; wordsEn: string }) {
   return (
-    <Row label="rcvConfirmBalanceWords" filled top wide>
+    <Row label="rcvConfirmBalanceWords" top wide>
       <span className="flex flex-col gap-0.5 py-[6px]">
         <span className="text-[11px] leading-[17px]">
           {words.replace(/ لا غير$/, ' لا\u00A0غير')}
@@ -117,7 +117,7 @@ function SignatureBoxes({ stamp, onStampSettled }: { stamp?: string | null; onSt
               {en(key)}
             </span>
           </div>
-          <div className={`relative h-[64px] rounded-[4px] border ${EMPTY}`}>
+          <div className={`relative h-[58px] rounded-[4px] border ${SOFT}`}>
             {key === 'rcvConfirmStamp' && stamp && (
               <img
                 src={stamp}
@@ -163,6 +163,9 @@ export interface AccountConfirmationSheetProps {
   /** The client's Arabic and English names (`companies.name_ar` /
    *  `name_en`), printed in the grey box after «السادة». */
   clientNames: { ar: string | null; en: string | null }
+  /** The client's «الرقم الوطني الموحد» (`companies.commercial_register`),
+   *  printed under its name in the same box; none prints the name alone. */
+  clientRegister?: string | null
   /** The project's name, «بدون مشروع», or «كل المشاريع» (the file name). */
   project: string
   confirmation: AccountConfirmationRow
@@ -198,6 +201,7 @@ export interface AccountConfirmationSheetProps {
 export function AccountConfirmationSheet({
   client,
   clientNames,
+  clientRegister = null,
   project,
   confirmation,
   words,
@@ -220,6 +224,7 @@ export function AccountConfirmationSheet({
   )
   const nameAr = clientNames.ar?.trim() || clientNames.en?.trim() || client
   const nameEn = clientNames.en?.trim() || ''
+  const register = clientRegister?.trim() || ''
 
   useEffect(() => {
     // Once per mount: the ref survives React's development double-mount.
@@ -293,16 +298,31 @@ export function AccountConfirmationSheet({
 
           {/* 2. Our part. */}
           <section className="flex flex-col gap-1.5">
-            <div className="flex h-[28px] items-center gap-[10px]">
+            <div className="flex min-h-[28px] items-center gap-[10px]">
               <span className="shrink-0 text-[12px] leading-[15px]">
                 {ar('rcvConfirmMessrs')}
               </span>
-              <div className="flex h-full min-w-0 flex-1 items-center justify-between gap-1.5 rounded-[4px] border bg-surface px-[10px] text-[11.5px] leading-[15px]">
-                <span className="truncate font-semibold">{nameAr}</span>
-                {nameEn && nameEn !== nameAr && (
-                  <span dir="ltr" className={`truncate ${EN}`}>
-                    {nameEn}
-                  </span>
+              <div className="flex min-h-[28px] min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-[4px] border bg-surface px-[10px] py-[5px] text-[11.5px] leading-[15px]">
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="truncate font-semibold">{nameAr}</span>
+                  {nameEn && nameEn !== nameAr && (
+                    <span dir="ltr" className={`truncate ${EN}`}>
+                      {nameEn}
+                    </span>
+                  )}
+                </div>
+                {register && (
+                  <div className="flex items-center justify-between gap-1.5 text-[10px] leading-[13px] text-muted">
+                    <span>
+                      {ar('commercialRegister')}:{' '}
+                      <bdi dir="ltr" className={EN}>
+                        {register}
+                      </bdi>
+                    </span>
+                    <span dir="ltr" className={EN}>
+                      {en('commercialRegister')}: {register}
+                    </span>
+                  </div>
                 )}
               </div>
               <span dir="ltr" className={`shrink-0 text-[12px] leading-[15px] ${EN}`}>
@@ -316,12 +336,12 @@ export function AccountConfirmationSheet({
                 {en('rcvConfirmRequestText')}
               </p>
             </div>
-            <Row label="rcvConfirmBalanceDate" filled>
+            <Row label="rcvConfirmBalanceDate">
               <bdi dir="ltr" className={`text-[11.5px] leading-[15px] ${EN}`}>
                 {formatDate(confirmation.balance_date)}
               </bdi>
             </Row>
-            <Row label="rcvConfirmBalanceAmount" filled>
+            <Row label="rcvConfirmBalanceAmount">
               <span className={`text-[11.5px] font-semibold leading-[15px] ${EN}`}>
                 <Price value={confirmation.amount} />
               </span>
@@ -353,9 +373,9 @@ export function AccountConfirmationSheet({
             </div>
             <Choice text="rcvConfirmAgrees" />
             <Choice text="rcvConfirmDisagrees" />
-            <Row label="rcvConfirmAmount" />
-            <Row label="rcvConfirmAmountWords" tall={44}>
-              <span className="flex h-[42px] w-full flex-col justify-between py-[6px] text-[11px] leading-[14px] text-muted">
+            <Row label="rcvConfirmAmount" wide />
+            <Row label="rcvConfirmAmountWords" tall={42} wide>
+              <span className="flex h-[40px] w-full flex-col justify-between py-[5px] text-[11px] leading-[14px] text-muted">
                 <span className="self-start">{ar('rcvConfirmOnly')}</span>
                 <span className="self-end">{ar('rcvConfirmNothingElse')}</span>
               </span>
@@ -367,7 +387,7 @@ export function AccountConfirmationSheet({
                   {en('rcvConfirmDifferences')}
                 </span>
               </div>
-              <div className={`flex flex-col gap-3 rounded-[4px] border px-3 py-2.5 ${EMPTY}`}>
+              <div className={`flex flex-col gap-3 rounded-[4px] border px-3 py-2 ${SOFT}`}>
                 {[1, 2, 3].map((line) => (
                   <div key={line} className="flex h-3 items-end gap-2">
                     <span className={`text-[10px] leading-[12px] text-muted ${EN}`}>{line}</span>

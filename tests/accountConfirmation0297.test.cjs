@@ -204,7 +204,13 @@ test('the page loads as before 0297: nothing new is read until «طباعة»', 
   assert.match(dialog, /fetchReceivableStatement\(companyId, projectId, null, date\)/)
   // The new function is called only from print().
   const print = dialog.slice(dialog.indexOf('const print = async'))
-  assert.match(print.slice(0, 900), /issueAccountConfirmation\(companyId, projectId, wholeCompany, date\)/)
+  assert.match(
+    print.slice(0, print.indexOf('setSheet(')),
+    /issueAccountConfirmation\(companyId, projectId, wholeCompany, date\)/,
+  )
+  // The stamp and the unified number are read there too, before the number is taken.
+  assert.ok(print.indexOf('await fetchCompanyRegister(companyId)') < print.indexOf('await issueAccountConfirmation('))
+  assert.equal((dialog.match(/fetchCompanyRegister\(/g) || []).length, 1)
   assert.equal((dialog.match(/issueAccountConfirmation\(/g) || []).length, 1)
   assert.match(dialog, /accountConfirmationErrorKey\(/)
   // A balance of zero or less disables «طباعة» and says why.
@@ -265,7 +271,7 @@ test('the sheet follows the approved frame and prints alone', () => {
     sheet.indexOf('function WordsRows('),
     sheet.indexOf('function SignatureBoxes('),
   )
-  assert.match(wordsRows, /<Row label="rcvConfirmBalanceWords" filled top wide>/)
+  assert.match(wordsRows, /<Row label="rcvConfirmBalanceWords" top wide>/)
   // The box stretches into the labels' room and stays centred («مده زيادة»).
   assert.match(sheet, /const WIDE_BOX = `mx-3 min-w-0 flex-1 \$\{BOX_LOOK\}`/)
   assert.match(row, /const labelWidth = wide \? 'w-\[136px\]' : 'w-\[196px\]'/)
@@ -282,7 +288,28 @@ test('the sheet follows the approved frame and prints alone', () => {
   const dialog = read('src/components/receivables/AccountConfirmationDialog.tsx')
   assert.match(dialog, /wordsEn: amountInWordsEn\(Number\(confirmation\.amount\)\)/)
   assert.match(dialog, /wordsEn=\{sheet\.wordsEn\}/)
-  assert.match(read('src/i18n/translations.ts'), /rcvConfirmBalanceWords: 'Balance amount in words',/)
+  // «الرصيد» in place of «المبلغ» (owner 2026-12-28, «استبدل كلمة المبلغ بالرصيد»).
+  const labels = read('src/i18n/translations.ts')
+  assert.match(labels, /rcvConfirmBalanceAmount: 'الرصيد',\n\s+rcvConfirmBalanceWords: 'الرصيد كتابة',/)
+  assert.match(labels, /rcvConfirmAmount: 'الرصيد',\n\s+rcvConfirmAmountWords: 'الرصيد كتابة',/)
+  assert.match(labels, /rcvConfirmBalanceWords: 'Balance in words',/)
+  assert.doesNotMatch(labels, /rcvConfirm\w+: '[^']*مبلغ/)
+  // One soft look for every box, theirs included («الحدود كثيرة … خليها نفس
+  // اللي فوق»): no darker border is left on the sheet.
+  assert.doesNotMatch(sheet, /\bEMPTY\b/)
+  // (the dashed line between the two parts keeps the one darker stroke)
+  assert.equal((sheet.match(/border-placeholder/g) || []).length, 1)
+  assert.match(sheet, /const SOFT = 'bg-surface'/)
+  // Their amount and words fields stretch like our words box.
+  assert.match(sheet, /<Row label="rcvConfirmAmount" wide \/>/)
+  assert.match(sheet, /<Row label="rcvConfirmAmountWords" tall=\{42\} wide>/)
+  // The client's unified national number under its name, in the same box,
+  // read at print time and never a reason to stop the print.
+  assert.match(flat(sheet), /\{register && \( <div className="flex items-center justify-between gap-1\.5 text-\[10px\]/)
+  assert.match(sheet, /\{ar\('commercialRegister'\)\}:/)
+  const data = read('src/lib/receivablesData.ts')
+  assert.match(flat(data), /export async function fetchCompanyRegister\(companyId: string\): Promise<string \| null> \{ const \{ data, error \} = await supabase \.from\('companies'\) \.select\('commercial_register'\)/)
+  assert.match(data, /if \(error\) return null/)
   // The client's English name prints only when it has one.
   assert.match(sheet, /const nameEn = clientNames\.en\?\.trim\(\) \|\| ''/)
   assert.match(flat(sheet), /\{nameEn && nameEn !== nameAr && \(/)
