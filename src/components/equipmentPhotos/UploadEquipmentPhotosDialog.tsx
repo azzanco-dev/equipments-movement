@@ -23,6 +23,8 @@ import { PhotoFormatsLine } from './PhotoFormatsLine'
  * ones one by one and keeps a failed one listed with its reason. The
  * maximum count is enforced but not written (owner 2026-11-29). Since 0272
  * it sends unnamed photos («صور اخرى», at most 5); a slot uploads on its own.
+ * Since 2026-12-28 it keeps ONE photo: as soon as there are several, it closes
+ * and hands them to «توزيع الصور» (`DistributePhotosDialog`).
  */
 interface Picked {
   key: string
@@ -39,6 +41,7 @@ export function UploadEquipmentPhotosDialog({
   unitLabel,
   left,
   onUploaded,
+  onSeveral,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -49,6 +52,8 @@ export function UploadEquipmentPhotosDialog({
   left: number
   /** After the upload ends (some or all went up). */
   onUploaded: (count: number) => void
+  /** More than one photo was picked: they get their slots in another dialog. */
+  onSeveral: (files: File[]) => void
 }) {
   if (!open) return null
   return (
@@ -58,6 +63,7 @@ export function UploadEquipmentPhotosDialog({
       unitLabel={unitLabel}
       left={left}
       onUploaded={onUploaded}
+      onSeveral={onSeveral}
     />
   )
 }
@@ -68,12 +74,14 @@ function UploadForm({
   unitLabel,
   left,
   onUploaded,
+  onSeveral,
 }: {
   onOpenChange: (open: boolean) => void
   equipmentId: string
   unitLabel: string
   left: number
   onUploaded: (count: number) => void
+  onSeveral: (files: File[]) => void
 }) {
   const { t } = useI18n()
   const [picked, setPicked] = useState<Picked[]>([])
@@ -87,6 +95,12 @@ function UploadForm({
 
   const add = (files: FileList | null | undefined) => {
     if (!files || busy) return
+    const all = [...picked.map((item) => item.file), ...Array.from(files)]
+    if (all.length > 1) {
+      close()
+      onSeveral(all)
+      return
+    }
     const next: Picked[] = Array.from(files).map((file) => {
       const error = equipmentPhotoFileError(file)
       return {

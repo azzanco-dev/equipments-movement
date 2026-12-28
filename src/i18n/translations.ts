@@ -5779,6 +5779,16 @@ export const translations = {
     eqPhotoOldNotice: 'صورك الحالية تحت «صور اخرى». اختر «تسمية الصورة» من خياراتها لتنقلها لخانتها.',
     eqPhotoErrKindTaken: 'الخانة فيها صورة، حدث الصفحة.',
     eqPhotoErrCoverFront: 'صورة «من الامام» هي الرئيسية.',
+    eqPhotoDropHere: 'افلت الصور هنا',
+    eqPhotoDropHint: 'بعدها تختار خانة كل صورة',
+    eqPhotoDistTitle: 'توزيع الصور',
+    eqPhotoDistDesc: 'اختر خانة كل صورة. الصورة بدون خانة تنحفظ في «صور اخرى».',
+    eqPhotoDistCount: '{count} صور: {named} في الخانات و{others} في صور اخرى',
+    eqPhotoDistRoom: '«صور اخرى» تاخذ {count} زيادة بس. اختر خانة للباقي او شيله من القائمة.',
+    eqPhotoDistFull: '«صور اخرى» ممتلئة. اختر خانة لكل صورة او شيلها من القائمة.',
+    eqPhotoDistSlotAria: 'خانة الصورة {name}',
+    eqPhotoDistResult: 'ارتفعت {done} من {total}',
+    eqPhotoDistClose: 'تم',
     // equipment-photos — end
     // alazani-card-0252 — start (migration 0252, owner 2026-12-16, the approved Figma «الزيارات»)
     cardVisitsTitle: 'الزيارات',
@@ -11671,6 +11681,16 @@ export const translations = {
     eqPhotoOldNotice: 'Your current photos are under «Other photos». Pick «Name the photo» from a photo\'s options to move it to its slot.',
     eqPhotoErrKindTaken: 'That slot has a photo; refresh the page.',
     eqPhotoErrCoverFront: 'The front photo is the main one.',
+    eqPhotoDropHere: 'Drop the photos here',
+    eqPhotoDropHint: 'Then pick a slot for each photo',
+    eqPhotoDistTitle: 'Assign photos',
+    eqPhotoDistDesc: 'Pick a slot for each photo. A photo without a slot is saved under «Other photos».',
+    eqPhotoDistCount: '{count} photos: {named} in slots and {others} in other photos',
+    eqPhotoDistRoom: '«Other photos» takes only {count} more. Pick a slot for the rest or remove them from the list.',
+    eqPhotoDistFull: '«Other photos» is full. Pick a slot for each photo or remove it from the list.',
+    eqPhotoDistSlotAria: 'Slot of the photo {name}',
+    eqPhotoDistResult: '{done} of {total} uploaded',
+    eqPhotoDistClose: 'Done',
     // equipment-photos — end
     // alazani-card-0252 — start (migration 0252, owner 2026-12-16, the approved Figma «الزيارات»)
     cardVisitsTitle: 'Visits',

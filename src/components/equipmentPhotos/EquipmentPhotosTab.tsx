@@ -39,6 +39,8 @@ import {
 } from '@/lib/equipmentPhotosData'
 import type { UnitPhotosRead } from './useEquipmentPhotos'
 import { UploadEquipmentPhotosDialog } from './UploadEquipmentPhotosDialog'
+import { DistributePhotosDialog } from './DistributePhotosDialog'
+import { PhotosDropZone } from './PhotosDropZone'
 import { PhotoFormatsLine } from './PhotoFormatsLine'
 import { NamePhotoDialog } from './NamePhotoDialog'
 import { PhotoTile, type TileWork } from './PhotoTile'
@@ -60,6 +62,8 @@ type Pick = { mode: 'add'; kind: EquipmentPhotoKind } | { mode: 'replace'; photo
  * it so), so «اجعلها الصورة الرئيسية» is offered only while no front photo
  * exists. A unit whose photos are all unnamed shows a notice. The date under
  * each photo, no uploader's name (owner 2026-11-29); the large viewer on a click.
+ * Photos dropped over the card, or several picked from «رفع صور», open «توزيع
+ * الصور» where each gets its slot (owner 2026-12-28).
  */
 export function EquipmentPhotosTab({
   equipmentId,
@@ -78,6 +82,8 @@ export function EquipmentPhotosTab({
   const toast = useToast()
   const { confirm, confirmDialog } = useConfirm()
   const [uploadOpen, setUploadOpen] = useState(false)
+  /** The photos being given their slots in «توزيع الصور». */
+  const [batch, setBatch] = useState<File[] | null>(null)
   const [viewer, setViewer] = useState<number | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [work, setWork] = useState<Partial<Record<string, TileWork>>>({})
@@ -115,6 +121,11 @@ export function EquipmentPhotosTab({
 
   const fail = (error: unknown) =>
     toast({ title: t(equipmentPhotoMessageKey(error)), tone: 'danger' })
+  const uploadedToast = (count: number) =>
+    toast({
+      title: t('eqPhotoUploadedToast').replace('{count}', String(count)),
+      tone: 'success',
+    })
   const setTile = (key: string, next: TileWork) =>
     setWork((now) => ({ ...now, [key]: next }))
 
@@ -366,10 +377,14 @@ export function EquipmentPhotosTab({
     )
 
   return (
-    <Card className="min-w-0 space-y-4 p-5 max-sm:p-4">
-      <h2 className="text-sm font-semibold">{t('eqUnitTabPhotos')}</h2>
-      {body}
-      <PhotoFormatsLine />
+    <div className="min-w-0">
+      <PhotosDropZone enabled={canManage && read.status === 'ready'} onFiles={setBatch}>
+        <Card className="min-w-0 space-y-4 p-5 max-sm:p-4">
+          <h2 className="text-sm font-semibold">{t('eqUnitTabPhotos')}</h2>
+          {body}
+          <PhotoFormatsLine />
+        </Card>
+      </PhotosDropZone>
 
       <input
         ref={picker}
@@ -443,13 +458,22 @@ export function EquipmentPhotosTab({
         unitLabel={unitLabel}
         left={left}
         onUploaded={(count) => {
-          toast({
-            title: t('eqPhotoUploadedToast').replace('{count}', String(count)),
-            tone: 'success',
-          })
+          uploadedToast(count)
           onChanged()
         }}
+        onSeveral={setBatch}
       />
+      {batch && (
+        <DistributePhotosDialog
+          files={batch}
+          equipmentId={equipmentId}
+          taken={taken}
+          othersLeft={left}
+          onClose={() => setBatch(null)}
+          onAllUploaded={uploadedToast}
+          onChanged={onChanged}
+        />
+      )}
       <Dialog
         open={replacing !== null}
         onOpenChange={(next) => {
@@ -490,6 +514,6 @@ export function EquipmentPhotosTab({
         onSave={(kind) => void saveName(kind)}
       />
       {confirmDialog}
-    </Card>
+    </div>
   )
 }
