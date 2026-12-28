@@ -152,23 +152,23 @@ export function TakweenBrandShowcase() {
         <Sample brand={SITE_BRANDS.azzanco} />
       </section>
       <section className="flex flex-col gap-2">
-        <h3 className="text-sm font-semibold">تكوين ا: الكحلي اساسي</h3>
+        <h3 className="text-sm font-semibold">تكوين: الكحلي فقط</h3>
         <div data-brand="takween">
-          <Sample brand={SITE_BRANDS.takween} accent />
-        </div>
-        <p className="text-xs text-muted">
-          الكحلي ياخذ مكان الاسود في الازرار والاختيار النشط. الذهبي خط رفيع تحت
-          الشعار فقط، لانه فاتح على الابيض وما ينقرا كنص.
-        </p>
-      </section>
-      <section className="flex flex-col gap-2">
-        <h3 className="text-sm font-semibold">تكوين ب: الذهبي اساسي</h3>
-        <div data-brand="takween-gold">
           <Sample brand={SITE_BRANDS.takween} />
         </div>
         <p className="text-xs text-muted">
-          الذهبي يعبي الازرار والاختيار النشط، والكتابة فوقه كحلية عشان تنقرا.
-          العناوين والنصوص تبقى كحلية.
+          الكحلي ياخذ مكان الاسود في الازرار والاختيار النشط.
+        </p>
+      </section>
+      <section className="flex flex-col gap-2">
+        <h3 className="text-sm font-semibold">تكوين: الكحلي مع الذهبي</h3>
+        <div data-brand="takween" data-brand-accent="gold">
+          <Sample brand={SITE_BRANDS.takween} accent />
+        </div>
+        <p className="text-xs text-muted">
+          الذهبي فوق الكحلي وبجنبه: خط تحت الشعار، ايقونة الزر الاساسي والقسم
+          المفتوح، علامة الاختيار، وخط التاب المفتوح. ما ينكتب به نص على الابيض
+          لانه فاتح.
         </p>
       </section>
     </div>
