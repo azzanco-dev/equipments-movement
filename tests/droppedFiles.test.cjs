@@ -43,7 +43,7 @@ const isPhoto = (f) => /^image\/(jpeg|png|webp)$/.test(f.type)
 const names = (files) => Array.from(files, (f) => f.name)
 
 test('a folder gives its photos, sub-folders included, and leaves the rest out', async () => {
-  const folder = dirEntry('F080', [
+  const folder = dirEntry('unit photos', [
     fileEntry(file('10.jpg')),
     fileEntry(file('2.jpg')),
     fileEntry(file('notes.pdf', 'application/pdf')),
