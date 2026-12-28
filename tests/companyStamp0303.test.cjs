@@ -58,9 +58,12 @@ test('the dialog offers it by choice and reads it before the number', () => {
   assert.match(dialog, /label=\{t\('rcvConfirmWithStamp'\)\}/)
   // Nothing is read unless it is ticked, and the read comes before the issue.
   const print = dialog.slice(dialog.indexOf('const print = async'), dialog.indexOf('const scope ='))
-  const readAt = print.indexOf('await fetchCompanyStamp()')
+  const readAt = print.indexOf('fetchCompanyStamp()')
   assert.ok(readAt > 0 && readAt < print.indexOf('await issueAccountConfirmation('))
-  assert.match(flat(print), /if \(withStamp\) \{ try \{ stamp = await fetchCompanyStamp\(\)/)
+  assert.match(
+    flat(print),
+    /if \(withStamp\) \{ try \{ ;\[stamp, signature\] = await Promise\.all\(\[fetchCompanyStamp\(\), fetchCompanySignature\(\)\]\)/,
+  )
   assert.match(print, /setMessage\('rcvConfirmStampLoadError'\)/)
   assert.match(dialog, /stamp=\{sheet\.stamp\}/)
 })

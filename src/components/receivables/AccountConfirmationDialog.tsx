@@ -35,14 +35,15 @@ type Balance =
  * cannot be asked. «طباعة» issues the number on the server (the amount is
  * read there again) and prints the approved sheet (Figma 630:6523). Until
  * 0297 is applied the page loads as before and «طباعة» says
- * «مصادقة الحساب غير متاحة بعد». «مع ختم الشركة» (owner 2026-12-28,
+ * «مصادقة الحساب غير متاحة بعد». The tick «مع ختم الشركة» (owner 2026-12-28,
  * «باختيار»; off every time the dialog opens) reads the stamp from its
  * private bucket (0303) before the number is issued and prints it in our
  * stamp box; a stamp that cannot be read stops the print with its own line.
- * «مع التوقيع» (owner 2026-12-28; migration 0304) is a second tick beside it,
- * for everyone who may print the letter («اي احد عنده صلاحية طباعة المصادقة
- * يطلع له التوقيع»): it reads the ONE signature, the finance manager's, the
- * same way and prints it in our signature box.
+ * Since the same day the tick is ONE for both, «تضمين الختم والتوقيع» (his
+ * wording; migration 0304): it also reads the ONE signature, the finance
+ * manager's, the same way and prints it over our signature box, for everyone
+ * who may print the letter («اي احد عنده صلاحية طباعة المصادقة يطلع له
+ * التوقيع»). Either file missing stops the print.
  */
 export function AccountConfirmationDialog({
   open,
@@ -71,8 +72,8 @@ export function AccountConfirmationDialog({
   const [balance, setBalance] = useState<Balance>({ status: 'loading' })
   const [message, setMessage] = useState<TranslationKey | null>(null)
   const [loading, setLoading] = useState(false)
+  /** «تضمين الختم والتوقيع»: one tick for both. */
   const [withStamp, setWithStamp] = useState(false)
-  const [withSignature, setWithSignature] = useState(false)
   const [sheet, setSheet] = useState<{
     confirmation: AccountConfirmationRow
     words: string
@@ -88,7 +89,6 @@ export function AccountConfirmationDialog({
     setMessage(null)
     setLoading(false)
     setWithStamp(false)
-    setWithSignature(false)
   }, [open])
 
 
@@ -126,24 +126,15 @@ export function AccountConfirmationDialog({
     try {
       // The words first: a number is never taken for a sheet that cannot print.
       const { amountInWordsAr, amountInWordsEn } = await import('@/lib/tafqeet')
-      // The stamp too, for the same reason.
+      // The stamp and the signature too, for the same reason: both or neither.
       let stamp: string | null = null
+      let signature: string | null = null
       if (withStamp) {
         try {
-          stamp = await fetchCompanyStamp()
+          ;[stamp, signature] = await Promise.all([fetchCompanyStamp(), fetchCompanySignature()])
         } catch {
           setLoading(false)
           setMessage('rcvConfirmStampLoadError')
-          return
-        }
-      }
-      let signature: string | null = null
-      if (withSignature) {
-        try {
-          signature = await fetchCompanySignature()
-        } catch {
-          setLoading(false)
-          setMessage('rcvConfirmSignatureLoadError')
           return
         }
       }
@@ -254,15 +245,6 @@ export function AccountConfirmationDialog({
               setWithStamp(next === true)
             }}
             label={t('rcvConfirmWithStamp')}
-          />
-          <Checkbox
-            checked={withSignature}
-            disabled={loading}
-            onCheckedChange={(next) => {
-              setMessage(null)
-              setWithSignature(next === true)
-            }}
-            label={t('rcvConfirmWithSignature')}
           />
         </div>
       </Dialog>

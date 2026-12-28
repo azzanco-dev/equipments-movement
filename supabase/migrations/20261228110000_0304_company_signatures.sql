@@ -21,10 +21,12 @@
 -- No table, no function, no permission key, no data. The bucket's limits of
 -- 0303 (PNG, 2 MB) cover it.
 --
--- Rollout: the screen reads the signature only when «مع التوقيع» is ticked
--- (off by default), so the order with the site does not matter. Until this
--- is applied and the file is uploaded, a ticked print answers «تعذر تحميل
--- التوقيع …» before any request number is taken.
+-- Rollout: the screen has ONE tick for both, «تضمين الختم والتوقيع» (off by
+-- default), and reads the stamp and the signature together, both or neither.
+-- So this is applied and the file uploaded BEFORE the site that carries that
+-- tick is deployed: otherwise a ticked print answers «تعذر تحميل الختم
+-- والتوقيع …» (before any request number is taken), where the stamp alone
+-- printed until then.
 --
 -- Rehearsal (rolled back): the policy exists once; as a receivables.view
 -- holder the SELECT passes for signature.png and stamp.png and for no other

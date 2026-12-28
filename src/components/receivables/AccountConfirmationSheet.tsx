@@ -195,10 +195,10 @@ export interface AccountConfirmationSheetProps {
   words: string
   /** The same amount in English words (`amountInWordsEn`). */
   wordsEn: string
-  /** The company stamp as a data URL when «مع ختم الشركة» was ticked
+  /** The company stamp as a data URL when «تضمين الختم والتوقيع» was ticked
    *  (`fetchCompanyStamp`); null prints the empty box. */
   stamp?: string | null
-  /** The signature as a data URL when «مع التوقيع» was ticked
+  /** The signature as a data URL when «تضمين الختم والتوقيع» was ticked
    *  (`fetchCompanySignature`, 0304); null prints the empty box. */
   signature?: string | null
   /** The print dialog closed (or never opened): the sheet is unmounted. */
@@ -214,7 +214,7 @@ export interface AccountConfirmationSheetProps {
  * one grey box, the request text, the balance date, the balance in digits
  * and, in the same middle box under it, the balance in Arabic words with the
  * English words beneath, our signature and stamp (the company stamp
- * printed over the stamp box when the dialog's «مع ختم الشركة» was ticked); a dashed line; their
+ * printed over the stamp box when the dialog's «تضمين الختم والتوقيع» was ticked); a dashed line; their
  * part: the bar «اقرار الجهة المصادقة», «السادة: …» naming us, the two
  * sentences with a square each, the amount and the amount in words between
  * a printed «فقط» and «لا غير», the differences, the authorised name, the

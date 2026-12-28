@@ -45,22 +45,18 @@ test('the signature is read from the private bucket like the stamp', () => {
   assert.doesNotMatch(lib, /getPublicUrl|createSignedUrl/)
 })
 
-test('the dialog offers «مع التوقيع» to everyone who prints, as a tick of its own', () => {
+test('one tick, «تضمين الختم والتوقيع», brings the stamp and the signature together', () => {
   const dialog = read('src/components/receivables/AccountConfirmationDialog.tsx')
-  assert.match(dialog, /const \[withSignature, setWithSignature\] = useState\(false\)/)
-  assert.match(flat(dialog), /<Checkbox checked=\{withSignature\}/)
-  assert.match(dialog, /label=\{t\('rcvConfirmWithSignature'\)\}/)
+  // His wording, 2026-12-28: one checkbox for both.
+  assert.equal((dialog.match(/<Checkbox/g) || []).length, 1)
+  assert.doesNotMatch(dialog, /withSignature|rcvConfirmWithSignature|rcvConfirmSignatureLoadError/)
   // Not bound to an account: no user id is read for it.
   assert.doesNotMatch(dialog, /useAuth|canSign|hasOwnSignature/)
-  // Off again every time the dialog opens.
-  const reset = dialog.slice(dialog.indexOf('if (!open) return'), dialog.indexOf('}, [open])'))
-  assert.match(reset, /setWithSignature\(false\)/)
-  // Nothing is read unless it is ticked, and the read comes before the issue.
+  // Both are read before the number is taken, both or neither.
   const print = dialog.slice(dialog.indexOf('const print = async'), dialog.indexOf('const scope ='))
-  const at = print.indexOf('await fetchCompanySignature()')
+  const at = print.indexOf('fetchCompanySignature()')
   assert.ok(at > 0 && at < print.indexOf('await issueAccountConfirmation('))
-  assert.match(flat(print), /if \(withSignature\) \{ try \{ signature = await fetchCompanySignature\(\)/)
-  assert.match(print, /setMessage\('rcvConfirmSignatureLoadError'\)/)
+  assert.match(print, /setMessage\('rcvConfirmStampLoadError'\)/)
   assert.match(dialog, /signature=\{sheet\.signature\}/)
 })
 
@@ -79,10 +75,12 @@ test('no signature or stamp image is a file of the repository', () => {
   assert.equal(publicFiles.filter((name) => /stamp|signature|توقيع|ختم/i.test(name)).length, 0)
 })
 
-test('the two keys exist in both languages, with no hamza', () => {
+test('the tick and its error read as he worded them, in both languages', () => {
   const tr = read('src/i18n/translations.ts')
-  assert.match(tr, /rcvConfirmWithSignature: 'مع التوقيع',/)
-  for (const key of ['rcvConfirmWithSignature', 'rcvConfirmSignatureLoadError']) {
+  assert.match(tr, /rcvConfirmWithStamp: 'تضمين الختم والتوقيع',/)
+  assert.match(tr, /rcvConfirmWithStamp: 'Include the stamp and signature',/)
+  assert.doesNotMatch(tr, /rcvConfirmWithSignature|rcvConfirmSignatureLoadError/)
+  for (const key of ['rcvConfirmWithStamp', 'rcvConfirmStampLoadError']) {
     const lines = tr.match(new RegExp(`^\\s+${key}: .*$`, 'gm')) || []
     assert.equal(lines.length, 2, key)
     for (const line of lines) assert.doesNotMatch(line, /[أإآ]/, line)
