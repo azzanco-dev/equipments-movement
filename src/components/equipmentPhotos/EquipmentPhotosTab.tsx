@@ -98,6 +98,10 @@ export function EquipmentPhotosTab({
   const filled = EQUIPMENT_PHOTO_KINDS.filter((kind) => slots[kind]).length
   const hasFront = slots.front !== null
   const left = photosLeft(others.length)
+  // «رفع صور» stays open while ANY place is free (owner 2026-12-28, «افتح زر
+  // رفع صور على الجوال»): with «صور اخرى» full it still leads to «توزيع
+  // الصور», where each photo is given one of the empty slots.
+  const roomAnywhere = left > 0 || filled < EQUIPMENT_PHOTO_KINDS.length
   const allOld = photos.length > 0 && filled === 0
   const taken = useMemo(
     () => new Set(EQUIPMENT_PHOTO_KINDS.filter((kind) => slots[kind])),
@@ -332,8 +336,8 @@ export function EquipmentPhotosTab({
                 size="sm"
                 variant="primary"
                 icon={<Plus size={14} aria-hidden="true" />}
-                disabled={left === 0}
-                title={left === 0 ? t('eqPhotoErrLimit') : undefined}
+                disabled={!roomAnywhere}
+                title={!roomAnywhere ? t('eqPhotoErrLimit') : undefined}
                 onClick={() => setUploadOpen(true)}
               >
                 {t('eqPhotoUploadTitle')}

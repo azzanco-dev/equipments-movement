@@ -107,7 +107,13 @@ test('the tab wires the drop zone and the dialog, for whoever manages photos', (
 
 test('several photos picked from «رفع صور» go to the new dialog, one stays', () => {
   const upload = read('src/components/equipmentPhotos/UploadEquipmentPhotosDialog.tsx')
-  assert.match(upload, /if \(all\.length > 1\) \{\s+close\(\)\s+onSeveral\(all\)\s+return/)
+  assert.match(upload, /if \(all\.length > 1 \|\| left === 0\) \{\s+close\(\)\s+onSeveral\(all\)\s+return/)
+  // «رفع صور» is open while any place is free, also with «صور اخرى» full
+  // (owner 2026-12-28, «افتح زر رفع صور على الجوال»).
+  const tab = read('src/components/equipmentPhotos/EquipmentPhotosTab.tsx')
+  assert.match(tab, /const roomAnywhere = left > 0 \|\| filled < EQUIPMENT_PHOTO_KINDS\.length/)
+  assert.match(tab, /disabled=\{!roomAnywhere\}/)
+  assert.doesNotMatch(tab, /disabled=\{left === 0\}/)
 })
 
 test('the dialog: a taken slot disabled, no hint line under any option, each row with its kind', () => {

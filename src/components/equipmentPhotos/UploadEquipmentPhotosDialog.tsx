@@ -24,7 +24,8 @@ import { PhotoFormatsLine } from './PhotoFormatsLine'
  * maximum count is enforced but not written (owner 2026-11-29). Since 0272
  * it sends unnamed photos («صور اخرى», at most 5); a slot uploads on its own.
  * Since 2026-12-28 it keeps ONE photo: as soon as there are several, it closes
- * and hands them to «توزيع الصور» (`DistributePhotosDialog`).
+ * and hands them to «توزيع الصور» (`DistributePhotosDialog`); so does a single
+ * photo while «صور اخرى» is full, because it can only go to a named slot.
  */
 interface Picked {
   key: string
@@ -96,7 +97,8 @@ function UploadForm({
   const add = (files: FileList | null | undefined) => {
     if (!files || busy) return
     const all = [...picked.map((item) => item.file), ...Array.from(files)]
-    if (all.length > 1) {
+    // With «صور اخرى» full even ONE photo goes there: it needs a slot.
+    if (all.length > 1 || left === 0) {
       close()
       onSeveral(all)
       return
