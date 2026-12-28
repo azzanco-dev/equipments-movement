@@ -210,9 +210,6 @@ export interface AccountConfirmationSheetProps {
   /** The client's Arabic and English names (`companies.name_ar` /
    *  `name_en`), printed in the grey box after «السادة». */
   clientNames: { ar: string | null; en: string | null }
-  /** The client's «الرقم الوطني الموحد» (`companies.commercial_register`),
-   *  printed under its name in the same box; none prints the name alone. */
-  clientRegister?: string | null
   /** The project's name, «بدون مشروع», or «كل المشاريع» (the file name). */
   project: string
   confirmation: AccountConfirmationRow
@@ -251,7 +248,6 @@ export interface AccountConfirmationSheetProps {
 export function AccountConfirmationSheet({
   client,
   clientNames,
-  clientRegister = null,
   project,
   confirmation,
   words,
@@ -276,7 +272,6 @@ export function AccountConfirmationSheet({
   )
   const nameAr = clientNames.ar?.trim() || clientNames.en?.trim() || client
   const nameEn = clientNames.en?.trim() || ''
-  const register = clientRegister?.trim() || ''
 
   useEffect(() => {
     // Once per mount: the ref survives React's development double-mount.
@@ -330,7 +325,7 @@ export function AccountConfirmationSheet({
         />
         <div className="flex min-h-0 flex-1 flex-col gap-[10px] px-[39px] pb-[14px] pt-[18px]">
           {/* 1. The request number and date, ONE row at the top left with
-              the short Latin labels «Num.» and «Date:» (owner 2026-12-28,
+              the short Latin labels «Ref:» and «Date:» (owner 2026-12-28,
               «خليهم في صف واحد»; two lines of Arabic labels before). */}
           <div className="flex shrink-0 justify-end">
             <dl dir="ltr" className="m-0 flex items-center gap-6">
@@ -365,19 +360,6 @@ export function AccountConfirmationSheet({
                     </span>
                   )}
                 </div>
-                {register && (
-                  <div className="flex items-center justify-between gap-1.5 text-[10px] leading-[13px] text-muted">
-                    <span>
-                      {ar('commercialRegister')}:{' '}
-                      <bdi dir="ltr" className={EN}>
-                        {register}
-                      </bdi>
-                    </span>
-                    <span dir="ltr" className={EN}>
-                      {en('commercialRegister')}: {register}
-                    </span>
-                  </div>
-                )}
               </div>
               <span dir="ltr" className={`shrink-0 text-[14px] leading-[18px] ${EN}`}>
                 {en('rcvConfirmMessrs')}

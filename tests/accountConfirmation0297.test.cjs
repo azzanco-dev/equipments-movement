@@ -209,9 +209,6 @@ test('the page loads as before 0297: nothing new is read until «طباعة»', 
     print.slice(0, print.indexOf('setSheet(')),
     /issueAccountConfirmation\(companyId, projectId, wholeCompany, date\)/,
   )
-  // The stamp and the unified number are read there too, before the number is taken.
-  assert.ok(print.indexOf('await fetchCompanyRegister(companyId)') < print.indexOf('await issueAccountConfirmation('))
-  assert.equal((dialog.match(/fetchCompanyRegister\(/g) || []).length, 1)
   assert.equal((dialog.match(/issueAccountConfirmation\(/g) || []).length, 1)
   assert.match(dialog, /accountConfirmationErrorKey\(/)
   // A balance of zero or less disables «طباعة» and says why.
@@ -283,7 +280,7 @@ test('the sheet follows the approved frame and prints alone', () => {
   assert.match(wordsRows, /fontSize: fitSize\(wordsEn, WORDS_ROOM, 10\.5, 0\.53, 7\)/)
   // The request number and date sit in ONE row with the short Latin labels.
   assert.match(flat(sheet), /<dl dir="ltr" className="m-0 flex items-center gap-6">/)
-  assert.match(read('src/i18n/translations.ts'), /rcvConfirmRequestDate: 'Date:',\n\s+rcvConfirmRequestNumber: 'Num\.',/)
+  assert.match(read('src/i18n/translations.ts'), /rcvConfirmRequestDate: 'Date:',\n\s+rcvConfirmRequestNumber: 'Ref:',/)
   // Our signature and stamp have no boxes; theirs keep them.
   assert.match(flat(sheet), /<SignatureBoxes boxed=\{false\} stamp=\{stamp\}/)
   assert.match(sheet, /boxed \? `rounded-\[4px\] border \$\{SOFT\}` : ''/)
@@ -315,13 +312,12 @@ test('the sheet follows the approved frame and prints alone', () => {
   // Their amount and words fields stretch like our words box.
   assert.match(sheet, /<Row label="rcvConfirmAmount" wide \/>/)
   assert.match(sheet, /<Row label="rcvConfirmAmountWords" tall=\{42\} wide>/)
-  // The client's unified national number under its name, in the same box,
-  // read at print time and never a reason to stop the print.
-  assert.match(flat(sheet), /\{register && \( <div className="flex items-center justify-between gap-1\.5 text-\[10px\]/)
-  assert.match(sheet, /\{ar\('commercialRegister'\)\}:/)
-  const data = read('src/lib/receivablesData.ts')
-  assert.match(flat(data), /export async function fetchCompanyRegister\(companyId: string\): Promise<string \| null> \{ const \{ data, error \} = await supabase \.from\('companies'\) \.select\('commercial_register'\)/)
-  assert.match(data, /if \(error\) return null/)
+  // The client's unified national number was printed under its name for a
+  // few hours of 2026-12-28 and taken off the same night («شيل الرقم الوطني
+  // الموحد خلاص»): the letter reads nothing about the client but its names.
+  assert.doesNotMatch(sheet, /commercialRegister|clientRegister/)
+  assert.doesNotMatch(read('src/components/receivables/AccountConfirmationDialog.tsx'), /fetchCompanyRegister|clientRegister/)
+  assert.doesNotMatch(read('src/lib/receivablesData.ts'), /fetchCompanyRegister/)
   // The client's English name prints only when it has one.
   assert.match(sheet, /const nameEn = clientNames\.en\?\.trim\(\) \|\| ''/)
   assert.match(flat(sheet), /\{nameEn && nameEn !== nameAr && \(/)

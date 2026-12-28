@@ -11,7 +11,6 @@ import {
 import { fetchCompanySignature, fetchCompanyStamp } from '@/lib/companyStamp'
 import { statementTotals } from '@/lib/receivables'
 import {
-  fetchCompanyRegister,
   fetchReceivableCompanyStatement,
   fetchReceivableStatement,
   issueAccountConfirmation,
@@ -80,7 +79,6 @@ export function AccountConfirmationDialog({
     wordsEn: string
     stamp: string | null
     signature: string | null
-    register: string | null
   } | null>(null)
 
   useEffect(() => {
@@ -138,8 +136,6 @@ export function AccountConfirmationDialog({
           return
         }
       }
-      // The client's unified national number, under its name (none: the name alone).
-      const register = await fetchCompanyRegister(companyId)
       let confirmation: AccountConfirmationRow
       try {
         confirmation = await issueAccountConfirmation(companyId, projectId, wholeCompany, date)
@@ -156,7 +152,6 @@ export function AccountConfirmationDialog({
         wordsEn: amountInWordsEn(Number(confirmation.amount)),
         stamp,
         signature,
-        register,
       })
       setLoading(false)
       onOpenChange(false)
@@ -252,7 +247,6 @@ export function AccountConfirmationDialog({
         <AccountConfirmationSheet
           client={client}
           clientNames={clientNames}
-          clientRegister={sheet.register}
           project={wholeCompany ? translations.ar.rcvAllProjects : project}
           confirmation={sheet.confirmation}
           words={sheet.words}

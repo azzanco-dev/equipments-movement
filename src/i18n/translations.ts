@@ -7887,7 +7887,7 @@ export const translations = {
     rcvConfirmBalanceLoadError: 'Could not read the balance, pick the date again',
     rcvConfirmSheetTitle: 'ACCOUNT CONFIRMATION',
     rcvConfirmRequestDate: 'Date:',
-    rcvConfirmRequestNumber: 'Num.',
+    rcvConfirmRequestNumber: 'Ref:',
     rcvConfirmMessrs: 'Messrs',
     rcvConfirmRequestText:
       'For audit purposes, please confirm the balance stated below per our records, we authorize you to reply directly to our auditor in all cases, detail any differences and attach a supporting statement',
