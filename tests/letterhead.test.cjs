@@ -12,7 +12,7 @@ const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8')
 test('the letterhead values live in one place', () => {
   const lib = read('src/lib/letterhead.ts')
   for (const value of [
-    "commercialRegister: '101095305'",
+    "commercialRegister: '1010190305'",
     "phone: '+966 53 331 5222'",
     "email: 'info@azzanco.com'",
     "website: 'www.azzanco.com'",
@@ -33,7 +33,7 @@ test('the letterhead part takes its colours from the tokens', () => {
   assert.match(part, /bg-\[var\(--brand-charcoal\)\]/)
   assert.match(part, /bg-\[var\(--brand-amber\)\]/)
   // Its values come from the lib only.
-  for (const value of ['101095305', 'info@azzanco.com', 'REFA8064', '+966'])
+  for (const value of ['1010190305', 'info@azzanco.com', 'REFA8064', '+966'])
     assert.ok(!part.includes(value), value)
   assert.match(part, /LETTERHEAD\.commercialRegister/)
   assert.match(part, /LETTERHEAD_CONTACTS\.map/)
