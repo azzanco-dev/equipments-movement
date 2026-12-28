@@ -170,6 +170,11 @@ function MovementDetailInner({
   // (src/lib/actionPermissions.ts); nothing is granted while they load or
   // after a failed load (roles stage 4a: no role fallback).
   const permissionState = usePermissions()
+  // The PO warning of the edit reads the visit's cards, which only the
+  // purchasing and sales readers see (a hidden section, src/lib/siteSections.ts,
+  // takes both keys away, so the site never asks about a PO).
+  const seesVisitOrders =
+    permissionState.can('purchasing.view') || permissionState.can('sales.view')
   const { confirm, confirmDialog } = useConfirm()
   const [log, setLog] = useState<EntryExitLog | null>(null)
   // The tab reads «A291 دخول · الحركات» (owner 2026-10-25).
@@ -1817,13 +1822,13 @@ function MovementDetailInner({
             driverMode={driverEditMode}
             driverEntryId={driverEntryId ?? (isEntry ? log.id : null)}
             driverChangeId={editDriverChangeId}
-            poEntryId={movementPoEntryId({
+            poEntryId={seesVisitOrders ? movementPoEntryId({
               movementId: log.id,
               movementType: log.movement_type,
               movementContext: log.movement_context,
               linkedEntryId:
                 linkedLog?.movement_type === 'entry' ? linkedLog.id : null,
-            })}
+            }) : null}
             loadDrivers={loadDrivers}
             onSaved={async (warning, followed) => {
               setEditWarning(warning ?? null)

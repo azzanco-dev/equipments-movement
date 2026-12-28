@@ -276,7 +276,8 @@ test('the edit dialog asks through the shared ConfirmDialog before storing', () 
   assert.match(dialog, /<bdi dir="ltr"/)
 
   const detail = read('src', 'screens', 'MovementDetail.tsx')
-  assert.match(detail, /poEntryId=\{movementPoEntryId\(\{/)
+  // A site that hides purchasing and sales asks nothing (tests/siteSections.test.cjs).
+  assert.match(detail, /poEntryId=\{seesVisitOrders \? movementPoEntryId\(\{/)
   assert.match(detail, /linkedLog\?\.movement_type === 'entry' \? linkedLog\.id : null/)
 })
 

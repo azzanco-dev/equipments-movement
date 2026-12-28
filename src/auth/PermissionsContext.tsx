@@ -17,11 +17,18 @@ import {
   toPermissionMap,
   type PermissionsStatus,
 } from '@/lib/permissions'
+import { hiddenPermissionKeys, withoutHiddenKeys } from '@/lib/siteSections'
 import type { CurrentPermission, PermissionScope } from '@/lib/types'
 import {
   assignedRoleFromEmbed,
   type AssignedRole,
 } from '@/lib/userRoleAssignment'
+
+// The sections this site hides (src/lib/siteSections.ts): unset on our site,
+// so nothing is taken away there. Written out so Next inlines it at build.
+const HIDDEN_PERMISSION_KEYS = hiddenPermissionKeys(
+  process.env.NEXT_PUBLIC_HIDDEN_SECTIONS,
+)
 
 /**
  * wave 22B — the signed-in user's permissions, loaded once after sign-in from
@@ -129,7 +136,11 @@ export function PermissionsProvider({ children }: { children: ReactNode }) {
         setState({
           userId: forUser,
           status: 'ready',
-          map: toPermissionMap(data as CurrentPermission[] | null),
+          // A hidden section's keys are dropped for everyone, the admin too.
+          map: withoutHiddenKeys(
+            toPermissionMap(data as CurrentPermission[] | null),
+            HIDDEN_PERMISSION_KEYS,
+          ),
         })
       } catch {
         if (request === revision.current)
