@@ -6081,6 +6081,8 @@ export const translations = {
     rentalAddCardsLoadError: 'Could not load the equipment, try again.',
     rentalAddCardsPickOne: 'Pick at least one unit.',
     rentalQuantityPlaceholder: 'As the work goes',
+    rentalUnitPick: 'Choose the unit',
+    rentalUnitRequired: 'Choose the price unit',
     rentalRemove: 'Remove',
     rentalRemoveLineTitle: 'Remove the unit from the contract?',
     rentalRemoveLineDesc:
@@ -7884,7 +7886,7 @@ export const translations = {
     rcvConfirmRequestText:
       'For audit purposes, please confirm the balance stated below per our records, we authorize you to reply directly to our auditor in all cases, detail any differences and attach a supporting statement',
     rcvConfirmBalanceAmount: 'Balance amount (SAR)',
-    rcvConfirmBalanceWords: 'Amount in words (Arabic)',
+    rcvConfirmBalanceWords: 'Balance amount in words',
     rcvConfirmStamp: 'Company stamp',
     rcvConfirmSignature: 'Signature',
     rcvConfirmResponseBar: 'CONFIRMING PARTY RESPONSE',

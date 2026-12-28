@@ -65,6 +65,7 @@ export function AccountConfirmationDialog({
   const [sheet, setSheet] = useState<{
     confirmation: AccountConfirmationRow
     words: string
+    wordsEn: string
   } | null>(null)
 
   useEffect(() => {
@@ -107,7 +108,7 @@ export function AccountConfirmationDialog({
     setLoading(true)
     try {
       // The words first: a number is never taken for a sheet that cannot print.
-      const { amountInWordsAr } = await import('@/lib/tafqeet')
+      const { amountInWordsAr, amountInWordsEn } = await import('@/lib/tafqeet')
       let confirmation: AccountConfirmationRow
       try {
         confirmation = await issueAccountConfirmation(companyId, projectId, wholeCompany, date)
@@ -121,6 +122,7 @@ export function AccountConfirmationDialog({
       setSheet({
         confirmation,
         words: amountInWordsAr(Number(confirmation.amount)),
+        wordsEn: amountInWordsEn(Number(confirmation.amount)),
       })
       setLoading(false)
       onOpenChange(false)
@@ -210,6 +212,7 @@ export function AccountConfirmationDialog({
           project={wholeCompany ? translations.ar.rcvAllProjects : project}
           confirmation={sheet.confirmation}
           words={sheet.words}
+          wordsEn={sheet.wordsEn}
           onDone={() => setSheet(null)}
         />
       )}

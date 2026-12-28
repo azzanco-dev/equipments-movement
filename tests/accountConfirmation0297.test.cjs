@@ -229,7 +229,7 @@ test('the sheet follows the approved frame and prints alone', () => {
     "ar('rcvConfirmRequestText')",
     'label="rcvConfirmBalanceDate"',
     'label="rcvConfirmBalanceAmount"',
-    'label="rcvConfirmBalanceWords"',
+    '<WordsRows words={words} wordsEn={wordsEn} />',
     '<SignatureBoxes />',
     'border-dashed',
     "ar('rcvConfirmResponseBar')",
@@ -253,9 +253,29 @@ test('the sheet follows the approved frame and prints alone', () => {
     assert.ok(next > 0, `in order: ${part}`)
     at = next
   }
-  // The values of our three boxes sit in their middle.
-  const row = sheet.slice(sheet.indexOf('function Row('), sheet.indexOf('function SignatureBoxes('))
+  // The values of the date and amount boxes sit in their middle.
+  const row = sheet.slice(sheet.indexOf('function Row('), sheet.indexOf('function WordsRows('))
   assert.match(row, /flex items-center justify-center text-center/)
+  // The balance in words (owner 2026-12-28): the Arabic line then the English
+  // one, each in a box that runs from its own label to the far edge.
+  const wordsRows = sheet.slice(
+    sheet.indexOf('function WordsRows('),
+    sheet.indexOf('function SignatureBoxes('),
+  )
+  assert.ok(
+    wordsRows.indexOf("{ar('rcvConfirmBalanceWords')}") > 0 &&
+      wordsRows.indexOf("{ar('rcvConfirmBalanceWords')}") <
+        wordsRows.indexOf("{en('rcvConfirmBalanceWords')}"),
+    'the Arabic line first',
+  )
+  assert.match(wordsRows, /min-w-0 flex-1 items-center[^']*text-start/)
+  assert.match(wordsRows, /<div dir="ltr" className="flex items-center gap-3">/)
+  assert.doesNotMatch(wordsRows, /justify-center|text-center|w-\[300px\]/)
+  assert.match(wordsRows, /\{wordsEn\}/)
+  const dialog = read('src/components/receivables/AccountConfirmationDialog.tsx')
+  assert.match(dialog, /wordsEn: amountInWordsEn\(Number\(confirmation\.amount\)\)/)
+  assert.match(dialog, /wordsEn=\{sheet\.wordsEn\}/)
+  assert.match(read('src/i18n/translations.ts'), /rcvConfirmBalanceWords: 'Balance amount in words',/)
   // The client's English name prints only when it has one.
   assert.match(sheet, /const nameEn = clientNames\.en\?\.trim\(\) \|\| ''/)
   assert.match(flat(sheet), /\{nameEn && nameEn !== nameAr && \(/)

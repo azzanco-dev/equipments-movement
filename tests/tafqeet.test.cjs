@@ -23,13 +23,14 @@ function load() {
     Math,
     require(request) {
       if (request === 'to-words/ar-SA') return require('to-words/ar-SA')
+      if (request === 'to-words/en-SA') return require('to-words/en-SA')
       throw new Error(`Unexpected runtime import: ${request}`)
     },
   })
   return exports
 }
 
-const { amountInWordsAr, tidyTafqeet } = load()
+const { amountInWordsAr, amountInWordsEn, tidyTafqeet } = load()
 
 const CASES = [
   [0.05, 'خمس هللات'],
@@ -76,6 +77,31 @@ test('the approved sheet reads the same words for its example', () => {
   )
 })
 
+// The English line under the Arabic (owner 2026-12-28): the library's Saudi
+// English locale, closed with «Only».
+const CASES_EN = [
+  [0.05, 'Five Halalas Only'],
+  [1, 'One Riyal Only'],
+  [2, 'Two Riyals Only'],
+  [1.01, 'One Riyal And One Halala Only'],
+  [5000, 'Five Thousand Riyals Only'],
+  [1000000, 'One Million Riyals Only'],
+  [
+    103949.67,
+    'One Hundred Three Thousand Nine Hundred Forty Nine Riyals And Sixty Seven Halalas Only',
+  ],
+]
+
+for (const [amount, words] of CASES_EN) {
+  test(`${amount} in English words`, () => {
+    assert.equal(amountInWordsEn(amount), words)
+  })
+}
+
+test('the English words round to halalas like the Arabic', () => {
+  assert.equal(amountInWordsEn(0.1 + 0.2), 'Thirty Halalas Only')
+})
+
 test('the two spelling touches', () => {
   assert.equal(tidyTafqeet('ريالًا'), 'ريالاً')
   assert.equal(tidyTafqeet('ألفًا وعشرون هللةً'), 'ألفاً وعشرون هللة')
@@ -90,8 +116,10 @@ test('the library is a small MIT dependency loaded only where the sheet prints',
     fs.readFileSync(path.join(ROOT, 'node_modules', 'to-words', 'package.json'), 'utf8'),
   )
   assert.equal(lib.license, 'MIT')
-  // Only the Arabic locale entry is imported, never the whole package.
+  // Only the two Saudi locale entries are imported, never the whole package.
   assert.match(SOURCE, /from 'to-words\/ar-SA'/)
+  assert.match(SOURCE, /from 'to-words\/en-SA'/)
+  assert.doesNotMatch(SOURCE, /from 'to-words'/)
   const dialog = fs.readFileSync(
     path.join(ROOT, 'src', 'components', 'receivables', 'AccountConfirmationDialog.tsx'),
     'utf8',

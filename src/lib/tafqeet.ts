@@ -1,4 +1,5 @@
 import { toCurrency } from 'to-words/ar-SA'
+import { toCurrency as toCurrencyEn } from 'to-words/en-SA'
 
 /**
  * «مبلغ الرصيد كتابة» of «مصادقة حساب» (owner 2026-12-26: «مافي اداة في
@@ -20,6 +21,17 @@ export function amountInWordsAr(amount: number): string {
   const value = Math.round(amount * 100) / 100
   const words = toCurrency(value, { ignoreZeroCurrency: true, doNotAddOnly: true })
   return `فقط ${tidyTafqeet(words)} لا غير`
+}
+
+/**
+ * The same amount in English words, printed under the Arabic (owner
+ * 2026-12-28, «اضف التفقيط الانجليزي تحت العربي»): the library's Saudi
+ * English locale (`to-words/en-SA`: Riyals and Halalas), closed with its own
+ * «Only» as the Arabic is wrapped in «فقط … لا غير».
+ */
+export function amountInWordsEn(amount: number): string {
+  const value = Math.round(amount * 100) / 100
+  return toCurrencyEn(value, { ignoreZeroCurrency: true }).replace(/\s+/g, ' ').trim()
 }
 
 /** The two spelling touches, alone (the tests read them). */

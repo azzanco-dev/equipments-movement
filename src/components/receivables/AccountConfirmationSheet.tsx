@@ -59,6 +59,38 @@ function Row({
   )
 }
 
+/**
+ * The balance in words (owner 2026-12-28, «اضف التفقيط الانجليزي تحت العربي،
+ * وخلي الاثنين ممتدين من عناوينهم»): two lines, the Arabic words then the
+ * English ones, each in a grey box that runs from its own label to the far
+ * edge of the sheet (the Arabic from the right, the English from the left).
+ * The labels keep the width of the rows above, so each box starts on the
+ * edge of the boxes over it. A long amount wraps inside its box, «لا غير»
+ * staying together.
+ */
+function WordsRows({ words, wordsEn }: { words: string; wordsEn: string }) {
+  const box =
+    'flex min-h-[28px] min-w-0 flex-1 items-center rounded-[4px] border bg-surface px-[10px] py-[5px] text-start'
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center gap-3">
+        <span className="w-[196px] shrink-0 text-[11px] leading-[14px]">
+          {ar('rcvConfirmBalanceWords')}
+        </span>
+        <div className={`${box} text-[12px] font-bold leading-[18px]`}>
+          {words.replace(/ لا غير$/, ' لا\u00A0غير')}
+        </div>
+      </div>
+      <div dir="ltr" className="flex items-center gap-3">
+        <span className={`w-[196px] shrink-0 text-start text-[11px] leading-[13px] ${EN}`}>
+          {en('rcvConfirmBalanceWords')}
+        </span>
+        <div className={`${box} text-[11px] font-semibold leading-[16px] ${EN}`}>{wordsEn}</div>
+      </div>
+    </div>
+  )
+}
+
 /** The two boxes of a signature: «التوقيع» at the right, «الختم» at the left. */
 function SignatureBoxes() {
   return (
@@ -111,6 +143,8 @@ export interface AccountConfirmationSheetProps {
   confirmation: AccountConfirmationRow
   /** «مبلغ الرصيد كتابة», with «فقط … لا غير» (`amountInWordsAr`). */
   words: string
+  /** The same amount in English words (`amountInWordsEn`). */
+  wordsEn: string
   /** The print dialog closed (or never opened): the sheet is unmounted. */
   onDone: () => void
 }
@@ -121,8 +155,9 @@ export interface AccountConfirmationSheetProps {
  * The letterhead (`src/components/print/Letterhead.tsx`) brings the logo,
  * «C.R.», the title and the footer bar. The body: the request number and
  * date at its top left, «السادة» / «Messrs» with the client's two names in
- * one grey box, the request text, the balance date, the balance in digits
- * and in words (centred), our signature and stamp; a dashed line; their
+ * one grey box, the request text, the balance date and the balance in
+ * digits (centred), the balance in Arabic words then in English words (each
+ * running from its own label), our signature and stamp; a dashed line; their
  * part: the bar «اقرار الجهة المصادقة», «السادة: …» naming us, the two
  * sentences with a square each, the amount and the amount in words between
  * a printed «فقط» and «لا غير», the differences, the authorised name, the
@@ -137,6 +172,7 @@ export function AccountConfirmationSheet({
   project,
   confirmation,
   words,
+  wordsEn,
   onDone,
 }: AccountConfirmationSheetProps) {
   const logoRef = useRef<HTMLImageElement>(null)
@@ -202,8 +238,9 @@ export function AccountConfirmationSheet({
           onLogoSettled={() => setLogoSettled(true)}
         />
         <div className="flex min-h-0 flex-1 flex-col gap-[10px] px-[39px] pb-[14px] pt-[18px]">
-          {/* 1. The request number and date, at the top left. */}
-          <div className="flex h-[63px] shrink-0 justify-end">
+          {/* 1. The request number and date, at the top left (45 high, not
+              the drawn 63: the 18 px went to the English words line). */}
+          <div className="flex h-[45px] shrink-0 justify-end">
             <dl className="m-0 flex flex-col items-end gap-1.5">
               {(
                 [
@@ -256,9 +293,7 @@ export function AccountConfirmationSheet({
                 <Price value={confirmation.amount} />
               </span>
             </Row>
-            <Row label="rcvConfirmBalanceWords" filled tall={52}>
-              <span className="py-[7px] text-[12px] font-bold leading-[18px]">{words}</span>
-            </Row>
+            <WordsRows words={words} wordsEn={wordsEn} />
             <SignatureBoxes />
           </section>
 
