@@ -378,7 +378,11 @@ export function EquipmentPhotosTab({
 
   return (
     <div className="min-w-0">
-      <PhotosDropZone enabled={canManage && read.status === 'ready'} onFiles={setBatch}>
+      <PhotosDropZone
+        enabled={canManage && read.status === 'ready'}
+        onFiles={setBatch}
+        onEmpty={() => toast({ title: t('eqPhotoDropNoPhotos'), tone: 'warning' })}
+      >
         <Card className="min-w-0 space-y-4 p-5 max-sm:p-4">
           <h2 className="text-sm font-semibold">{t('eqUnitTabPhotos')}</h2>
           {body}

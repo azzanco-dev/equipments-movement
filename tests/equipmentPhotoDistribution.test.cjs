@@ -90,7 +90,10 @@ test('only a drag of files from the computer counts', () => {
 
 test('the tab wires the drop zone and the dialog, for whoever manages photos', () => {
   const tab = read('src/components/equipmentPhotos/EquipmentPhotosTab.tsx')
-  assert.match(tab, /<PhotosDropZone enabled=\{canManage && read\.status === 'ready'\} onFiles=\{setBatch\}>/)
+  assert.match(
+    tab,
+    /<PhotosDropZone\s+enabled=\{canManage && read\.status === 'ready'\}\s+onFiles=\{setBatch\}/,
+  )
   assert.match(tab, /onSeveral=\{setBatch\}/)
   assert.match(tab, /<DistributePhotosDialog\s+files=\{batch\}/)
   assert.match(tab, /othersLeft=\{left\}/)

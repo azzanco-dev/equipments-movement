@@ -3,22 +3,29 @@
 import { useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { Download } from 'lucide-react'
 import { useI18n } from '@/i18n/I18nContext'
+import { collectDroppedFiles, type DroppedEntry } from '@/lib/droppedFiles'
 import { isComputerFileDrag } from '@/lib/equipmentPhotoDistribution'
+import { isEquipmentPhotoMime } from '@/lib/equipmentPhotos'
 
 /**
  * The drop zone over the photos card (owner 2026-12-28, Figma `665:18729`):
  * while files are dragged from the computer over the card, a light layer and
  * a dashed frame cover it; the drop hands the files on. For a screen with a
  * mouse only. The layer takes no pointer events, so the enter / leave count
- * comes from the card's own elements and does not flicker.
+ * comes from the card's own elements and does not flicker. A dropped FOLDER
+ * gives the photos inside it, sub-folders included (`collectDroppedFiles`);
+ * a drop with no photo at all calls `onEmpty`.
  */
 export function PhotosDropZone({
   enabled,
   onFiles,
+  onEmpty,
   children,
 }: {
   enabled: boolean
   onFiles: (files: File[]) => void
+  /** Nothing to take: a folder without a photo in it. */
+  onEmpty?: () => void
   children: ReactNode
 }) {
   const { t } = useI18n()
@@ -54,8 +61,19 @@ export function PhotosDropZone({
         setOver(false)
         if (!accepts(event)) return
         event.preventDefault()
-        const files = Array.from(event.dataTransfer.files)
-        if (files.length > 0) onFiles(files)
+        // The entries must be asked for inside the event; the walk comes after.
+        const entries = Array.from(event.dataTransfer.items)
+          .filter((item) => item.kind === 'file')
+          .map((item): DroppedEntry | null =>
+            typeof item.webkitGetAsEntry === 'function' ? item.webkitGetAsEntry() : null,
+          )
+        const loose = Array.from(event.dataTransfer.files)
+        void collectDroppedFiles<File>(entries, loose, (file) =>
+          isEquipmentPhotoMime(file.type),
+        ).then((files) => {
+          if (files.length > 0) onFiles(files)
+          else onEmpty?.()
+        })
       }}
     >
       {children}
