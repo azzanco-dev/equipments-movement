@@ -359,8 +359,23 @@ body {
   --brand-charcoal: #31314d;
 }
 
+/* The second trial (owner, «طيب اللون الذهبي»): the gold as the primary
+   colour, with the navy as its text. The focus ring stays navy: a gold
+   ring is too faint on white. */
+[data-brand='takween-gold'] {
+  --fg: #1d1d30;
+  --primary: #caaa69;
+  --primary-hover: #bd9b55;
+  --primary-contrast: #1d1d30;
+  --ring: #31314d;
+  --brand-amber: #caaa69;
+  --brand-charcoal: #31314d;
+}
+
 .dark[data-brand='takween'],
-.dark [data-brand='takween'] {
+.dark [data-brand='takween'],
+.dark[data-brand='takween-gold'],
+.dark [data-brand='takween-gold'] {
   --fg: #f5f5f5;
   --primary: #caaa69;
   --primary-hover: #d7bc85;

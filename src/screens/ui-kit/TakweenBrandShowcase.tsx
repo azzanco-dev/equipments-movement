@@ -146,19 +146,29 @@ function Sample({ brand, accent }: { brand: SiteBrand; accent?: boolean }) {
 
 export function TakweenBrandShowcase() {
   return (
-    <div className="grid gap-6 xl:grid-cols-2">
+    <div className="grid gap-6 xl:grid-cols-3">
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-semibold">الواننا (العزاني)</h3>
         <Sample brand={SITE_BRANDS.azzanco} />
       </section>
       <section className="flex flex-col gap-2">
-        <h3 className="text-sm font-semibold">الوان تكوين</h3>
+        <h3 className="text-sm font-semibold">تكوين ا: الكحلي اساسي</h3>
         <div data-brand="takween">
           <Sample brand={SITE_BRANDS.takween} accent />
         </div>
         <p className="text-xs text-muted">
           الكحلي ياخذ مكان الاسود في الازرار والاختيار النشط. الذهبي خط رفيع تحت
           الشعار فقط، لانه فاتح على الابيض وما ينقرا كنص.
+        </p>
+      </section>
+      <section className="flex flex-col gap-2">
+        <h3 className="text-sm font-semibold">تكوين ب: الذهبي اساسي</h3>
+        <div data-brand="takween-gold">
+          <Sample brand={SITE_BRANDS.takween} />
+        </div>
+        <p className="text-xs text-muted">
+          الذهبي يعبي الازرار والاختيار النشط، والكتابة فوقه كحلية عشان تنقرا.
+          العناوين والنصوص تبقى كحلية.
         </p>
       </section>
     </div>
