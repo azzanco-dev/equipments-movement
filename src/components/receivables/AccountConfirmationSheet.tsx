@@ -106,7 +106,18 @@ function WordsRows({ words, wordsEn }: { words: string; wordsEn: string }) {
  * sheet stays one page.
  */
 const STAMP_SIZE = 104
-function SignatureBoxes({ stamp, onStampSettled }: { stamp?: string | null; onStampSettled?: () => void }) {
+function SignatureBoxes({
+  stamp,
+  signature,
+  onStampSettled,
+  onSignatureSettled,
+}: {
+  stamp?: string | null
+  /** The issuer's own signature (ours only), drawn whole inside the box. */
+  signature?: string | null
+  onStampSettled?: () => void
+  onSignatureSettled?: () => void
+}) {
   return (
     <div className="flex gap-4">
       {(['rcvConfirmSignature', 'rcvConfirmStamp'] as const).map((key) => (
@@ -118,6 +129,15 @@ function SignatureBoxes({ stamp, onStampSettled }: { stamp?: string | null; onSt
             </span>
           </div>
           <div className={`relative h-[58px] rounded-[4px] border ${SOFT}`}>
+            {key === 'rcvConfirmSignature' && signature && (
+              <img
+                src={signature}
+                alt=""
+                onLoad={onSignatureSettled}
+                onError={onSignatureSettled}
+                className="pointer-events-none absolute left-1/2 top-1/2 max-h-[52px] max-w-[70%] -translate-x-1/2 -translate-y-1/2 object-contain"
+              />
+            )}
             {key === 'rcvConfirmStamp' && stamp && (
               <img
                 src={stamp}
@@ -176,6 +196,9 @@ export interface AccountConfirmationSheetProps {
   /** The company stamp as a data URL when «مع ختم الشركة» was ticked
    *  (`fetchCompanyStamp`); null prints the empty box. */
   stamp?: string | null
+  /** The issuer's own signature as a data URL when «مع توقيعي» was ticked
+   *  (`fetchOwnSignature`, 0304); null prints the empty box. */
+  signature?: string | null
   /** The print dialog closed (or never opened): the sheet is unmounted. */
   onDone: () => void
 }
@@ -207,11 +230,13 @@ export function AccountConfirmationSheet({
   words,
   wordsEn,
   stamp = null,
+  signature = null,
   onDone,
 }: AccountConfirmationSheetProps) {
   const logoRef = useRef<HTMLImageElement>(null)
   const [logoSettled, setLogoSettled] = useState(false)
   const [stampSettled, setStampSettled] = useState(false)
+  const [signatureSettled, setSignatureSettled] = useState(false)
   const printed = useRef(false)
   const doneRef = useRef(onDone)
   doneRef.current = onDone
@@ -232,6 +257,7 @@ export function AccountConfirmationSheet({
     if (!logoSettled && !logoRef.current?.complete) return
     // The stamp is a data URL: it settles at once, but only after it is drawn.
     if (stamp && !stampSettled) return
+    if (signature && !signatureSettled) return
     printed.current = true
     const previousTitle = document.title
     let finished = false
@@ -256,7 +282,7 @@ export function AccountConfirmationSheet({
     )
     // No cleanup on purpose: once the print started, the listener and the
     // fallback belong to it.
-  }, [logoSettled, stamp, stampSettled, fileName])
+  }, [logoSettled, stamp, stampSettled, signature, signatureSettled, fileName])
 
   return createPortal(
     <div
@@ -347,7 +373,12 @@ export function AccountConfirmationSheet({
               </span>
             </Row>
             <WordsRows words={words} wordsEn={wordsEn} />
-            <SignatureBoxes stamp={stamp} onStampSettled={() => setStampSettled(true)} />
+            <SignatureBoxes
+              stamp={stamp}
+              signature={signature}
+              onStampSettled={() => setStampSettled(true)}
+              onSignatureSettled={() => setSignatureSettled(true)}
+            />
           </section>
 
           {/* 3. The dashed line between the two parts. */}

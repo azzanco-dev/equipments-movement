@@ -42,7 +42,8 @@ test('the stamp is read from the private bucket, as a data URL', () => {
   const lib = read('src/lib/companyStamp.ts')
   assert.match(lib, /COMPANY_PRIVATE_BUCKET = 'company-private'/)
   assert.match(lib, /COMPANY_STAMP_PATH = 'stamp\.png'/)
-  assert.match(flat(lib), /\.from\(COMPANY_PRIVATE_BUCKET\) \.download\(COMPANY_STAMP_PATH\)/)
+  assert.match(lib, /supabase\.storage\.from\(COMPANY_PRIVATE_BUCKET\)\.download\(path\)/)
+  assert.match(lib, /privateImage\(COMPANY_STAMP_PATH, 'company_stamp_unavailable'\)/)
   assert.match(lib, /readAsDataURL/)
   assert.doesNotMatch(lib, /getPublicUrl/)
 })
@@ -74,7 +75,7 @@ test('the sheet prints it over our stamp box only, without taking room', () => {
   // Ours gets the stamp, theirs never.
   const body = sheet.slice(sheet.indexOf('{/* 2. Our part. */}'))
   assert.equal(body.split('<SignatureBoxes').length - 1, 2)
-  const ours = body.indexOf('<SignatureBoxes stamp={stamp}')
+  const ours = body.search(/<SignatureBoxes\s+stamp=\{stamp\}/)
   const theirs = body.indexOf('<SignatureBoxes />')
   assert.ok(ours > 0 && theirs > ours, 'ours with the stamp, then theirs without')
   assert.ok(theirs > body.indexOf('{/* 4. Their part. */}'))

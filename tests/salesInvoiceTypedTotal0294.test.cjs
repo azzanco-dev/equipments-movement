@@ -80,6 +80,7 @@ test('0294 sorts after 0293, LF only, forward only, ends with NOTIFY', () => {
     // 0302: a client payment over several projects (the shares decide the line).
     '20261227130000_0302_receivable_client_payment.sql',
     '20261228100000_0303_company_stamp_bucket.sql',
+    '20261228110000_0304_company_signatures.sql',
   ])
   assert.ok(!RAW.includes('\r'))
   assert.match(SQL.trimEnd(), /NOTIFY pgrst, 'reload schema';$/)

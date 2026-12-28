@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Printer } from 'lucide-react'
+import { useAuth } from '@/auth/AuthContext'
 import { Price } from '@/components/purchasing/Price'
 import { Button, Checkbox, DatePicker, Dialog, Field, Notice, Spinner } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
@@ -8,7 +9,7 @@ import {
   accountConfirmationErrorKey,
   type AccountConfirmationRow,
 } from '@/lib/accountConfirmation'
-import { fetchCompanyStamp } from '@/lib/companyStamp'
+import { fetchCompanyStamp, fetchOwnSignature, hasOwnSignature } from '@/lib/companyStamp'
 import { statementTotals } from '@/lib/receivables'
 import {
   fetchCompanyRegister,
@@ -39,6 +40,10 @@ type Balance =
  * «باختيار»; off every time the dialog opens) reads the stamp from its
  * private bucket (0303) before the number is issued and prints it in our
  * stamp box; a stamp that cannot be read stops the print with its own line.
+ * «مع توقيعي» (owner 2026-12-28, «خليه مربوط بحسابهم»; migration 0304) shows
+ * only to an account that has a signature of its own, and prints THAT
+ * signature in our signature box: the database lets an account read its own
+ * file only, so a letter never carries someone else's signature.
  */
 export function AccountConfirmationDialog({
   open,
@@ -62,17 +67,23 @@ export function AccountConfirmationDialog({
   wholeCompany?: boolean
 }) {
   const { t } = useI18n()
+  const { user } = useAuth()
+  const userId = user?.id ?? null
   const today = saudiDateKey()
   const [date, setDate] = useState(today)
   const [balance, setBalance] = useState<Balance>({ status: 'loading' })
   const [message, setMessage] = useState<TranslationKey | null>(null)
   const [loading, setLoading] = useState(false)
   const [withStamp, setWithStamp] = useState(false)
+  /** Whether this account has a signature of its own (0304). */
+  const [canSign, setCanSign] = useState(false)
+  const [withSignature, setWithSignature] = useState(false)
   const [sheet, setSheet] = useState<{
     confirmation: AccountConfirmationRow
     words: string
     wordsEn: string
     stamp: string | null
+    signature: string | null
     register: string | null
   } | null>(null)
 
@@ -82,7 +93,23 @@ export function AccountConfirmationDialog({
     setMessage(null)
     setLoading(false)
     setWithStamp(false)
+    setWithSignature(false)
   }, [open])
+
+  // «مع توقيعي» is offered only to an account that has its own signature.
+  useEffect(() => {
+    if (!open || !userId) {
+      setCanSign(false)
+      return
+    }
+    let live = true
+    void hasOwnSignature(userId).then((has) => {
+      if (live) setCanSign(has)
+    })
+    return () => {
+      live = false
+    }
+  }, [open, userId])
 
   // The balance the statement gives on the chosen day.
   useEffect(() => {
@@ -129,6 +156,16 @@ export function AccountConfirmationDialog({
           return
         }
       }
+      let signature: string | null = null
+      if (withSignature && canSign && userId) {
+        try {
+          signature = await fetchOwnSignature(userId)
+        } catch {
+          setLoading(false)
+          setMessage('rcvConfirmSignatureLoadError')
+          return
+        }
+      }
       // The client's unified national number, under its name (none: the name alone).
       const register = await fetchCompanyRegister(companyId)
       let confirmation: AccountConfirmationRow
@@ -146,6 +183,7 @@ export function AccountConfirmationDialog({
         words: amountInWordsAr(Number(confirmation.amount)),
         wordsEn: amountInWordsEn(Number(confirmation.amount)),
         stamp,
+        signature,
         register,
       })
       setLoading(false)
@@ -236,6 +274,17 @@ export function AccountConfirmationDialog({
             }}
             label={t('rcvConfirmWithStamp')}
           />
+          {canSign && (
+            <Checkbox
+              checked={withSignature}
+              disabled={loading}
+              onCheckedChange={(next) => {
+                setMessage(null)
+                setWithSignature(next === true)
+              }}
+              label={t('rcvConfirmWithSignature')}
+            />
+          )}
         </div>
       </Dialog>
       {sheet && (
@@ -248,6 +297,7 @@ export function AccountConfirmationDialog({
           words={sheet.words}
           wordsEn={sheet.wordsEn}
           stamp={sheet.stamp}
+          signature={sheet.signature}
           onDone={() => setSheet(null)}
         />
       )}
