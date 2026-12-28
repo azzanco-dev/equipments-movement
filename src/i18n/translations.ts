@@ -6083,8 +6083,6 @@ export const translations = {
     rentalAddCardsLoadError: 'Could not load the equipment, try again.',
     rentalAddCardsPickOne: 'Pick at least one unit.',
     rentalQuantityPlaceholder: 'As the work goes',
-    rentalUnitPick: 'Choose the unit',
-    rentalUnitRequired: 'Choose the price unit',
     rentalRemove: 'Remove',
     rentalRemoveLineTitle: 'Remove the unit from the contract?',
     rentalRemoveLineDesc:
