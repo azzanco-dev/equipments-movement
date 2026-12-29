@@ -122,6 +122,7 @@ test('0296 sorts after 0295, LF only, forward only, ends with its guard and NOTI
     '20261229100000_0305_second_card_company_number.sql',
     '20261229110000_0306_confirmation_future_balance_date.sql',
     '20261229120000_0307_home_document_completeness.sql',
+    '20261229130000_0308_sales_additional_without_contract.sql',
   ])
   assert.equal(
     files[files.indexOf(FILE) - 1],

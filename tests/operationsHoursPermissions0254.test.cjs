@@ -63,11 +63,18 @@ test('0254 sorts right after 0252 (the link-less 0253 of 2026-12-16 was dropped)
   assert.equal(files[files.indexOf(FILE) - 1], '20261216150000_0252_alazani_card_rule.sql')
   assert.ok(!files.some((file) => file.includes('foreman_hours_no_links_all')))
   // A later migration (0255 installment files, ...) never re-creates an
-  // hours writer or the two asserts of this file.
+  // hours writer or the two asserts of this file, but 0308: the month's
+  // writer without the refusal of an unpriced additional figure (its own
+  // test compares the two bodies), still behind hours.manage.
+  const RECREATED = {
+    '20261229130000_0308_sales_additional_without_contract.sql': 'record_equipment_card_month',
+  }
   for (const file of files.filter((name) => name > FILE)) {
     const text = fs.readFileSync(path.join(MIGRATIONS, file), 'utf8')
     for (const name of [...MANAGE, ...APPROVE, 'assert_hours_manage', 'assert_hours_approve'])
-      assert.equal(lastCreate(text, name), null, `${file} re-creates ${name}`)
+      if (RECREATED[file] === name)
+        assert.match(lastCreate(text, name), /PERFORM public\.assert_hours_manage\(\);/)
+      else assert.equal(lastCreate(text, name), null, `${file} re-creates ${name}`)
   }
 })
 

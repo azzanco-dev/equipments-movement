@@ -1,7 +1,7 @@
 // «ايجار الدوام الاضافي» on the hours page (owner 2026-12-09, migration
 // 0235): the rows carry the contract's way («نسبة» / «مبلغ ثابت») and its
-// fixed amount; the «الاضافي» field is closed without the figure of the
-// way; the line under it shows the percentage or the amount; the estimate
+// fixed amount; the «الاضافي» field is open without the figure of the way
+// too, with a warning under the row (owner 2026-12-29, 0308); the line under it shows the percentage or the amount; the estimate
 // while typing mirrors card_month_additional_amount_due.
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
@@ -67,10 +67,10 @@ test('the panel reads the two columns from sales_card_month_slots', () => {
   assert.equal(new Set(columns).size, columns.length, 'no column twice')
 })
 
-test('the extra field is closed without the figure of the way', () => {
+test('the extra has no price without the figure of the way', () => {
   const line = 'line-1'
   assert.equal(
-    lib.slotExtraBlock({
+    lib.slotExtraUnpricedReason({
       client_line_id: null,
       client_additional_pct: null,
       client_additional_mode: null,
@@ -80,7 +80,7 @@ test('the extra field is closed without the figure of the way', () => {
   )
   // «نسبة»: as before.
   assert.equal(
-    lib.slotExtraBlock({
+    lib.slotExtraUnpricedReason({
       client_line_id: line,
       client_additional_pct: null,
       client_additional_mode: 'pct',
@@ -89,7 +89,7 @@ test('the extra field is closed without the figure of the way', () => {
     'no_rate',
   )
   assert.equal(
-    lib.slotExtraBlock({
+    lib.slotExtraUnpricedReason({
       client_line_id: line,
       client_additional_pct: '70',
       client_additional_mode: 'pct',
@@ -99,7 +99,7 @@ test('the extra field is closed without the figure of the way', () => {
   )
   // «مبلغ ثابت»: the amount, never the percentage.
   assert.equal(
-    lib.slotExtraBlock({
+    lib.slotExtraUnpricedReason({
       client_line_id: line,
       client_additional_pct: null,
       client_additional_mode: 'amount',
@@ -108,7 +108,7 @@ test('the extra field is closed without the figure of the way', () => {
     'no_rate',
   )
   assert.equal(
-    lib.slotExtraBlock({
+    lib.slotExtraUnpricedReason({
       client_line_id: line,
       client_additional_pct: null,
       client_additional_mode: 'amount',
@@ -166,8 +166,54 @@ test('the save error of either detail maps to the same message', () => {
     )
 })
 
+test('an extra without a price is typed and saved, with a warning under the row (0308)', () => {
+  const row = {
+    card_id: 'c1',
+    client_line_id: null,
+    client_additional_pct: null,
+    client_additional_mode: null,
+    client_additional_amount: null,
+    card_rate_unit: 'month',
+    recorded: true,
+    status: 'under_review',
+    display_status: 'under_review',
+    hours: '200',
+    days: null,
+    additional_hours: '12',
+    additional_days: null,
+    note: null,
+    pending_note: null,
+  }
+  // The stored figure, then a typed one; none without an extra above 0.
+  assert.equal(lib.slotExtraUnpriced(row, lib.initialDraft(row)), true)
+  assert.equal(lib.slotExtraUnpriced(row, { extra: '5' }), true)
+  for (const extra of ['', ' ', '0', 'x'])
+    assert.equal(lib.slotExtraUnpriced(row, { extra }), false, extra)
+  assert.equal(
+    lib.slotExtraUnpriced(
+      { ...row, client_line_id: 'l', client_additional_mode: 'pct', client_additional_pct: '70' },
+      { extra: '5' },
+    ),
+    false,
+  )
+  assert.equal(
+    lib.slotExtraUnpriced({ ...row, display_status: 'invoiced' }, { extra: '5' }),
+    false,
+  )
+  // The save carries the corrected figure.
+  const item = lib.slotSaveItem(row, { basic: '200', extra: '8', note: '' })
+  assert.equal(item.additional_hours, 8)
+  // The field closes for the permission, the invoice and a running save only.
+  assert.match(ROW, /const disabled = !canManage \|\| locked \|\| busy\n/)
+  assert.match(ROW, /const value = extra \? draft\.extra : draft\.basic/)
+  // One warning after both layouts (the wide row and the phone card).
+  const warning = ROW.indexOf("{t('opsHubExtraUnpriced')}")
+  assert.ok(warning > ROW.indexOf('{phoneNote}\n'))
+  assert.match(ROW, /\{extraUnpriced && \(\s*<div\s*id=\{unpricedId\}\s*className="[^"]*bg-warning-soft[^"]*text-warning"/)
+})
+
 test('the keys the row uses exist in both languages', () => {
-  for (const key of ['opsHubNoPct', 'opsHubExtraWaits', 'opsHubErrPctMissing', 'opsHubNight'])
+  for (const key of ['opsHubNoPct', 'opsHubExtraWaits', 'opsHubExtraUnpriced', 'opsHubErrPctMissing', 'opsHubNight'])
     assert.equal(
       (TRANSLATIONS.match(new RegExp(`\\b${key}:`, 'g')) ?? []).length,
       2,

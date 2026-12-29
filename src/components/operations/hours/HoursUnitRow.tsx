@@ -58,7 +58,8 @@ import {
   slotAdditionalByAmount,
   slotClearConflict,
   slotClearsHours,
-  slotExtraBlock,
+  slotExtraUnpriced,
+  slotExtraUnpricedReason,
   slotSelectable,
   slotTakesDays,
   slotVisitMarks,
@@ -313,10 +314,14 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
   } = props
   const { t, lang } = useI18n()
   const fieldId = useId()
+  const unpricedId = `${fieldId}-extra-unpriced`
   const code = row.equipment_code ?? '—'
   const takesDays = slotTakesDays(row)
   const unitWord = t(takesDays ? 'opsHubUnitDay' : 'opsHubUnitHour')
-  const block = slotExtraBlock(row)
+  // Owner 2026-12-29 (0308): an extra without its price is typed and saved
+  // like any other; the warning under the row says what waits.
+  const extraPriced = slotExtraUnpricedReason(row) === null
+  const extraUnpriced = slotExtraUnpriced(row, draft)
   const status = row.display_status
   const locked = status === 'invoiced'
   const can = { manage: canManage, approve: canApprove }
@@ -324,10 +329,6 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
   const backWithForeman = status === 'draft' && Boolean(foreman?.returnReason)
   const primary = backWithForeman ? null : hoursPrimaryAction(status, can)
   const menu = hoursMenuActions(status, can, Boolean(foreman))
-  const storedExtra = toNumber(
-    takesDays ? row.additional_days : row.additional_hours,
-  )
-  const extraDanger = block !== null && storedExtra > 0
   // Owner 2026-12-16 («امكانية اني اشيل الساعات واسوي حفظ»): an emptied
   // basic of a recorded month deletes its hours on save; with an extra above
   // 0 left it is an invalid row.
@@ -416,14 +417,8 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
 
   const figureInput = (kind: 'basic' | 'extra', layout: 'wide' | 'phone') => {
     const extra = kind === 'extra'
-    const disabled = !canManage || locked || busy || (extra && block !== null)
-    const value = extra
-      ? block !== null
-        ? storedExtra > 0
-          ? String(storedExtra)
-          : ''
-        : draft.extra
-      : draft.basic
+    const disabled = !canManage || locked || busy
+    const value = extra ? draft.extra : draft.basic
     const label = `${t(extra ? 'opsHubHeadExtra' : 'opsHubHeadBasic')} ${code}`
     return (
       <Input
@@ -437,12 +432,12 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
         enterKeyHint="next"
         value={value}
         disabled={disabled}
-        placeholder={extra && block === null ? '0' : extra ? '—' : '0'}
+        placeholder="0"
+        aria-describedby={extra && extraUnpriced ? unpricedId : undefined}
         invalid={
-          (extra && extraDanger) ||
-          (invalid &&
-            (!isValidFigure(extra ? draft.extra : draft.basic, takesDays) ||
-              (extra && clearConflict)))
+          invalid &&
+          (!isValidFigure(extra ? draft.extra : draft.basic, takesDays) ||
+            (extra && clearConflict))
         }
         onChange={(event) =>
           onDraft(row, { [kind]: event.target.value } as Partial<HoursHubDraft>)
@@ -467,8 +462,8 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
         {t('opsHubHeadExtra')}
       </span>
       {figureInput('extra', layout)}
-      {block !== null ? (
-        <span className="text-[11px] text-danger">{t('opsHubNoPct')}</span>
+      {!extraPriced ? (
+        <span className="text-[11px] text-warning">{t('opsHubNoPct')}</span>
       ) : (
         <span className="whitespace-nowrap text-[11px] text-muted">
           {t('opsHubNight')} ·{' '}
@@ -539,7 +534,7 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
         <>
           <SalePrice value={total} className="text-sm font-semibold text-fg" />
           {waitsPct ? (
-            <span className="text-[11px] text-danger">
+            <span className="text-[11px] text-warning">
               {t('opsHubExtraWaits')}
             </span>
           ) : breakdown?.kind === 'month' ? (
@@ -1065,6 +1060,19 @@ export function HoursUnitRow(props: HoursUnitRowProps) {
 
       {clearConflict && (
         <p className="mt-2 text-xs text-danger">{t('opsHoursClearConflict')}</p>
+      )}
+      {extraUnpriced && (
+        <div
+          id={unpricedId}
+          className="mt-2.5 flex items-start gap-1.5 rounded-md bg-warning-soft px-2.5 py-1.5 text-xs text-warning"
+        >
+          <AlertTriangle
+            size={14}
+            aria-hidden="true"
+            className="mt-px shrink-0"
+          />
+          <span>{t('opsHubExtraUnpriced')}</span>
+        </div>
       )}
       {unusual && <div className="mt-2.5">{unusual}</div>}
     </div>

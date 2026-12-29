@@ -429,10 +429,11 @@ export function slotAdditionalByAmount(row: {
   return row.client_additional_mode === 'amount'
 }
 
-/** Why the extra input is closed: no rental-contract line («بدون عقد
+/** Why the extra has no price: no rental-contract line («بدون عقد
  *  تاجير»), or a contract without the figure of its way — no percentage
- *  for «نسبة», no amount for «مبلغ ثابت» («بلا نسبة او مبلغ»). */
-export function slotExtraBlock(row: {
+ *  for «نسبة», no amount for «مبلغ ثابت» («بلا نسبة او مبلغ»). It closes
+ *  nothing: the extra is typed like any other (owner 2026-12-29, 0308). */
+export function slotExtraUnpricedReason(row: {
   client_line_id: string | null
   client_additional_pct: number | string | null
   client_additional_mode?: AdditionalShiftMode | null
@@ -687,6 +688,22 @@ export function normalisedNote(note: string | null | undefined): string | null {
 /** True when the typed note is longer than the database accepts. */
 export function noteTooLong(note: string | null | undefined): boolean {
   return (note ?? '').trim().length > HOURS_NOTE_MAX
+}
+
+/** The warning under a unit (owner 2026-12-29, «بس مع ظهور التنبيه تحت»): it
+ *  carries an extra above 0, stored or typed (the draft starts from the
+ *  stored figure), and its contract has no price for it. An invoiced month
+ *  has its amounts frozen: no warning. */
+export function slotExtraUnpriced(
+  row: HoursSlotRow,
+  draft: Pick<HoursHubDraft, 'extra'>,
+): boolean {
+  return (
+    row.display_status !== 'invoiced' &&
+    slotExtraUnpricedReason(row) !== null &&
+    isValidFigure(draft.extra, slotTakesDays(row)) &&
+    Number(draft.extra) > 0
+  )
 }
 
 /** One item of `record_equipment_card_months.p_items` (0225). */
