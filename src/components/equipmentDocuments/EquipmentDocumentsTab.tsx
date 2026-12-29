@@ -45,7 +45,6 @@ import {
 import { saudiDateKey } from '@/lib/saudiTime'
 import {
   EquipmentDocumentEditDialog,
-  EquipmentDocumentHistoryDialog,
   EquipmentDocumentVariantDialog,
 } from './EquipmentDocumentDialogs'
 import {
@@ -144,7 +143,6 @@ export function EquipmentDocumentsTab({
   const [upload, setUpload] = useState<UploadTarget | null>(null)
   const [editing, setEditing] = useState<{ row: EquipmentDocumentTabRow; file: EquipmentDocument } | null>(null)
   const [variantOf, setVariantOf] = useState<EquipmentDocument | null>(null)
-  const [historyKey, setHistoryKey] = useState<string | null>(null)
   const viewer = useEquipmentDocumentViewer(setActionError)
   const today = saudiDateKey()
 
@@ -226,7 +224,7 @@ export function EquipmentDocumentsTab({
           (row.document_id ? filesById.get(row.document_id) : undefined) ??
           current.get(row.document_type_id) ??
           null,
-        history: history.get(row.document_type_id) ?? [],
+        olderLeft: history.has(row.document_type_id),
         reason: reasonOf(row),
         optional: false,
       }),
@@ -250,7 +248,7 @@ export function EquipmentDocumentsTab({
             expiry: row.expiry,
             ...loose(file),
             file,
-            history: history.get(row.id) ?? [],
+            olderLeft: history.has(row.id),
             reason: null,
             optional: row.requirement === 'optional',
           }
@@ -263,7 +261,7 @@ export function EquipmentDocumentsTab({
         expiry: 'optional' as const,
         ...loose(file),
         file,
-        history: [],
+        olderLeft: false,
         reason: null,
         optional: false,
       })),
@@ -311,11 +309,6 @@ export function EquipmentDocumentsTab({
       </div>
     )
 
-  const rowsByKey = new Map(
-    [...view.required, ...view.others].map((row) => [row.key, row]),
-  )
-  const historyRow = historyKey ? rowsByKey.get(historyKey) ?? null : null
-
   const openUpload = (row: EquipmentDocumentTabRow) =>
     setUpload({
       documentType: row.typeId
@@ -324,14 +317,13 @@ export function EquipmentDocumentsTab({
       current: row.file,
     })
 
-  const remove = async (row: EquipmentDocumentTabRow, file: EquipmentDocument, version = false) => {
+  const remove = async (row: EquipmentDocumentTabRow, file: EquipmentDocument) => {
     setActionError(null)
-    const description: TranslationKey = version
-      ? 'eqDocTabDeleteVersion'
-      : row.typeId === null
+    const description: TranslationKey =
+      row.typeId === null
         ? 'eqDocTabDeleteOther'
-        : row.history.length > 0
-          ? 'eqDocTabDeleteWithHistory'
+        : row.olderLeft
+          ? 'eqDocTabDeleteOlderLeft'
           : 'eqDocTabDeleteLast'
     const ok = await confirm({
       title: t('eqDocTabDeleteTitle').replace('{name}', row.name),
@@ -364,7 +356,6 @@ export function EquipmentDocumentsTab({
     onEdit: () => {
       if (row.file) setEditing({ row, file: row.file })
     },
-    onHistory: () => setHistoryKey(row.key),
     onDelete: () => {
       if (row.file) void remove(row, row.file)
     },
@@ -490,7 +481,10 @@ export function EquipmentDocumentsTab({
         onUploaded={(document) => {
           const name =
             upload?.documentType?.name ?? document.title ?? t('eqDocUpOtherName')
-          toast({ title: t('eqDocTabUploadedToast').replace('{name}', name), tone: 'success' })
+          if (upload?.current && document.olderLeft > 0)
+            toast({ title: t('eqDocUpOldNotRemoved').replace('{name}', name), tone: 'warning' })
+          else
+            toast({ title: t('eqDocTabUploadedToast').replace('{name}', name), tone: 'success' })
           void changed()
         }}
       />
@@ -513,22 +507,6 @@ export function EquipmentDocumentsTab({
           setVariantOf(null)
           void changed()
         }}
-      />
-      <EquipmentDocumentHistoryDialog
-        open={historyRow !== null}
-        name={historyRow?.name ?? ''}
-        versions={historyRow?.history ?? []}
-        canManage={canManage}
-        busyId={busyId ?? viewer.opening}
-        error={historyRow ? actionError : null}
-        onView={(document) => {
-          setActionError(null)
-          void viewer.view(document)
-        }}
-        onDelete={(document) => {
-          if (historyRow) void remove(historyRow, document, true)
-        }}
-        onClose={() => setHistoryKey(null)}
       />
       {viewer.lightbox}
       {confirmDialog}

@@ -48,9 +48,10 @@ const ALL_KEYS = [
   'settings.integrations', 'settings.roles', 'timesheets.extract',
   'users.assignments', 'users.manage', 'users.read',
 ]
-// The list the owner confirmed for Takween on 2026-12-28.
+// The list the owner confirmed for Takween on 2026-12-28; the equipment
+// documents came back the next day (he wants the documents list there).
 const TAKWEEN =
-  'purchasing,sales,hours,receivables,installments,equipment-documents,extracting,activity'
+  'purchasing,sales,hours,receivables,installments,extracting,activity'
 
 const adminMap = () => new Map(ALL_KEYS.map((key) => [key, 'all']))
 const stateOf = (raw) => ({
@@ -97,7 +98,7 @@ test('Takween: the admin sees the kept sections only', () => {
     ['dashboard', 'logs', 'inquiry', 'fleet', 'clients', 'lessors', 'drivers', 'settings'],
   )
   const fleet = menu(state).find((item) => item.key === 'fleet')
-  assert.deepEqual(fleet.children, ['equipment'])
+  assert.deepEqual(fleet.children, ['equipment', 'equipment/documents'])
   const pages = nav.planShell(state).pages
   assert.equal(nav.planShell(state).kind, 'admin')
   for (const page of [
@@ -105,13 +106,13 @@ test('Takween: the admin sees the kept sections only', () => {
     'sales/quotations', 'sales/:id', 'sales/cards/:id', 'sales/invoices',
     'operations/cards', 'operations/contracts', 'operations/hours',
     'timesheet-extract', 'hours', 'receivables', 'receivables/:id',
-    'installments', 'installments/:id', 'equipment/documents',
-    'settings/document-types', 'settings/quotation-terms',
+    'installments', 'installments/:id', 'settings/quotation-terms',
     'settings/extracting', 'activity',
   ])
     assert.ok(!pages.has(page), page)
   for (const page of [
-    'dashboard', 'logs', 'inquiry', 'equipment', 'equipment/:id', 'companies',
+    'dashboard', 'logs', 'inquiry', 'equipment', 'equipment/:id',
+    'equipment/documents', 'settings/document-types', 'companies',
     'projects', 'lessors', 'drivers', 'drivers/:id', 'users', 'settings',
     'settings/roles', 'settings/equipment-types', 'movements/new', 'movements/:id',
   ])

@@ -240,7 +240,7 @@ export interface AccountConfirmationSheetProps {
  * part: the bar «اقرار الجهة المصادقة», «السادة: …» naming us, the two
  * sentences with a square each, the amount and the amount in words between
  * a printed «فقط» and «لا غير», the differences, the authorised name, the
- * date, their signature and stamp; the closing sentence ends the body. It
+ * date, their signature and stamp, which end the body. It
  * prints as the statement sheet does: portaled to `document.body`, hidden
  * on screen and the only thing printed (`src/index.css`), unmounted on
  * `afterprint`. No page number and no issue time: the page has no margin.
@@ -352,10 +352,14 @@ export function AccountConfirmationSheet({
                 {ar('rcvConfirmMessrs')}
               </span>
               <div className="flex min-h-[34px] min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-[4px] border bg-surface px-[10px] py-[6px] text-[13.5px] leading-[18px]">
-                <div className="flex items-center justify-between gap-1.5">
-                  <span className="truncate font-semibold">{nameAr}</span>
+                {/* A long name is never cut (owner 2026-12-29, «كل اسم له
+                    مساحة، اذا زاد ينزل تحت»): the two names share the box in
+                    two halves, as the request text under it, and each wraps
+                    inside its own half. An Arabic name alone takes the box. */}
+                <div className="flex items-start gap-3">
+                  <span className="min-w-0 flex-1 break-words font-semibold">{nameAr}</span>
                   {nameEn && nameEn !== nameAr && (
-                    <span dir="ltr" className={`truncate ${EN}`}>
+                    <span dir="ltr" className={`min-w-0 flex-1 break-words text-start ${EN}`}>
                       {nameEn}
                     </span>
                   )}
@@ -443,10 +447,8 @@ export function AccountConfirmationSheet({
             <SignatureBoxes />
           </section>
 
-          {/* 5. The closing sentence ends the body. */}
-          <p className="m-0 mt-auto text-[10px] leading-[14px] text-muted">
-            {ar('rcvConfirmClosing').replace('{company}', LETTERHEAD.nameAr)}
-          </p>
+          {/* No closing sentence (owner 2026-12-29, «شيلها من المصادقة
+              وكشف الحساب»): their signature and stamp end the body. */}
         </div>
         <LetterheadFooter />
       </div>

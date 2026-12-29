@@ -21,6 +21,20 @@ export interface AccountConfirmationRow {
 }
 
 /**
+ * «تاريخ الرصيد» may be a coming day (owner 2026-12-29, migration 0306):
+ * the latest day the dialog and the database accept, a year after today.
+ */
+export const CONFIRMATION_FUTURE_DAYS = 366
+
+/** `today` (a `YYYY-MM-DD` Saudi day) plus the allowed coming days. */
+export function confirmationLatestDate(today: string): string {
+  const [year, month, day] = today.split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1, day + CONFIRMATION_FUTURE_DAYS))
+    .toISOString()
+    .slice(0, 10)
+}
+
+/**
  * The message of a failed request: the refusals of 0297 by their token, and
  * «غير متاحة بعد» while 0297 is not applied (PostgREST answers PGRST202 for
  * a function it does not know, the database 42883).

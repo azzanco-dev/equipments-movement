@@ -54,7 +54,6 @@ test('chart sections keep one skeleton and dim on a refetch', () => {
   // The home v2 blocks (owner 2026-11-09): the first load is the block's
   // skeleton, a refetch keeps the chart and dims it.
   for (const file of [
-    'components/admin-home/EntriesCard.tsx',
     'components/admin-home/WorkshopPurposeCard.tsx',
   ]) {
     const source = read(file)

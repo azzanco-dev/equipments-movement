@@ -216,6 +216,9 @@ test('the file sorts last after 0237, LF only, forward only, ends with its guard
     '20261227130000_0302_receivable_client_payment.sql',
     '20261228100000_0303_company_stamp_bucket.sql',
     '20261228110000_0304_company_signatures.sql',
+    '20261229100000_0305_second_card_company_number.sql',
+    '20261229110000_0306_confirmation_future_balance_date.sql',
+    '20261229120000_0307_home_document_completeness.sql',
   ]
   assert.ok(later.every((f) => KNOWN_LATER.includes(f)), 'only 0239 to 0302 sort after 0238')
   assert.ok(!SQL.includes('\r'))

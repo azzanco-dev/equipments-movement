@@ -96,6 +96,9 @@ test('the file: its own version after 0251, LF only, the closing guard and NOTIF
     // (guard_card_month_in_visits) and split_equipment_card is copied whole
     // from this file with the allowances moved.
     '20261226100000_0296_card_month_allowances.sql',
+    // 0305: a second card on the same entry holds NO visit row; its
+    // function reads the table to make sure the first card keeps the visit.
+    '20261229100000_0305_second_card_company_number.sql',
   ]
   for (const f of files.filter((x) => x !== FILE && !LATER_USERS.includes(x))) {
     assert.ok(!read(f).includes('equipment_card_visits'), f)

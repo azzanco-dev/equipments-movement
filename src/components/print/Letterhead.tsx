@@ -1,4 +1,4 @@
-import type { Ref } from 'react'
+import type { ComponentProps, ReactNode, Ref } from 'react'
 import { Globe, Mail, MapPin, Phone, type LucideIcon } from 'lucide-react'
 import { LETTERHEAD, LETTERHEAD_CONTACTS } from '@/lib/letterhead'
 
@@ -17,19 +17,23 @@ const CONTACT_ICON: Record<(typeof LETTERHEAD_CONTACTS)[number]['key'], LucideIc
  * at the right end, and the document's title in the middle when the sheet
  * has one (the Arabic in the bold serif, the English under it, the amber
  * bar). Sizes and places are the drawing's, measured from the sheet's edge.
- * The sheet waits for the logo before it prints (`onLogoSettled`).
+ * The sheet waits for the logo before it prints (`onLogoSettled`). An
+ * English sheet passes `titleEn` instead of `title`: that title alone. The
+ * places are the same in both languages (the logo at the left).
  */
 export function LetterheadHeader({
   title,
+  titleEn,
   logoRef,
   onLogoSettled,
 }: {
   title?: { ar: string; en: string }
+  titleEn?: string
   logoRef?: Ref<HTMLImageElement>
   onLogoSettled?: () => void
 }) {
   return (
-    <header className="relative h-[116px] shrink-0">
+    <header dir="rtl" className="relative h-[116px] shrink-0">
       <img
         ref={logoRef}
         onLoad={onLogoSettled}
@@ -63,6 +67,20 @@ export function LetterheadHeader({
           />
         </div>
       )}
+      {titleEn && (
+        <div
+          dir="ltr"
+          className="absolute inset-x-0 top-[46px] flex flex-col items-center gap-2"
+        >
+          <h1 className={`m-0 text-[26px] font-bold leading-[34px] text-fg ${EN}`}>
+            {titleEn}
+          </h1>
+          <span
+            aria-hidden="true"
+            className="block h-1 w-14 rounded-[2px] bg-[var(--brand-amber)]"
+          />
+        </div>
+      )}
     </header>
   )
 }
@@ -71,11 +89,13 @@ export function LetterheadHeader({
  * The footer bar of the company letterhead: a charcoal bar with the amber
  * block at its left end, then the phone, the email, the website and the
  * short address, spread over the rest. Its bar ends 1108 px from the
- * sheet's top, as drawn, on a sheet of `LETTERHEAD_SHEET_HEIGHT`.
+ * sheet's top, as drawn, on a sheet of `LETTERHEAD_SHEET_HEIGHT`. `flush`
+ * drops the room under the bar: on a paged sheet (`letterheadPagedCss`) that
+ * room is the page's own bottom margin.
  */
-export function LetterheadFooter() {
+export function LetterheadFooter({ flush = false }: { flush?: boolean }) {
   return (
-    <footer className="shrink-0 px-[39px] pb-[12.5px]">
+    <footer className={`shrink-0 px-[39px] ${flush ? '' : 'pb-[12.5px]'}`}>
       <div
         dir="ltr"
         className="flex h-[30px] overflow-hidden rounded-[6px] bg-[var(--brand-charcoal)]"
@@ -107,3 +127,62 @@ export const LETTERHEAD_SHEET_HEIGHT = 'calc(297mm - 0.5mm)'
 /** The page of a letterhead sheet: A4 without a margin (the letterhead
  *  holds no page number and no issue time). */
 export const LETTERHEAD_PAGE_CSS = '@page { size: A4 portrait; margin: 0; }'
+
+/**
+ * A letterhead document that may run over several pages (a ledger): the
+ * header and the footer bar repeat on every page. The header sits in the
+ * `<thead>` of a table that wraps the content, the bar is fixed at the foot
+ * of each page, and the `<tfoot>` keeps its room free. Print it with
+ * `letterheadPagedCss`.
+ */
+export function LetterheadPages({
+  title,
+  titleEn,
+  logoRef,
+  onLogoSettled,
+  children,
+}: ComponentProps<typeof LetterheadHeader> & { children: ReactNode }) {
+  return (
+    <>
+      <table className="mx-auto w-full max-w-[210mm] table-fixed border-collapse">
+        <thead className="[display:table-header-group]">
+          <tr>
+            <td className="p-0 pb-[18px]">
+              <LetterheadHeader
+                title={title}
+                titleEn={titleEn}
+                logoRef={logoRef}
+                onLogoSettled={onLogoSettled}
+              />
+            </td>
+          </tr>
+        </thead>
+        <tfoot className="[display:table-footer-group]">
+          <tr>
+            <td className="h-[44px] p-0" />
+          </tr>
+        </tfoot>
+        <tbody>
+          <tr>
+            <td className="px-[39px] py-0 align-top">{children}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div className="fixed inset-x-0 bottom-0 mx-auto max-w-[210mm]">
+        <LetterheadFooter flush />
+      </div>
+    </>
+  )
+}
+
+/** The pages of `LetterheadPages`: the only margin is the 14.5 px under the
+ *  footer bar. One page prints as drawn; from the second page on that room
+ *  holds the page number, passed as «صفحة» / «من» words. */
+export function letterheadPagedCss(words: { page: string; of: string }): string {
+  return (
+    '@page { size: A4 portrait; margin: 0 0 14.5px 0; ' +
+    `@bottom-center { content: "${words.page} " counter(page) " ${words.of} " counter(pages); ` +
+    'font-family: var(--font-primary); font-size: 9px; color: var(--muted); } } ' +
+    '@page :first { @bottom-center { content: none; } }'
+  )
+}

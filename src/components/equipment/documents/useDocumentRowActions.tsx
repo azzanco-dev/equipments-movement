@@ -4,7 +4,8 @@
  * What a row of «قائمة المستندات» can do, through the unit page's own dialogs
  * and reads (`src/components/equipmentDocuments/`), so the rules, the
  * messages and the database checks are the same: upload / renew, open the
- * file, edit the dates, delete. A named document («مستندات اخرى») renews as a
+ * file, edit the dates, delete. A renewal of a type deletes its older file by
+ * itself. A named document («مستندات اخرى») renews as a
  * new file of the same name; the database does not know that the new one
  * replaces the old one, so the reader is asked whether to delete it.
  */
@@ -22,6 +23,7 @@ import {
   deleteEquipmentDocument,
   equipmentDocumentMessageKey,
   type DraftEquipmentDocument,
+  type UploadedEquipmentDocument,
 } from '@/lib/equipmentDocumentsData'
 import { documentRowName } from './DocumentRows'
 
@@ -69,10 +71,14 @@ export function useDocumentRowActions(onChanged: () => void) {
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const fail = (key: TranslationKey) => toast({ title: t(key), tone: 'danger' })
   const viewer = useEquipmentDocumentViewer(fail)
-  const done = (key: TranslationKey, row: EquipmentDocumentListRow) =>
+  const done = (
+    key: TranslationKey,
+    row: EquipmentDocumentListRow,
+    tone: 'success' | 'warning' = 'success',
+  ) =>
     toast({
       title: t(key).replace('{name}', documentRowName(t, row)),
-      tone: 'success',
+      tone,
     })
 
   const removeFile = async (row: EquipmentDocumentListRow) => {
@@ -102,8 +108,13 @@ export function useDocumentRowActions(onChanged: () => void) {
     if (ok) await removeFile(row)
   }
 
-  const uploaded = async (row: EquipmentDocumentListRow) => {
-    done('eqDocTabUploadedToast', row)
+  const uploaded = async (
+    row: EquipmentDocumentListRow,
+    saved: UploadedEquipmentDocument,
+  ) => {
+    if (row.document_id && saved.olderLeft > 0)
+      done('eqDocUpOldNotRemoved', row, 'warning')
+    else done('eqDocTabUploadedToast', row)
     onChanged()
     if (row.document_type_id !== null || !row.document_id) return
     const ok = await confirm({
@@ -142,7 +153,7 @@ export function useDocumentRowActions(onChanged: () => void) {
           mode="upload"
           current={storedDocumentOf(uploading)}
           draft={uploading.document_type_id ? null : namedDraft(uploading)}
-          onUploaded={() => void uploaded(uploading)}
+          onUploaded={(saved) => void uploaded(uploading, saved)}
         />
       )}
       <EquipmentDocumentEditDialog

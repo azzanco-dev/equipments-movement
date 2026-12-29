@@ -165,6 +165,10 @@ test('foreman_card_allowed: dropped, and no later migration calls it (but 0263, 
   const files = fs
     .readdirSync(DIR)
     .filter((f) => f.endsWith('.sql') && f > '20261216150000_0252_alazani_card_rule.sql' && f !== FILE && f !== BACK_0263)
-  for (const f of files) assert.ok(!strip(read(f)).includes('foreman_card_allowed('), f)
+  // 0305 copies 0263's foreman_hours_slots verbatim (the card's own company
+  // number), so it calls the function 0263 brought back.
+  const COPIES_0263 = ['20261229100000_0305_second_card_company_number.sql']
+  for (const f of files.filter((x) => !COPIES_0263.includes(x)))
+    assert.ok(!strip(read(f)).includes('foreman_card_allowed('), f)
   assert.equal((CODE.match(/foreman_card_allowed\(/g) || []).length, 1, 'only the DROP')
 })

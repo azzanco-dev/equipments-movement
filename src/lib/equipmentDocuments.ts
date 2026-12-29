@@ -329,8 +329,9 @@ export const DOCUMENT_STATE_RANK: Readonly<Record<DocumentState, number>> = {
 
 /**
  * A unit's files by type: the newest upload of each type is the current one
- * (created_at, then id, as the view), the older ones its history; the
- * «other» documents (no type) apart, newest first.
+ * (created_at, then id, as the view). A renewal deletes the older ones, so
+ * `history` holds only files stored before that rule or left by a failed
+ * removal; the «other» documents (no type) apart, newest first.
  */
 export function groupUnitDocuments(files: readonly EquipmentDocument[]): {
   current: Map<string, EquipmentDocument>

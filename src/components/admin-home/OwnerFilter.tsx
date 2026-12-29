@@ -2,7 +2,6 @@ import { useCallback, useMemo } from 'react'
 import { MultiSelect } from '@/components/ui/MultiSelect'
 import { useI18n } from '@/i18n/I18nContext'
 import {
-  ADMIN_HOME_OWNERS,
   ALL_OWNERS,
   FLEET_FILTER_OWNERS,
   type AdminHomeOwner,
@@ -36,8 +35,7 @@ export interface OwnerFilterProps {
   /** An empty array means every offered owner, never "no owners". */
   value: AdminHomeOwner[]
   onChange: (value: AdminHomeOwner[]) => void
-  /** The owners offered. Defaults to all five (the report screens); the admin
-   *  home passes its three through `HomeOwnerFilter`. */
+  /** The owners offered. Defaults to all five. */
   options?: readonly AdminHomeOwner[]
   /** Trigger text for an empty selection; defaults to "جميع الملاك". */
   allLabel?: string
@@ -61,7 +59,7 @@ export interface OwnerFilterProps {
  * explicit "الكل" option to tick — clearing the selection IS that option, so
  * the two can never be on at the same time. On the report screens it is sent
  * as a NULL `p_owners` (migration 0095); on the admin home the data layer maps
- * it to the three home owners (see `HomeOwnerFilter`).
+ * it to the three home owners.
  */
 export function OwnerFilter({
   value,
@@ -100,32 +98,6 @@ export function OwnerFilter({
       // «تم» (owner 2026-12-24, «مفروض مايجلب البيانات لين اسوي تم»); a press
       // outside or Escape drops them, as on the equipment list.
       applyOnDone
-    />
-  )
-}
-
-/**
- * The admin home's owner filter (owner decision, 2026-09-29, EM-199): exactly
- * Al-Azani, F and B. Takween and external suppliers are not offered, and an
- * empty selection reads as those three («العزاني، F، B»), never as "all
- * owners", because the home never aggregates the other two.
- */
-export function HomeOwnerFilter(
-  props: Omit<OwnerFilterProps, 'options' | 'allLabel' | 'summaryAfter'>,
-) {
-  const label = useOwnerLabel()
-  const allLabel = useMemo(
-    () => ADMIN_HOME_OWNERS.map((owner) => label(owner)).join('، '),
-    [label],
-  )
-  return (
-    <OwnerFilter
-      {...props}
-      options={ADMIN_HOME_OWNERS}
-      allLabel={allLabel}
-      // Naming all three keeps the trigger identical for "empty" and "all
-      // ticked", instead of flipping to "3 ملاك".
-      summaryAfter={ADMIN_HOME_OWNERS.length}
     />
   )
 }

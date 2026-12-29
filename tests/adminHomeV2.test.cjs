@@ -49,7 +49,7 @@ const BLOCKS = [
   'WorkshopCard',
   'AvailabilityCard',
   'AfaqyCard',
-  'EntriesCard',
+  'DocumentsCard',
   'TopProjectsCard',
 ]
 // «التوفر حسب النوع» left the page on 2026-11-10 («خلاص شيل الجدول») and is
@@ -66,7 +66,7 @@ const NEW_FILES = [
   'AttentionSection',
   'AvailabilityCard',
   'AfaqyCard',
-  'EntriesCard',
+  'DocumentsCard',
 ]
 const component = (name) =>
   read('src', 'components', 'admin-home', `${name}.tsx`)
@@ -83,8 +83,8 @@ test('the page composes the mockup blocks in order, three rows of three', () => 
   // Owner 2026-11-10 («قلل المسافات شوي»): gap-3.
   assert.match(screen, /const ROW = 'grid gap-3 md:grid-cols-2 xl:grid-cols-3'/)
   assert.equal(screen.match(/<div className=\{ROW\}>/g).length, 3)
-  // The third row is three blocks again (availability by type, Afaqy, the
-  // entries) since 2026-12-21.
+  // The third row: availability by category, Afaqy and, since 2026-12-29,
+  // the documents completeness in place of the daily entries and exits.
   assert.doesNotMatch(screen, /TWO_ROW/)
   assert.match(
     screen,
@@ -302,7 +302,7 @@ test('the data: one snapshot, bounded reads, every owner for the KPIs', () => {
     'TopProjectsCard',
     'WorkshopPurposeCard',
     'AfaqyCard',
-    'EntriesCard',
+    'DocumentsCard',
   ])
     assert.match(component(name), /<CountUp value=\{/, name)
   for (const name of NEW_FILES)

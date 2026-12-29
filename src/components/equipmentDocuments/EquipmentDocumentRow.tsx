@@ -4,7 +4,6 @@ import type { CSSProperties } from 'react'
 import {
   Eye,
   FileText,
-  History,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -53,8 +52,8 @@ export interface EquipmentDocumentTabRow {
   /** Days to the expiry (negative = days since it expired). */
   daysLeft: number | null
   file: EquipmentDocument | null
-  /** The older files of the type, newest first. */
-  history: EquipmentDocument[]
+  /** An older file of the type is still stored: deleting `file` shows it. */
+  olderLeft: boolean
   /** Why the unit needs it («تصنيف رافعات», «شرط: استمارة»). */
   reason: { text: string; tone: 'info' | 'warning' } | null
   /** An optional type («اختياري» badge in «مستندات اخرى»). */
@@ -123,7 +122,6 @@ export interface EquipmentDocumentRowProps {
   onUpload: () => void
   onView: () => void
   onEdit: () => void
-  onHistory: () => void
   onDelete: () => void
   onChangeVariant: () => void
 }
@@ -143,7 +141,6 @@ export function EquipmentDocumentRow({
   onUpload,
   onView,
   onEdit,
-  onHistory,
   onDelete,
   onChangeVariant,
 }: EquipmentDocumentRowProps) {
@@ -161,7 +158,6 @@ export function EquipmentDocumentRow({
   const percent = file ? timeUsedPercent(file.issued_on, file.expires_on, today) : null
   const urgent = row.state === 'expired' || row.state === 'expiring'
   const replaceWord = row.expiry === 'none' || !file?.expires_on
-  const menu = canManage || row.history.length > 0
 
   return (
     <div
@@ -310,7 +306,7 @@ export function EquipmentDocumentRow({
                 onClick={onView}
                 disabled={busy}
               />
-              {menu ? (
+              {canManage ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <IconButton
@@ -322,31 +318,17 @@ export function EquipmentDocumentRow({
                     />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent>
-                    {canManage && (
-                      <DropdownMenuItem icon={<Pencil size={15} />} onSelect={onEdit}>
-                        {row.typeId === null ? t('eqDocTabEdit') : t('eqDocTabEditDates')}
-                      </DropdownMenuItem>
-                    )}
-                    {row.history.length > 0 && (
-                      <DropdownMenuItem icon={<History size={15} />} onSelect={onHistory}>
-                        {t('eqDocTabHistoryCount').replace(
-                          '{count}',
-                          String(row.history.length),
-                        )}
-                      </DropdownMenuItem>
-                    )}
-                    {canManage && (
-                      <>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          tone="danger"
-                          icon={<Trash2 size={15} />}
-                          onSelect={onDelete}
-                        >
-                          {t('eqDocTabDelete')}
-                        </DropdownMenuItem>
-                      </>
-                    )}
+                    <DropdownMenuItem icon={<Pencil size={15} />} onSelect={onEdit}>
+                      {row.typeId === null ? t('eqDocTabEdit') : t('eqDocTabEditDates')}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      tone="danger"
+                      icon={<Trash2 size={15} />}
+                      onSelect={onDelete}
+                    >
+                      {t('eqDocTabDelete')}
+                    </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               ) : (
@@ -356,17 +338,6 @@ export function EquipmentDocumentRow({
           )}
         </div>
       </div>
-
-      {row.history.length > 0 && (
-        <button
-          type="button"
-          onClick={onHistory}
-          className="mt-2 inline-flex items-center gap-1 text-xs text-muted transition-colors hover:text-fg"
-        >
-          <History size={13} aria-hidden="true" />
-          {t('eqDocTabHistory')}
-        </button>
-      )}
     </div>
   )
 }

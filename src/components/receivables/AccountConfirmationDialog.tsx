@@ -6,6 +6,7 @@ import { useI18n } from '@/i18n/I18nContext'
 import { translations, type TranslationKey } from '@/i18n/translations'
 import {
   accountConfirmationErrorKey,
+  confirmationLatestDate,
   type AccountConfirmationRow,
 } from '@/lib/accountConfirmation'
 import { fetchCompanySignature, fetchCompanyStamp } from '@/lib/companyStamp'
@@ -67,6 +68,8 @@ export function AccountConfirmationDialog({
 }) {
   const { t } = useI18n()
   const today = saudiDateKey()
+  // A coming day is allowed, up to a year ahead (0306).
+  const latest = confirmationLatestDate(today)
   const [date, setDate] = useState(today)
   const [balance, setBalance] = useState<Balance>({ status: 'loading' })
   const [message, setMessage] = useState<TranslationKey | null>(null)
@@ -115,7 +118,7 @@ export function AccountConfirmationDialog({
 
   const print = async () => {
     if (loading || notDue) return
-    if (!date || date > today) {
+    if (!date || date > latest) {
       setMessage('rcvConfirmDateInvalid')
       return
     }
@@ -207,7 +210,7 @@ export function AccountConfirmationDialog({
                 allowTyping
                 id={props.id}
                 value={date}
-                max={today}
+                max={latest}
                 disabled={loading}
                 onChange={(next) => {
                   setMessage(null)

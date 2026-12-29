@@ -29,6 +29,7 @@ import {
   equipmentDocumentMessageKey,
   uploadEquipmentDocument,
   type DraftEquipmentDocument,
+  type UploadedEquipmentDocument,
 } from '@/lib/equipmentDocumentsData'
 import {
   equipmentDocumentFormSchema,
@@ -63,7 +64,7 @@ export interface UploadEquipmentDocumentDialogProps {
   current?: Pick<EquipmentDocument, 'variant' | 'issued_on' | 'expires_on'> | null
   /** A draft being changed (draft mode): its values pre-fill the form. */
   draft?: DraftEquipmentDocument | null
-  onUploaded?: (document: EquipmentDocument) => void
+  onUploaded?: (document: UploadedEquipmentDocument) => void
   onDraft?: (draft: DraftEquipmentDocument) => void
 }
 

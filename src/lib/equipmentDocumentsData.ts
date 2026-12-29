@@ -132,7 +132,7 @@ export async function deleteDocumentType(id: string): Promise<void> {
 // A unit's documents and states
 // ---------------------------------------------------------------------------
 
-/** Every stored file of one unit (its history included), oldest first. */
+/** Every stored file of one unit (any older file of a type included), oldest first. */
 export async function fetchUnitDocuments(
   equipmentId: string,
   signal?: AbortSignal,
@@ -192,9 +192,24 @@ export async function fetchSummaries(
 // Writes
 // ---------------------------------------------------------------------------
 
-async function removeObject(path: string) {
-  // Best effort: a file left behind is unreferenced and harmless.
-  await supabase.storage.from(EQUIPMENT_DOCUMENTS_BUCKET).remove([path])
+/**
+ * Removes files no row stores, with one more try after a failure; false when
+ * they are still there (unreferenced, so harmless). Never throws: the row
+ * was already written or deleted.
+ */
+async function removeObjects(paths: string[]): Promise<boolean> {
+  if (paths.length === 0) return true
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const { error } = await supabase.storage
+        .from(EQUIPMENT_DOCUMENTS_BUCKET)
+        .remove(paths)
+      if (!error) return true
+    } catch {
+      // tried once more, then left behind
+    }
+  }
+  return false
 }
 
 export interface UploadEquipmentDocumentInput {
@@ -210,12 +225,56 @@ export interface UploadEquipmentDocumentInput {
 }
 
 /**
- * Uploads the file and saves its row (a NEW row: renewing a type adds a
- * version, the older files stay as its history). Returns the saved row.
+ * After a new file of a type is saved, its older files are deleted for good
+ * (owner 2026-12-03, «كذا بتتكسد عندنا المستندات, نبغاها تنحذف»): the rows
+ * first, then their files (Storage refuses a file a row still stores).
+ * Only files OLDER than the saved one: of two uploads at the same moment the
+ * newer one always stays. Never throws, since the new file is already saved;
+ * returns how many older files could not be deleted (1 when they could not
+ * even be read), and the screen says so. A row left behind goes with the next
+ * renewal.
+ */
+async function removeOlderVersions(
+  equipmentId: string,
+  documentTypeId: string,
+  saved: Pick<EquipmentDocument, 'id' | 'created_at'>,
+): Promise<number> {
+  try {
+    const older = await supabase
+      .from('equipment_documents')
+      .select('id')
+      .eq('equipment_id', equipmentId)
+      .eq('document_type_id', documentTypeId)
+      .neq('id', saved.id)
+      .lt('created_at', saved.created_at)
+      .limit(100)
+    if (older.error) return 1
+    const ids = ((older.data ?? []) as { id: string }[]).map((row) => row.id)
+    if (ids.length === 0) return 0
+    const removed = await supabase
+      .from('equipment_documents')
+      .delete()
+      .in('id', ids)
+      .select('id,storage_path')
+    if (removed.error) return ids.length
+    const gone = (removed.data ?? []) as { id: string; storage_path: string }[]
+    const filesGone = await removeObjects(gone.map((row) => row.storage_path))
+    return filesGone ? ids.length - gone.length : ids.length
+  } catch {
+    return 1
+  }
+}
+
+/** A saved upload, with how many older files of its type were left behind. */
+export type UploadedEquipmentDocument = EquipmentDocument & { olderLeft: number }
+
+/**
+ * Uploads the file and saves its row; a file of a type REPLACES the type's
+ * older files, which are deleted (no history kept). Returns the saved row.
  */
 export async function uploadEquipmentDocument(
   input: UploadEquipmentDocumentInput,
-): Promise<EquipmentDocument> {
+): Promise<UploadedEquipmentDocument> {
   const fileError = equipmentDocumentFileError(input.file)
   if (fileError || !isEquipmentDocumentMime(input.file.type))
     throw new EquipmentDocumentError(fileError ?? 'eqDocErrFileType')
@@ -258,12 +317,15 @@ export async function uploadEquipmentDocument(
     .select(EQUIPMENT_DOCUMENT_SELECT)
   const saved = (data as EquipmentDocument[] | null)?.[0]
   if (error || !saved) {
-    await removeObject(path)
+    await removeObjects([path])
     throw new EquipmentDocumentError(
       error ? equipmentDocumentErrorKey(error) : 'eqDocErrNotAllowed',
     )
   }
-  return saved
+  const olderLeft = input.documentTypeId
+    ? await removeOlderVersions(input.equipmentId, input.documentTypeId, saved)
+    : 0
+  return { ...saved, olderLeft }
 }
 
 export interface EquipmentDocumentPatch {
@@ -305,7 +367,7 @@ export async function deleteEquipmentDocument(
     .select('id')
   if (error) throw new EquipmentDocumentError(equipmentDocumentErrorKey(error))
   if (!data || data.length === 0) throw new EquipmentDocumentError('eqDocErrNotAllowed')
-  await removeObject(document.storage_path)
+  await removeObjects([document.storage_path])
 }
 
 /** A link to the file for five minutes (the bucket has no public URL). */

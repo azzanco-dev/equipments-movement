@@ -139,15 +139,16 @@ test('(3) both levels on the page: the company header and the project box', () =
   assert.match(from(PAGE, 'function ReceivableCompany('), /<ReceivableStatementDialog\s+open=\{statementOpen\}[\s\S]*wholeCompany=\{\{/)
   assert.match(from(PAGE, 'export function ReceivableAccountView('), /onAction\(\{ kind: 'statement' \}\)\}\s+>\s+\{t\('rcvProjectStatement'\)\}/)
   // The dialog reads the company's ledger and its ages together.
-  assert.match(DIALOG, /fetchReceivableCompanyStatement\(companyId, from \|\| null, to \|\| null\),\s+fetchReceivableCompanyOpenAges\(companyId\)\.then\(bandsOfItems\)/)
+  assert.match(DIALOG, /fetchReceivableCompanyStatement\(companyId, period\.from, period\.to\)/)
+  assert.match(DIALOG, /if \(wholeCompany\)\s+return fetchReceivableCompanyOpenAges\(companyId\)\.then\(bandsOfItems\)/)
   assert.match(DIALOG, /t\(wholeCompany \? 'rcvCompanyStatement' : 'rcvStatementTitle'\)/)
   // The sheet: «كل المشاريع» in its facts and a project column.
-  assert.match(DIALOG, /project=\{wholeCompany \? translations\.ar\.rcvAllProjects : project\}/)
+  assert.match(DIALOG, /project: wholeCompany\s+\? translations\[language\]\.rcvAllProjects\s+: own\.project/)
   assert.match(SHEET, /\.\.\.\(projectOf \? \(\['rcvProject'\] as const\) : \[\]\)/)
   assert.match(SHEET, /colSpan=\{projectOf \? 5 : 4\}/)
   assert.match(
     SHEET,
-    /\{opening\s*\? ''\s*: \/\/ 0302: one payment row over several projects\.\s*\(row\.payment_lines \?\? 0\) > 1\s*\? ar\('rcvSeveralProjects'\)\s*: projectOf\(row\.project_id \?\? null\)\}/,
+    /\{opening\s*\? ''\s*: statementProject\(row, t, projectOf\)\}/,
   )
 })
 

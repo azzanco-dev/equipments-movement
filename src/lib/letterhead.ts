@@ -21,6 +21,13 @@ export const LETTERHEAD = {
   nameEn: 'Abdullah A. Al Azzani Cont. Co.',
 } as const
 
+/** The full logo of the header (in `public/`) and its size in pixels. */
+export const LETTERHEAD_LOGO = {
+  src: '/azzanco-logo-full.png',
+  width: 2920,
+  height: 1320,
+} as const
+
 /** The footer bar, left to right as drawn: phone, email, website, address. */
 export const LETTERHEAD_CONTACTS = [
   { key: 'phone', value: LETTERHEAD.phone },

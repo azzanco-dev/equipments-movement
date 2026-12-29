@@ -28,7 +28,6 @@ import {
   parseFleetState,
   parseFleetEquipmentPage,
   parseOwnerStateMatrix,
-  parseYearlySeries,
   type AdminHomeOwner,
   type AdminHomePage,
   type AvailabilityCategoryRow,
@@ -40,7 +39,6 @@ import {
   type FleetState,
   type OwnerStateMatrix,
   type WorkshopPurposeFilter,
-  type YearlyMovementCount,
 } from '@/lib/adminHomeStats'
 
 /** What a paginated section asks for. `owners` that is `null` or empty means
@@ -222,29 +220,6 @@ export async function fetchEntriesSeries(
     .abortSignal(signal)
   if (error) fail('entriesSeries', error)
   return parseDailySeries(data)
-}
-
-/**
- * The سنة view. It is a separate database function rather than a longer daily
- * range because five years of days is far past the 400-day cap
- * `get_admin_entries_series` enforces, and raising that cap would hand every
- * caller an unbounded payload.
- */
-export async function fetchEntriesYearly(
-  years: number,
-  owners: AdminHomeOwner[],
-  context: 'site' | 'workshop' | null,
-  signal: AbortSignal,
-): Promise<YearlyMovementCount[]> {
-  const { data, error } = await supabase
-    .rpc('get_admin_entries_yearly', {
-      p_years: years,
-      p_owners: homeOwnerArgument(owners),
-      p_context: context,
-    })
-    .abortSignal(signal)
-  if (error) fail('entriesYearly', error)
-  return parseYearlySeries(data)
 }
 
 /**

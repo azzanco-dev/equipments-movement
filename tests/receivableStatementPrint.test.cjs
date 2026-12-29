@@ -104,7 +104,7 @@ test('«شهر الاعمال»: the short English month and the year, a range w
   assert.equal(lib.statementWorkMonth('2026-13-01', null), '')
   assert.match(
     SHEET,
-    /<bdi dir="ltr">\s*\{statementWorkMonth\(row\.work_month_from, row\.work_month_to\)\}\s*<\/bdi>/,
+    /<bdi dir="ltr">\s*\{statementWorkMonth\(\s*row\.work_month_from,\s*row\.work_month_to,?\s*\)\}\s*<\/bdi>/,
   )
   assert.doesNotMatch(SHEET, /invoiceMonthsRange/)
 })
@@ -128,19 +128,91 @@ test('the riyal sign on the final amount only', () => {
   assert.equal(SHEET.match(/<Price /g).length, 1)
   assert.match(SHEET, /\{sign \? \(\s*<Price value=\{value\} \/>\s*\) : \(\s*<bdi dir="ltr" className="tabular-nums">\s*\{formatSupplierPoPrice\(value\)\}/)
   assert.equal(SHEET.match(/<Amount [^>]*\bsign\b[^>]*\/>/g).length, 1)
-  const due = SHEET.slice(SHEET.indexOf("ar('rcvStatementDue')"))
+  const due = SHEET.slice(SHEET.indexOf("t('rcvStatementDue')"))
   assert.match(due, /^[^]*?<Amount value=\{totals\.closing\} sign \/>/)
 })
 
-test('smaller text: one step down, the title kept', () => {
-  assert.match(SHEET, /pt-\[10mm\] text-\[10px\] leading-\[14px\]/)
+test('smaller text: one step down', () => {
+  assert.match(SHEET, /text-\[10px\] leading-\[14px\]/)
   assert.match(SHEET, /gap-y-0\.5 text-\[9\.5px\] leading-\[13px\]/)
   assert.match(SHEET, /\$\{TABLE\} text-\[9\.5px\] leading-\[12\.5px\]/)
   assert.match(SHEET, /<dt className="text-\[9\.5px\] text-muted">/)
   assert.match(SHEET, /m-0 text-\[10\.5px\] font-bold/)
   assert.match(SHEET, /text-\[17px\] font-bold leading-\[24px\]/)
-  assert.match(SHEET, /text-\[8\.5px\] leading-\[12px\] text-muted/)
-  assert.match(SHEET, /text-\[27px\] font-bold leading-\[34px\]/)
+  // Owner 2026-12-29, «شيل هذي من الكشف»: no electronic-issue line.
+  assert.doesNotMatch(SHEET, /quotationPrintElectronic/)
+  assert.doesNotMatch(read('src', 'lib', 'receivableStatementExcel.ts'), /quotationPrintElectronic/)
   // Nothing of the old sizes left.
   assert.doesNotMatch(SHEET, /text-\[(11\.5|11|12|19)px\]/)
+})
+
+// Owner 2026-12-29: «اعتمد القالب الرسمي حق الPDF».
+test('the sheet is on the company letterhead', () => {
+  assert.match(SHEET, /<LetterheadPages\s+\{\.\.\.\(lang === 'ar'\s+\? \{\s+title: \{\s+ar: title,\s+en: translations\.en\.rcvStatementSheetTitle\.toUpperCase\(\),/)
+  assert.match(SHEET, /: \{ titleEn: title \}\)\}/)
+  assert.match(SHEET, /letterheadPagedCss\(\{/)
+  assert.doesNotMatch(SHEET, /quotationPageCss|printIssuedAtLabel/)
+  assert.equal(ar('rcvStatementSheetTitle'), 'كشف حساب')
+  assert.equal(en('rcvStatementSheetTitle'), 'Statement of Account')
+  // A Latin name keeps its full stop on its own side.
+  assert.match(SHEET, /<bdi>\{client\}<\/bdi>/)
+  assert.match(SHEET, /<bdi>\{project\}<\/bdi>/)
+})
+
+// Owner 2026-12-29: «كشف PDF عربي انقليزي وكشف EXCEL عربي وانقليزي», «ابنها».
+test('the sheet in its own language, whatever the site is in', () => {
+  assert.match(SHEET, /const t = \(key: TranslationKey\) => translations\[lang\]\[key\]/)
+  assert.match(SHEET, /dir=\{lang === 'ar' \? 'rtl' : 'ltr'\}\s+lang=\{lang\}/)
+  assert.doesNotMatch(SHEET, /translations\.ar\b/)
+  const css = read('src', 'index.css')
+  assert.match(css, /\.receivable-statement-sheet\[lang='en'\] \* \{\s+font-family: var\(--font-latin\)/)
+  // The numbers of a payment over several invoices.
+  const payment = row({ row_kind: 'payment', reference: '101، 102' })
+  assert.equal(lib.statementReference(payment, ar), '101، 102')
+  assert.equal(lib.statementReference(payment, en, 'en'), '101, 102')
+  const projectOf = (id) => id ?? '-'
+  assert.equal(lib.statementProject(row({ project_id: 'p1' }), en, projectOf), 'p1')
+  assert.equal(lib.statementProject(row({ payment_lines: 2 }), en, projectOf), 'Several projects')
+})
+
+test('the dialog: the language and the file type, Arabic and PDF each time', () => {
+  const dialog = read('src', 'components', 'receivables', 'ReceivableStatementDialog.tsx')
+  assert.match(dialog, /setSheetLang\('ar'\)\s+setFileType\('pdf'\)\s+\}, \[open\]\)/)
+  for (const value of ['ar', 'en', 'pdf', 'xlsx'])
+    assert.match(dialog, new RegExp(`<RadioGroupItem value="${value}"`), value)
+  // The Excel code loads on the press only.
+  assert.match(dialog, /await import\('@\/lib\/receivableStatementWorkbook'\)/)
+  // With an end date the ages are that day's.
+  assert.match(dialog, /if \(to\)\s+return fetchReceivableAgesOnDay\(companyId, projectId, !!wholeCompany, to\)/)
+  for (const key of ['rcvStatementIssue', 'rcvStatementLanguage', 'rcvErrStatementExcel']) {
+    assert.doesNotMatch(ar(key), /[أإآ]/, key)
+    assert.ok(en(key), key)
+  }
+})
+
+test('the ages on a day add up to the balance of that day', () => {
+  const items = [
+    { id: 'a', issue_date: '2026-08-06', remaining: '100.00' },
+    { id: 'b', issue_date: '2026-10-06', remaining: 0 },
+    { id: 'c', issue_date: '2026-11-25', remaining: '40.50' },
+    { id: 'd', issue_date: '2026-12-26', remaining: 999 },
+  ]
+  // b was paid after the day; the share of an item outside is not counted.
+  const later = [
+    { item_id: 'b', amount: '200.25' },
+    { item_id: 'b', amount: 50 },
+    { item_id: 'z', amount: 7 },
+  ]
+  const bands = lib.bandsOnDay(items, later, '2026-12-25')
+  assert.equal(bands['0_30'], 40.5) // 30 days on the day itself
+  assert.equal(bands['31_60'], 0)
+  assert.equal(bands['61_90'], 250.25)
+  assert.equal(bands['90_plus'], 100)
+  // Settled before the day: nothing left of it.
+  assert.equal(lib.bandsOnDay([items[1]], [], '2026-12-25')['61_90'], 0)
+  const data = read('src', 'lib', 'receivablesData.ts')
+  const reader = data.slice(data.indexOf('export async function fetchReceivableAgesOnDay('))
+  assert.match(reader, /\.lte\('issue_date', day\)/)
+  assert.match(reader, /\.eq\('status', 'posted'\)\s+\.gt\('paid_on', day\)/)
+  assert.match(reader, /\.eq\('status', 'posted'\)\s+\.gt\('issued_on', day\)/)
 })

@@ -528,11 +528,11 @@ test('the statement: the 0277 rows, «رصيد اول الفترة», the totals
   }
 
   // Printed like the installments sheet: portaled, hidden on screen, the
-  // only thing printed, Arabic only; the button on the account page.
+  // only thing printed, in its own language; the button on the account page.
   const sheet = read('src', 'components', 'receivables', 'ReceivableStatementSheet.tsx')
   assert.match(sheet, /createPortal\(/)
   assert.match(sheet, /receivable-statement-sheet print-export hidden/)
-  assert.match(sheet, /translations\.ar\[key\]/)
+  assert.match(sheet, /translations\[lang\]\[key\]/)
   assert.match(sheet, /addEventListener\('afterprint', finish\)/)
   const css = read('src', 'index.css')
   assert.match(css, /html:has\(\.receivable-statement-sheet\) body > :not\(\.receivable-statement-sheet\)/)

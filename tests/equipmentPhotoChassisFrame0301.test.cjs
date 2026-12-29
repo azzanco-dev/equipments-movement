@@ -22,9 +22,10 @@ const fn = (sql) => {
 const EIGHT = "'right', 'left', 'front', 'back', 'plate', 'chassis', 'dashboard', 'hour_meter'"
 const NINE = "'right', 'left', 'front', 'back', 'plate', 'chassis', 'chassis_frame', 'dashboard', 'hour_meter'"
 
-test('0301 sorts after 0300 and 0302 after it, LF only', () => {
+test('0301 sorts after 0299 and 0302 after it, LF only', () => {
   const files = fs.readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort()
-  assert.ok(FILE > files[files.indexOf(FILE) - 1])
+  // 0300 (the supplier waiting figure) was shelved on 2026-12-29, never applied.
+  assert.match(files[files.indexOf(FILE) - 1], /_0299_/)
   assert.match(files[files.indexOf(FILE) + 1], /_0302_receivable_client_payment\.sql$/)
   assert.ok(!RAW.includes('\r'))
   assert.match(RAW.trimEnd(), /NOTIFY pgrst, 'reload schema';$/)

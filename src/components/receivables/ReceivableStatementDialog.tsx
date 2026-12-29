@@ -1,14 +1,29 @@
 import { useEffect, useState } from 'react'
-import { Printer } from 'lucide-react'
-import { Button, DatePicker, Dialog, Field } from '@/components/ui'
+import { FileSpreadsheet, Printer } from 'lucide-react'
+import {
+  Button,
+  DatePicker,
+  Dialog,
+  Field,
+  RadioGroup,
+  RadioGroupItem,
+} from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
-import { translations, type TranslationKey } from '@/i18n/translations'
+import {
+  translations,
+  type Language,
+  type TranslationKey,
+} from '@/i18n/translations'
+import { formatDate } from '@/lib/dateFormat'
+import type { ExportFileType } from '@/lib/exportOptions'
 import {
   bandsOfItems,
+  statementFileName,
   type ReceivableAgeBand,
   type ReceivableStatementRow,
 } from '@/lib/receivables'
 import {
+  fetchReceivableAgesOnDay,
   fetchReceivableCompanyOpenAges,
   fetchReceivableCompanyStatement,
   fetchReceivableStatement,
@@ -27,15 +42,17 @@ import { ReceivableStatementSheet } from './ReceivableStatementSheet'
  * (`receivable_statement`; a «بدون مشروع» line has its own, like a project)
  * or, with `wholeCompany`, every line of the company in one ledger with a
  * project column (0293 `receivable_company_statement`, its ages read from
- * the company's open items).
+ * the company's open items). Since 2026-12-29 (owner «كشف PDF عربي انقليزي
+ * وكشف EXCEL عربي وانقليزي») it asks the statement's own language and the
+ * file type, Arabic and PDF each time it opens; and with «الى تاريخ» the ages
+ * are those of that day (`fetchReceivableAgesOnDay`).
  */
 export function ReceivableStatementDialog({
   open,
   onOpenChange,
   companyId,
   projectId,
-  client,
-  project,
+  names,
   bands,
   wholeCompany,
 }: {
@@ -43,19 +60,25 @@ export function ReceivableStatementDialog({
   onOpenChange: (open: boolean) => void
   companyId: string
   projectId: string | null
-  client: string
-  project: string
-  /** The project's ages; the company's are read on print. */
+  /** The client and the project (empty for the whole company) in a language:
+   *  the dialog's own for its head, the chosen one for the statement. */
+  names: (lang: Language) => { client: string; project: string }
+  /** The project's ages today; the company's are read on issue. */
   bands?: Readonly<Record<ReceivableAgeBand, number>>
   /** The whole company: the name of each row's project. */
-  wholeCompany?: { projectName: (projectId: string | null) => string }
+  wholeCompany?: {
+    projectName: (lang: Language, projectId: string | null) => string
+  }
 }) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const [from, setFrom] = useState(() => `${saudiDateKey().slice(0, 4)}-01-01`)
   const [to, setTo] = useState('')
   const [message, setMessage] = useState<TranslationKey | null>(null)
   const [loading, setLoading] = useState(false)
+  const [sheetLang, setSheetLang] = useState<Language>('ar')
+  const [fileType, setFileType] = useState<ExportFileType>('pdf')
   const [sheet, setSheet] = useState<{
+    lang: Language
     rows: ReceivableStatementRow[]
     from: string | null
     to: string | null
@@ -66,9 +89,33 @@ export function ReceivableStatementDialog({
     if (!open) return
     setMessage(null)
     setLoading(false)
+    setSheetLang('ar')
+    setFileType('pdf')
   }, [open])
 
-  const print = async () => {
+  /** What the statement carries in its own language. */
+  const statementNames = (language: Language) => {
+    const own = names(language)
+    return {
+      client: own.client,
+      project: wholeCompany
+        ? translations[language].rcvAllProjects
+        : own.project,
+      projectOf: wholeCompany
+        ? (id: string | null) => wholeCompany.projectName(language, id)
+        : undefined,
+    }
+  }
+
+  const readBands = () => {
+    if (to)
+      return fetchReceivableAgesOnDay(companyId, projectId, !!wholeCompany, to)
+    if (wholeCompany)
+      return fetchReceivableCompanyOpenAges(companyId).then(bandsOfItems)
+    return Promise.resolve(bands ?? bandsOfItems([]))
+  }
+
+  const issue = async () => {
     if (loading) return
     if (from && to && from > to) {
       setMessage('rcvErrStatementRange')
@@ -76,30 +123,63 @@ export function ReceivableStatementDialog({
     }
     setMessage(null)
     setLoading(true)
+    const period = { from: from || null, to: to || null }
+    let read: [ReceivableStatementRow[], Record<ReceivableAgeBand, number>]
     try {
-      const [rows, sheetBands] = wholeCompany
-        ? await Promise.all([
-            fetchReceivableCompanyStatement(companyId, from || null, to || null),
-            fetchReceivableCompanyOpenAges(companyId).then(bandsOfItems),
-          ])
-        : [
-            await fetchReceivableStatement(
+      read = await Promise.all([
+        wholeCompany
+          ? fetchReceivableCompanyStatement(companyId, period.from, period.to)
+          : fetchReceivableStatement(
               companyId,
               projectId,
-              from || null,
-              to || null,
+              period.from,
+              period.to,
             ),
-            bands ?? bandsOfItems([]),
-          ]
-      setSheet({ rows, from: from || null, to: to || null, bands: sheetBands })
-      setLoading(false)
-      onOpenChange(false)
+        readBands(),
+      ])
     } catch {
       setLoading(false)
       setMessage('rcvErrStatementLoad')
+      return
     }
+    const [rows, sheetBands] = read
+    if (fileType === 'xlsx') {
+      try {
+        const { downloadStatementExcel } =
+          await import('@/lib/receivableStatementWorkbook')
+        const day = saudiDateKey()
+        const own = statementNames(sheetLang)
+        const word = (key: TranslationKey) => translations[sheetLang][key]
+        await downloadStatementExcel(
+          {
+            lang: sheetLang,
+            t: word,
+            ...own,
+            ...period,
+            today: day,
+            rows,
+            bands: sheetBands,
+          },
+          statementFileName(
+            word('rcvStatementSheetTitle'),
+            own.client,
+            own.project,
+            formatDate(day),
+          ),
+        )
+      } catch {
+        setLoading(false)
+        setMessage('rcvErrStatementExcel')
+        return
+      }
+    } else {
+      setSheet({ lang: sheetLang, rows, ...period, bands: sheetBands })
+    }
+    setLoading(false)
+    onOpenChange(false)
   }
 
+  const shown = names(lang)
   const today = saudiDateKey()
   return (
     <>
@@ -110,7 +190,7 @@ export function ReceivableStatementDialog({
           onOpenChange(next)
         }}
         title={t(wholeCompany ? 'rcvCompanyStatement' : 'rcvStatementTitle')}
-        description={`${client} · ${wholeCompany ? t('rcvAllProjects') : project}`}
+        description={`${shown.client} · ${wholeCompany ? t('rcvAllProjects') : shown.project}`}
         size="sm"
         footer={
           <>
@@ -124,10 +204,16 @@ export function ReceivableStatementDialog({
             <Button
               variant="primary"
               loading={loading}
-              icon={<Printer size={16} aria-hidden="true" />}
-              onClick={() => void print()}
+              icon={
+                fileType === 'xlsx' ? (
+                  <FileSpreadsheet size={16} aria-hidden="true" />
+                ) : (
+                  <Printer size={16} aria-hidden="true" />
+                )
+              }
+              onClick={() => void issue()}
             >
-              {t('rcvStatementPrint')}
+              {t('rcvStatementIssue')}
             </Button>
           </>
         }
@@ -160,14 +246,55 @@ export function ReceivableStatementDialog({
                 />
               )}
             </Field>
+            {/* Owner 2026-12-29: «اللغة», and «نوع الملف» under it, each on
+                a row of its own, not side by side. */}
+            <Field
+              label={t('rcvStatementLanguage')}
+              name="rcv-statement-lang"
+              className="sm:col-span-2"
+            >
+              {(props) => (
+                <RadioGroup
+                  id={props.id}
+                  aria-label={t('rcvStatementLanguage')}
+                  className="!flex-row gap-5"
+                  value={sheetLang}
+                  disabled={loading}
+                  onValueChange={(value) => setSheetLang(value as Language)}
+                >
+                  <RadioGroupItem value="ar" label={t('arabic')} />
+                  <RadioGroupItem value="en" label={t('english')} />
+                </RadioGroup>
+              )}
+            </Field>
+            <Field
+              label={t('exportFileType')}
+              name="rcv-statement-type"
+              className="sm:col-span-2"
+            >
+              {(props) => (
+                <RadioGroup
+                  id={props.id}
+                  aria-label={t('exportFileType')}
+                  className="!flex-row gap-5"
+                  value={fileType}
+                  disabled={loading}
+                  onValueChange={(value) =>
+                    setFileType(value as ExportFileType)
+                  }
+                >
+                  <RadioGroupItem value="pdf" label={t('exportFilePdf')} />
+                  <RadioGroupItem value="xlsx" label={t('exportFileExcel')} />
+                </RadioGroup>
+              )}
+            </Field>
           </div>
         </div>
       </Dialog>
       {sheet && (
         <ReceivableStatementSheet
-          client={client}
-          project={wholeCompany ? translations.ar.rcvAllProjects : project}
-          projectOf={wholeCompany?.projectName}
+          lang={sheet.lang}
+          {...statementNames(sheet.lang)}
           from={sheet.from}
           to={sheet.to}
           rows={sheet.rows}

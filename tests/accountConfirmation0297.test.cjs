@@ -46,6 +46,9 @@ test('0297 sorts after 0296, LF only, forward only, ends with its guard and NOTI
 
     '20261228100000_0303_company_stamp_bucket.sql',
     '20261228110000_0304_company_signatures.sql',
+    '20261229100000_0305_second_card_company_number.sql',
+    '20261229110000_0306_confirmation_future_balance_date.sql',
+    '20261229120000_0307_home_document_completeness.sql',
   ])
   assert.equal(files[files.indexOf(FILE) - 1], '20261226100000_0296_card_month_allowances.sql')
   assert.ok(!RAW.includes('\r'))
@@ -250,7 +253,6 @@ test('the sheet follows the approved frame and prints alone', () => {
     "ar('rcvConfirmDifferences')",
     'label="rcvConfirmAuthorized"',
     'label="rcvConfirmResponseDate"',
-    "ar('rcvConfirmClosing')",
     '<LetterheadFooter />',
   ]
   let at = 0

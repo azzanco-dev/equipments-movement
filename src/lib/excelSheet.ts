@@ -290,6 +290,8 @@ export interface StyledSheet {
   heights?: (number | undefined)[]
   /** Merged ranges, zero-based and inclusive. */
   merges?: { r0: number; c0: number; r1: number; c1: number }[]
+  /** Page margins in inches, for a sheet that is printed. */
+  margins?: { left: number; right: number; top: number; bottom: number }
   rtl?: boolean
 }
 

@@ -1,6 +1,10 @@
 import type { ListFilter } from '@/components/data-list/types'
 import { applyListFilters, EMPTY_FILTER_VALUE } from '@/lib/applyListFilters'
+import { bandsOnDay } from '@/lib/receivables'
 import type {
+  AgedItem,
+  LaterCredit,
+  ReceivableAgeBand,
   ReceivableAllocationRow,
   ReceivableClientRow,
   ReceivableCreditNoteRow,
@@ -1039,6 +1043,72 @@ export async function fetchReceivableCompanyOpenAges(
   return (
     (data as Pick<ReceivableItemRow, 'age_days' | 'remaining' | 'is_open'>[] | null) ?? []
   )
+}
+
+/** Every row of a query, a page at a time (PostgREST caps one answer). */
+async function readAllRows<T>(
+  page: (first: number, last: number) => PromiseLike<{ data: unknown; error: unknown }>,
+): Promise<T[]> {
+  const size = 1000
+  const rows: T[] = []
+  for (;;) {
+    const { data, error } = await page(rows.length, rows.length + size - 1)
+    if (error) throw error
+    const part = (data as T[] | null) ?? []
+    rows.push(...part)
+    if (part.length < size) return rows
+  }
+}
+
+/**
+ * The ages on a day, for a statement up to it: one line (`projectId`, null =
+ * «بدون مشروع») or, with `wholeCompany`, every line of the company. Reads
+ * the items issued up to the day, and the posted shares and credit notes
+ * dated after it (a payment may cover several lines, so they are read for
+ * the company and only those of the read items count).
+ */
+export async function fetchReceivableAgesOnDay(
+  companyId: string,
+  projectId: string | null,
+  wholeCompany: boolean,
+  day: string,
+): Promise<Record<ReceivableAgeBand, number>> {
+  const [items, shares, notes] = await Promise.all([
+    readAllRows<AgedItem>((first, last) => {
+      let request = supabase
+        .from('receivable_item_list')
+        .select('id, issue_date, remaining')
+        .eq('company_id', companyId)
+        .lte('issue_date', day)
+      if (!wholeCompany)
+        request =
+          projectId === null
+            ? request.is('project_id', null)
+            : request.eq('project_id', projectId)
+      return request.order('id').range(first, last)
+    }),
+    readAllRows<LaterCredit>((first, last) =>
+      supabase
+        .from('receivable_allocation_list')
+        .select('item_id, amount')
+        .eq('company_id', companyId)
+        .eq('status', 'posted')
+        .gt('paid_on', day)
+        .order('id')
+        .range(first, last),
+    ),
+    readAllRows<LaterCredit>((first, last) =>
+      supabase
+        .from('receivable_credit_note_list')
+        .select('item_id, amount')
+        .eq('company_id', companyId)
+        .eq('status', 'posted')
+        .gt('issued_on', day)
+        .order('id')
+        .range(first, last),
+    ),
+  ])
+  return bandsOnDay(items, [...shares, ...notes], day)
 }
 
 // --- «نظرة عامة» (owner 2026-12-23) ----------------------------------------

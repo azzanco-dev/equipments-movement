@@ -1,12 +1,10 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import { Eye, FileText, ImageIcon, Trash2 } from 'lucide-react'
 import {
   Button,
   Dialog,
   Field,
-  IconButton,
   Input,
   Notice,
   RadioGroup,
@@ -14,13 +12,11 @@ import {
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
-import { formatDate } from '@/lib/dateFormat'
 import {
   EQUIPMENT_DOCUMENT_TITLE_MAX,
   REGISTRATION_VARIANTS,
   REGISTRATION_VARIANT_KEYS,
   documentExpiryFor,
-  isImageEquipmentDocument,
   type DocumentExpiry,
   type EquipmentDocument,
   type RegistrationVariant,
@@ -33,7 +29,6 @@ import {
   equipmentDocumentFormSchema,
   validateWithSchema,
 } from '@/lib/formValidation'
-import { formatDocumentSize } from '@/lib/partyDocuments'
 import {
   EquipmentDocumentDateFields,
   focusFirstInvalid,
@@ -321,105 +316,6 @@ function VariantForm({
           </p>
         )}
       </div>
-    </Dialog>
-  )
-}
-
-/** «نسخ سابقة»: the older files of a type, newest first, to view or delete. */
-export function EquipmentDocumentHistoryDialog({
-  open,
-  name,
-  versions,
-  canManage,
-  busyId,
-  error,
-  onView,
-  onDelete,
-  onClose,
-}: {
-  open: boolean
-  name: string
-  versions: readonly EquipmentDocument[]
-  canManage: boolean
-  busyId: string | null
-  error: TranslationKey | null
-  onView: (document: EquipmentDocument) => void
-  onDelete: (document: EquipmentDocument) => void
-  onClose: () => void
-}) {
-  const { t } = useI18n()
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) onClose()
-      }}
-      size="md"
-      title={t('eqDocTabHistoryTitle').replace('{name}', name)}
-      footer={<Button onClick={onClose}>{t('close')}</Button>}
-    >
-      {error && (
-        <p role="alert" className="mb-3 text-sm text-danger">
-          {t(error)}
-        </p>
-      )}
-      {versions.length === 0 ? (
-        <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted">
-          {t('eqDocTabHistoryEmpty')}
-        </p>
-      ) : (
-        <ul className="divide-y rounded-xl border">
-          {versions.map((version) => (
-            <li key={version.id} className="flex items-center gap-3 px-3 py-2.5">
-              <span
-                aria-hidden="true"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-hover text-muted"
-              >
-                {isImageEquipmentDocument(version) ? (
-                  <ImageIcon size={16} />
-                ) : (
-                  <FileText size={16} />
-                )}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium" title={version.file_name}>
-                  <bdi dir="ltr">{version.file_name}</bdi>
-                </p>
-                <p className="text-xs text-muted">
-                  {t('eqDocTabUploadedOn').replace('{date}', formatDate(version.created_at))}
-                  {' · '}
-                  {formatDocumentSize(version.size_bytes, t)}
-                  {version.expires_on && (
-                    <>
-                      {' · '}
-                      {t('eqDocTabTo')} {formatDate(version.expires_on)}
-                    </>
-                  )}
-                </p>
-              </div>
-              <IconButton
-                size="sm"
-                label={t('eqDocTabView')}
-                title={t('eqDocTabView')}
-                icon={<Eye size={15} />}
-                disabled={busyId === version.id}
-                onClick={() => onView(version)}
-              />
-              {canManage && (
-                <IconButton
-                  size="sm"
-                  label={t('eqDocTabDelete')}
-                  title={t('eqDocTabDelete')}
-                  icon={<Trash2 size={15} />}
-                  className="text-danger"
-                  disabled={busyId === version.id}
-                  onClick={() => onDelete(version)}
-                />
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
     </Dialog>
   )
 }

@@ -3,8 +3,8 @@ import { Skeleton, cn } from '@/components/ui'
 /**
  * Loading placeholders shaped like the admin home blocks (owner 2026-11-09,
  * «واضف skeleton»): each block shows the outline of what is coming — the KPI
- * tiles, a ring with its legend, bars, rows, the Afaqy figures, the area of
- * the entries chart — at the height the content takes, so the page does not
+ * tiles, a ring with its legend, bars, rows, the Afaqy figures, the two
+ * shares of the documents — at the height the content takes, so the page does not
  * jump when the data arrives. Built on the shared `Skeleton` (its pulse stops
  * under reduced motion through the global rule in index.css). Decorative
  * only: `HomeBlock` announces «جاري التحميل» once beside it.
@@ -249,31 +249,18 @@ export function AfaqySkeleton() {
   )
 }
 
-/** The entries chart: its two totals over the silhouette of an area. */
-export function AreaSkeleton({ height = 220 }: { height?: number }) {
+/** The documents block: two shares, each with its counts and its thin bar. */
+export function CompletenessSkeleton() {
   return (
-    <div aria-hidden="true">
-      <div className="mb-1 flex h-5 items-center gap-4">
-        <Skeleton className="h-3 w-20" />
-        <Skeleton className="h-3 w-20" />
-      </div>
-      <div style={{ height }} className="flex flex-col">
-        <svg
-          viewBox="0 0 300 100"
-          preserveAspectRatio="none"
-          className="block min-h-0 w-full flex-1 animate-pulse border-b"
-        >
-          <path
-            d="M0 70 C 30 55, 50 62, 75 48 S 120 30, 150 44 S 200 66, 225 40 S 270 22, 300 34 L 300 100 L 0 100 Z"
-            fill="var(--surface)"
-          />
-        </svg>
-        <div className="flex justify-between pt-2">
-          {[0, 1, 2, 3, 4, 5].map((index) => (
-            <Skeleton key={index} className="h-2.5 w-8" />
-          ))}
+    <div aria-hidden="true" className="space-y-3">
+      {[0, 1].map((index) => (
+        <div key={index} className="rounded-lg border p-3">
+          <Skeleton className="h-3.5 w-40 max-w-full" />
+          <Skeleton className="mt-2 h-6 w-16" />
+          <Skeleton className="mt-2 h-3 w-28" />
+          <Skeleton className="mt-2.5 h-2 w-full rounded-full" />
         </div>
-      </div>
+      ))}
     </div>
   )
 }

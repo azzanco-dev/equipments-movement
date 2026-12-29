@@ -219,6 +219,8 @@ export function buildStyledWorkbook(sheets: readonly StyledSheet[]): XLSX.WorkBo
         s: { r: r0, c: c0 },
         e: { r: r1, c: c1 },
       }))
+    if (spec.margins)
+      sheet['!margins'] = { ...spec.margins, header: 0.2, footer: 0.2 }
     let name = safeSheetName(spec.name)
     if (used.has(name)) name = `${name.slice(0, 28)} ${index + 1}`
     used.add(name)

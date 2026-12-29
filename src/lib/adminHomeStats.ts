@@ -7,13 +7,6 @@
  * component as `any`. The screen calls `src/lib/adminHomeData.ts`, which calls
  * the database functions and hands the raw rows to the parsers below.
  */
-import {
-  addDaysToDateKey,
-  addMonthsToDateKey,
-  parseDateKey,
-} from '@/lib/calendar'
-import type { ChartBucket } from '@/lib/chartBuckets'
-import { saudiDateKey } from '@/lib/saudiTime'
 import { exitPurposeOrNull, type ExitPurpose } from '@/lib/exitPurpose'
 import type { OwnershipStatus } from '@/lib/types'
 
@@ -769,115 +762,6 @@ export function parseDailySeries(source: unknown): DailyMovementCount[] {
     .filter((row) => row.day.length === 10)
 }
 
-/** One Saudi calendar year of movement counts (migration 0095). */
-export interface YearlyMovementCount {
-  year: number
-  entries: number
-  exits: number
-}
-
-export function parseYearlySeries(source: unknown): YearlyMovementCount[] {
-  if (!Array.isArray(source)) return []
-  return source
-    .map((row) => ({
-      year: num(row, 'year'),
-      entries: num(row, 'entries'),
-      exits: num(row, 'exits'),
-    }))
-    .filter((row) => row.year > 0)
-    .sort((a, b) => a.year - b.year)
-}
-
-export interface SeriesPoint {
-  key: string
-  entries: number
-  exits: number
-}
-
-/**
- * Folds daily counts into the chart buckets the client picked (day or month).
- * The database always returns days, so switching granularity never costs a
- * request and a bucket clamped to the edge of the period only ever sums the
- * days it actually covers.
- *
- * Days outside every bucket are dropped rather than silently added to the
- * nearest one, and a bucket with no movements is kept at zero so the line
- * chart keeps a continuous x axis.
- */
-export function aggregateDailySeries(
-  buckets: ChartBucket[],
-  daily: DailyMovementCount[],
-): SeriesPoint[] {
-  // One pass over the buckets, then one pass over the days: a day is matched
-  // against the bucket ranges rather than every bucket rescanning every day,
-  // so a 400-day period with 400 buckets stays linear.
-  const points = buckets.map((bucket) => ({
-    key: bucket.key,
-    entries: 0,
-    exits: 0,
-  }))
-  // Date keys are ISO, so plain string comparison is calendar order and the
-  // buckets (which `buildChartBuckets` emits in order) can be searched.
-  const findBucket = (day: string): number => {
-    let low = 0
-    let high = buckets.length - 1
-    while (low <= high) {
-      const middle = (low + high) >> 1
-      const bucket = buckets[middle]
-      if (day < bucket.fromKey) high = middle - 1
-      else if (day > bucket.toKey) low = middle + 1
-      else return middle
-    }
-    return -1
-  }
-
-  daily.forEach((row) => {
-    const position = findBucket(row.day)
-    if (position < 0) return
-    points[position].entries += row.entries
-    points[position].exits += row.exits
-  })
-
-  return points
-}
-
-/**
- * Fills the yearly view's x axis.
- *
- * The database only returns years that actually have movements, so a gap year
- * in the middle would otherwise disappear and make the line lie about the
- * distance between two points. The axis starts at the earliest year that has
- * data (capped at `maxYears` back) and always ends at the current Saudi year,
- * so "as far back as data exists" never stretches past the requested window
- * and the current year is always the last point even before it has movements.
- */
-export function buildYearlySeries(
-  yearly: YearlyMovementCount[],
-  maxYears: number,
-  today: string = saudiDateKey(),
-): SeriesPoint[] {
-  const currentYear = parseDateKey(today)?.year ?? new Date().getUTCFullYear()
-  const span = Math.max(1, Math.trunc(maxYears))
-  const floor = currentYear - span + 1
-  const withData = yearly.filter(
-    (row) => row.year >= floor && row.year <= currentYear,
-  )
-  const first = withData.length
-    ? Math.min(...withData.map((row) => row.year))
-    : currentYear
-  const counts = new Map(withData.map((row) => [row.year, row]))
-  const points: SeriesPoint[] = []
-  for (let year = first; year <= currentYear; year += 1) {
-    const row = counts.get(year)
-    points.push({
-      key: String(year),
-      entries: row?.entries ?? 0,
-      exits: row?.exits ?? 0,
-    })
-  }
-  return points
-}
-
 // --- 5. Owner x state matrix ----------------------------------------------
 
 export interface OwnerStateMatrix {
@@ -950,60 +834,5 @@ export function ownerTotals(
   return {
     total: owners.reduce((sum, row) => sum + row.count, 0),
     owners,
-  }
-}
-
-// --- Chart granularity -----------------------------------------------------
-
-/**
- * The entries chart's granularity (owner request, 2026-09-22): يوم shows the
- * last 30 days day by day, شهر the last 12 months month by month, and سنة the
- * last 5 years year by year.
- */
-export const ADMIN_HOME_GRANULARITIES = ['day', 'month', 'year'] as const
-export type AdminHomeGranularity = (typeof ADMIN_HOME_GRANULARITIES)[number]
-
-/** Days shown by the يوم view. */
-export const GRANULARITY_DAYS = 30
-/** Months shown by the شهر view, including the current one. */
-export const GRANULARITY_MONTHS = 12
-/** Years the سنة view asks for; fewer are drawn when data starts later. */
-export const GRANULARITY_YEARS = 5
-
-/** Fails closed on an unknown value: an edited URL falls back to the month
- *  view rather than asking the database for something it would reject. */
-export function normalizeGranularity(
-  value: string | null | undefined,
-): AdminHomeGranularity {
-  return (ADMIN_HOME_GRANULARITIES as readonly string[]).includes(value ?? '')
-    ? (value as AdminHomeGranularity)
-    : 'month'
-}
-
-/**
- * The Saudi date range the daily series is requested for.
- *
- * Only the يوم and شهر views use it; سنة has its own database function because
- * five years of days is past the 400-day cap `get_admin_entries_series`
- * enforces. Both ranges below stay comfortably inside that cap: 30 days, and
- * at most 366 days for twelve whole months.
- */
-export function adminHomeFlowRange(
-  granularity: Exclude<AdminHomeGranularity, 'year'>,
-  today: string = saudiDateKey(),
-): { from: string; to: string } {
-  if (granularity === 'day')
-    return {
-      from: addDaysToDateKey(today, -(GRANULARITY_DAYS - 1)) ?? today,
-      to: today,
-    }
-  // The first day of the month GRANULARITY_MONTHS - 1 back, so the chart shows
-  // twelve whole months ending with the current (partial) one.
-  const firstOfThisMonth = `${today.slice(0, 7)}-01`
-  return {
-    from:
-      addMonthsToDateKey(firstOfThisMonth, -(GRANULARITY_MONTHS - 1)) ??
-      firstOfThisMonth,
-    to: today,
   }
 }

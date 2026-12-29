@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { usePathname, useSearchParams } from 'next/navigation'
 import { LogIn, LogOut } from 'lucide-react'
 import { Button, PageHeader } from '@/components/ui'
 import { AfaqyCard } from '@/components/admin-home/AfaqyCard'
@@ -8,7 +7,7 @@ import { AttentionSection } from '@/components/admin-home/AttentionSection'
 import { AvailableCard } from '@/components/admin-home/AvailableCard'
 import { AvailabilityCard } from '@/components/admin-home/AvailabilityCard'
 import { AvailabilitySection } from '@/components/admin-home/AvailabilitySection'
-import { EntriesCard } from '@/components/admin-home/EntriesCard'
+import { DocumentsCard } from '@/components/admin-home/DocumentsCard'
 import { FleetStateCard } from '@/components/admin-home/FleetStateCard'
 import { FleetStateSection } from '@/components/admin-home/FleetStateSection'
 import { KpiStrip } from '@/components/admin-home/KpiStrip'
@@ -25,8 +24,6 @@ import { greetingName, greetingParts } from '@/lib/greetingName'
 import { saudiGreetingPeriod } from '@/lib/homeGreeting'
 import {
   DEFAULT_HOME_OWNERS,
-  normalizeGranularity,
-  type AdminHomeGranularity,
   type AdminHomeOwner,
 } from '@/lib/adminHomeStats'
 
@@ -58,7 +55,11 @@ export interface AdminHomeScreenProps {
   canOpenLogs?: boolean
   /** Whether the shell opens a page («يحتاج انتباهك» links only then). */
   canOpenPage?: (
-    page: 'logs' | 'purchasing/units' | 'purchasing/orders',
+    page:
+      | 'logs'
+      | 'purchasing/units'
+      | 'purchasing/orders'
+      | 'equipment/documents',
   ) => boolean
   /** Admin only: the legacy dashboard's register entry/exit shortcuts. */
   onCreateMovement?: (type: 'entry' | 'exit') => void
@@ -74,7 +75,8 @@ export interface AdminHomeScreenProps {
  * «يحتاج انتباهك», the latest movements beside the workshop now (owner
  * 2026-11-10, «اخر الحركات جنب الورشة»); availability by type («التوفر حسب
  * النوع», out on 2026-11-10 with «خلاص شيل الجدول», back as it was on
- * 2026-12-21, «ابدا وعطني صورة»), Afaqy, the daily entries and exits. The
+ * 2026-12-21, «ابدا وعطني صورة»), Afaqy, the completeness of the equipment
+ * documents (owner 2026-12-29, in place of the daily entries and exits). The
  * owner's review of 2026-11-10:
  * the KPI strip counts Al-Azani only (no «بدون PO»), the fleet card is four
  * owner tabs (each a donut), «يحتاج انتباهك» three items, the workshop card
@@ -87,8 +89,7 @@ export interface AdminHomeScreenProps {
  * slow or broken block never blanks the page; the KPI strip, the fleet card,
  * «يحتاج انتباهك» and the workshop tabs share one snapshot over every owner. What a block cannot hold (the
  * full fleet tables with their sort and export, the full availability table,
- * Afaqy's two tables) opens in place under its row from its «عرض الكل». The
- * chart granularity lives in the URL (`?flow=`), so Back restores it.
+ * Afaqy's two tables) opens in place under its row from its «عرض الكل».
  */
 export function AdminHomeScreen({
   onSelectEquipment,
@@ -123,24 +124,6 @@ export function AdminHomeScreen({
       {parts.after}
     </span>
   ) : null
-  const pathname = usePathname()
-  const params = useSearchParams()
-  const granularity = normalizeGranularity(params.get('flow'))
-
-  const setGranularity = useCallback(
-    (value: AdminHomeGranularity) => {
-      const next = new URLSearchParams(params.toString())
-      next.set('flow', value)
-      const query = next.toString()
-      if (query === params.toString()) return
-      window.history.replaceState(
-        null,
-        '',
-        query ? `${pathname}?${query}` : pathname,
-      )
-    },
-    [params, pathname],
-  )
 
   // ONE snapshot over every owner for the KPI strip, the fleet card, the
   // attention block and the workshop tabs.
@@ -288,9 +271,8 @@ export function AdminHomeScreen({
             canOpenEquipment={canOpenEquipment}
             onShowAll={() => openPanel('afaqy')}
           />
-          <EntriesCard
-            granularity={granularity}
-            onGranularityChange={setGranularity}
+          <DocumentsCard
+            canOpenDocuments={canOpenPage('equipment/documents')}
           />
         </div>
         {panelBox(

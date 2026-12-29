@@ -81,7 +81,7 @@ import {
   useToast,
 } from '@/components/ui'
 import { useI18n } from '@/i18n/I18nContext'
-import type { TranslationKey } from '@/i18n/translations'
+import { translations, type TranslationKey } from '@/i18n/translations'
 import { formatDate } from '@/lib/dateFormat'
 import {
   accountChipCounts,
@@ -246,12 +246,12 @@ function ReceivableCompany({
         onOpenChange={setStatementOpen}
         companyId={client.company_id}
         projectId={null}
-        client={clientName(lang, client)}
-        project=""
+        names={(own) => ({ client: clientName(own, client), project: '' })}
         wholeCompany={{
-          projectName: (projectId) => {
+          projectName: (own, projectId) => {
             const line = lines.find((entry) => entry.project_id === projectId)
-            return line ? projectName(lang, t, line) : t('rcvNoProject')
+            const word = (key: TranslationKey) => translations[own][key]
+            return line ? projectName(own, word, line) : word('rcvNoProject')
           },
         }}
       />
@@ -590,8 +590,10 @@ function ReceivableAccount({
         onOpenChange={close}
         companyId={line.company_id}
         projectId={line.project_id}
-        client={client ?? ''}
-        project={project ?? ''}
+        names={(own) => ({
+          client: clientName(own, line),
+          project: projectName(own, (key) => translations[own][key], line),
+        })}
         bands={bandsOfItems(data.items)}
       />
       <AccountConfirmationDialog

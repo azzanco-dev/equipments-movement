@@ -154,7 +154,7 @@ test('every home block passes a skeleton shaped like its content', () => {
     'AvailabilityCard.tsx':
       /skeleton=\{<BarRowsSkeleton rows=\{CATEGORY_ROWS\} \/>\}/,
     'AfaqyCard.tsx': /skeleton=\{<AfaqySkeleton \/>\}/,
-    'EntriesCard.tsx': /skeleton=\{<AreaSkeleton height=\{220\} \/>\}/,
+    'DocumentsCard.tsx': /skeleton=\{<CompletenessSkeleton \/>\}/,
   }
   for (const [file, pattern] of Object.entries(expected))
     assert.match(read(...dir, file), pattern, file)
@@ -186,12 +186,11 @@ test('the skeletons use the shared Skeleton and tokens only, without hamza', () 
     'BarRowsSkeleton',
     'ListRowsSkeleton',
     'AfaqySkeleton',
-    'AreaSkeleton',
+    'CompletenessSkeleton',
   ])
     assert.match(skeletons, new RegExp(`export function ${name}\\(`))
   assert.match(skeletons, /import \{ Skeleton, cn \} from '@\/components\/ui'/)
   assert.match(skeletons, /border-surface/)
-  assert.match(skeletons, /fill="var\(--surface\)"/)
   const palette =
     /\b(?:bg|text|border|fill|stroke|from|to|via)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/
   for (const file of files) {

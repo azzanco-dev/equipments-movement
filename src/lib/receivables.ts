@@ -1,4 +1,4 @@
-import type { TranslationKey } from '@/i18n/translations'
+import type { Language, TranslationKey } from '@/i18n/translations'
 
 /**
  * «مديونيات العملاء» (migrations 0276 / 0277; docs/features/receivables.md):
@@ -471,6 +471,51 @@ export function bandsOfItems(
   for (const item of items) {
     if (!item.is_open) continue
     bands[ageBandOf(item.age_days)] += amountOf(item.remaining)
+  }
+  return bands
+}
+
+/** What `bandsOnDay` reads of an item, and of a payment share or a posted
+ *  credit note dated after the day. */
+export interface AgedItem {
+  id: string
+  issue_date: string
+  remaining: number | string
+}
+export interface LaterCredit {
+  item_id: string
+  amount: number | string
+}
+
+/**
+ * The four age bands as they stood on a day (owner 2026-12-29, «ايه
+ * احسبها»: the ages of a statement up to an earlier day must add up to its
+ * balance): an item issued after the day is out, its age is counted up to
+ * the day, and what was paid or credited after the day is still open on it.
+ */
+export function bandsOnDay(
+  items: readonly AgedItem[],
+  later: readonly LaterCredit[],
+  day: string,
+): Record<ReceivableAgeBand, number> {
+  const back = new Map<string, number>()
+  for (const { item_id, amount } of later)
+    back.set(item_id, (back.get(item_id) ?? 0) + amountOf(amount))
+  const dayTime = Date.parse(`${day}T00:00:00Z`)
+  const bands: Record<ReceivableAgeBand, number> = {
+    '0_30': 0,
+    '31_60': 0,
+    '61_90': 0,
+    '90_plus': 0,
+  }
+  for (const item of items) {
+    const issued = item.issue_date.slice(0, 10)
+    if (issued > day) continue
+    const open = round2(amountOf(item.remaining) + (back.get(item.id) ?? 0))
+    if (open <= 0) continue
+    const age = Math.round((dayTime - Date.parse(`${issued}T00:00:00Z`)) / 86_400_000)
+    const band = ageBandOf(age)
+    bands[band] = round2(bands[band] + open)
   }
   return bands
 }
@@ -1072,11 +1117,26 @@ export function statementWorkMonth(
 export function statementReference(
   row: ReceivableStatementRow,
   t: (key: TranslationKey) => string,
+  lang: Language = 'ar',
 ): string {
   if (row.row_kind === 'opening') return ''
   if (row.item_kind === 'balance')
     return row.row_kind === 'payment' ? t('rcvFromBalanceChoice') : ''
-  return row.reference ?? ''
+  const reference = row.reference ?? ''
+  // 0302 joins the numbers of a payment over several invoices with «، ».
+  return lang === 'en' ? reference.replaceAll('، ', ', ') : reference
+}
+
+/** The project of a row of the company statement; «عدة مشاريع» on a payment
+ *  over several (0302: one row per payment). */
+export function statementProject(
+  row: ReceivableStatementRow,
+  t: (key: TranslationKey) => string,
+  projectOf: (projectId: string | null) => string,
+): string {
+  return (row.payment_lines ?? 0) > 1
+    ? t('rcvSeveralProjects')
+    : projectOf(row.project_id ?? null)
 }
 
 /** The totals under the statement: the period's debit and credit, and the
@@ -1104,7 +1164,7 @@ export function statementTotals(rows: readonly ReceivableStatementRow[]): {
   }
 }
 
-/** The suggested PDF name: «كشف حساب - client - project - date». */
+/** The suggested file name (PDF or Excel): «كشف حساب - client - project - date». */
 export function statementFileName(
   title: string,
   client: string,

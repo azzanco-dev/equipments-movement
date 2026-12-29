@@ -53,7 +53,6 @@ test('the admin home owner filter applies on «تم»', () => {
     'AvailableCard',
     'AvailabilityCard',
     'AvailabilitySection',
-    'EntriesCard',
     'FleetStateSection',
     'WorkshopCard',
     'WorkshopPurposeCard',

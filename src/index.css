@@ -858,7 +858,15 @@ textarea::placeholder {
   }
   .receivable-statement-sheet {
     display: block !important;
+    /* Printed from the dark theme too: the light green and red. */
+    --success: #15803d;
+    --danger: #c81e1e;
   }
+}
+/* The English sheet printed while the site is in Arabic. */
+.receivable-statement-sheet[lang='en'],
+.receivable-statement-sheet[lang='en'] * {
+  font-family: var(--font-latin);
 }
 /* ===== receivables: receivable statement sheet — end ===== */
 

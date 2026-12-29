@@ -185,7 +185,7 @@ test('before 0299: the missing column reads again without it, the badge from the
 
 test('0299 sorts after 0297 (0298 is not on main yet), LF only, forward only, ends with its check and NOTIFY', () => {
   const files = fs.readdirSync(DIR).filter((f) => f.endsWith('.sql')).sort()
-  // Only 0300 (the supplier waiting figure), 0301 (a photo slot of a unit)
+  // Only 0301 (a photo slot of a unit)
   // and 0302 (the client payment, which leaves receivable_client_list as it
   // is) sort after it.
   assert.deepEqual(files.slice(files.indexOf(FILE) + 1), [
@@ -194,6 +194,9 @@ test('0299 sorts after 0297 (0298 is not on main yet), LF only, forward only, en
     '20261227130000_0302_receivable_client_payment.sql',
     '20261228100000_0303_company_stamp_bucket.sql',
     '20261228110000_0304_company_signatures.sql',
+    '20261229100000_0305_second_card_company_number.sql',
+    '20261229110000_0306_confirmation_future_balance_date.sql',
+    '20261229120000_0307_home_document_completeness.sql',
   ])
   assert.equal(files[files.indexOf(FILE) - 1], '20261226110000_0297_receivable_account_confirmations.sql')
   assert.ok(!RAW.includes('\r'))
