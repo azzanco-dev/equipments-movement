@@ -24,6 +24,20 @@ Owner 2026-12-29, «شيل اي ارتباط بالعزاني او F او B ما
 
 `tests/takweenOwners.test.cjs` pins the rule. The label maps still know the other owners, so they stay as on `main`; no list offers them.
 
+## The workshop link (`supabase/takween/t0002_workshop_link.sql`)
+
+State 2026-12-29: WRITTEN, not applied, never run against a database.
+
+Owner 2026-12-29: the first company's workshop records the workshop entries and exits of our units on its own site; its server copies them here with their photos, the old ones too, with no mark on the movement. One way, workshop movements only. The sending side is `main`'s migration 0311 and `src/lib/server/workshopLink.ts` (`docs/features/integrations.md` on `main`); when an update brings them here they stay off, because this site never sets their account or variables.
+
+- The sender signs in as ONE account, named in `workshop_copy_config` by `SELECT public.workshop_copy_set_account('<email>')` (SQL editor; the account is made on the Users page first, any role but admin). Its role holds `movements.workshop.create` only. The functions answer nobody else.
+- `workshop_copy_apply_unit(payload)` brings one unit's copies to the sender's state: removes, corrects, then adds in order, and stops at the first refusal with a code. Nothing of the migrations is re-created or bypassed: the sequence trigger, the photo rules and the audit run on every row.
+- `workshop_copy_units`, `workshop_copy_movements`, `workshop_copy_photos` hold what is a copy of what. The copied row keeps the sender's uuid as its own id, because rows of the same moment are ordered by id.
+- Photos: `insert_log_photos_workshop_copy` lets the account upload only a name the function announced; `workshop_copy_confirm_photo` then links it. Files of photos removed later are left to the `storage-cleanup` function.
+- The recorder is the profile here with the officer's email. The movement shows the officer; «سجل النشاط» names the link account as the writer.
+- What it means here: an edit or delete of a copied movement made on this site is put back at the unit's next change over there; a unit inside the first company's workshop cannot enter a project here until its exit is recorded there; a workshop movement recorded here for the same unit can stop its copies (`sequence_conflict`).
+- Contract: `tests/fixtures/workshopLinkPayload.json`, the same file as on `main`. Tests: `tests/takweenWorkshopLink.test.cjs`.
+
 ## How it is updated
 
 1. On the owner's word only, merge `main` into `takween`. Never merge `takween` into `main`.
@@ -33,7 +47,7 @@ Owner 2026-12-29, «شيل اي ارتباط بالعزاني او F او B ما
 
 ## Open database points
 
-Nothing on this branch changes the database. These still assume the first company:
+The database differs only by the scripts of `supabase/takween/`, applied by hand. These still assume the first company:
 
 - `quick_create_workshop_equipment` (latest in 0156) creates the unit as `alazani`: a unit added from the workshop form is then missing from the home's figures and from every owner filter.
 - The column default of `equipment.ownership_status` is `alazani` (0006), used by any insert that names no owner.
