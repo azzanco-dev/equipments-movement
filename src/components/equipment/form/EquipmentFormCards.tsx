@@ -190,7 +190,7 @@ export function EquipmentFormCards({
                 {...control}
                 dir="ltr"
                 className={cn(tint('code'), LTR_VALUE_ALIGN)}
-                placeholder={t('equipmentCodePlaceholder')}
+                placeholder={t('equipmentCodePlaceholderTakween')}
                 value={form.code}
                 readOnly={codeLocked}
                 onChange={(event) => updateCode(event.target.value)}
@@ -560,13 +560,7 @@ export function EquipmentFormCards({
                   updateOwnership(value as OwnershipStatus)
                 }
                 options={[
-                  { value: 'alazani', label: t('ownershipAlazani') },
-                  { value: 'takween', label: t('ownershipTakween') },
-                  { value: 'third_party_f', label: t('ownershipThirdPartyF') },
-                  {
-                    value: 'third_party_partnership_b',
-                    label: t('ownershipThirdPartyPartnershipB'),
-                  },
+                  { value: 'takween', label: t('adminHomeOwnerTakween') },
                   {
                     value: 'external_supplier',
                     label: t('ownershipExternalSupplier'),

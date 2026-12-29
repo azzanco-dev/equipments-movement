@@ -100,7 +100,7 @@ export function AvailableCard({
   onSelectEquipment?: (id: string) => void
 }) {
   const { t, lang } = useI18n()
-  const [owners, setOwners] = useState<AdminHomeOwner[]>(['alazani'])
+  const [owners, setOwners] = useState<AdminHomeOwner[]>(['takween'])
   const load = useCallback(
     async (signal: AbortSignal) =>
       withForemen(

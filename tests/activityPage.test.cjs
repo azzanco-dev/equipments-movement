@@ -261,7 +261,8 @@ test('values render humanly: labels, booleans, dates, names', () => {
     ),
     '[ownershipExternalSupplier]',
   )
-  // The owner keys are the ones ownershipBadge gives the badges.
+  // The owner keys are the ones ownershipBadge gives the badges; the takween
+  // branch shows its own units by the short name there («تكوين»).
   const form = read('src', 'lib', 'equipmentForm.ts')
   for (const [value, key] of [
     ['alazani', 'ownershipAlazani'],
@@ -275,7 +276,7 @@ test('values render humanly: labels, booleans, dates, names', () => {
     )
     assert.match(
       form,
-      new RegExp(`status === '${value}'[\\s\\S]{0,80}key: '${key}'`),
+      new RegExp(`status === '${value}'[\\s\\S]{0,80}key: '${value === 'takween' ? 'adminHomeOwnerTakween' : key}'`),
     )
   }
   assert.equal(formatActivityValue('equipment', 'is_active', false, t), '[no]')

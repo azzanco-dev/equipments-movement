@@ -31,9 +31,10 @@ const ITEM: Record<
     icon: <BadgeCheck size={14} />,
     tone: 'info',
   },
+  // The takween branch keeps main's item id; it counts Takween's own units.
   available_alazani: {
-    label: 'adminAttentionAvailableAlazani',
-    hint: 'adminAttentionAvailableAlazaniHint',
+    label: 'adminAttentionAvailableTakween',
+    hint: 'adminAttentionAvailableTakweenHint',
     icon: <CheckCircle2 size={14} />,
     tone: 'info',
   },
@@ -89,7 +90,7 @@ export function AttentionSection({
 
   const values: Partial<Record<AttentionId, number>> = {
     ...(counts.data ?? {}),
-    available_alazani: matrix.data?.count('alazani', 'available') ?? 0,
+    available_alazani: matrix.data?.count('takween', 'available') ?? 0,
   }
   const items = visibleAttentionItems(values)
   const failed = counts.failed || matrix.failed
@@ -100,7 +101,7 @@ export function AttentionSection({
   const hrefOf = (id: AttentionId): string | null => {
     if (id === 'awaiting_approval')
       return canOpenPage('purchasing/orders') ? awaitingApprovalHref() : null
-    return canOpenEquipment ? availableEquipmentHref(['alazani']) : null
+    return canOpenEquipment ? availableEquipmentHref(['takween']) : null
   }
 
   const rowClass =

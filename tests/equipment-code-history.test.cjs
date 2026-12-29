@@ -62,11 +62,11 @@ test('a code change ignores case and surrounding spaces', () => {
 
 test('the owner notice appears only when the prefix suggests another owner', () => {
   assert.equal(
-    history.ownerSuggestedByNewCode('alazani', 'F84'),
-    'third_party_f',
+    history.ownerSuggestedByNewCode('takween', 'F84'),
+    'external_supplier',
   )
-  assert.equal(history.ownerSuggestedByNewCode('alazani', 'A200'), null)
-  assert.equal(history.ownerSuggestedByNewCode('alazani', 'TK9'), 'takween')
+  assert.equal(history.ownerSuggestedByNewCode('takween', 'TK200'), null)
+  assert.equal(history.ownerSuggestedByNewCode('external_supplier', 'TK9'), 'takween')
   assert.equal(
     history.ownerSuggestedByNewCode('takween', 'X1'),
     'external_supplier',

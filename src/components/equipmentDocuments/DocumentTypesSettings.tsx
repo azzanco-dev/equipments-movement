@@ -324,7 +324,7 @@ export function DocumentTypesSettings({
         actions={addButton}
       />
       <Notice tone="info" size="compact">
-        {t('docTypesSupplierNotice')}
+        {t('docTypesSupplierNoticeTakween')}
       </Notice>
       {error && (
         <Notice tone="danger" size="compact" onDismiss={() => setError(null)}>

@@ -389,17 +389,14 @@ test('the admin visits filters are an allowlist of movement_visits columns', () 
   const columns = EQUIPMENT_VISITS_SELECT.split(',')
   for (const key of ['company_id', 'project_id'])
     assert.ok(columns.includes(key), key)
-  // The owner filter offers the same five owners as the movement log.
+  // The owner filter offers the same two owners as the movement log.
   const owner = adminVisitsListConfig.filterFields.find(
     (field) => field.key === 'equipment_ownership_status',
   )
   assert.deepEqual(
     [...owner.options.map((option) => option.value)],
     [
-      'alazani',
       'takween',
-      'third_party_f',
-      'third_party_partnership_b',
       'external_supplier',
     ],
   )
@@ -656,7 +653,7 @@ test('the export carries owner and supplier right after the equipment columns', 
 test('the owner cell uses the short owner labels and never goes blank', () => {
   const labels = {
     exportOwnerAlazani: 'Al-Azani',
-    ownershipTakween: 'Takween',
+    adminHomeOwnerTakween: 'Takween',
     exportOwnerThirdPartyF: 'F',
     exportOwnerThirdPartyB: 'B',
     adminHomeOwnerExternal: 'Other',
@@ -689,7 +686,7 @@ test('the supplier cell comes from the looked-up map and is empty without a less
   )
   assert.equal(
     owner.value(visit({ equipment_ownership_status: 'takween' })),
-    '[ownershipTakween]',
+    '[adminHomeOwnerTakween]',
   )
 })
 

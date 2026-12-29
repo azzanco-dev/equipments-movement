@@ -87,13 +87,7 @@ export function EquipmentStep({
             placeholder={t('allOwners')}
             options={[
               { value: ALL_OWNERS, label: t('allOwners') },
-              { value: 'alazani', label: t('ownershipAlazani') },
-              { value: 'takween', label: t('ownershipTakween') },
-              { value: 'third_party_f', label: t('ownershipThirdPartyF') },
-              {
-                value: 'third_party_partnership_b',
-                label: t('ownershipThirdPartyPartnershipB'),
-              },
+              { value: 'takween', label: t('adminHomeOwnerTakween') },
               {
                 value: 'external_supplier',
                 label: t('ownershipExternalSupplier'),

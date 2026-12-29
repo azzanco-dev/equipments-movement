@@ -105,30 +105,15 @@ const LEGACY_FIELD_HEADERS: Readonly<Record<string, string>> = {
 const EXTRA_NUMBER_MAX = 60
 
 const OWN_STATUS_MAP: Record<string, OwnershipStatus> = {
-  alazani: 'alazani',
-  al_azani: 'alazani',
-  al_azzani: 'alazani',
-  alazni: 'alazani',
-  عزاني: 'alazani',
-  العزاني: 'alazani',
-  عبدالله_العزاني: 'alazani',
-  شركة_عبدالله_العزاني_للمقاولات: 'alazani',
-  'abdullah_al_azani_contracting_co.': 'alazani',
   takween: 'takween',
   تكوين: 'takween',
   شركة_تكوين_المعدات_للمقاولات: 'takween',
   'takween_equipment_contracting_co.': 'takween',
-  third_party_f: 'third_party_f',
-  مملوكة_للغير_f: 'third_party_f',
-  غير_f: 'third_party_f',
-  third_party_partnership_b: 'third_party_partnership_b',
-  مملوكة_للغير_b: 'third_party_partnership_b',
-  مملوكة_للغير_شراكة_b: 'third_party_partnership_b',
-  شراكة_b: 'third_party_partnership_b',
   external_supplier: 'external_supplier',
   مورد_خارجي: 'external_supplier',
   مورّد_خارجي: 'external_supplier',
   مالك_آخر: 'external_supplier',
+  مالك_اخر: 'external_supplier',
   مورد: 'external_supplier',
 }
 
@@ -243,7 +228,7 @@ export function parseEquipmentExcel(
 
     const ownRaw = normalizeKey(get('ownership_status'))
     const ownStatus =
-      OWN_STATUS_MAP[ownRaw] ?? (ownRaw === '' ? 'alazani' : undefined)
+      OWN_STATUS_MAP[ownRaw] ?? (ownRaw === '' ? 'takween' : undefined)
     if (!ownStatus)
       errors.push(columnError(t, 'ownershipStatus', 'importColumnInvalid'))
 
@@ -277,7 +262,7 @@ export function parseEquipmentExcel(
       code,
       type,
       plate_number: plateNumber,
-      ownership_status: ownStatus ?? 'alazani',
+      ownership_status: ownStatus ?? 'takween',
       brand: get('brand') || null,
       model: get('model') || null,
       manufacture_year: year,
@@ -304,10 +289,10 @@ export function parseEquipmentExcel(
 export function downloadEquipmentTemplate(t: (key: TranslationKey) => string) {
   const sample = [
     {
-      [t('equipmentCode')]: 'A001',
+      [t('equipmentCode')]: 'TK001',
       [t('equipmentType')]: 'Crane 50 Ton',
       [t('plateNumber')]: '1234-ABC',
-      [t('ownershipStatus')]: t('ownershipAlazani'),
+      [t('ownershipStatus')]: t('adminHomeOwnerTakween'),
       [t('brand')]: 'XCMG',
       [t('model')]: 'QY50K',
       [t('manufactureYear')]: 2022,

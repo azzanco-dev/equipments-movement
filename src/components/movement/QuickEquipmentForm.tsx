@@ -134,7 +134,7 @@ export const QuickEquipmentForm = forwardRef<
             <Input
               {...control}
               dir="ltr"
-              placeholder={t('equipmentCodePlaceholder')}
+              placeholder={t('equipmentCodePlaceholderTakween')}
               value={value.code}
               onChange={(event) =>
                 onChange({ ...value, code: event.target.value })

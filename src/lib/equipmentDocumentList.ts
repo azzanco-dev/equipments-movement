@@ -185,12 +185,7 @@ export const DOCUMENT_DAYS_FILTER = 'days_left'
 export const DOCUMENT_EXPIRES_FILTER = 'expires_on'
 
 /** «مالك اخر» has no documents, so it is not offered. */
-export const DOCUMENT_OWNERS: readonly OwnershipStatus[] = [
-  'alazani',
-  'takween',
-  'third_party_f',
-  'third_party_partnership_b',
-]
+export const DOCUMENT_OWNERS: readonly OwnershipStatus[] = ['takween']
 
 /** «مستندات اخرى» among the types (a NULL type). */
 export const OTHER_DOCUMENTS = EMPTY_FILTER_VALUE

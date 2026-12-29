@@ -152,7 +152,7 @@ test('the numbers: units on the cards, their rows for the paging', () => {
 test('the filters go to the URL and back; other shapes read empty', () => {
   for (const values of [
     ALL,
-    { typeIds: [A, lib.OTHER_DOCUMENTS], owners: ['alazani', 'third_party_f'], period: { kind: 'days', days: 7 } },
+    { typeIds: [A, lib.OTHER_DOCUMENTS], owners: ['takween'], period: { kind: 'days', days: 7 } },
     { typeIds: [], owners: [], period: { kind: 'custom', from: '2026-12-01', to: '2026-12-31' } },
     { typeIds: [], owners: [], period: { kind: 'custom', from: '2026-12-01', to: '' } },
     { typeIds: [], owners: [], period: { kind: 'custom', from: '', to: '2026-12-31' } },
@@ -160,17 +160,17 @@ test('the filters go to the URL and back; other shapes read empty', () => {
     assert.deepEqual(plain(lib.readDocumentFilters(lib.writeDocumentFilters(values))), values)
   assert.deepEqual(
     plain(lib.readDocumentFilters([
-      { id: '1', field: 'ownership_status', operator: 'in', value: 'external_supplier,alazani' },
+      { id: '1', field: 'ownership_status', operator: 'in', value: 'external_supplier,alazani,takween' },
       { id: '2', field: 'document_type_id', operator: 'in', value: 'x),or(' },
       { id: '3', field: 'days_left', operator: 'lte', value: '-4' },
       { id: '4', field: 'expires_on', operator: 'gte', value: 'soon' },
     ])),
-    { typeIds: [], owners: ['alazani'], period: { kind: 'all' } },
+    { typeIds: [], owners: ['takween'], period: { kind: 'all' } },
   )
 })
 
 test('the X: off on a fresh visit, the role default included', () => {
-  const officer = ['alazani', 'third_party_f', 'third_party_partnership_b']
+  const officer = ['takween']
   assert.equal(lib.documentFiltersActive(ALL), false)
   assert.equal(lib.documentFiltersActive({ ...ALL, owners: officer }, officer), false)
   assert.equal(lib.documentFiltersActive(ALL, officer), true)
@@ -179,13 +179,13 @@ test('the X: off on a fresh visit, the role default included', () => {
 })
 
 test('one query: «خلال 7 ايام» starts today, the search has the same parts on both sides', () => {
-  const values = { typeIds: [A, lib.OTHER_DOCUMENTS], owners: ['alazani'], period: { kind: 'days', days: 14 } }
+  const values = { typeIds: [A, lib.OTHER_DOCUMENTS], owners: ['takween'], period: { kind: 'days', days: 14 } }
   const query = lib.documentListQuery(' تأمين%, ', [B], values, TODAY)
   assert.deepEqual(plain(lib.documentCountArgs(query)), {
     p_search: 'تأمين',
     p_search_text: 'تامين',
     p_equipment_ids: [B],
-    p_owners: ['alazani'],
+    p_owners: ['takween'],
     p_type_ids: [A, null],
     p_expires_from: '2026-12-23',
     p_expires_to: '2027-01-06',

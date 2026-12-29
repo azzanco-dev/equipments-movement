@@ -12,10 +12,7 @@ import type { OwnershipStatus } from '@/lib/types'
 export const OWNER_FILTER_KEY = 'ownership_status'
 export const EXTERNAL_OWNER: OwnershipStatus = 'external_supplier'
 export const LIST_OWNERS: readonly OwnershipStatus[] = [
-  'alazani',
   'takween',
-  'third_party_f',
-  'third_party_partnership_b',
   'external_supplier',
 ]
 
@@ -49,14 +46,11 @@ export const DEFAULT_STATUS_FILTER: ListFilter = {
  * restriction: the drivers list's way (`listFilterState.ts`) — it applies
  * only without a `filters` URL parameter, shows in the owner select, and once
  * changed the URL keeps the user's own list. Any other role, an unknown one,
- * a missing one or a failed role load gets no owner default.
+ * a missing one or a failed role load gets no owner default. The takween
+ * branch: Takween's own units in the place of the three.
  */
 export const EQUIPMENT_OFFICER_ROLE = 'equipment_officer'
-export const EQUIPMENT_OFFICER_OWNERS: readonly OwnershipStatus[] = [
-  'alazani',
-  'third_party_f',
-  'third_party_partnership_b',
-]
+export const EQUIPMENT_OFFICER_OWNERS: readonly OwnershipStatus[] = ['takween']
 export const DEFAULT_OFFICER_OWNER_FILTER: ListFilter = {
   id: 'default-owner-equipment-officer',
   field: OWNER_FILTER_KEY,

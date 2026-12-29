@@ -30,6 +30,7 @@ export const translations = {
     mobileNumberPlaceholder: 'مثال: 05XXXXXXXX',
     jobTitlePlaceholder: 'مثال: سائق معدات ثقيلة',
     equipmentCodePlaceholder: 'مثال: A145',
+    equipmentCodePlaceholderTakween: 'مثال: TK145',
     equipmentTypePlaceholder: 'مثال: BOOM TRUCK 10 TON',
     plateNumberPlaceholder: 'مثال: أ ب ج | 1234',
     manufactureYearPlaceholder: 'مثال: 2022',
@@ -1422,6 +1423,8 @@ export const translations = {
     adminAttentionAwaitingApprovalHint: 'مسودات مسعرة وجاهزة للاعتماد',
     adminAttentionAvailableAlazani: 'معدات متاحة (العزاني)',
     adminAttentionAvailableAlazaniHint: 'معدات العزاني المتاحة الان خارج المشاريع والورشة',
+    adminAttentionAvailableTakween: 'معدات متاحة (تكوين)',
+    adminAttentionAvailableTakweenHint: 'معدات تكوين المتاحة الان خارج المشاريع والورشة',
     // wave-9-greeting — end
     // wave-9-notices — start
     userMobileHint:
@@ -5419,6 +5422,8 @@ export const translations = {
     docTypesAdd: 'اضافة نوع مستند',
     docTypesSupplierNotice:
       'معدات «مالك اخر» ما يطلب لها مستندات. باقي الملاك (العزاني، تكوين، F، B) تطلب لهم حسب هذي القائمة.',
+    docTypesSupplierNoticeTakween:
+      'معدات «مالك اخر» ما يطلب لها مستندات. معدات تكوين تطلب لها حسب هذي القائمة.',
     docTypesColDocument: 'المستند',
     docTypesColRequiredFor: 'مطلوب لـ',
     docTypesColExpiry: 'تاريخ الانتهاء',
@@ -5856,6 +5861,7 @@ export const translations = {
     mobileNumberPlaceholder: 'Example: 05XXXXXXXX',
     jobTitlePlaceholder: 'Example: Heavy Equipment Driver',
     equipmentCodePlaceholder: 'Example: A145',
+    equipmentCodePlaceholderTakween: 'Example: TK145',
     equipmentTypePlaceholder: 'Example: BOOM TRUCK 10 TON',
     plateNumberPlaceholder: 'Example: A B J | 1234',
     manufactureYearPlaceholder: 'Example: 2022',
@@ -7270,6 +7276,8 @@ export const translations = {
     adminAttentionAwaitingApprovalHint: 'Priced drafts ready to approve',
     adminAttentionAvailableAlazani: 'Available units (Al-Azani)',
     adminAttentionAvailableAlazaniHint: 'Al-Azani units available now, outside projects and the workshop',
+    adminAttentionAvailableTakween: 'Available units (Takween)',
+    adminAttentionAvailableTakweenHint: 'Takween units available now, outside projects and the workshop',
     // wave-9-greeting — end
     // wave-9-notices — start
     userMobileHint:
@@ -11326,6 +11334,8 @@ export const translations = {
     docTypesAdd: 'Add document type',
     docTypesSupplierNotice:
       'Units of «Other owner» need no documents. The other owners (Al-Azani, Takween, F, B) need them as listed here.',
+    docTypesSupplierNoticeTakween:
+      'Units of «Other owner» need no documents. Takween units need them as listed here.',
     docTypesColDocument: 'Document',
     docTypesColRequiredFor: 'Required for',
     docTypesColExpiry: 'Expiry date',

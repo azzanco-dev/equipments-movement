@@ -173,7 +173,7 @@ test('0189: no cards awaiting their end — two items, no sales read', () => {
 })
 
 // Owner 2026-11-10: «معدات متاحة (العزاني)» from the page's snapshot.
-test('the available Al-Azani item reads the snapshot and opens the list', () => {
+test('the available Takween item reads the snapshot and opens the list', () => {
   const section = read(
     'src',
     'components',
@@ -182,13 +182,13 @@ test('the available Al-Azani item reads the snapshot and opens the list', () => 
   )
   assert.match(
     section,
-    /available_alazani: matrix\.data\?\.count\('alazani', 'available'\) \?\? 0/,
+    /available_alazani: matrix\.data\?\.count\('takween', 'available'\) \?\? 0/,
   )
   assert.match(
     section,
-    /canOpenEquipment \? availableEquipmentHref\(\['alazani'\]\) : null/,
+    /canOpenEquipment \? availableEquipmentHref\(\['takween'\]\) : null/,
   )
-  assert.match(section, /label: 'adminAttentionAvailableAlazani'/)
+  assert.match(section, /label: 'adminAttentionAvailableTakween'/)
   // Only the two database counts; no workshop, PO-less or unpriced reads.
   assert.doesNotMatch(
     section,

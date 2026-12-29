@@ -113,7 +113,7 @@ export function downloadEquipmentUpdateWorkbook(
       item.ownership_status === 'alazani'
         ? t('ownershipAlazani')
         : item.ownership_status === 'takween'
-          ? t('ownershipTakween')
+          ? t('adminHomeOwnerTakween')
           : item.ownership_status === 'third_party_f'
             ? t('ownershipThirdPartyF')
             : item.ownership_status === 'third_party_partnership_b'

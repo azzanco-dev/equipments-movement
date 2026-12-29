@@ -66,7 +66,7 @@ export function WorkshopPurposeCard({
 }) {
   const { t, lang, dir } = useI18n()
   const ownerLabel = useOwnerLabel()
-  const [owners, setOwners] = useState<AdminHomeOwner[]>(['alazani'])
+  const [owners, setOwners] = useState<AdminHomeOwner[]>(['takween'])
   const [exporting, setExporting] = useState(false)
   const [exportNote, setExportNote] = useState<'failed' | 'capped' | null>(null)
   // The ring and the export count read the page's ONE snapshot narrowed to

@@ -69,14 +69,14 @@ test('the greeting and the day follow Saudi time', () => {
   )
 })
 
-test('ownerTotals covers all five owners and adds up', () => {
+test('ownerTotals covers the two owners and adds up', () => {
   const stats = loadLib('adminHomeStats')
   const matrix = stats.parseOwnerStateMatrix({
     total: 10,
     cells: [
-      { owner: 'alazani', state: 'inside_site', count: 4 },
-      { owner: 'alazani', state: 'available', count: 2 },
-      { owner: 'takween', state: 'inside_site', count: 1 },
+      { owner: 'takween', state: 'inside_site', count: 4 },
+      { owner: 'takween', state: 'available', count: 2 },
+      { owner: 'external_supplier', state: 'inside_site', count: 1 },
       { owner: 'external_supplier', state: 'workshop_parking', count: 3 },
     ],
   })
@@ -85,11 +85,8 @@ test('ownerTotals covers all five owners and adds up', () => {
   assert.deepEqual(
     [...fleet.owners.map((row) => `${row.owner}:${row.count}`)],
     [
-      'alazani:6',
-      'takween:1',
-      'third_party_f:0',
-      'third_party_partnership_b:0',
-      'external_supplier:3',
+      'takween:6',
+      'external_supplier:4',
     ],
   )
   const sites = stats.ownerTotals(matrix, ['inside_site'])
@@ -223,8 +220,8 @@ test('the workshop block keeps the remaining-states filter and export', () => {
     'admin-home',
     'WorkshopPurposeCard.tsx',
   )
-  // Its own owner filter over all five, Al-Azani by default.
-  assert.match(card, /useState<AdminHomeOwner\[\]>\(\['alazani'\]\)/)
+  // Its own owner filter over both owners, Takween by default.
+  assert.match(card, /useState<AdminHomeOwner\[\]>\(\['takween'\]\)/)
   assert.match(card, /<OwnerFilter\s/)
   // 2026-12-23: from the page's ONE snapshot, narrowed to those owners.
   assert.match(card, /ownerStateMatrixFor\(pageMatrix\.data, owners\)/)

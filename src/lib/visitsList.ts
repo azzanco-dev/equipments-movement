@@ -450,24 +450,9 @@ export const adminVisitsListConfig: DataListConfig = {
       multiple: true,
       options: [
         {
-          value: 'alazani',
-          label: 'العزاني',
-          labelI18n: 'adminHomeOwnerAlazani',
-        },
-        {
           value: 'takween',
           label: 'تكوين',
           labelI18n: 'adminHomeOwnerTakween',
-        },
-        {
-          value: 'third_party_f',
-          label: 'طرف ثالث F',
-          labelI18n: 'adminHomeOwnerThirdPartyF',
-        },
-        {
-          value: 'third_party_partnership_b',
-          label: 'طرف ثالث B',
-          labelI18n: 'adminHomeOwnerThirdPartyB',
         },
         {
           value: 'external_supplier',

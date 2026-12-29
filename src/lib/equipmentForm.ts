@@ -64,7 +64,7 @@ export const EMPTY_EQUIPMENT_FORM: EquipmentFormValues = {
   plate_number: '',
   numbering_status: 'numbered',
   status: 'active',
-  ownership_status: 'alazani',
+  ownership_status: 'takween',
   project_id: '',
   lessor_id: '',
   brand: '',
@@ -127,7 +127,7 @@ export function equipmentFormValues(equipment: Equipment): EquipmentFormValues {
 }
 
 /**
- * The code prefix only *suggests* the owner (A, TK, F, B, otherwise external
+ * The code prefix only *suggests* the owner (TK is Takween, otherwise external
  * supplier); the database fields stay the source of truth. Any owner other
  * than "Other Owner" clears `lessor_id`.
  */
@@ -524,7 +524,7 @@ export interface BadgeDescriptor {
  */
 export function ownershipBadge(status: OwnershipStatus): BadgeDescriptor {
   if (status === 'alazani') return { tone: 'neutral', key: 'ownershipAlazani' }
-  if (status === 'takween') return { tone: 'neutral', key: 'ownershipTakween' }
+  if (status === 'takween') return { tone: 'neutral', key: 'adminHomeOwnerTakween' }
   if (status === 'third_party_f')
     return { tone: 'neutral', key: 'ownershipThirdPartyF' }
   if (status === 'third_party_partnership_b')

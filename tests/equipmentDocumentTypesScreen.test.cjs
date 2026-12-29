@@ -41,7 +41,7 @@ test('the page reads the types and the categories, and a failure is an error wit
   assert.match(page, /fetchDocumentTypes\(signal\)/)
   assert.match(page, /fetchEquipmentCategories\(signal\)/)
   assert.match(page, /<ErrorState[\s\S]*?onRetry=\{\(\) => void load\(\)\}/)
-  assert.match(page, /t\('docTypesSupplierNotice'\)/)
+  assert.match(page, /t\('docTypesSupplierNoticeTakween'\)/)
   assert.match(page, /can\(EQUIPMENT_DOCUMENTS_MANAGE\)/)
 })
 
@@ -88,7 +88,8 @@ test('the translation blocks hold the same keys, the Arabic without hamza', () =
   const en = block('en')
   assert.deepEqual(keysOf(ar), keysOf(en))
   assert.doesNotMatch(ar, /[أإآ]/)
-  for (const key of keysOf(ar))
+  // Main's notice stays in the file for clean merges, unused on this branch.
+  for (const key of keysOf(ar).filter((k) => k !== 'docTypesSupplierNotice'))
     assert.ok(
       [page, dialog, validation].some((file) => file.includes(`'${key}'`)),
       `${key} is used`,

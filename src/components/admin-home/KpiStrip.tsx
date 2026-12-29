@@ -50,8 +50,8 @@ export interface KpiLinks {
 }
 
 /** The one owner the strip counts (owner 2026-11-10, «خلي الارقام الي فوق
- *  تخص العزاني فقط»). */
-const STRIP_OWNER: AdminHomeOwner = 'alazani'
+ *  تخص العزاني فقط»): Takween's own fleet on the takween branch. */
+const STRIP_OWNER: AdminHomeOwner = 'takween'
 const STRIP_OWNERS: AdminHomeOwner[] = [STRIP_OWNER]
 
 interface Kpi {
@@ -190,7 +190,7 @@ export function KpiStrip({
         value: fleet,
         accent: 'chart-1',
         icon: <Truck size={ICON} />,
-        chip: t('homeV2AlazaniOnly'),
+        chip: t('adminHomeOwnerTakween'),
         visual: (
           <PlacesBar
             total={fleet}

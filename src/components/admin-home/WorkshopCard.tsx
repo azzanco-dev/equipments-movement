@@ -88,7 +88,7 @@ export function WorkshopCard({
 }) {
   const { t, lang } = useI18n()
   const [tab, setTab] = useState<WorkshopTab>('maintenance')
-  const [owners, setOwners] = useState<AdminHomeOwner[]>(['alazani'])
+  const [owners, setOwners] = useState<AdminHomeOwner[]>(['takween'])
   // One read per tab and owner choice, kept so switching back never refetches.
   const [pages, setPages] = useState<Partial<Record<WorkshopTab, Page>>>({})
   const [failed, setFailed] = useState<Partial<Record<WorkshopTab, boolean>>>(

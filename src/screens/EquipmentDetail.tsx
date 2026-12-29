@@ -270,7 +270,7 @@ function EquipmentDetailInner({
     s === 'alazani'
       ? t('ownershipAlazani')
       : s === 'takween'
-        ? t('ownershipTakween')
+        ? t('adminHomeOwnerTakween')
         : s === 'third_party_f'
           ? t('ownershipThirdPartyF')
           : s === 'third_party_partnership_b'

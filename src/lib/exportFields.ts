@@ -25,7 +25,7 @@ type Translate = (key: TranslationKey) => string
 /** The owner names of the export files, as the owner asked for them (2026-10-04). */
 const OWNER_LABEL_KEYS: Record<string, TranslationKey> = {
   alazani: 'exportOwnerAlazani',
-  takween: 'ownershipTakween',
+  takween: 'adminHomeOwnerTakween',
   third_party_f: 'exportOwnerThirdPartyF',
   third_party_partnership_b: 'exportOwnerThirdPartyB',
   external_supplier: 'adminHomeOwnerExternal',

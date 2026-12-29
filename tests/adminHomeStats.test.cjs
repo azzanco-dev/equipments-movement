@@ -46,26 +46,23 @@ const plain = (value) => JSON.parse(JSON.stringify(value ?? null))
 
 // --- owner filter (multi-select, migration 0095) ---------------------------
 
-test('normalizeOwnerFilters (reports) accepts all five known ownership_status values', () => {
-  assert.deepEqual(plain(admin.normalizeOwnerFilters('alazani')), ['alazani'])
-  assert.deepEqual(plain(admin.normalizeOwnerFilters('alazani,takween')), [
-    'alazani',
-    'takween',
-  ])
+test('normalizeOwnerFilters (reports) accepts the two owners only', () => {
+  assert.deepEqual(plain(admin.normalizeOwnerFilters('takween')), ['takween'])
+  assert.deepEqual(
+    plain(admin.normalizeOwnerFilters('takween,external_supplier')),
+    ['takween', 'external_supplier'],
+  )
   // Anything else is dropped rather than sent to a database function that
   // would reject it, so a hand-edited URL can never break the page.
-  assert.deepEqual(plain(admin.normalizeOwnerFilters('alazani,owned')), [
-    'alazani',
+  assert.deepEqual(plain(admin.normalizeOwnerFilters('takween,alazani')), [
+    'takween',
   ])
   assert.deepEqual(plain(admin.normalizeOwnerFilters('owned')), [])
   assert.deepEqual(plain(admin.normalizeOwnerFilters('')), [])
   assert.deepEqual(plain(admin.normalizeOwnerFilters(null)), [])
   assert.deepEqual(plain(admin.normalizeOwnerFilters(undefined)), [])
   assert.deepEqual(plain(admin.ALL_OWNERS), [
-    'alazani',
     'takween',
-    'third_party_f',
-    'third_party_partnership_b',
     'external_supplier',
   ])
 })
@@ -74,12 +71,12 @@ test('report owner filters are deduplicated and canonically ordered', () => {
   // The same selection must always produce the same URL and the same request
   // signature, whatever order the user ticked the boxes in.
   assert.deepEqual(
-    plain(admin.normalizeOwnerFilters('takween,alazani,takween')),
-    ['alazani', 'takween'],
+    plain(admin.normalizeOwnerFilters('external_supplier,takween,external_supplier')),
+    ['takween', 'external_supplier'],
   )
   assert.deepEqual(
-    plain(admin.normalizeOwnerFilters([' takween ', 'alazani'])),
-    ['alazani', 'takween'],
+    plain(admin.normalizeOwnerFilters([' external_supplier ', 'takween'])),
+    ['takween', 'external_supplier'],
   )
 })
 
@@ -87,7 +84,7 @@ test('the report argument is NULL for "every owner", never an empty array', () =
   assert.equal(admin.ownerFilterArgument([]), null)
   assert.equal(admin.ownerFilterArgument(null), null)
   assert.equal(admin.ownerFilterArgument(undefined), null)
-  assert.deepEqual(plain(admin.ownerFilterArgument(['alazani'])), ['alazani'])
+  assert.deepEqual(plain(admin.ownerFilterArgument(['takween'])), ['takween'])
   assert.deepEqual(plain(admin.ownerFilterArgument(['takween', 'bogus'])), [
     'takween',
   ])
@@ -96,24 +93,23 @@ test('the report argument is NULL for "every owner", never an empty array', () =
 
 // --- admin home owners (EM-199, 2026-09-29) --------------------------------
 
-const HOME_THREE = ['alazani', 'third_party_f', 'third_party_partnership_b']
+// The takween branch: Takween's own fleet in the place of main's three.
+const HOME_OWNERS = ['takween']
 
-test('the admin home offers exactly Al-Azani, F and B', () => {
-  assert.deepEqual(plain(admin.ADMIN_HOME_OWNERS), HOME_THREE)
-  assert.ok(!admin.ADMIN_HOME_OWNERS.includes('takween'))
+test('the admin home offers exactly Takween', () => {
+  assert.deepEqual(plain(admin.ADMIN_HOME_OWNERS), HOME_OWNERS)
   assert.ok(!admin.ADMIN_HOME_OWNERS.includes('external_supplier'))
 })
 
-test('every admin home section starts on Al-Azani only (2026-09-30)', () => {
-  assert.deepEqual(plain(admin.DEFAULT_HOME_OWNERS), ['alazani'])
-  // The default is one of the offered options, and it is not the same as an
-  // empty selection, which still means the three.
+test('every admin home section starts on Takween', () => {
+  assert.deepEqual(plain(admin.DEFAULT_HOME_OWNERS), ['takween'])
+  // The default is one of the offered options.
   assert.ok(
     admin.DEFAULT_HOME_OWNERS.every((owner) =>
       admin.ADMIN_HOME_OWNERS.includes(owner),
     ),
   )
-  assert.deepEqual(plain(admin.homeOwnerArgument([])), HOME_THREE)
+  assert.deepEqual(plain(admin.homeOwnerArgument([])), HOME_OWNERS)
 })
 
 test('the fleet state cards share one drill-down vocabulary', () => {
@@ -133,10 +129,10 @@ test('the fleet state cards share one drill-down vocabulary', () => {
   )
 })
 
-test('normalizeHomeOwnerFilters drops Takween, external suppliers and unknowns', () => {
+test('normalizeHomeOwnerFilters drops external suppliers and unknowns', () => {
   assert.deepEqual(
     plain(admin.normalizeHomeOwnerFilters('third_party_f,takween,alazani')),
-    ['alazani', 'third_party_f'],
+    ['takween'],
   )
   assert.deepEqual(
     plain(admin.normalizeHomeOwnerFilters(['external_supplier', 'bogus'])),
@@ -146,38 +142,35 @@ test('normalizeHomeOwnerFilters drops Takween, external suppliers and unknowns',
   // Already canonical, so normalizing the default changes nothing.
   assert.deepEqual(
     plain(admin.normalizeHomeOwnerFilters(admin.DEFAULT_HOME_OWNERS)),
-    ['alazani'],
+    ['takween'],
   )
   assert.deepEqual(
     plain(admin.normalizeHomeOwnerFilters(admin.ADMIN_HOME_OWNERS)),
-    HOME_THREE,
+    HOME_OWNERS,
   )
 })
 
-test('the home p_owners argument is never NULL and never leaves the three', () => {
-  // An empty selection is the three owners, not "all five".
-  assert.deepEqual(plain(admin.homeOwnerArgument([])), HOME_THREE)
-  assert.deepEqual(plain(admin.homeOwnerArgument(null)), HOME_THREE)
-  assert.deepEqual(plain(admin.homeOwnerArgument(undefined)), HOME_THREE)
+test('the home p_owners argument is never NULL and never leaves Takween', () => {
+  // An empty selection is Takween, not "every owner".
+  assert.deepEqual(plain(admin.homeOwnerArgument([])), HOME_OWNERS)
+  assert.deepEqual(plain(admin.homeOwnerArgument(null)), HOME_OWNERS)
+  assert.deepEqual(plain(admin.homeOwnerArgument(undefined)), HOME_OWNERS)
   assert.deepEqual(plain(admin.homeOwnerArgument(admin.DEFAULT_HOME_OWNERS)), [
-    'alazani',
+    'takween',
   ])
-  assert.deepEqual(plain(admin.homeOwnerArgument(['third_party_f'])), [
-    'third_party_f',
-  ])
-  // Takween / external / unknown values never reach the database; a selection
-  // of nothing else degrades to the three.
+  // Other owners and unknown values never reach the database; a selection of
+  // nothing else degrades to Takween.
   assert.deepEqual(plain(admin.homeOwnerArgument(['takween', 'alazani'])), [
-    'alazani',
+    'takween',
   ])
-  assert.deepEqual(plain(admin.homeOwnerArgument(['takween'])), HOME_THREE)
+  assert.deepEqual(plain(admin.homeOwnerArgument(['third_party_f'])), HOME_OWNERS)
   assert.deepEqual(
     plain(admin.homeOwnerArgument(['external_supplier', 'bogus'])),
-    HOME_THREE,
+    HOME_OWNERS,
   )
 })
 
-test('the owner x state matrix only ever lists the three home owners', () => {
+test('the owner x state matrix only ever lists the home owner', () => {
   const matrix = admin.parseOwnerStateMatrix({
     total: 9,
     cells: [
@@ -187,12 +180,12 @@ test('the owner x state matrix only ever lists the three home owners', () => {
       { owner: 'alazani', state: 'inside', count: 3 },
     ],
   })
-  assert.deepEqual(plain(matrix.owners), ['alazani', 'third_party_f'])
+  assert.deepEqual(plain(matrix.owners), ['takween'])
 })
 
-test('only Al-Azani counts as owned', () => {
-  assert.equal(admin.isOwnedOwner('alazani'), true)
-  assert.equal(admin.isOwnedOwner('takween'), false)
+test('only Takween counts as owned', () => {
+  assert.equal(admin.isOwnedOwner('takween'), true)
+  assert.equal(admin.isOwnedOwner('alazani'), false)
   assert.equal(admin.isOwnedOwner('external_supplier'), false)
 })
 
@@ -672,8 +665,6 @@ test('parseOwnerStateMatrix answers both directions from one snapshot', () => {
       { owner: 'alazani', state: 'inside_site', count: 4 },
       { owner: 'alazani', state: 'available', count: 2 },
       { owner: 'third_party_f', state: 'inside_site', count: 3 },
-      // Never returned by the home functions any more; if one slipped through
-      // it is not listed.
       { owner: 'takween', state: 'inside_site', count: 5 },
       { owner: '', state: 'inside_site', count: 99 },
     ],
@@ -682,7 +673,7 @@ test('parseOwnerStateMatrix answers both directions from one snapshot', () => {
   assert.equal(matrix.count('alazani', 'inside_site'), 4)
   assert.equal(matrix.count('third_party_f', 'available'), 0)
   assert.equal(matrix.count('nobody', 'inside_site'), 0)
-  assert.deepEqual(plain(matrix.owners), ['alazani', 'third_party_f'])
+  assert.deepEqual(plain(matrix.owners), ['takween'])
 })
 
 // --- chart series ----------------------------------------------------------

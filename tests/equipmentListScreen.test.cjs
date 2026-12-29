@@ -41,7 +41,7 @@ const state = loadState()
 
 test('the controls map onto the unified list filters and back', () => {
   const values = {
-    owners: ['alazani', 'external_supplier'],
+    owners: ['takween', 'external_supplier'],
     suppliers: ['l1', 'l2'],
     status: 'all',
     state: 'maintenance',
@@ -51,7 +51,7 @@ test('the controls map onto the unified list filters and back', () => {
   assert.deepEqual(
     filters.map((f) => [f.field, f.operator, f.value]),
     [
-      ['ownership_status', 'in', 'alazani,external_supplier'],
+      ['ownership_status', 'in', 'takween,external_supplier'],
       ['equipment_state', 'in', 'maintenance,unclassified'],
       ['lessor_id', 'in', 'l1,l2'],
       ['equipment_is_new', 'eq', 'true'],
@@ -62,7 +62,7 @@ test('the controls map onto the unified list filters and back', () => {
   // The supplier is dropped once «مالك اخر» is not picked.
   assert.ok(
     !state
-      .writeEquipmentListFilters({ ...values, owners: ['alazani'] })
+      .writeEquipmentListFilters({ ...values, owners: ['takween'] })
       .some((f) => f.field === 'lessor_id'),
   )
 })
@@ -282,15 +282,14 @@ test('the copy lives in its own block, Arabic without hamza forms', () => {
   assert.ok(keys(ar).length > 20)
 })
 
-test('«مسؤول المعدات» opens on العزاني, F and B; other roles as before (owner 2026-12-21)', () => {
-  // «اضف فلتر افتراضي لصفحة المعدات لدور مسؤول المعدات ويكون على العزاني F B فقط»
+test('«مسؤول المعدات» opens on تكوين (the takween branch); other roles as before', () => {
   const officer = plain(state.equipmentListDefaultFilters('equipment_officer'))
   assert.deepEqual(officer, [
     {
       id: 'default-owner-equipment-officer',
       field: 'ownership_status',
       operator: 'in',
-      value: 'alazani,third_party_f,third_party_partnership_b',
+      value: 'takween',
     },
     plain(state.DEFAULT_STATUS_FILTER),
   ])
@@ -298,17 +297,16 @@ test('«مسؤول المعدات» opens on العزاني, F and B; other role
   for (const role of ['admin', 'monitor', 'takween_company', 'EQUIPMENT_OFFICER', '', null, undefined])
     assert.deepEqual(plain(state.equipmentListDefaultFilters(role)), [plain(state.DEFAULT_STATUS_FILTER)], String(role))
 
-  // the default reads as three ticked owners; at it the clear button hides,
+  // the default reads as one ticked owner; at it the clear button hides,
   // a changed owner set (or none) shows it
   const fresh = state.readEquipmentListFilters(officer)
-  assert.deepEqual(plain(fresh.owners), ['alazani', 'third_party_f', 'third_party_partnership_b'])
+  assert.deepEqual(plain(fresh.owners), ['takween'])
   assert.equal(fresh.status, 'active')
   const owners = state.EQUIPMENT_OFFICER_OWNERS
   assert.equal(state.equipmentListFiltersActive(fresh, owners), false)
-  assert.equal(state.equipmentListFiltersActive({ ...fresh, owners: ['third_party_f', 'alazani', 'third_party_partnership_b'] }, owners), false)
-  assert.equal(state.equipmentListFiltersActive({ ...fresh, owners: ['alazani'] }, owners), true)
+  assert.equal(state.equipmentListFiltersActive({ ...fresh, owners: ['external_supplier'] }, owners), true)
   assert.equal(state.equipmentListFiltersActive({ ...fresh, owners: [] }, owners), true)
-  assert.equal(state.equipmentListFiltersActive({ ...fresh, owners: [...owners, 'takween'] }, owners), true)
+  assert.equal(state.equipmentListFiltersActive({ ...fresh, owners: [...owners, 'external_supplier'] }, owners), true)
   // a user without the default: no owner = nothing to clear, as before
   assert.equal(state.equipmentListFiltersActive({ ...fresh, owners: [] }), false)
 

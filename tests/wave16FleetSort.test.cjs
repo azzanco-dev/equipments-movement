@@ -235,14 +235,14 @@ test('a header sort maps to an allowlisted p_sort, the default to none', () => {
 test('p_sort is only sent for an allowlisted, non-default order', () => {
   const base = {
     state: 'inside_site',
-    owners: ['alazani'],
+    owners: ['takween'],
     page: 2,
     pageSize: 20,
   }
   // The default request is the five arguments the deployed UI sends.
   assert.deepEqual(plain(admin.fleetEquipmentRpcArgs(base)), {
     p_state: 'inside_site',
-    p_owners: ['alazani'],
+    p_owners: ['takween'],
     p_purpose: null,
     p_limit: 20,
     p_offset: 20,
@@ -296,7 +296,7 @@ test('the export walks every page in the order the table shows', async () => {
       database(
         admin.fleetEquipmentRpcArgs({
           state: 'available',
-          owners: ['alazani'],
+          owners: ['takween'],
           page,
           pageSize,
           sort: 'code_desc',

@@ -374,7 +374,7 @@ test('the «جديدة» filter reaches PostgREST as equipment_is_new=eq.true', 
   assert.deepEqual(plain(calls), [['eq', 'equipment_is_new', 'true']])
 })
 
-test('the owner filter is a multi-select over `in` with the same five owners', () => {
+test('the owner filter is a multi-select over `in` with the two owners', () => {
   const list = configs.equipmentListConfig
   const field = list.filterFields.find(
     (item) => item.key === 'ownership_status',
@@ -383,17 +383,11 @@ test('the owner filter is a multi-select over `in` with the same five owners', (
   assert.equal(field.multiple, true)
   assert.ok(field.operators.includes('in'))
   assert.deepEqual(plain(field.options.map((option) => option.value)), [
-    'alazani',
     'takween',
-    'third_party_f',
-    'third_party_partnership_b',
     'external_supplier',
   ])
   assert.deepEqual(plain(field.options.map((option) => option.labelI18n)), [
-    'ownershipAlazani',
-    'ownershipTakween',
-    'ownershipThirdPartyF',
-    'ownershipThirdPartyPartnershipB',
+    'adminHomeOwnerTakween',
     'ownershipExternalSupplier',
   ])
   // Like the drivers' employment type: the bar renders `MultiSelect` for a

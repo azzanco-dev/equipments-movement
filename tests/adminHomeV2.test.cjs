@@ -222,12 +222,12 @@ test('every link comes from the pure helpers, gated on the shell', () => {
 
 // Owner 2026-11-10: «خلي الارقام الي فوق تخص العزاني فقط … وشيل بدون PO من
 // فوق».
-test('the KPI strip counts Al-Azani only, from the snapshot, without «بدون PO»', () => {
+test('the KPI strip counts Takween only, from the snapshot, without «بدون PO»', () => {
   const kpi = component('KpiStrip')
-  assert.match(kpi, /const STRIP_OWNER: AdminHomeOwner = 'alazani'/)
+  assert.match(kpi, /const STRIP_OWNER: AdminHomeOwner = 'takween'/)
   assert.match(kpi, /data\.count\(STRIP_OWNER, state\)/)
   assert.doesNotMatch(kpi, /ownerTotals/)
-  // The entries of Al-Azani, through the chart's function.
+  // The entries of Takween, through the chart's function.
   assert.match(
     kpi,
     /fetchEntriesSeries\(\s*from,\s*today,\s*STRIP_OWNERS,\s*null,\s*signal,?\s*\)/,
@@ -237,7 +237,7 @@ test('the KPI strip counts Al-Azani only, from the snapshot, without «بدون 
   assert.doesNotMatch(kpi, /purchasing_site_units|noPo|no_po|canPurchasing/)
   assert.doesNotMatch(kpi, /\.from\(|supabase/)
   assert.match(kpi, /'unclassified',\s*'equipmentStateUnclassified'/)
-  assert.match(kpi, /chip: t\('homeV2AlazaniOnly'\)/)
+  assert.match(kpi, /chip: t\('adminHomeOwnerTakween'\)/)
   assert.match(kpi, /'h-full rounded-2xl p-3'/)
   const data = read('src', 'lib', 'adminHomeData.ts')
   assert.doesNotMatch(
@@ -437,10 +437,10 @@ test('the fleet card: four owner tabs over the snapshot, each a donut', () => {
 })
 
 // Owner 2026-11-10: «وبداله خليه جدول المتاحة» — the latest available units
-// for the owner filter (the fleet tables' four owners, Al-Azani by default).
+// for the owner filter (the takween branch: Takween alone).
 test('the available card: the latest available units of the chosen owners', () => {
   const card = component('AvailableCard')
-  assert.match(card, /useState<AdminHomeOwner\[\]>\(\['alazani'\]\)/)
+  assert.match(card, /useState<AdminHomeOwner\[\]>\(\['takween'\]\)/)
   assert.match(card, /options=\{FLEET_FILTER_OWNERS\}/)
   assert.match(card, /state: 'available',\s*owners,/)
   // «حدد طول معين للجدول، بحيث تستعرض كل المتاح ويكون فيه سكرول»: every
@@ -517,9 +517,9 @@ test('the workshop card: tabs by purpose, no suppliers', () => {
   assert.match(card, /purpose: current,/)
   assert.match(card, /if \(loaded\) return/)
   // Owner 2026-11-10, «اضف في جدول الورشة فلتر المالك وافتراضي على
-  // العزاني»: the four fleet owners, Al-Azani by default; the tab counts
+  // العزاني»: the fleet owners, Takween on this branch; the tab counts
   // follow the chosen owners and a new choice reads the tabs again.
-  assert.match(card, /useState<AdminHomeOwner\[\]>\(\['alazani'\]\)/)
+  assert.match(card, /useState<AdminHomeOwner\[\]>\(\['takween'\]\)/)
   assert.match(card, /options=\{FLEET_FILTER_OWNERS\}/)
   assert.match(
     card,

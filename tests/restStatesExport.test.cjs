@@ -37,15 +37,10 @@ function loadLib(name, cache = new Map()) {
   return exports
 }
 
-test('the fleet tables offer Takween beside the home three', () => {
+test('the fleet tables offer Takween alone', () => {
   const stats = loadLib('adminHomeStats')
   const plain = (value) => [...value]
-  assert.deepEqual(plain(stats.FLEET_FILTER_OWNERS), [
-    'alazani',
-    'takween',
-    'third_party_f',
-    'third_party_partnership_b',
-  ])
+  assert.deepEqual(plain(stats.FLEET_FILTER_OWNERS), ['takween'])
   assert.deepEqual(plain(stats.fleetOwnerArgument(['takween'])), ['takween'])
   assert.deepEqual(
     plain(stats.fleetOwnerArgument([])),
@@ -62,12 +57,8 @@ test('the fleet tables offer Takween beside the home three', () => {
     pageSize: 20,
   })
   assert.deepEqual(plain(args.p_owners), ['takween'])
-  // The rest of the home keeps its three.
-  assert.deepEqual(plain(stats.homeOwnerArgument(['takween'])), [
-    'alazani',
-    'third_party_f',
-    'third_party_partnership_b',
-  ])
+  // The rest of the home asks for the same fleet.
+  assert.deepEqual(plain(stats.homeOwnerArgument([])), ['takween'])
 })
 
 test('the export: unit data, the entry date and the state', () => {

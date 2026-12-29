@@ -17,37 +17,34 @@ import { saudiDateKey } from '@/lib/saudiTime'
 import { exitPurposeOrNull, type ExitPurpose } from '@/lib/exitPurpose'
 import type { OwnershipStatus } from '@/lib/types'
 
-/** Every `ownership_status` value the database check constraint allows. The
- *  reports and `/logs` keep all five; only the admin home narrows them. */
-export const ALL_OWNERS = [
-  'alazani',
+/** The takween branch: every owner this site has. The database check still
+ *  allows five values (`OwnershipStatus`). */
+export const ALL_OWNERS: readonly AdminHomeOwner[] = [
   'takween',
-  'third_party_f',
-  'third_party_partnership_b',
   'external_supplier',
-] as const
+]
 
-export type AdminHomeOwner = (typeof ALL_OWNERS)[number]
+export type AdminHomeOwner = OwnershipStatus
 
 /**
+ * The takween branch: Takween's own fleet alone, in the place of main's
+ * Al-Azani, F and B; suppliers stay out as on main. The history:
+ *
  * The owners the admin home knows about (owner decision, 2026-09-29, EM-199):
  * Takween and external suppliers are removed from the home entirely, from the
  * data of every section as well as from the filter. This is the option list of
  * the home's owner filter and the only set the home ever asks the database for.
  */
-export const ADMIN_HOME_OWNERS: readonly AdminHomeOwner[] = [
-  'alazani',
-  'third_party_f',
-  'third_party_partnership_b',
-]
+export const ADMIN_HOME_OWNERS: readonly AdminHomeOwner[] = ['takween']
 
 /**
  * The owners every admin-home section starts on (owner request, 2026-09-30):
- * Al-Azani only. The filter still offers the three home owners, and clearing
+ * the company's own fleet (Takween on this branch, Al-Azani on main).
+ * The filter still offers the three home owners, and clearing
  * the selection still means all three (`homeOwnerArgument`), so "the default"
  * and "an empty selection" are now deliberately different.
  */
-export const DEFAULT_HOME_OWNERS: AdminHomeOwner[] = ['alazani']
+export const DEFAULT_HOME_OWNERS: AdminHomeOwner[] = ['takween']
 
 function isKnownOwner(value: string): value is AdminHomeOwner {
   return (ALL_OWNERS as readonly string[]).includes(value)
@@ -94,14 +91,9 @@ export function normalizeHomeOwnerFilters(
 /**
  * The owners the fleet tables / cards may filter on (owner 2026-10-29: «اضف
  * خيار تكوين في الفلتر»): the home's three plus Takween. An empty or unknown
- * selection means these four.
+ * selection means these four. The takween branch: Takween alone.
  */
-export const FLEET_FILTER_OWNERS: readonly AdminHomeOwner[] = [
-  'alazani',
-  'takween',
-  'third_party_f',
-  'third_party_partnership_b',
-]
+export const FLEET_FILTER_OWNERS: readonly AdminHomeOwner[] = ['takween']
 
 export function fleetOwnerArgument(
   owners: AdminHomeOwner[] | string[] | null | undefined,
@@ -210,9 +202,9 @@ export function parseTotalCount(source: unknown): number {
   return num(source[0], 'total_count')
 }
 
-/** Ownership is derived, never stored twice: only Al-Azani is owned. */
+/** Ownership is derived, never stored twice: only Takween is owned here. */
 export function isOwnedOwner(owner: OwnershipStatus | string): boolean {
-  return owner === 'alazani'
+  return owner === 'takween'
 }
 
 /** Where one equipment is right now, as migration 0094 classifies it. */

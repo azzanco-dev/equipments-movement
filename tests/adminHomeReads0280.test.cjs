@@ -150,21 +150,21 @@ test('the workshop card narrows the page snapshot: the same cells as the functio
   const matrix = stats.parseOwnerStateMatrix({
     total: 10,
     cells: [
-      { owner: 'alazani', state: 'inside_site', count: 4 },
-      { owner: 'alazani', state: 'workshop_parking', count: 2 },
-      { owner: 'takween', state: 'workshop_parking', count: 3 },
-      { owner: 'third_party_f', state: 'available', count: 1 },
+      { owner: 'takween', state: 'inside_site', count: 4 },
+      { owner: 'takween', state: 'workshop_parking', count: 2 },
+      { owner: 'external_supplier', state: 'workshop_parking', count: 3 },
+      { owner: 'external_supplier', state: 'available', count: 1 },
     ],
   })
-  const az = stats.ownerStateMatrixFor(matrix, ['alazani'])
-  assert.equal(az.total, 6)
-  assert.equal(az.count('alazani', 'workshop_parking'), 2)
-  assert.equal(az.count('takween', 'workshop_parking'), 0)
-  assert.deepEqual(plain(az.owners), ['alazani'])
-  const two = stats.ownerStateMatrixFor(matrix, ['takween', 'third_party_f'])
-  assert.equal(two.total, 4)
+  const own = stats.ownerStateMatrixFor(matrix, ['takween'])
+  assert.equal(own.total, 6)
+  assert.equal(own.count('takween', 'workshop_parking'), 2)
+  assert.equal(own.count('external_supplier', 'workshop_parking'), 0)
+  assert.deepEqual(plain(own.owners), ['takween'])
+  const suppliers = stats.ownerStateMatrixFor(matrix, ['external_supplier'])
+  assert.equal(suppliers.total, 4)
   assert.equal(
-    stats.ownerTotals(two, ['workshop_parking']).total,
+    stats.ownerTotals(suppliers, ['workshop_parking']).total,
     3,
   )
   // Empty = every owner, as admin_home_owner_filter reads it.

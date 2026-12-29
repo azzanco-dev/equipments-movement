@@ -46,7 +46,7 @@ const base = () => plain(form.EMPTY_EQUIPMENT_FORM)
 
 test('the empty form starts as an owned, numbered, active equipment', () => {
   const empty = base()
-  assert.equal(empty.ownership_status, 'alazani')
+  assert.equal(empty.ownership_status, 'takween')
   assert.equal(empty.numbering_status, 'numbered')
   assert.equal(empty.status, 'active')
   assert.equal(empty.lessor_id, '')
@@ -60,23 +60,17 @@ test('a code prefix suggests the owner and clears a stale supplier', () => {
     ownership_status: 'external_supplier',
     lessor_id: 'lessor-1',
   }
-  assert.equal(
-    form.applyEquipmentCode(withSupplier, 'A145').ownership_status,
-    'alazani',
-  )
-  assert.equal(form.applyEquipmentCode(withSupplier, 'A145').lessor_id, '')
+  assert.equal(form.applyEquipmentCode(withSupplier, 'TK20').lessor_id, '')
   assert.equal(
     form.applyEquipmentCode(withSupplier, 'TK20').ownership_status,
     'takween',
   )
-  assert.equal(
-    form.applyEquipmentCode(withSupplier, 'F7').ownership_status,
-    'third_party_f',
-  )
-  assert.equal(
-    form.applyEquipmentCode(withSupplier, 'B3').ownership_status,
-    'third_party_partnership_b',
-  )
+  // The takween branch: every other prefix is «مالك اخر».
+  for (const code of ['A145', 'F7', 'B3'])
+    assert.equal(
+      form.applyEquipmentCode(withSupplier, code).ownership_status,
+      'external_supplier',
+    )
 })
 
 test('an unrecognised prefix keeps the supplier selection', () => {
@@ -437,7 +431,7 @@ test('wave 20: the payload never writes the retired operational status', () => {
 
 test('every owner maps to its own label; the incomplete-data badge is gone', () => {
   assert.equal(form.ownershipBadge('alazani').key, 'ownershipAlazani')
-  assert.equal(form.ownershipBadge('takween').key, 'ownershipTakween')
+  assert.equal(form.ownershipBadge('takween').key, 'adminHomeOwnerTakween')
   assert.equal(form.ownershipBadge('third_party_f').key, 'ownershipThirdPartyF')
   assert.equal(
     form.ownershipBadge('third_party_partnership_b').key,
