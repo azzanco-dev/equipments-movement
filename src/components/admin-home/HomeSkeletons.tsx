@@ -249,6 +249,22 @@ export function AfaqySkeleton() {
   )
 }
 
+/** The documents block: two shares, each with its counts and its thin bar. */
+export function CompletenessSkeleton() {
+  return (
+    <div aria-hidden="true" className="space-y-3">
+      {[0, 1].map((index) => (
+        <div key={index} className="rounded-lg border p-3">
+          <Skeleton className="h-3.5 w-40 max-w-full" />
+          <Skeleton className="mt-2 h-6 w-16" />
+          <Skeleton className="mt-2 h-3 w-28" />
+          <Skeleton className="mt-2.5 h-2 w-full rounded-full" />
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /** The entries chart: its two totals over the silhouette of an area. */
 export function AreaSkeleton({ height = 220 }: { height?: number }) {
   return (

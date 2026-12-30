@@ -48,6 +48,8 @@ const BLOCKS = [
   'LatestMovementsCard',
   'WorkshopCard',
   'AvailabilityCard',
+  // The takween branch (owner 2026-12-30): the documents beside the daily flow.
+  'DocumentsCard',
   'AfaqyCard',
   'EntriesCard',
   'TopProjectsCard',
@@ -88,7 +90,7 @@ test('the page composes the mockup blocks in order, three rows of three', () => 
   assert.doesNotMatch(screen, /TWO_ROW/)
   assert.match(
     screen,
-    /<div className=\{ROW\}>\s*<AvailabilityCard onOpen=\{openAvailability\} \/>\s*<AfaqyCard/,
+    /<div className=\{ROW\}>\s*<AvailabilityCard onOpen=\{openAvailability\} \/>[\s\S]*?<DocumentsCard[\s\S]*?\/>\s*<AfaqyCard/,
   )
   assert.match(
     read('src', 'lib', 'adminHomeData.ts'),

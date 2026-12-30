@@ -8,6 +8,7 @@ import { AttentionSection } from '@/components/admin-home/AttentionSection'
 import { AvailableCard } from '@/components/admin-home/AvailableCard'
 import { AvailabilityCard } from '@/components/admin-home/AvailabilityCard'
 import { AvailabilitySection } from '@/components/admin-home/AvailabilitySection'
+import { DocumentsCard } from '@/components/admin-home/DocumentsCard'
 import { EntriesCard } from '@/components/admin-home/EntriesCard'
 import { FleetStateCard } from '@/components/admin-home/FleetStateCard'
 import { FleetStateSection } from '@/components/admin-home/FleetStateSection'
@@ -58,7 +59,11 @@ export interface AdminHomeScreenProps {
   canOpenLogs?: boolean
   /** Whether the shell opens a page («يحتاج انتباهك» links only then). */
   canOpenPage?: (
-    page: 'logs' | 'purchasing/units' | 'purchasing/orders',
+    page:
+      | 'logs'
+      | 'purchasing/units'
+      | 'purchasing/orders'
+      | 'equipment/documents',
   ) => boolean
   /** Admin only: the legacy dashboard's register entry/exit shortcuts. */
   onCreateMovement?: (type: 'entry' | 'exit') => void
@@ -283,6 +288,11 @@ export function AdminHomeScreen({
         )}
         <div className={ROW}>
           <AvailabilityCard onOpen={openAvailability} />
+          {/* Owner 2026-12-30 («اضف لهم برضه قسم المستندات المكتملة»): beside
+              the daily flow here; on `main` it took the daily flow's place. */}
+          <DocumentsCard
+            canOpenDocuments={canOpenPage('equipment/documents')}
+          />
           <AfaqyCard
             id={AFAQY_ANCHOR}
             canOpenEquipment={canOpenEquipment}
