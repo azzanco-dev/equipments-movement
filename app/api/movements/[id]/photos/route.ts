@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
+import { scheduleWorkshopLink } from '@/lib/server/workshopLink'
 
 export const runtime = 'nodejs'
 
@@ -44,7 +45,10 @@ type RouteContext = { params: Promise<{ id: string }> }
 
 export async function POST(request: Request, context: RouteContext) {
   try {
-    return await addPhotos(request, context)
+    const response = await addPhotos(request, context)
+    // 0311: a photo added later follows its copy, after the response.
+    if (response.ok) scheduleWorkshopLink()
+    return response
   } catch (error) {
     console.error('Movement photo upload failed', error)
     return NextResponse.json({ error: 'photo_upload_failed' }, { status: 500 })
@@ -53,7 +57,9 @@ export async function POST(request: Request, context: RouteContext) {
 
 export async function DELETE(request: Request, context: RouteContext) {
   try {
-    return await deletePhoto(request, context)
+    const response = await deletePhoto(request, context)
+    if (response.ok) scheduleWorkshopLink()
+    return response
   } catch (error) {
     console.error('Movement photo delete failed', error)
     return NextResponse.json({ error: 'photo_delete_failed' }, { status: 500 })

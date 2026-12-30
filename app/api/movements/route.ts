@@ -3,6 +3,7 @@ import { after, NextResponse } from 'next/server'
 import { isExitPurpose } from '@/lib/exitPurpose'
 import { movementErrorCode, movementErrorStatus } from '@/lib/movementErrors'
 import { sendMovementNotice } from '@/lib/server/movementNotices'
+import { scheduleWorkshopLink } from '@/lib/server/workshopLink'
 
 export const runtime = 'nodejs'
 
@@ -293,6 +294,9 @@ export async function POST(request: Request) {
         console.error('Movement notice was not scheduled')
       }
     }
+    // 0311: the copy to the other company's site, after the response too, for
+    // a project movement as for a workshop one.
+    scheduleWorkshopLink(equipmentId)
 
     if (pendingPaths.length) {
       const { error: photoError } = await supabase

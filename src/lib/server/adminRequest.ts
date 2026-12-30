@@ -27,12 +27,15 @@ export type AdminRequestResult =
  *   movements.edit_delete    the admin correction and delete of a movement
  *   timesheets.extract       «استخراج كروت الساعات»: one tile to Mistral OCR
  *                            (migration 0266)
+ *   movements.workshop.classify  the workshop link's delivery after a
+ *                            classification (migration 0311)
  */
 export type ServerPermissionKey =
   | 'settings.integrations'
   | 'equipment.location.view'
   | 'movements.edit_delete'
   | 'timesheets.extract'
+  | 'movements.workshop.classify'
 
 function authenticatedClient(accessToken: string): SupabaseClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL

@@ -376,19 +376,23 @@ test('the route: the Vercel Cron secret, no service key, a count summary only', 
   }
 })
 
-test('vercel.json: one Vercel schedule at 09:00 Riyadh time, GET, no legacy crons', () => {
+test('vercel.json: one Vercel schedule of the reminder at 09:00 Riyadh time, GET, no legacy crons', () => {
   const config = JSON.parse(read('vercel.json'))
   // A cron entry beside the schedule would run the route twice a day.
   assert.equal(config.crons, undefined)
-  assert.deepEqual(config.schedules, {
-    'installment-reminder': {
-      schedule: '0 9 * * *',
-      timezone: 'Asia/Riyadh',
-      path: '/api/cron/installment-reminder',
-      // The route exports GET only; a schedule path defaults to POST.
-      requestMethod: 'GET',
-    },
+  assert.deepEqual(config.schedules['installment-reminder'], {
+    schedule: '0 9 * * *',
+    timezone: 'Asia/Riyadh',
+    path: '/api/cron/installment-reminder',
+    // The route exports GET only; a schedule path defaults to POST.
+    requestMethod: 'GET',
   })
+  assert.equal(
+    Object.values(config.schedules).filter(
+      (entry) => entry.path === '/api/cron/installment-reminder',
+    ).length,
+    1,
+  )
   assert.match(ROUTE, /export\s+(async\s+)?function\s+GET\b|export\s+const\s+GET\b/)
 })
 

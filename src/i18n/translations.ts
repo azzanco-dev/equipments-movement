@@ -1602,6 +1602,48 @@ export const translations = {
     afaqyConflictEquipmentLinked: 'المعدة مربوطة بوحدة اخرى',
     afaqyConflictUnitLinked: 'الوحدة مربوطة بمعدة اخرى',
     afaqyConflictUpdateFailed: 'تعذر حفظ الربط',
+    // 0311 the workshop link
+    workshopLinkTitle: 'ربط حركات الورشة والمشاريع مع تكوين',
+    workshopLinkDescription:
+      'حركات الورشة والمشاريع لمعدات تكوين تنتقل الى موقعهم تلقائيا مع صورها',
+    workshopLinkWaiting: 'معدات في الانتظار',
+    workshopLinkFailed: 'معدات متوقفة',
+    workshopLinkLastSent: 'اخر نقل',
+    workshopLinkReason: 'السبب',
+    workshopLinkMovement: 'الحركة',
+    workshopLinkLastAttempt: 'اخر محاولة',
+    workshopLinkSending: 'جار النقل، المعدات المكتملة: {count}',
+    workshopLinkLoadFailed: 'تعذر تحميل حالة الربط مع تكوين',
+    workshopLinkErrorUnitNotFound: 'المعدة غير موجودة في موقع تكوين',
+    workshopLinkErrorUnitAmbiguous:
+      'رقم المعدة يطابق اكثر من معدة في موقع تكوين',
+    workshopLinkErrorUnitOtherOwner:
+      'المعدة مسجلة في موقع تكوين باسم مالك اخر',
+    workshopLinkErrorUnitNotConfirmed:
+      'الرقم مؤقت واللوحة غير مطابقة في موقع تكوين',
+    workshopLinkErrorUnitMismatch:
+      'رقم المعدة صار يشير الى معدة مختلفة في موقع تكوين',
+    workshopLinkErrorRecorder:
+      'مسجل الحركة ليس له حساب بنفس البريد في موقع تكوين',
+    workshopLinkErrorSequence: 'الحركة تتعارض مع حركات مسجلة في موقع تكوين',
+    workshopLinkErrorOtherUnit: 'الحركة منقولة من معدة لم تكتمل بعد',
+    workshopLinkErrorFutureTime: 'وقت الحركة لم يحن بعد في موقع تكوين',
+    workshopLinkErrorCompany: 'شركة حركات المشاريع غير محددة في موقع تكوين',
+    workshopLinkErrorProjectNotFound: 'مشروع الحركة غير موجود في موقع تكوين',
+    workshopLinkErrorProjectAmbiguous:
+      'اسم المشروع يطابق اكثر من مشروع في موقع تكوين',
+    workshopLinkErrorUnitInWorkshop:
+      'المعدة ما زالت داخل الورشة في موقع تكوين، وخروجها يسبق دخول المشروع',
+    workshopLinkErrorMovementInUse:
+      'الحركة في موقع تكوين مرتبطة بامر شراء او عقد او تغيير سائق',
+    workshopLinkErrorPhoto: 'الحركة منقولة، وتعذر نقل صورة منها',
+    workshopLinkErrorPhotoInvalid:
+      'الحركة منقولة، وفيها صورة بنوع او حجم غير مقبول',
+    workshopLinkErrorUnreachable: 'تعذر الاتصال بموقع تكوين، حاول مرة اخرى',
+    workshopLinkErrorSignIn: 'تعذر دخول حساب الربط، راجع بريده وكلمة المرور',
+    workshopLinkErrorRefused: 'حساب الربط غير مفعل في قاعدة البيانات',
+    workshopLinkErrorSettings: 'اعدادات الربط ناقصة في متغيرات الخادم',
+    workshopLinkErrorUnknown: 'تعذر النقل لسبب غير معروف، حاول مرة اخرى',
     afaqyTrackerUnit: 'وحدة التتبع (افاقي)',
     afaqyTrackerUnitHint: 'وحدة افاقي المركبة على هذه المعدة',
     afaqyNoUnit: 'بدون وحدة',
@@ -7457,6 +7499,54 @@ export const translations = {
     afaqyConflictEquipmentLinked: 'The equipment is linked to another unit',
     afaqyConflictUnitLinked: 'The unit is linked to another equipment',
     afaqyConflictUpdateFailed: 'The link could not be saved',
+    // 0311 the workshop link
+    workshopLinkTitle: 'Workshop and project movements link with Takween',
+    workshopLinkDescription:
+      "Our workshop and project movements of Takween's units are copied to their site automatically, with their photos",
+    workshopLinkWaiting: 'Units waiting',
+    workshopLinkFailed: 'Units stopped',
+    workshopLinkLastSent: 'Last copy',
+    workshopLinkReason: 'Reason',
+    workshopLinkMovement: 'Movement',
+    workshopLinkLastAttempt: 'Last attempt',
+    workshopLinkSending: 'Copying, units done: {count}',
+    workshopLinkLoadFailed: 'The state of the link with Takween could not be loaded',
+    workshopLinkErrorUnitNotFound: "The unit does not exist on Takween's site",
+    workshopLinkErrorUnitAmbiguous:
+      "The unit's number matches more than one unit on Takween's site",
+    workshopLinkErrorUnitOtherOwner:
+      "The unit has another owner on Takween's site",
+    workshopLinkErrorUnitNotConfirmed:
+      "The number is temporary and the plate does not match on Takween's site",
+    workshopLinkErrorUnitMismatch:
+      "The unit's number now points to a different unit on Takween's site",
+    workshopLinkErrorRecorder:
+      "The recorder has no account with the same email on Takween's site",
+    workshopLinkErrorSequence:
+      "The movement contradicts movements recorded on Takween's site",
+    workshopLinkErrorOtherUnit:
+      'The movement was moved from a unit that is not copied yet',
+    workshopLinkErrorFutureTime:
+      "The movement's time has not come yet on Takween's site",
+    workshopLinkErrorCompany:
+      "The company of the project movements is not set on Takween's site",
+    workshopLinkErrorProjectNotFound:
+      "The movement's project does not exist on Takween's site",
+    workshopLinkErrorProjectAmbiguous:
+      "The project's name matches more than one project on Takween's site",
+    workshopLinkErrorUnitInWorkshop:
+      "The unit is still inside the workshop on Takween's site; its exit comes before the project entry",
+    workshopLinkErrorMovementInUse:
+      "The movement is tied to a PO, a contract or a driver change on Takween's site",
+    workshopLinkErrorPhoto: 'The movement is copied, one of its photos is not',
+    workshopLinkErrorPhotoInvalid:
+      'The movement is copied; a photo has an unaccepted type or size',
+    workshopLinkErrorUnreachable: "Takween's site could not be reached, try again",
+    workshopLinkErrorSignIn:
+      'The link account could not sign in, check its email and password',
+    workshopLinkErrorRefused: 'The link account is not enabled in the database',
+    workshopLinkErrorSettings: "The link's server variables are incomplete",
+    workshopLinkErrorUnknown: 'The copy failed for an unknown reason, try again',
     afaqyTrackerUnit: 'Tracking unit (Afaqy)',
     afaqyTrackerUnitHint: 'The Afaqy unit installed on this equipment',
     afaqyNoUnit: 'No unit',

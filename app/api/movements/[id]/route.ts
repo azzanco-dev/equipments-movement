@@ -7,6 +7,7 @@ import {
   movementOnPoNumbers,
 } from '@/lib/movementErrors'
 import { requirePermission } from '@/lib/server/adminRequest'
+import { scheduleWorkshopLink } from '@/lib/server/workshopLink'
 import { isExitPurpose } from '@/lib/exitPurpose'
 
 export const runtime = 'nodejs'
@@ -103,6 +104,8 @@ export async function PATCH(request: Request, context: RouteContext) {
         { status: movementAdminErrorStatus(code) },
       )
     }
+    // 0311: the corrected copy on the other company's site, after the response.
+    scheduleWorkshopLink(text('equipment_id'))
     return NextResponse.json({ id })
   } catch (error) {
     console.error('Movement update failed', error)
@@ -159,6 +162,8 @@ export async function DELETE(request: Request, context: RouteContext) {
       )
     }
 
+    // 0311: the copy goes too, after the response.
+    scheduleWorkshopLink()
     const paths = Array.isArray(data)
       ? (data as unknown[]).filter(
           (path): path is string => typeof path === 'string' && path.length > 0,

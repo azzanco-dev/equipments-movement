@@ -49,6 +49,10 @@ const ROUTE_KEYS = {
   'app/api/movements/[id]/route.ts': 'movements.edit_delete',
   // 0266 (owner 2026-12-21): one tile of a timesheet to the OCR.
   'app/api/timesheet-extract/ocr/route.ts': 'timesheets.extract',
+  // 0311 (owner 2026-12-29): the workshop link's «اعادة المحاولة», and its
+  // delivery after a classification (the key the classification needs).
+  'app/api/workshop-link/run/route.ts': 'settings.integrations',
+  'app/api/workshop-link/kick/route.ts': 'movements.workshop.classify',
 }
 
 /** Routes that may still decide by the admin role, by design. */
@@ -66,7 +70,11 @@ const NO_ROUTE_GATE = new Set([
 /** Scheduled jobs (migration 0205): no signed-in user, so no permission key.
  *  Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`; the route checks
  *  it before anything else and the database re-checks its hash. */
-const CRON_SECRET_ROUTES = new Set(['app/api/cron/installment-reminder/route.ts'])
+const CRON_SECRET_ROUTES = new Set([
+  'app/api/cron/installment-reminder/route.ts',
+  // 0311: the workshop link's daily run.
+  'app/api/cron/workshop-link/route.ts',
+])
 
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 

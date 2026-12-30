@@ -9,6 +9,7 @@ import {
   Wrench,
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { kickWorkshopLink } from '@/lib/workshopLink'
 import { useI18n } from '@/i18n/I18nContext'
 import { useAuth } from '@/auth/AuthContext'
 import { usePermissions } from '@/auth/PermissionsContext'
@@ -182,6 +183,7 @@ export function HomeScreen({
         setClassifyError(t('workshopClassificationFailed'))
         return
       }
+      void kickWorkshopLink(supabase)
       reload()
     },
     [reload, t],

@@ -1,0 +1,37 @@
+{
+  "contract": 1,
+  "version": 42,
+  "unit": {
+    "source_id": "00000000-0000-4000-8000-000000000001",
+    "code": "TEST-1",
+    "previous_codes": ["TEST-0"],
+    "plate_number": "TEST PLATE",
+    "unnumbered": false
+  },
+  "movements": [
+    {
+      "source_id": "00000000-0000-4000-8000-000000000011",
+      "type": "entry",
+      "recorded_at": "2026-01-02T03:04:05.678901Z",
+      "recorder_email": "officer@example.test",
+      "purpose": "maintenance",
+      "notes": "test note",
+      "photos": [
+        {
+          "source_id": "00000000-0000-4000-8000-000000000021",
+          "sort_order": 0,
+          "ext": "jpg"
+        }
+      ]
+    },
+    {
+      "source_id": "00000000-0000-4000-8000-000000000012",
+      "type": "exit",
+      "recorded_at": "2026-01-03T03:04:05.000000Z",
+      "recorder_email": "officer@example.test",
+      "purpose": null,
+      "notes": null,
+      "photos": []
+    }
+  ]
+}

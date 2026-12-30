@@ -64,6 +64,7 @@ import {
 } from '@/lib/previousCodeSearch'
 import { sanitizeSearchTerm } from '@/lib/search'
 import { supabase } from '@/lib/supabase'
+import { kickWorkshopLink } from '@/lib/workshopLink'
 import { VisitsTable } from '@/components/visits/VisitsTable'
 import {
   clampLogsTab,
@@ -302,6 +303,7 @@ export function LogsScreen({
                   setOwnClassifyError(t('workshopClassificationFailed'))
                   return
                 }
+                void kickWorkshopLink(supabase)
                 setOwnRefresh((value) => value + 1)
               })()
             },

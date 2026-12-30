@@ -6,6 +6,12 @@
       "timezone": "Asia/Riyadh",
       "path": "/api/cron/installment-reminder",
       "requestMethod": "GET"
+    },
+    "workshop-link": {
+      "schedule": "0 21 * * *",
+      "timezone": "Asia/Riyadh",
+      "path": "/api/cron/workshop-link",
+      "requestMethod": "GET"
     }
   }
 }

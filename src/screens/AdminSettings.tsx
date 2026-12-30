@@ -70,6 +70,7 @@ import { RelativeTime } from '@/components/RelativeTime'
 import { usePermissions } from '@/auth/PermissionsContext'
 import { canOpenPage, type RoutePage } from '@/lib/navPermissions'
 import { AfaqySettings } from '@/components/afaqy/AfaqySettings'
+import { WorkshopLinkSettings } from '@/components/workshopLink/WorkshopLinkSettings'
 import { BanksSettings } from '@/components/banks/BanksSettings'
 import { QuotationTermsSettings } from '@/components/quotations/QuotationTermsSettings'
 import { UserAssignmentsSettings } from '@/components/assignments/UserAssignmentsSettings'
@@ -475,6 +476,7 @@ export function AdminSettings() {
           backLabel={t('backToSettings')}
         />
         <AfaqySettings />
+        <WorkshopLinkSettings />
       </div>
     )
 
