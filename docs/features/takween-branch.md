@@ -48,6 +48,38 @@ Owner 2026-12-30 («سوي تصدير لحركات الورشة حقهم ثم ا
 - It is a picture of that moment. A repeat on the owner's word adds only what is new or changed (the functions are idempotent); the live link, once on, continues from the same rows.
 - Order used: rehearse the script and the import together in one rolled-back block; apply the script; import the movements in one transaction; upload each photo under the announced name (`supabase storage cp`, service access, from the folder linked to this project); link them with `workshop_copy_confirm_photo`; compare counts on both sides.
 
+## The project copy (`supabase/takween/t0003_project_copy.sql`)
+
+State 2026-12-30: APPLIED on Takween's database after a rolled-back rehearsal, and used once for the import below. Nothing sends to it on its own: the first company's server knows workshop movements only.
+
+Owner 2026-12-30: the project movements of our units recorded on the first company's site come here too, with their photos, one way, with no mark on the movement. t0002 has to be on the database first.
+
+- `project_copy_apply_unit(payload)` brings one unit's copied project movements to the sender's state: removes, corrects, then adds in `(recorded_at, id)` order, and stops at the first refusal with a code. Same caller, answer and copy lock as `workshop_copy_apply_unit`; the row keeps the sender's uuid as its id.
+- One company for every copied visit: the first company's own record in `companies`, named by the set-up call `SELECT public.project_copy_set_company('<name_ar>')` (SQL editor only). Not set = `company_not_set`.
+- The project is matched by its Arabic name, then its English name (`project_not_found`, `project_ambiguous`). No project, company, driver or unit is ever created.
+- Drivers are not required («مو لازم السواقين تجاوز هذي النقطة»): `driver_id` only when a driver here has the same `id_number`, else the sender's name in `driver_name`, else nothing. Driver changes made during a visit are not copied: the visit and its exit show the ENTRY's driver.
+- The recorder is the profile here with the recorder's email (`recorder_not_found`).
+- An exit takes its company, project, contractor code and driver from the entry it closes: the sequence trigger writes them on a new exit, the function on a corrected one.
+- Old rows without a driver or an exit purpose go in through the exemption the triggers give the Excel import: the transaction-local `app.movement_excel_import`, set for that one row, AND the caller's `movements.import`. The caller also needs `movements.site.create` and `movements.exit_cross_context`, so it is the admin, named in `workshop_copy_config` for the length of the transaction as in the workshop import. The link account of t0002 cannot write project movements (`link_role_missing`).
+- `project_copy_units` and `project_copy_movements` are its own: t0002 removes every movement mapped in ITS table that its payload does not name. Photos use t0002's `workshop_copy_photos`, Storage rule and `workshop_copy_confirm_photo`.
+- The payload says `"kind": "project"`; anything else is `payload_invalid`. t0002 does not look at `kind`: never send a project payload to `workshop_copy_apply_unit`, it would replace the unit's workshop copies.
+- The workshop chain comes first: a project entry of a unit that is still inside the workshop here is refused (`unit_in_workshop`).
+- A visit the sender adds later BETWEEN two visits already copied is refused (`sequence_conflict`): the sequence trigger allows that only to `add_past_site_visit`. A project movement recorded here for the same unit can stop its copies the same way.
+- An edit or delete of a copied movement made here is put back by the next run. A copy with work of this site on it (a PO, a contract or months of its card, a driver change) is not removed (`movement_in_use`).
+- Every copied entry opens an equipment card (`supplier_card_for_entry`, 0267; see «Open database points»).
+- Contract: the header of the script and `tests/fixtures/projectCopyPayload.json`. Tests: `tests/takweenProjectCopy.test.cjs`.
+
+### The import of 2026-12-30
+
+Owner 2026-12-30 («بنسوي نفس الشي على الفورمينات … سوي لهم حسابات», a copied entry under the first company's own record, «اضفها» for the missing projects, «مو لازم السواقين»): done by hand the same day, after the workshop import and the same way.
+
+- Before it: eight accounts here for the people who recorded those movements there, with the same emails and NO password (nobody signs in; roles as there, the one who is admin there got the read-only role), and six projects added by name.
+- 93 units, 158 movements (118 entries, 40 exits), 22 photos; the same ids, times, purposes, notes, projects and company numbers as the source, every one under the one company, no sequence violation, the workshop copies untouched.
+- Drivers: 30 entries linked to a driver here, 17 with the name only, 71 with none (old rows, none at the source either).
+- It opened 118 equipment cards (one per entry, drafts) behind the hidden sections: the open point below, now with rows.
+- The caller was this site's admin, as in the workshop import; `workshop_copy_config.link_user_id` is NULL again.
+- A picture of that moment: a repeat on the owner's word adds only what is new or changed. Repeat the workshop import FIRST, then this one.
+
 ## How it is updated
 
 1. On the owner's word only, merge `main` into `takween`. Never merge `takween` into `main`.

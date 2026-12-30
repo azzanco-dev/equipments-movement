@@ -1,0 +1,68 @@
+{
+  "contract": 1,
+  "kind": "project",
+  "version": 7,
+  "unit": {
+    "source_id": "00000000-0000-4000-8000-000000000101",
+    "code": "TEST-1",
+    "previous_codes": ["TEST-0"],
+    "plate_number": "TEST PLATE",
+    "unnumbered": false
+  },
+  "movements": [
+    {
+      "source_id": "00000000-0000-4000-8000-000000000111",
+      "type": "entry",
+      "recorded_at": "2026-01-02T03:04:05.678901Z",
+      "recorder_email": "foreman@example.test",
+      "project": { "name_ar": "مشروع تجريبي", "name_en": "Test project" },
+      "driver": { "id_number": "0000000000", "name": "سائق تجريبي" },
+      "exit_purpose": null,
+      "contractor_equipment_code": "TEST-CODE",
+      "notes": "test note",
+      "photos": [
+        {
+          "source_id": "00000000-0000-4000-8000-000000000121",
+          "sort_order": 0,
+          "ext": "jpg"
+        }
+      ]
+    },
+    {
+      "source_id": "00000000-0000-4000-8000-000000000112",
+      "type": "exit",
+      "recorded_at": "2026-01-09T03:04:05.000000Z",
+      "recorder_email": "other-foreman@example.test",
+      "project": { "name_ar": "مشروع تجريبي", "name_en": "Test project" },
+      "driver": { "id_number": "0000000000", "name": "سائق تجريبي" },
+      "exit_purpose": null,
+      "contractor_equipment_code": "TEST-CODE",
+      "notes": null,
+      "photos": []
+    },
+    {
+      "source_id": "00000000-0000-4000-8000-000000000113",
+      "type": "entry",
+      "recorded_at": "2026-02-02T09:00:00.000000Z",
+      "recorder_email": "foreman@example.test",
+      "project": { "name_ar": "مشروع تجريبي ثاني", "name_en": "Second test project" },
+      "driver": null,
+      "exit_purpose": null,
+      "contractor_equipment_code": null,
+      "notes": null,
+      "photos": []
+    },
+    {
+      "source_id": "00000000-0000-4000-8000-000000000114",
+      "type": "exit",
+      "recorded_at": "2026-02-20T14:30:00.000000Z",
+      "recorder_email": "foreman@example.test",
+      "project": { "name_ar": "مشروع تجريبي ثاني", "name_en": "Second test project" },
+      "driver": null,
+      "exit_purpose": "work_completed",
+      "contractor_equipment_code": null,
+      "notes": null,
+      "photos": []
+    }
+  ]
+}
