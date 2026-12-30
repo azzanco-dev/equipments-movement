@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo } from 'react'
 import { Select, cn } from '@/components/ui'
 import { SoftAreaChart } from '@/components/charts/lazy'
 import type { EntriesLinePoint } from '@/components/charts/lazy'
@@ -19,14 +19,12 @@ import {
   aggregateDailySeries,
   buildYearlySeries,
   type AdminHomeGranularity,
-  type AdminHomeOwner,
   type DailyMovementCount,
   type YearlyMovementCount,
 } from '@/lib/adminHomeStats'
 import { CountUp } from './CountUp'
 import { HomeBlock } from './HomeBlock'
 import { AreaSkeleton } from './HomeSkeletons'
-import { HomeOwnerFilter } from './OwnerFilter'
 import { useAdminHomeSection } from './useAdminHomeSection'
 
 /** The window each granularity covers, as the period select reads it. */
@@ -65,7 +63,9 @@ export function EntriesCard({
   onGranularityChange: (value: AdminHomeGranularity) => void
 }) {
   const { t, lang, dir } = useI18n()
-  const [owners, setOwners] = useState<AdminHomeOwner[]>(DEFAULT_HOME_OWNERS)
+  // Owner 2026-12-30 («… والدخول والخروج اليومي»): no owner filter on this
+  // branch, Takween's own units only.
+  const owners = DEFAULT_HOME_OWNERS
   const yearly = granularity === 'year'
   const range = useMemo(
     () => adminHomeFlowRange(yearly ? 'month' : granularity),
@@ -122,12 +122,6 @@ export function EntriesCard({
       title="homeV2DailyFlow"
       action={
         <>
-          <HomeOwnerFilter
-            size="sm"
-            className="w-32"
-            value={owners}
-            onChange={setOwners}
-          />
           <Select
             size="sm"
             value={granularity}

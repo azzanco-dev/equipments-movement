@@ -142,12 +142,12 @@ test('every home block passes a skeleton shaped like its content', () => {
 
   const expected = {
     'FleetStateCard.tsx':
-      /skeleton=\{<DonutSkeleton tabs legendRows=\{5\} under \/>\}/,
+      /skeleton=\{<DonutSkeleton legendRows=\{2\} under \/>\}/,
     'AvailableCard.tsx': /skeleton=\{<ListRowsSkeleton rows=\{ROWS\} \/>\}/,
     'TopProjectsCard.tsx':
       /skeleton=\{<VerticalBarsSkeleton height=\{210\} \/>\}/,
     'WorkshopPurposeCard.tsx':
-      /skeleton=\{<DonutSkeleton footerRows=\{2\} footerButton \/>\}/,
+      /skeleton=\{<DonutSkeleton footerButton \/>\}/,
     'LatestMovementsCard.tsx': /skeleton=\{<ListRowsSkeleton rows=\{7\} \/>\}/,
     'AttentionSection.tsx':
       /skeleton=\{<ListRowsSkeleton rows=\{3\} icon \/>\}/,

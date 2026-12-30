@@ -14,7 +14,6 @@ import {
 } from '@/lib/adminHomeStats'
 import { AdminHomeSection } from './AdminHomeSection'
 import { CategoryTypesPanel, METRIC_WIDTH } from './CategoryTypesPanel'
-import { OwnerFilter } from './OwnerFilter'
 import { useAdminHomeSection } from './useAdminHomeSection'
 
 /** One page of categories. Fixed: there are fourteen categories and «بدون
@@ -50,7 +49,9 @@ export function AvailabilitySection({
   openKey?: string | null
 }) {
   const { t } = useI18n()
-  const [owners, setOwners] = useState<AdminHomeOwner[]>(initialOwners)
+  // Owner 2026-12-30: no owner filter on this branch; the card's owners
+  // (Takween's own units) stay.
+  const owners = initialOwners
   // `input` is what the user typed; `search` is what the database was asked
   // for, so the box never lags behind the keyboard.
   const [input, setInput] = useState('')
@@ -140,15 +141,6 @@ export function AvailabilitySection({
       description={t('adminHomeAvailabilityDescription')}
       action={
         <div className="flex items-center gap-2">
-          <OwnerFilter
-            size="sm"
-            value={owners}
-            onChange={(next) => {
-              setOwners(next)
-              setPage(1)
-            }}
-            className="w-36 sm:w-44"
-          />
           <Badge tone="info">{t('adminHomeNow')}</Badge>
         </div>
       }

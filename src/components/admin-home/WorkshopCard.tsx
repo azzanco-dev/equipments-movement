@@ -13,8 +13,7 @@ import type { TranslationKey } from '@/i18n/translations'
 import { fetchFleetEquipment } from '@/lib/adminHomeData'
 import { movementHref } from '@/lib/adminHomeLinks'
 import {
-  FLEET_FILTER_OWNERS,
-  type AdminHomeOwner,
+  DEFAULT_HOME_OWNERS,
   type AdminHomePage,
   type FleetEquipmentRow,
   type OwnerStateMatrix,
@@ -24,7 +23,6 @@ import { elapsedInWords } from '@/lib/elapsedWords'
 import { HomeBlock, ViewAllAction } from './HomeBlock'
 import { ListRowsSkeleton } from './HomeSkeletons'
 import { NestedProjectLine } from './NestedProjectLine'
-import { OwnerFilter } from './OwnerFilter'
 import type { AdminHomeSectionState } from './useAdminHomeSection'
 
 /** Rows the block shows before «عرض الكل». */
@@ -88,7 +86,9 @@ export function WorkshopCard({
 }) {
   const { t, lang } = useI18n()
   const [tab, setTab] = useState<WorkshopTab>('maintenance')
-  const [owners, setOwners] = useState<AdminHomeOwner[]>(['takween'])
+  // Owner 2026-12-30 («… وكذلك الورشة»): no owner filter on this branch,
+  // Takween's own units only.
+  const owners = DEFAULT_HOME_OWNERS
   // One read per tab and owner choice, kept so switching back never refetches.
   const [pages, setPages] = useState<Partial<Record<WorkshopTab, Page>>>({})
   const [failed, setFailed] = useState<Partial<Record<WorkshopTab, boolean>>>(
@@ -97,11 +97,6 @@ export function WorkshopCard({
   const [attempt, setAttempt] = useState(0)
   const loaded = pages[tab] !== undefined
 
-  const chooseOwners = useCallback((value: AdminHomeOwner[]) => {
-    setOwners(value)
-    setPages({})
-    setFailed({})
-  }, [])
 
   useEffect(() => {
     if (loaded) return
@@ -129,13 +124,13 @@ export function WorkshopCard({
       },
     )
     return () => controller.abort()
-    // `owners` is read through the reset of `pages` in `chooseOwners`.
+    // `owners` never changes on this branch (Takween's own units).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab, loaded, attempt])
 
   const retry = useCallback(() => setAttempt((value) => value + 1), [])
 
-  const countedOwners = owners.length ? owners : FLEET_FILTER_OWNERS
+  const countedOwners = owners
   const countOf = (state: string): number | null =>
     matrix.data
       ? countedOwners.reduce(
@@ -198,13 +193,6 @@ export function WorkshopCard({
       title="homeV2WorkshopNow"
       action={
         <>
-          <OwnerFilter
-            size="sm"
-            className="w-32"
-            options={FLEET_FILTER_OWNERS}
-            value={owners}
-            onChange={chooseOwners}
-          />
           <ViewAllAction onClick={onShowFleetTables} />
         </>
       }

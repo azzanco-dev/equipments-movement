@@ -5,7 +5,6 @@ import { SoftDonut } from '@/components/charts/lazy'
 import type { FleetDonutSlice } from '@/components/charts/lazy'
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
-import { percentOf } from '@/components/charts/chartShared'
 import { fetchRestUnitsPage } from '@/lib/adminHomeData'
 import {
   REST_EXPORT_PAGE_SIZE,
@@ -16,16 +15,14 @@ import { openWorkshopVisitsHref } from '@/lib/adminHomeLinks'
 import {
   FLEET_STATES,
   ownerStateMatrixFor,
+  DEFAULT_HOME_OWNERS,
   ownerTotals,
-  type AdminHomeOwner,
   type OwnerStateMatrix,
 } from '@/lib/adminHomeStats'
-import { ownershipBadge } from '@/lib/equipmentForm'
-import { CountUp } from './CountUp'
-import { OWNER_SHADE, STATE_SHADE } from './FleetStateCard'
+import { STATE_SHADE } from './FleetStateCard'
 import { HomeBlock, ViewAllAction } from './HomeBlock'
 import { DonutSkeleton } from './HomeSkeletons'
-import { OwnerFilter, useOwnerLabel } from './OwnerFilter'
+import { useOwnerLabel } from './OwnerFilter'
 import type { AdminHomeSectionState } from './useAdminHomeSection'
 
 const PURPOSES: {
@@ -66,7 +63,9 @@ export function WorkshopPurposeCard({
 }) {
   const { t, lang, dir } = useI18n()
   const ownerLabel = useOwnerLabel()
-  const [owners, setOwners] = useState<AdminHomeOwner[]>(['takween'])
+  // Owner 2026-12-30 («… وكذلك الورشة»): no owner filter and no owners list
+  // on this branch, Takween's own units only.
+  const owners = DEFAULT_HOME_OWNERS
   const [exporting, setExporting] = useState(false)
   const [exportNote, setExportNote] = useState<'failed' | 'capped' | null>(null)
   // The ring and the export count read the page's ONE snapshot narrowed to
@@ -122,17 +121,6 @@ export function WorkshopPurposeCard({
         : [],
     [data, t],
   )
-  const ownerRows = useMemo(() => {
-    if (!pageMatrix.data) return null
-    const rows = ownerTotals(
-      pageMatrix.data,
-      PURPOSES.map((item) => item.state),
-    ).owners.filter((row) => row.owner !== 'external_supplier')
-    return {
-      rows,
-      total: rows.reduce((sum, row) => sum + row.count, 0),
-    }
-  }, [pageMatrix.data])
   const outside = data
     ? ownerTotals(
         data.matrix,
@@ -145,12 +133,6 @@ export function WorkshopPurposeCard({
       title="homeV2WorkshopByPurpose"
       action={
         <>
-          <OwnerFilter
-            size="sm"
-            className="w-32"
-            value={owners}
-            onChange={setOwners}
-          />
           <ViewAllAction
             href={canOpenLogs ? openWorkshopVisitsHref(owners) : null}
           />
@@ -158,7 +140,7 @@ export function WorkshopPurposeCard({
       }
       state={failed ? 'failed' : loading && !data ? 'loading' : 'ready'}
       onRetry={retry}
-      skeleton={<DonutSkeleton footerRows={2} footerButton />}
+      skeleton={<DonutSkeleton footerButton />}
     >
       {data && (
         <div
@@ -174,24 +156,6 @@ export function WorkshopPurposeCard({
             legend="side"
             slices={slices}
           />
-          {ownerRows && (
-            <ul
-              aria-label={t('homeV2WorkshopByOwner')}
-              className="mt-2 grid grid-cols-2 gap-x-3 border-t pt-2 text-xs"
-            >
-              {ownerRows.rows.map((row) => (
-                <OwnerLine
-                  key={row.owner}
-                  owner={row.owner}
-                  label={t(ownershipBadge(row.owner).key)}
-                  count={row.count}
-                  share={percentOf(row.count, ownerRows.total)}
-                  selected={owners.length === 1 && owners[0] === row.owner}
-                  onSelect={() => setOwners([row.owner])}
-                />
-              ))}
-            </ul>
-          )}
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <Button
               size="sm"
@@ -220,58 +184,5 @@ export function WorkshopPurposeCard({
         </div>
       )}
     </HomeBlock>
-  )
-}
-
-/**
- * One owner under the ring, the fleet card's legend row. A press picks that
- * owner in the card's own filter (owner 2026-11-26, «خلي الضغط عليها تختار
- * الفلتر حقها»), so the ring then shows that owner's purposes.
- */
-function OwnerLine({
-  owner,
-  label,
-  count,
-  share,
-  selected,
-  onSelect,
-}: {
-  owner: AdminHomeOwner
-  label: string
-  count: number
-  share: number
-  selected: boolean
-  onSelect: () => void
-}) {
-  return (
-    <li>
-      <button
-        type="button"
-        aria-pressed={selected}
-        onClick={onSelect}
-        className={cn(
-          'flex w-full items-center gap-2 rounded-md px-1 py-1 text-start transition-colors hover:bg-surface-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring',
-          selected && 'bg-surface-hover',
-        )}
-      >
-        <span
-          aria-hidden="true"
-          className="block h-2.5 w-2.5 shrink-0 rounded-full"
-          style={{ backgroundColor: `var(--chart-${OWNER_SHADE[owner]})` }}
-        />
-        <span
-          className={cn(
-            'truncate-safe min-w-0 flex-1 text-fg',
-            selected && 'font-semibold',
-          )}
-        >
-          {label}
-        </span>
-        <span className="font-semibold tabular-nums text-fg">
-          <CountUp value={count} />
-        </span>
-        <span className="w-9 text-end tabular-nums text-muted">{share}%</span>
-      </button>
-    </li>
   )
 }

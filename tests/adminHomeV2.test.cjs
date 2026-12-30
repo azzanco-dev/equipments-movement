@@ -300,7 +300,6 @@ test('the data: one snapshot, bounded reads, every owner for the KPIs', () => {
   for (const name of [
     'KpiStrip',
     'TopProjectsCard',
-    'WorkshopPurposeCard',
     'AfaqyCard',
     'EntriesCard',
   ])
@@ -394,32 +393,36 @@ test('tokens only, no hamza alif in the new copy, no uppercase', () => {
 // وثالث جدول المتاحة».
 // Then «حالة الاسطول خليه دونات»: each tab a donut of the five owners whose
 // legend names link to that owner's rows.
-test('the fleet card: four owner tabs over the snapshot, each a donut', () => {
+test('the fleet card: one ring, inside projects against the rest', () => {
   const card = component('FleetStateCard')
   const tabs = [...card.matchAll(/\{ id: '(\w+)', label: '\w+'/g)].map(
     (match) => match[1],
   )
-  // Then «خليها "الاسطول" وشيل منه تاب الورشة والمتاحة»: two tabs.
+  // Then «خليها "الاسطول" وشيل منه تاب الورشة والمتاحة»: two tabs on `main`
+  // (their list stays in the file for it).
   assert.deepEqual(tabs, ['fleet', 'projects'])
   assert.doesNotMatch(
     card,
     /OwnerFilter|fetchAllOwnersStateMatrix|<table|openWorkshopVisitsHref|availableEquipmentHref/,
   )
-  assert.match(card, /ownerTotals\(data, item\.states\)/)
-  assert.match(card, /\? ownerEquipmentHref\(owner\)\s*: undefined/)
-  assert.match(card, /\? insideProjectsLogHref\(owner\)\s*: undefined/)
+  // The takween branch (owner 2026-12-30, «الرسم البياني في الاسطول يكون بدون
+  // الاجمالي وفي المشاريع، خلاص الدايرة نفسها نسبة المشاريع من الاجمالي»): no
+  // tabs and no owners, the units inside projects against the rest of the
+  // fleet, the fleet's total in the middle.
+  assert.doesNotMatch(card, /<Tabs|<TabsTrigger|ownershipBadge|hrefOf/)
+  assert.match(card, /total: ownerTotals\(data, FLEET_STATES\)\.total,/)
+  assert.match(card, /inside: ownerTotals\(data, \['inside_site'\]\)\.total,/)
+  assert.match(card, /label: t\('homeV2OnProjects'\),\s*value: counts\.inside,/)
+  assert.match(card, /label: t\('outsideSites'\),\s*value: counts\.total - counts\.inside,/)
+  assert.match(card, /href: canOpenLogs \? openProjectVisitsHref\(\) : undefined,/)
   const ar = read('src', 'i18n', 'translations.ts')
   assert.match(ar, /homeV2FleetStatus: 'الاسطول',/)
   assert.match(ar, /homeV2TabFleetTotal: 'الاجمالي',/)
-  assert.match(card, /href: hrefOf\(row\.owner\),/)
   // «لو كبرت الدونات وخليت النصوص تحت» → «الجديد»: a 230 px ring, the
   // owners under it in two columns.
   assert.match(card, /<SoftDonut[\s\S]*legend="under"[\s\S]*slices=\{slices\}/)
   assert.match(card, /height=\{230\}/)
-  assert.match(
-    card,
-    /skeleton=\{<DonutSkeleton tabs legendRows=\{5\} under \/>\}/,
-  )
+  assert.match(card, /skeleton=\{<DonutSkeleton legendRows=\{2\} under \/>\}/)
   const donut = read('src', 'components', 'charts', 'SoftDonut.tsx')
   // The ring keeps a definite height (owner «الدائرة مش موجودة لسى»: a
   // «fill the card» mode left the ring box auto-height under the legend
@@ -440,8 +443,10 @@ test('the fleet card: four owner tabs over the snapshot, each a donut', () => {
 // for the owner filter (the takween branch: Takween alone).
 test('the available card: the latest available units of the chosen owners', () => {
   const card = component('AvailableCard')
-  assert.match(card, /useState<AdminHomeOwner\[\]>\(\['takween'\]\)/)
-  assert.match(card, /options=\{FLEET_FILTER_OWNERS\}/)
+  // The takween branch (owner 2026-12-30): no owner filter on the home's
+  // cards, Takween's own units only.
+  assert.match(card, /const owners = DEFAULT_HOME_OWNERS/)
+  assert.doesNotMatch(card, /OwnerFilter|setOwners/)
   assert.match(card, /state: 'available',\s*owners,/)
   // «حدد طول معين للجدول، بحيث تستعرض كل المتاح ويكون فيه سكرول»: every
   // unit up to the function's cap, a fixed-height scroll box with a sticky
@@ -519,18 +524,13 @@ test('the workshop card: tabs by purpose, no suppliers', () => {
   // Owner 2026-11-10, «اضف في جدول الورشة فلتر المالك وافتراضي على
   // العزاني»: the fleet owners, Takween on this branch; the tab counts
   // follow the chosen owners and a new choice reads the tabs again.
-  assert.match(card, /useState<AdminHomeOwner\[\]>\(\['takween'\]\)/)
-  assert.match(card, /options=\{FLEET_FILTER_OWNERS\}/)
-  assert.match(
-    card,
-    /const countedOwners = owners\.length \? owners : FLEET_FILTER_OWNERS/,
-  )
+  // The takween branch (owner 2026-12-30): no owner filter on the home's
+  // cards, Takween's own units only.
+  assert.match(card, /const owners = DEFAULT_HOME_OWNERS/)
+  assert.doesNotMatch(card, /OwnerFilter|setOwners|chooseOwners/)
+  assert.match(card, /const countedOwners = owners\n/)
   assert.match(card, /countedOwners\.reduce/)
   assert.match(card, /purpose: current,\s*owners,/)
-  assert.match(
-    card,
-    /setOwners\(value\)\s*setPages\(\{\}\)\s*setFailed\(\{\}\)/,
-  )
   assert.match(card, /title="homeV2WorkshopNow"/)
   assert.match(card, /<ViewAllAction onClick=\{onShowFleetTables\} \/>/)
   assert.doesNotMatch(card, /fetchSupplierSiteCounts|homeV2TabSuppliers/)

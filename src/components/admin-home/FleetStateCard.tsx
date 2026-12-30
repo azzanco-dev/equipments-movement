@@ -1,10 +1,9 @@
-import { useMemo, useState } from 'react'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui'
+import { useMemo } from 'react'
 import { SoftDonut } from '@/components/charts/lazy'
 import type { FleetDonutSlice } from '@/components/charts/lazy'
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
-import { insideProjectsLogHref, ownerEquipmentHref } from '@/lib/adminHomeLinks'
+import { openProjectVisitsHref } from '@/lib/adminHomeLinks'
 import {
   FLEET_STATES,
   ownerTotals,
@@ -12,7 +11,6 @@ import {
   type FleetStateId,
   type OwnerStateMatrix,
 } from '@/lib/adminHomeStats'
-import { ownershipBadge } from '@/lib/equipmentForm'
 import { HomeBlock } from './HomeBlock'
 import { DonutSkeleton } from './HomeSkeletons'
 import type { AdminHomeSectionState } from './useAdminHomeSection'
@@ -49,22 +47,16 @@ export const FLEET_TABS: readonly {
 ]
 
 /**
- * «الاسطول» (owner 2026-11-09, the v2 mockup, as «حالة الاسطول»). Since the
- * owner's review of 2026-11-10 («بالنسبة للاسطول يكون فيه تابين، اول تاب
- * اجمالي الاسطول حسب الملاك، والثاني داخل المشاريع حسب الملاك برضه», then
- * «حالة الاسطول خليه دونات», then «خليها "الاسطول" وشيل منه تاب الورشة
- * والمتاحة») it is two tabs over the page's ONE snapshot (no request of its
- * own, no owner filter): «الاجمالي» and «في المشاريع», each a `SoftDonut` of
- * the five owners — a 230 px ring with the tab's total in the middle and the
- * owners under it in two columns with their count and share (owner the same
- * day, «لو كبرت الدونات وخليت النصوص تحت» → «الجديد»), an owner without
- * units 0. An owner's name links to
- * that owner's rows: the equipment list or the log's open project visits,
- * when the shell opens the page.
+ * «الاسطول» on this branch (owner 2026-12-30, «الرسم البياني في الاسطول يكون
+ * بدون الاجمالي وفي المشاريع، خلاص الدايرة نفسها نسبة المشاريع من الاجمالي»):
+ * ONE ring over the page's snapshot, no tabs and no owners: the units inside
+ * projects against the rest of the fleet, the fleet's total in the middle and
+ * the two parts under it with their count and share. «في المشاريع» links to
+ * the log's open project visits when the shell opens the page. `main` keeps
+ * the two tabs by owner (`FLEET_TABS` stays for it).
  */
 export function FleetStateCard({
   matrix,
-  canOpenEquipment,
   canOpenLogs,
 }: {
   /** The page's snapshot over every owner (the KPI strip's). */
@@ -73,39 +65,36 @@ export function FleetStateCard({
   canOpenLogs: boolean
 }) {
   const { t, lang, dir } = useI18n()
-  const [tab, setTab] = useState<FleetTab>('fleet')
   const data = matrix.data
-  const totals = useMemo(
+  const counts = useMemo(
     () =>
       data
-        ? (Object.fromEntries(
-            FLEET_TABS.map((item) => [item.id, ownerTotals(data, item.states)]),
-          ) as Record<FleetTab, ReturnType<typeof ownerTotals>>)
+        ? {
+            total: ownerTotals(data, FLEET_STATES).total,
+            inside: ownerTotals(data, ['inside_site']).total,
+          }
         : null,
     [data],
   )
-  const current = totals ? totals[tab] : null
-  const label =
-    FLEET_TABS.find((item) => item.id === tab)?.label ?? 'homeV2FleetStatus'
 
-  const hrefOf = (owner: AdminHomeOwner): string | undefined =>
-    tab === 'fleet'
-      ? canOpenEquipment
-        ? ownerEquipmentHref(owner)
-        : undefined
-      : canOpenLogs
-        ? insideProjectsLogHref(owner)
-        : undefined
-
-  const slices: FleetDonutSlice[] = current
-    ? current.owners.map((row) => ({
-        id: row.owner,
-        label: t(ownershipBadge(row.owner).key),
-        value: row.count,
-        color: `var(--chart-${OWNER_SHADE[row.owner]})`,
-        strokeColor: `var(--chart-stroke-${OWNER_SHADE[row.owner]})`,
-        href: hrefOf(row.owner),
-      }))
+  const slices: FleetDonutSlice[] = counts
+    ? [
+        {
+          id: 'inside_site',
+          label: t('homeV2OnProjects'),
+          value: counts.inside,
+          color: `var(--chart-${STATE_SHADE.inside_site})`,
+          strokeColor: `var(--chart-stroke-${STATE_SHADE.inside_site})`,
+          href: canOpenLogs ? openProjectVisitsHref() : undefined,
+        },
+        {
+          id: 'outside',
+          label: t('outsideSites'),
+          value: counts.total - counts.inside,
+          color: `var(--chart-${STATE_SHADE.available})`,
+          strokeColor: `var(--chart-stroke-${STATE_SHADE.available})`,
+        },
+      ]
     : []
 
   return (
@@ -113,33 +102,11 @@ export function FleetStateCard({
       title="homeV2FleetStatus"
       state={matrix.failed ? 'failed' : !data ? 'loading' : 'ready'}
       onRetry={matrix.retry}
-      skeleton={<DonutSkeleton tabs legendRows={5} under />}
+      skeleton={<DonutSkeleton legendRows={2} under />}
     >
-      <Tabs value={tab} onValueChange={(value) => setTab(value as FleetTab)}>
-        <TabsList
-          variant="segmented"
-          aria-label={t('homeV2FleetStatus')}
-          className="mb-1.5"
-        >
-          {FLEET_TABS.map((item) => (
-            <TabsTrigger
-              key={item.id}
-              value={item.id}
-              className="!h-7 !px-2.5 text-xs"
-            >
-              {t(item.label)}
-              {totals && (
-                <span className="ms-1 tabular-nums text-muted">
-                  {totals[item.id].total}
-                </span>
-              )}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
-      {current && (
+      {counts && (
         <SoftDonut
-          ariaLabel={`${t('homeV2FleetStatus')} · ${t(label)}`}
+          ariaLabel={`${t('homeV2FleetStatus')} · ${t('homeV2OnProjects')}`}
           dir={dir}
           lang={lang}
           centerLabel={t('adminHomeDonutTotal')}

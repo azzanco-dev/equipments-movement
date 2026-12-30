@@ -112,10 +112,12 @@ test('the owners read every owner and link to the filtered lists', () => {
     card,
     /\{ id: 'projects', label: 'homeV2OnProjects', states: \['inside_site'\] \}/,
   )
-  assert.match(card, /\? ownerEquipmentHref\(owner\)\s*: undefined/)
-  assert.match(card, /\? insideProjectsLogHref\(owner\)\s*: undefined/)
-  assert.match(card, /label: t\(ownershipBadge\(row\.owner\)\.key\)/)
-  assert.match(card, /value: row\.count,/)
+  // The takween branch (owner 2026-12-30): the card itself is ONE ring, the
+  // units inside projects against the rest; the tabs' list stays for `main`.
+  assert.match(card, /total: ownerTotals\(data, FLEET_STATES\)\.total,/)
+  assert.match(card, /inside: ownerTotals\(data, \['inside_site'\]\)\.total,/)
+  assert.match(card, /href: canOpenLogs \? openProjectVisitsHref\(\) : undefined,/)
+  assert.doesNotMatch(card, /ownershipBadge|<Tabs/)
   const links = loadLib('adminHomeLinks')
   const filtersOf = (href, key) =>
     JSON.parse(new URL(href, 'http://x').searchParams.get(key))
@@ -220,9 +222,10 @@ test('the workshop block keeps the remaining-states filter and export', () => {
     'admin-home',
     'WorkshopPurposeCard.tsx',
   )
-  // Its own owner filter over both owners, Takween by default.
-  assert.match(card, /useState<AdminHomeOwner\[\]>\(\['takween'\]\)/)
-  assert.match(card, /<OwnerFilter\s/)
+  // The takween branch (owner 2026-12-30): no owner filter on the home's
+  // cards, Takween's own units only.
+  assert.match(card, /const owners = DEFAULT_HOME_OWNERS/)
+  assert.doesNotMatch(card, /<OwnerFilter\s|setOwners/)
   // 2026-12-23: from the page's ONE snapshot, narrowed to those owners.
   assert.match(card, /ownerStateMatrixFor\(pageMatrix\.data, owners\)/)
   assert.doesNotMatch(card, /fetchAllOwnersStateMatrix/)
@@ -236,13 +239,8 @@ test('the workshop block keeps the remaining-states filter and export', () => {
   // then «بدون المالك الاخر»): under the ring the workshop by owner, in two
   // columns like the fleet card, from the page's snapshot; the long
   // out-of-service and available lines are gone.
-  assert.match(card, /ownerTotals\(\s*pageMatrix\.data,/)
-  assert.match(card, /row\.owner !== 'external_supplier'/)
-  assert.match(card, /grid grid-cols-2 gap-x-3 border-t pt-2 text-xs/)
-  // A press on an owner picks him in the card's filter («خلي الضغط عليها
-  // تختار الفلتر حقها»).
-  assert.match(card, /onSelect=\{\(\) => setOwners\(\[row\.owner\]\)\}/)
-  assert.match(card, /aria-pressed=\{selected\}/)
+  // On the takween branch that list is gone with the filter (one owner).
+  assert.doesNotMatch(card, /homeV2WorkshopByOwner|aria-pressed=\{selected\}/)
   assert.doesNotMatch(card, /availableEquipmentHref|outOfServiceLongHref|fetchLongOutOfServiceCount/)
   for (const state of [
     'workshop_maintenance',
@@ -251,8 +249,8 @@ test('the workshop block keeps the remaining-states filter and export', () => {
     'workshop_unclassified',
   ])
     assert.match(card, new RegExp(`state: '${state}'`))
-  // Owner 2026-10-29: «بالنسبة للارقام الاحصائية خليها counter».
-  assert.match(card, /<CountUp value=\{count\} \/>/)
+  // Owner 2026-10-29: «بالنسبة للارقام الاحصائية خليها counter» (the owner
+  // lines that counted here are gone on the takween branch).
   const counter = read('src', 'components', 'admin-home', 'CountUp.tsx')
   assert.match(counter, /prefers-reduced-motion: reduce/)
   assert.match(counter, /<span className="sr-only">\{value\}<\/span>/)

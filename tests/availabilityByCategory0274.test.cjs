@@ -180,11 +180,11 @@ test('the readers send the five owners, empty = every owner', () => {
     data,
     /get_admin_availability_by_type|get_admin_category_units/,
   )
-  // The card and the table offer every owner, Al-Azani by default.
+  // The takween branch (owner 2026-12-30): no owner filter on the card or
+  // the table, Takween's own units only.
   for (const file of ['AvailabilityCard.tsx', 'AvailabilitySection.tsx']) {
     const source = home(file)
-    assert.match(source, /<OwnerFilter\s+size="sm"/, file)
-    assert.doesNotMatch(source, /HomeOwnerFilter|options=\{/, file)
+    assert.doesNotMatch(source, /OwnerFilter|setOwners|options=\{/, file)
     assert.match(source, /DEFAULT_HOME_OWNERS/, file)
   }
 })

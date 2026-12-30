@@ -48,7 +48,8 @@ test('the closed select never inherits the open list wrapping', () => {
 test('the admin home owner filter applies on «تم»', () => {
   const source = read('src', 'components', 'admin-home', 'OwnerFilter.tsx')
   assert.match(source, /<MultiSelect[\s\S]*?applyOnDone\s*\/>/)
-  // every card of the home goes through it, none renders its own
+  // The takween branch (owner 2026-12-30): the home's cards have no owner
+  // filter; only the fleet tables keep theirs. None renders its own.
   for (const card of [
     'AvailableCard',
     'AvailabilityCard',
@@ -59,7 +60,9 @@ test('the admin home owner filter applies on «تم»', () => {
     'WorkshopPurposeCard',
   ]) {
     const file = read('src', 'components', 'admin-home', `${card}.tsx`)
-    assert.match(file, /<(Home|Fleet)?OwnerFilter\b/, card)
+    if (card === 'FleetStateSection')
+      assert.match(file, /<FleetOwnerFilter\b/, card)
+    else assert.doesNotMatch(file, /<(Home|Fleet)?OwnerFilter\b/, card)
     assert.doesNotMatch(file, /<MultiSelect\b/, card)
   }
 })

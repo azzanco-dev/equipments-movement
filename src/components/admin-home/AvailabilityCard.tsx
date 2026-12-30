@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback } from 'react'
 import { cn } from '@/components/ui'
 import { deepTint } from '@/components/charts'
 import { useI18n } from '@/i18n/I18nContext'
@@ -14,7 +14,6 @@ import {
 import { sharePercent } from '@/lib/adminHomeV2'
 import { HomeBlock, ViewAllAction } from './HomeBlock'
 import { BarRowsSkeleton } from './HomeSkeletons'
-import { OwnerFilter } from './OwnerFilter'
 import { useAdminHomeSection } from './useAdminHomeSection'
 
 /** Categories the block draws; the rest are counted under them. */
@@ -48,7 +47,9 @@ export function AvailabilityCard({
   onOpen: (owners: AdminHomeOwner[], openKey: string | null) => void
 }) {
   const { t } = useI18n()
-  const [owners, setOwners] = useState<AdminHomeOwner[]>(DEFAULT_HOME_OWNERS)
+  // Owner 2026-12-30 («… والتوفر حسب التصنيف»): no owner filter on this
+  // branch, Takween's own units only.
+  const owners = DEFAULT_HOME_OWNERS
   const load = useCallback(
     (signal: AbortSignal) =>
       fetchAvailabilityByCategory(
@@ -72,12 +73,6 @@ export function AvailabilityCard({
       title="homeV2Availability"
       action={
         <>
-          <OwnerFilter
-            size="sm"
-            className="w-32"
-            value={owners}
-            onChange={setOwners}
-          />
           <ViewAllAction onClick={() => onOpen(owners, null)} />
         </>
       }

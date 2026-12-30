@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback } from 'react'
 import { DataTable, type DataTableColumn } from '@/components/ui'
 import { EquipmentNewBadge } from '@/components/equipment/EquipmentNewBadge'
 import { ExitPurposeBadge } from '@/components/movement/ExitPurposeBadge'
@@ -9,8 +9,7 @@ import {
 } from '@/lib/adminHomeData'
 import { availableEquipmentHref } from '@/lib/adminHomeLinks'
 import {
-  FLEET_FILTER_OWNERS,
-  type AdminHomeOwner,
+  DEFAULT_HOME_OWNERS,
   type AdminHomePage,
   type FleetEquipmentRow,
 } from '@/lib/adminHomeStats'
@@ -19,7 +18,6 @@ import { elapsedInWords } from '@/lib/elapsedWords'
 import { localizedName } from '@/lib/localizedName'
 import { HomeBlock, ViewAllAction } from './HomeBlock'
 import { ListRowsSkeleton } from './HomeSkeletons'
-import { OwnerFilter } from './OwnerFilter'
 import { useAdminHomeSection } from './useAdminHomeSection'
 
 /** Every available unit of the chosen owners in ONE read, up to the fleet
@@ -100,7 +98,9 @@ export function AvailableCard({
   onSelectEquipment?: (id: string) => void
 }) {
   const { t, lang } = useI18n()
-  const [owners, setOwners] = useState<AdminHomeOwner[]>(['takween'])
+  // Owner 2026-12-30 («في المتاحة شيل الفلتر … بيصير المتاح فقط تكوين»): no
+  // owner filter on this branch, Takween's own units only.
+  const owners = DEFAULT_HOME_OWNERS
   const load = useCallback(
     async (signal: AbortSignal) =>
       withForemen(
@@ -201,13 +201,6 @@ export function AvailableCard({
       count={data?.total ?? null}
       action={
         <>
-          <OwnerFilter
-            size="sm"
-            className="w-32"
-            options={FLEET_FILTER_OWNERS}
-            value={owners}
-            onChange={setOwners}
-          />
           <ViewAllAction
             href={canOpenEquipment ? availableEquipmentHref(owners) : null}
           />
