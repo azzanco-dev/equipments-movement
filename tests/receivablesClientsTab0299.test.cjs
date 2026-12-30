@@ -198,6 +198,8 @@ test('0299 sorts after 0297 (0298 is not on main yet), LF only, forward only, en
     '20261229110000_0306_confirmation_future_balance_date.sql',
     '20261229120000_0307_home_document_completeness.sql',
     '20261229130000_0308_sales_additional_without_contract.sql',
+    '20261229140000_0309_driver_documents.sql',
+    '20261229150000_0310_supplier_price_on_rental_contracts.sql',
     '20261229160000_0311_workshop_link_outbox.sql',
   ])
   assert.equal(files[files.indexOf(FILE) - 1], '20261226110000_0297_receivable_account_confirmations.sql')

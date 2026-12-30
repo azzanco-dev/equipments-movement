@@ -58,6 +58,7 @@ import {
   rentalUnitApprovalBlocker,
   rentalUnitPriceState,
   rentalUnitsWords,
+  supplierPriceMode,
   type LinkableCard,
   type RentalUnitsChip,
   type RentalUnitsChipCounts,
@@ -117,6 +118,25 @@ export function typedRentValue(
   if (!isRentValueChanged(row, draft) || isRentValueInvalid(draft))
     return undefined
   return parseCardPrice(draft ?? '')
+}
+
+/** The text the supplier-price input starts from. */
+export function supplierPriceSavedText(row: RentalUnitRow): string {
+  return row.supplier_price === null ? '' : String(row.supplier_price)
+}
+
+/** True when the typed supplier price differs from the stored one (an empty
+ *  draft over a stored price clears it). */
+export function isSupplierPriceChanged(
+  row: RentalUnitRow,
+  draft: string | undefined,
+): boolean {
+  if (draft === undefined) return false
+  if (supplierPriceMode(row) !== 'editable') return false
+  const text = draft.trim()
+  if (text === '') return row.supplier_price !== null
+  if (!isValidCardPrice(text)) return true
+  return row.supplier_price === null || Number(text) !== Number(row.supplier_price)
 }
 
 /** «سعر واحد / سعرين (سعران) / 3 اسعار / 11 سعرا»; English «1 price». */
@@ -399,11 +419,19 @@ export interface RentalUnitsListProps {
   canManage: boolean
   /** `sales.approve`: «اعتماد» and «رجوع للتعديل». */
   canApprove: boolean
+  /** `purchasing.manage`: the supplier price's input (owner 2026-12-29). */
+  canEditSupplier: boolean
+  /** `purchasing.approve`: «رجوع امر الشراء للتعديل» on a card whose own
+   *  prices are a draft while its supplier PO is approved. */
+  canReturnPo: boolean
 
   /** The typed values by card id (undefined = nothing typed). */
   drafts: Readonly<Record<string, string>>
   onDraft: (row: RentalUnitRow, value: string) => void
-  /** How many typed values differ from the stored ones (every page). */
+  /** The typed supplier prices by card id. */
+  supplierDrafts: Readonly<Record<string, string>>
+  onSupplierDraft: (row: RentalUnitRow, value: string) => void
+  /** How many typed values, client and supplier, differ from the stored ones (every page). */
   changedCount: number
   /** A typed value that is not a price blocks the save. */
   hasInvalid: boolean
@@ -426,6 +454,7 @@ export interface RentalUnitsListProps {
 
   onApprove: (row: RentalUnitRow) => void
   onReturn: (row: RentalUnitRow) => void
+  onReturnPo: (row: RentalUnitRow) => void
 
   /** Plain-click handlers; without them the links route by their href. */
   onOpenCard?: (cardId: string) => void
@@ -437,8 +466,8 @@ export interface RentalUnitsListProps {
  * «عقود التاجير» › «حسب المعدات» (Figma frame `368:58419`), PRESENTATIONAL:
  * the chips and the toggle «بدون عقد تاجير», the toolbar slot, the selection
  * bar, the header row, the WIDE CARDS (`UnitWideCard`) with the rent value
- * typed inline in the card's unit (purchasing's), the supplier price, the
- * margin live from the typed value, the price state with «اعتماد» / a hint /
+ * typed inline in the card's unit (purchasing's), the supplier price typed
+ * the same way while it is not approved, the margin live from both, the price state with «اعتماد» / a hint /
  * the «…» menu, the pager slot and the sticky save bar. Every state and
  * handler comes from the container (`RentalUnitsView`).
  */
@@ -452,7 +481,9 @@ export function RentalUnitsList(props: RentalUnitsListProps) {
     notices,
     pager,
     canManage,
+    canEditSupplier,
     drafts,
+    supplierDrafts,
     changedCount,
     hasInvalid,
     saving = false,
@@ -470,7 +501,8 @@ export function RentalUnitsList(props: RentalUnitsListProps) {
   // read is no mark).
   const notes = useMovementNotes(loading ? [] : cardRowNoteVisits(rows))
   const selectedCount = selection.size
-  const showSaveBar = canManage && !emptyOrError && rows.length > 0
+  const showSaveBar =
+    (canManage || canEditSupplier) && !emptyOrError && rows.length > 0
 
   return (
     <div className="space-y-4">
@@ -563,6 +595,7 @@ export function RentalUnitsList(props: RentalUnitsListProps) {
                     {...props}
                     row={row}
                     draft={drafts[row.card_id]}
+                    supplierDraft={supplierDrafts[row.card_id]}
                     selected={selection.has(row.card_id)}
                     notes={notes.get(row.card_id) ?? null}
                   />
@@ -575,7 +608,7 @@ export function RentalUnitsList(props: RentalUnitsListProps) {
 
       {pager}
 
-      {/* The sticky bottom bar (sales.manage): the save with its count,
+      {/* The sticky bottom bar (whoever may type a price): the save with its count,
           «تفريغ», and the unsaved count at the far end. */}
       {showSaveBar && (
         <div
@@ -601,7 +634,11 @@ export function RentalUnitsList(props: RentalUnitsListProps) {
             variant="ghost"
             className="h-11"
             onClick={onClear}
-            disabled={saving || Object.keys(drafts).length === 0}
+            disabled={
+              saving ||
+              Object.keys(drafts).length + Object.keys(supplierDrafts).length ===
+                0
+            }
           >
             {t('cardMonthClear')}
           </Button>
@@ -624,21 +661,27 @@ export function RentalUnitsList(props: RentalUnitsListProps) {
 function RentalUnitCard({
   row,
   draft,
+  supplierDraft,
   selected,
   notes,
   canManage,
   canApprove,
+  canEditSupplier,
+  canReturnPo,
   onDraft,
+  onSupplierDraft,
   onToggle,
   onLinkOne,
   onApprove,
   onReturn,
+  onReturnPo,
   onOpenCard,
   onOpenSupplierPo,
   onOpenContract,
 }: RentalUnitsListProps & {
   row: RentalUnitRow
   draft: string | undefined
+  supplierDraft: string | undefined
   selected: boolean
   notes: MovementVisitNotes | null
 }) {
@@ -650,6 +693,12 @@ function RentalUnitCard({
   const mismatch = isLegacyUnitMismatch(row)
   const changed = isRentValueChanged(row, draft)
   const invalid = isRentValueInvalid(draft)
+  const supplierMode = supplierPriceMode(row)
+  const supplierChanged = isSupplierPriceChanged(row, supplierDraft)
+  const supplierInvalid = isRentValueInvalid(supplierDraft)
+  const supplierTyped = supplierInvalid
+    ? null
+    : parseCardPrice(supplierDraft ?? '')
   const code = row.equipment_code ?? '—'
   // 0252: an Al-Azani card has no supplier side here — no supplier price,
   // margin or supplier PO; its rent value and contract stay.
@@ -665,18 +714,22 @@ function RentalUnitCard({
         ? t(OWNER_SHORT_LABEL[status])
         : '—'
 
-  // The margin: live from a typed value, else the view's.
+  // The margin: live from a typed value of either side, else the view's.
   let margin: number | null
   let pct: number | null
   if (alazani) {
     margin = null
     pct = null
-  } else if (changed) {
-    const typed = invalid ? null : parseCardPrice(draft ?? '')
+  } else if (changed || supplierChanged) {
+    const typed = !changed
+      ? row.effective_client_price
+      : invalid
+        ? null
+        : parseCardPrice(draft ?? '')
     margin = cardMargin(
       typed,
-      row.card_rate_unit,
-      row.supplier_price,
+      changed ? row.card_rate_unit : row.effective_client_price_unit,
+      supplierChanged ? supplierTyped : row.supplier_price,
       row.supplier_rate_unit,
     )
     pct = cardMarginPct(margin, typed)
@@ -689,7 +742,9 @@ function RentalUnitCard({
   }
 
   const priceState = rentalUnitPriceState(row)
-  const blocker = rentalUnitApprovalBlocker(row, { unsaved: changed })
+  const blocker = rentalUnitApprovalBlocker(row, {
+    unsaved: changed || supplierChanged,
+  })
   const hintKey =
     blocker && blocker !== 'cardPricingErrorNotDraft'
       ? (BLOCKER_HINT[blocker] ?? blocker)
@@ -753,7 +808,67 @@ function RentalUnitCard({
     )
   })()
 
-  const action = (() => {
+  // Owner 2026-12-29: typed like the rent value while it is not approved.
+  const supplierPrice = (() => {
+    if (supplierMode === 'editable' && canEditSupplier)
+      return (
+        <>
+          <Input
+            type="text"
+            inputMode="decimal"
+            dir="ltr"
+            aria-label={t('rentalUnitsSupplierInput').replace('{unit}', code)}
+            value={supplierDraft ?? supplierPriceSavedText(row)}
+            onChange={(event) => onSupplierDraft(row, event.target.value)}
+            placeholder="0"
+            invalid={supplierInvalid}
+            className={cn(
+              'w-32 text-end tabular-nums lg:w-full',
+              supplierChanged && 'font-semibold',
+            )}
+          />
+          {supplierChanged && supplierTyped !== null ? (
+            <SalePrice
+              value={supplierTyped}
+              unit={row.supplier_rate_unit}
+              className="text-xs text-muted"
+            />
+          ) : (
+            <UnitLine unit={row.supplier_rate_unit} />
+          )}
+        </>
+      )
+    return row.supplier_price !== null ? (
+      <>
+        <span className="inline-flex items-center gap-1">
+          {supplierMode === 'approved' && (
+            <Lock
+              size={13}
+              aria-hidden="true"
+              className="shrink-0 text-muted"
+            />
+          )}
+          <SalePrice
+            value={row.supplier_price}
+            className="text-[13px] font-medium lg:text-sm lg:font-normal"
+          />
+        </span>
+        <UnitLine unit={row.supplier_rate_unit} />
+      </>
+    ) : row.supplier_line_id ? (
+      <span className="text-[13px] text-warning lg:text-sm">
+        {t('cardMonthNeedsPrice')}
+      </span>
+    ) : (
+      // 0267: a supplier card opens at the entry, before its PO (an Al-Azani
+      // card never shows this).
+      <span className="text-[13px] text-warning lg:text-sm">
+        {t('equipmentCardNoSupplierPo')}
+      </span>
+    )
+  })()
+
+  const decision = (() => {
     if (row.pricing_status === 'approved')
       return canApprove ? (
         <DropdownMenu>
@@ -797,6 +912,37 @@ function RentalUnitCard({
       </span>
     ) : null
   })()
+
+  // The supplier PO was approved on its own page while this card's prices are
+  // a draft: «رجوع للتعديل» of the card does not apply, the PO's does.
+  const action =
+    canReturnPo &&
+    row.pricing_status !== 'approved' &&
+    supplierMode === 'approved' &&
+    row.supplier_po_id ? (
+      <span className="inline-flex items-center gap-2">
+        {decision}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <IconButton
+              size="sm"
+              label={t('rentalUnitsMore').replace('{unit}', code)}
+              icon={<MoreHorizontal size={16} aria-hidden="true" />}
+            />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem
+              icon={<RotateCcw size={14} aria-hidden="true" />}
+              onSelect={() => onReturnPo(row)}
+            >
+              {t('rentalUnitsReturnPo')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </span>
+    ) : (
+      decision
+    )
 
   return (
     <UnitWideCard
@@ -907,25 +1053,7 @@ function RentalUnitCard({
             ) : (
               <>
                 <MoneyCell label={t('cardPriceSupplier')}>
-                  {row.supplier_price !== null ? (
-                    <>
-                      <SalePrice
-                        value={row.supplier_price}
-                        className="text-[13px] font-medium lg:text-sm lg:font-normal"
-                      />
-                      <UnitLine unit={row.supplier_rate_unit} />
-                    </>
-                  ) : row.supplier_line_id ? (
-                    <span className="text-[13px] text-warning lg:text-sm">
-                      {t('cardMonthNeedsPrice')}
-                    </span>
-                  ) : (
-                    // 0267: a supplier card opens at the entry, before its
-                    // PO (an Al-Azani card never reaches this branch).
-                    <span className="text-[13px] text-warning lg:text-sm">
-                      {t('equipmentCardNoSupplierPo')}
-                    </span>
-                  )}
+                  {supplierPrice}
                 </MoneyCell>
                 <MoneyCell label={t('equipmentCardMargin')}>
                   <MarginAmount margin={margin} pct={pct} />

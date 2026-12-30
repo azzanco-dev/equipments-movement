@@ -11,11 +11,13 @@ import {
   ReturnCardPricingDialog,
   type CardPricingTarget,
 } from '@/components/sales/CardPricingDialogs'
+import { ReturnSupplierPoDialog } from '@/components/purchasing/ReturnSupplierPoDialog'
 import { LinkCardsToContractDialog } from '@/components/sales/LinkCardsToContractDialog'
 import {
   RentalUnitsList,
   isRentValueChanged,
   isRentValueInvalid,
+  isSupplierPriceChanged,
   typedRentValue,
 } from '@/components/sales/RentalUnitsList'
 import {
@@ -32,6 +34,7 @@ import {
   lessorFilterOptions,
 } from '@/lib/equipmentSupplier'
 import { rentalUnitsListConfig } from '@/lib/listConfigs'
+import { supplierPoFormMessage } from '@/lib/purchasing'
 import {
   NO_RENTAL_UNITS_CHIP_COUNTS,
   RENTAL_UNITS_URL_PREFIX,
@@ -43,6 +46,7 @@ import {
   rentValueMode,
   rentalLinkedMessage,
   rentalUnitsWords,
+  supplierPriceMode,
   toggleRentalSelection,
   withRentalUnitsChip,
   withRentalUnitsNoContract,
@@ -56,6 +60,7 @@ import {
   countRentalUnits,
   fetchRentalUnitsChipSummary,
   fetchRentalUnitsPage,
+  saveSupplierPrices,
   saveUnitPrices,
   type RentalUnitRow,
 } from '@/lib/salesData'
@@ -83,6 +88,38 @@ interface RentDraft {
   row: RentalUnitRow
 }
 
+type RentDrafts = Record<string, RentDraft>
+
+/** The typed values on their rows' fresh state; one whose row can no longer
+ *  be typed on is dropped. The same object when nothing changed. */
+function refreshDrafts(
+  current: RentDrafts,
+  rows: readonly RentalUnitRow[],
+  editable: (row: RentalUnitRow) => boolean,
+): RentDrafts {
+  let changed = false
+  const updated = { ...current }
+  for (const row of rows) {
+    const draft = updated[row.card_id]
+    if (!draft) continue
+    changed = true
+    if (editable(row)) updated[row.card_id] = { text: draft.text, row }
+    else delete updated[row.card_id]
+  }
+  return changed ? updated : current
+}
+
+const withoutDrafts = (current: RentDrafts, ids: readonly string[]) => {
+  const next = { ...current }
+  for (const id of ids) delete next[id]
+  return next
+}
+
+const draftTextsOf = (drafts: RentDrafts): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(drafts).map(([id, draft]) => [id, draft.text]),
+  )
+
 /**
  * «عقود التاجير» › «حسب المعدات» (stage 2 of the rental cycle, 2026-12-06),
  * the container of `RentalUnitsList`: the list state with the prefix `u`,
@@ -93,7 +130,11 @@ interface RentDraft {
  * (`saveUnitPrices`), «اعتماد» / «رجوع للتعديل» through the existing
  * dialogs, the selection kept across pages and the link dialog. Permissions
  * as «اسعار المعدات»: `sales.view` to read, `sales.manage` to type, save,
- * tick and link, `sales.approve` to approve and return.
+ * tick and link, `sales.approve` to approve and return. Owner 2026-12-29
+ * (0310): the supplier price is typed here too while it is not approved
+ * (`purchasing.manage`, as on its PO), saved by the same button in its own
+ * call (`saveSupplierPrices`); `purchasing.approve` returns an approved PO
+ * for editing from a card whose own prices are a draft.
  */
 export function RentalUnitsView(props: RentalUnitsViewProps) {
   return (
@@ -113,6 +154,8 @@ function UnitsView({
   const canView = can('sales.view')
   const canManage = can('sales.manage')
   const canApprove = can('sales.approve')
+  const canEditSupplier = can('purchasing.manage')
+  const canReturnPo = can('purchasing.approve')
   // RLS hides every supplier unit from a reader without `purchasing.view`
   // (the supplier side); the Al-Azani cards (0252) still show. Said once
   // the permissions are read, never while loading.
@@ -158,9 +201,12 @@ function UnitsView({
   const [reloadKey, setReloadKey] = useState(0)
   const reload = useCallback(() => setReloadKey((key) => key + 1), [])
 
-  const [drafts, setDrafts] = useState<Record<string, RentDraft>>({})
+  const [drafts, setDrafts] = useState<RentDrafts>({})
+  const [supplierDrafts, setSupplierDrafts] = useState<RentDrafts>({})
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<TranslationKey | null>(null)
+  const [supplierSaveError, setSupplierSaveError] =
+    useState<TranslationKey | null>(null)
   const [selection, setSelection] = useState<Map<string, LinkableCard>>(
     () => new Map(),
   )
@@ -171,6 +217,10 @@ function UnitsView({
   const [selectingAll, setSelectingAll] = useState(false)
   const [approving, setApproving] = useState<CardPricingTarget | null>(null)
   const [returning, setReturning] = useState<CardPricingTarget | null>(null)
+  const [returningPo, setReturningPo] = useState<{
+    id: string
+    po_number: string
+  } | null>(null)
 
   // --- The rows: aborted on every change of the query. No count (0257: the
   // pager's total is the chosen chip's number, below).
@@ -197,18 +247,20 @@ function UnitsView({
         setLoading(false)
         // A typed value follows its row's fresh state; one whose row can no
         // longer be typed on (approved, closed contract) is dropped.
-        setDrafts((current) => {
-          let changed = false
-          const updated: Record<string, RentDraft> = { ...current }
-          for (const row of next) {
-            const draft = updated[row.card_id]
-            if (!draft) continue
-            changed = true
-            if (rentValueMode(row) !== 'editable') delete updated[row.card_id]
-            else updated[row.card_id] = { text: draft.text, row }
-          }
-          return changed ? updated : current
-        })
+        setDrafts((current) =>
+          refreshDrafts(
+            current,
+            next,
+            (row) => rentValueMode(row) === 'editable',
+          ),
+        )
+        setSupplierDrafts((current) =>
+          refreshDrafts(
+            current,
+            next,
+            (row) => supplierPriceMode(row) === 'editable',
+          ),
+        )
       })
       .catch(() => {
         if (controller.signal.aborted) return
@@ -317,32 +369,37 @@ function UnitsView({
       : null)
 
   // --- The typed values.
-  const draftEntries = Object.entries(drafts)
-  const changed = draftEntries.filter(([, draft]) =>
+  const changed = Object.entries(drafts).filter(([, draft]) =>
     isRentValueChanged(draft.row, draft.text),
   )
-  const invalid = changed.filter(([, draft]) => isRentValueInvalid(draft.text))
-  const draftTexts = useMemo(
-    () =>
-      Object.fromEntries(
-        Object.entries(drafts).map(([id, draft]) => [id, draft.text]),
-      ),
-    [drafts],
+  const supplierChanged = Object.entries(supplierDrafts).filter(([, draft]) =>
+    isSupplierPriceChanged(draft.row, draft.text),
+  )
+  const changedCount = changed.length + supplierChanged.length
+  const invalid = [...changed, ...supplierChanged].filter(([, draft]) =>
+    isRentValueInvalid(draft.text),
+  )
+  const draftTexts = useMemo(() => draftTextsOf(drafts), [drafts])
+  const supplierDraftTexts = useMemo(
+    () => draftTextsOf(supplierDrafts),
+    [supplierDrafts],
   )
   const setDraft = (row: RentalUnitRow, text: string) => {
     setSaveError(null)
     setDrafts((current) => ({ ...current, [row.card_id]: { text, row } }))
   }
-  const clearDrafts = (ids?: readonly string[]) =>
-    setDrafts((current) => {
-      if (!ids) return {}
-      const next = { ...current }
-      for (const id of ids) delete next[id]
-      return next
-    })
+  const setSupplierDraft = (row: RentalUnitRow, text: string) => {
+    setSupplierSaveError(null)
+    setSupplierDrafts((current) => ({
+      ...current,
+      [row.card_id]: { text, row },
+    }))
+  }
+  const clearDrafts = (ids: readonly string[]) =>
+    setDrafts((current) => withoutDrafts(current, ids))
 
   // The unsaved-changes guard: leaving the site with typed values asks first.
-  const dirty = changed.length > 0
+  const dirty = changedCount > 0
   useEffect(() => {
     if (!dirty) return
     const warn = (event: BeforeUnloadEvent) => event.preventDefault()
@@ -350,10 +407,8 @@ function UnitsView({
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
 
-  const save = async () => {
-    if (!canManage || changed.length === 0 || invalid.length > 0) return
-    setSaving(true)
-    setSaveError(null)
+  const saveRents = async (): Promise<boolean> => {
+    if (!canManage || changed.length === 0) return false
     const result = await saveUnitPrices(
       changed.map(([cardId, draft]) => ({
         cardId,
@@ -361,10 +416,9 @@ function UnitsView({
         cardRateUnit: draft.row.card_rate_unit,
       })),
     )
-    setSaving(false)
     if (result.error) {
       setSaveError(cardPricingFormMessage(result.error))
-      return
+      return false
     }
     clearDrafts(changed.map(([cardId]) => cardId))
     toast({
@@ -374,7 +428,45 @@ function UnitsView({
       ),
       tone: 'success',
     })
-    reload()
+    return true
+  }
+
+  const saveSuppliers = async (): Promise<boolean> => {
+    if (!canEditSupplier || supplierChanged.length === 0) return false
+    const result = await saveSupplierPrices(
+      supplierChanged.map(([, draft]) => ({
+        lineId: draft.row.supplier_line_id!,
+        price: parseCardPrice(draft.text),
+        rateUnit: draft.row.supplier_rate_unit ?? draft.row.card_rate_unit,
+      })),
+    )
+    if (result.error) {
+      setSupplierSaveError(supplierPoFormMessage(result.error))
+      return false
+    }
+    const ids = supplierChanged.map(([cardId]) => cardId)
+    setSupplierDrafts((current) => withoutDrafts(current, ids))
+    toast({
+      title: t('rentalUnitsSupplierSavedToast').replace(
+        '{units}',
+        rentalUnitsWords(result.data ?? ids.length, lang, 'nominative'),
+      ),
+      tone: 'success',
+    })
+    return true
+  }
+
+  // Two documents, two calls: a refused side keeps its typed values and says
+  // why, the other side is saved.
+  const save = async () => {
+    if (changedCount === 0 || invalid.length > 0) return
+    setSaving(true)
+    setSaveError(null)
+    setSupplierSaveError(null)
+    const rents = await saveRents()
+    const suppliers = await saveSuppliers()
+    setSaving(false)
+    if (rents || suppliers) reload()
   }
 
   // --- The selection (kept across pages, by card id).
@@ -528,13 +620,20 @@ function UnitsView({
                 {t(saveError)}
               </Notice>
             )}
+            {supplierSaveError && (
+              <Notice tone="danger" size="compact">
+                {t('rentalUnitsSupplierSaveError')} {t(supplierSaveError)}
+              </Notice>
+            )}
             {invalid.length > 0 && (
               <Notice tone="warning" size="compact">
                 {t('cardPriceInvalidRows').replace(
                   '{units}',
-                  invalid
-                    .map(([, draft]) => draft.row.equipment_code ?? '—')
-                    .join('، '),
+                  [
+                    ...new Set(
+                      invalid.map(([, draft]) => draft.row.equipment_code ?? '—'),
+                    ),
+                  ].join('، '),
                 )}
               </Notice>
             )}
@@ -559,15 +658,21 @@ function UnitsView({
         onNoContract={setNoContract}
         canManage={canManage}
         canApprove={canApprove}
+        canEditSupplier={canEditSupplier}
+        canReturnPo={canReturnPo}
         drafts={draftTexts}
         onDraft={setDraft}
-        changedCount={changed.length}
+        supplierDrafts={supplierDraftTexts}
+        onSupplierDraft={setSupplierDraft}
+        changedCount={changedCount}
         hasInvalid={invalid.length > 0}
         saving={saving}
         onSave={save}
         onClear={() => {
           setSaveError(null)
-          clearDrafts()
+          setSupplierSaveError(null)
+          setDrafts({})
+          setSupplierDrafts({})
         }}
         selection={selection}
         onToggle={toggle}
@@ -579,6 +684,13 @@ function UnitsView({
         selectingAll={selectingAll}
         onApprove={(row) => setApproving(target(row))}
         onReturn={(row) => setReturning(target(row))}
+        onReturnPo={(row) => {
+          if (row.supplier_po_id)
+            setReturningPo({
+              id: row.supplier_po_id,
+              po_number: row.supplier_po_number ?? '—',
+            })
+        }}
         onOpenCard={onOpenCard}
         onOpenSupplierPo={onOpenSupplierPo}
         onOpenContract={onOpenContract}
@@ -592,6 +704,21 @@ function UnitsView({
           }}
           cards={linking}
           onLinked={onLinked}
+        />
+      )}
+
+      {canReturnPo && returningPo && (
+        <ReturnSupplierPoDialog
+          po={returningPo}
+          open
+          onOpenChange={(next) => {
+            if (!next) setReturningPo(null)
+          }}
+          onReturned={() => {
+            setReturningPo(null)
+            toast({ title: t('supplierPoReturnedToast'), tone: 'success' })
+            reload()
+          }}
         />
       )}
 

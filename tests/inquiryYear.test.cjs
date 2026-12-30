@@ -185,6 +185,8 @@ test('the screen: AI-style start, rings, journey in full, no filter', () => {
   assert.match(screen, /\.select\('id,equipment_state'\)\s+\.in\('id', recentIds\.split\(','\)\)/)
   assert.match(screen, /hero \? 'sr-only' : 'inq-rise mb-3 text-center/)
   assert.match(read('src', 'components', 'inquiry', 'InquirySearch.tsx'), /<InquiryStateDot/)
+  // Owner 2026-12-29: the inquiry field is always left to right.
+  assert.match(read('src', 'components', 'inquiry', 'InquirySearch.tsx'), /dir="ltr"\s+role="combobox"/)
 
   const journey = read('src', 'components', 'inquiry', 'InquiryJourney.tsx')
   assert.doesNotMatch(journey, /TabsTrigger|aria-expanded/)

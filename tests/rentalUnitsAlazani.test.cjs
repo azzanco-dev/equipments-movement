@@ -233,7 +233,7 @@ test('an Al-Azani card is never «ناقص سعر المورد» and is approved
 
 test('the wide card: no supplier price, margin or supplier PO for an Al-Azani card', () => {
   assert.match(LIST, /const alazani = isAlazaniUnit\(row\)/)
-  assert.match(LIST, /if \(alazani\) \{\s*margin = null\s*pct = null\s*\} else if \(changed\)/)
+  assert.match(LIST, /if \(alazani\) \{\s*margin = null\s*pct = null\s*\} else if \(changed \|\| supplierChanged\)/)
   assert.match(LIST, /row\.supplier_po_number && !alazani\s*\?/)
   assert.match(LIST, /owned=\{alazani\}/)
   // The rent value stays; the two other columns stay empty from lg so the

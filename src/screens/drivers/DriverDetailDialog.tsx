@@ -5,6 +5,7 @@ import { useI18n } from '@/i18n/I18nContext'
 import { usePermissions } from '@/auth/PermissionsContext'
 import { planShell } from '@/lib/navPermissions'
 import { useTabTitle } from '@/components/TabTitle'
+import { DriverDocumentsCard } from '@/components/drivers/DriverDocumentsCard'
 import { buildDriverMovementsHref } from '@/lib/driverEquipment'
 import type { DriverEquipmentItem } from '@/lib/driverEquipment'
 import { formatDate } from '@/lib/dateFormat'
@@ -247,6 +248,8 @@ export function DriverDetailDialog({
             }
           />
           <InfoGrid items={infoItems} columns={2} />
+          {/* 0309: draws nothing without `drivers.documents.view`. */}
+          <DriverDocumentsCard driverId={driver.id} />
           <div className="space-y-3">
             <SectionHeader
               title={t('relatedEquipment')}

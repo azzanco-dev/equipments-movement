@@ -28,6 +28,7 @@ import {
   rentalContractUpdateParams,
   rentalLinkItemsPayload,
   rentalUnitsConditions,
+  supplierPricesPayload,
   unitPricesPayload,
   type RentalContractFormValues,
   type RentalLinkItem,
@@ -1090,6 +1091,24 @@ export async function saveUnitPrices(
   return asResult<number>(
     await supabase.rpc('set_equipment_card_client_prices', {
       p_items: unitPricesPayload(items),
+    }),
+  )
+}
+
+/** `set_supplier_po_line_prices` (0310): the typed supplier prices in ONE
+ *  transaction, each on its supplier PO line (`purchasing.manage`; a line of
+ *  an approved PO or card is refused). Returns the count. */
+export async function saveSupplierPrices(
+  items: readonly {
+    lineId: string
+    /** null = no price. */
+    price: number | null
+    rateUnit: SaleRateUnit
+  }[],
+): Promise<RpcResult<number>> {
+  return asResult<number>(
+    await supabase.rpc('set_supplier_po_line_prices', {
+      p_items: supplierPricesPayload(items),
     }),
   )
 }

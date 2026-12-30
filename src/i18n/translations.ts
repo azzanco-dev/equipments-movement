@@ -210,6 +210,8 @@ export const translations = {
     rentalUnitsApprove: 'اعتماد',
     rentalUnitsMore: 'خيارات المعدة {unit}',
     rentalUnitsRentInput: 'ايجار العميل للمعدة {unit}',
+    rentalUnitsSupplierInput: 'سعر المورد للمعدة {unit}',
+    rentalUnitsReturnPo: 'رجوع امر الشراء للتعديل',
     rentalUnitsOldPrice: 'السعر السابق:',
     rentalUnitsHintWaitSupplier: 'ينتظر سعر المورد',
     rentalUnitsHintTypeAndSave: 'اكتب القيمة ثم احفظ',
@@ -218,6 +220,8 @@ export const translations = {
     rentalUnitsSave: 'حفظ {prices}',
     rentalUnitsUnsaved: 'غير محفوظ: {prices}',
     rentalUnitsSavedToast: 'حُفظ ايجار العميل: {units}',
+    rentalUnitsSupplierSavedToast: 'حُفظ سعر المورد: {units}',
+    rentalUnitsSupplierSaveError: 'تعذر حفظ سعر المورد.',
     rentalUnitsLoadError: 'تعذر تحميل المعدات، حاول مرة اخرى.',
     rentalUnitsEmpty: 'لا توجد كروت معدات بعد.',
     rentalUnitsNoPurchasingView:
@@ -713,6 +717,30 @@ export const translations = {
     drivingNow: 'يقودها الان',
     noRelatedEquipment: 'لا توجد معدات مرتبطة',
     relatedEquipmentLoadError: 'تعذر تحميل المعدات المرتبطة. حاول مرة اخرى.',
+    driverDocsTitle: 'المستندات',
+    driverDocsLimits: 'PDF او صورة (JPG، PNG، WEBP) حتى 10 ميغا',
+    driverDocsNoKinds: 'لا توجد انواع مستندات معرفة',
+    driverDocUploadedToast: 'رُفع الملف: {name}',
+    driverDocOlderLeft: 'رُفع الملف الجديد: {name}، وتعذر حذف الملف القديم',
+    driverDocReplaceTitle: 'استبدال {name}',
+    driverDocReplaceQuestion:
+      'يُحذف الملف الحالي نهائيا بعد حفظ الملف الجديد. هل تريد المتابعة؟',
+    driverDocDeleteTitle: 'حذف {name}',
+    driverDocDeleteQuestion: 'يُحذف الملف نهائيا. هل تريد المتابعة؟',
+    driverDocDeletedToast: 'حُذف الملف: {name}',
+    driverDocDeletedFileLeft:
+      'حُذف المستند من صفحة السائق: {name}، وتعذر حذف ملفه من التخزين',
+    driverDocErrLoadFailed: 'تعذر تحميل مستندات السائق. حاول مرة اخرى.',
+    driverDocErrUploadFailed: 'تعذر رفع الملف، حاول مرة اخرى',
+    driverDocErrOpenFailed: 'تعذر فتح الملف، حاول مرة اخرى',
+    driverDocErrDeleteFailed: 'تعذر حذف الملف، حاول مرة اخرى',
+    driverDocErrDeleteNone:
+      'تعذر حذف الملف: حُذف او استُبدل قبل قليل، او لا تملك صلاحية حذفه',
+    driverDocErrNotAllowed: 'لا تملك صلاحية تعديل مستندات السائقين',
+    driverDocErrDriverGone: 'تعذر حفظ الملف: السائق غير موجود',
+    driverDocErrFileType: 'نوع الملف غير مقبول: PDF او صورة JPG او PNG او WEBP فقط',
+    driverDocErrFileTooLarge: 'حجم الملف اكبر من 10 ميغا',
+    driverDocErrFileEmpty: 'الملف فارغ، اختر ملفا اخر',
     noDrivers: 'لا يوجد سائقون',
     searchDrivers: 'البحث بالاسم أو الهوية أو الجوال',
     driversLoadError: 'تعذر تحميل السائقين',
@@ -3507,6 +3535,8 @@ export const translations = {
     supplierPoErrorNotDraft: 'الامر معتمد مسبقا.',
     supplierPoErrorApprovedLocked:
       'الامر معتمد ومقفل. ارجعه للتعديل اولا.',
+    supplierPoErrorCardPricingApproved:
+      'السعر معتمد في «عقود التاجير». ارجعه للتعديل من هناك اولا.',
     supplierPoApprovedAt: 'تاريخ الاعتماد',
     supplierPoApprovedBy: 'اعتمد بواسطة',
     supplierPoEventApproved: 'اعتماد الامر',
@@ -3778,7 +3808,7 @@ export const translations = {
       'اذا اعتمدت اسعار كل معدات الـ PO وكانت كلها مسعرة، يعتمد PO المورد تلقائيا ويصدر له رقم.',
     cardPricingApproveConfirmButton: 'نعم، اعتمد',
     cardPricingApproveConsequence:
-      'بعد الاعتماد يُقفل ايجار العميل. يُعتمد PO المورد تلقائيا عندما تكون كل معداته معتمدة؛ وللتعديل بعدها استخدم «رجوع للتعديل».',
+      'بعد الاعتماد يُقفل ايجار العميل وسعر المورد. يُعتمد PO المورد تلقائيا عندما تكون كل معداته معتمدة؛ وللتعديل بعدها استخدم «رجوع للتعديل».',
     cardPricingReturnConfirmTitle: 'رجوع سعر المعدة {unit} للتعديل',
     cardPricingReturnConfirmDesc:
       'مع ارجاع السعر للتعديل يرجع PO المورد {po} المعتمد الى مسودة ايضا.',
@@ -6087,6 +6117,8 @@ export const translations = {
     rentalUnitsApprove: 'Approve',
     rentalUnitsMore: 'Options for unit {unit}',
     rentalUnitsRentInput: 'Client rent of unit {unit}',
+    rentalUnitsSupplierInput: 'Supplier price of unit {unit}',
+    rentalUnitsReturnPo: 'Return the purchase order for editing',
     rentalUnitsOldPrice: 'Previous price:',
     rentalUnitsHintWaitSupplier: 'Awaiting the supplier price',
     rentalUnitsHintTypeAndSave: 'Type the value, then save',
@@ -6095,6 +6127,8 @@ export const translations = {
     rentalUnitsSave: 'Save {prices}',
     rentalUnitsUnsaved: 'Unsaved: {prices}',
     rentalUnitsSavedToast: 'Client rent saved: {units}',
+    rentalUnitsSupplierSavedToast: 'Supplier price saved: {units}',
+    rentalUnitsSupplierSaveError: 'Could not save the supplier price.',
     rentalUnitsLoadError: 'Could not load the units. Try again.',
     rentalUnitsEmpty: 'No equipment cards yet.',
     rentalUnitsNoPurchasingView:
@@ -6603,6 +6637,30 @@ export const translations = {
     lastDriven: 'Last Driven',
     drivingNow: 'Driving Now',
     noRelatedEquipment: 'No related equipment',
+    driverDocsTitle: 'Documents',
+    driverDocsLimits: 'PDF or an image (JPG, PNG, WEBP) up to 10 MB',
+    driverDocsNoKinds: 'No document kinds are defined',
+    driverDocUploadedToast: 'File uploaded: {name}',
+    driverDocOlderLeft: 'New file uploaded: {name}. The old file could not be deleted.',
+    driverDocReplaceTitle: 'Replace {name}',
+    driverDocReplaceQuestion:
+      'The current file is deleted permanently once the new one is saved. Continue?',
+    driverDocDeleteTitle: 'Delete {name}',
+    driverDocDeleteQuestion: 'The file will be deleted permanently. Continue?',
+    driverDocDeletedToast: 'File deleted: {name}',
+    driverDocDeletedFileLeft:
+      'Removed from the driver page: {name}. Its file could not be deleted from storage.',
+    driverDocErrLoadFailed: 'Could not load the driver documents. Try again.',
+    driverDocErrUploadFailed: 'Could not upload the file. Try again.',
+    driverDocErrOpenFailed: 'Could not open the file. Try again.',
+    driverDocErrDeleteFailed: 'Could not delete the file. Try again.',
+    driverDocErrDeleteNone:
+      'Could not delete the file: it was just deleted or replaced, or you are not allowed to delete it.',
+    driverDocErrNotAllowed: 'You are not allowed to change driver documents',
+    driverDocErrDriverGone: 'Could not save the file: the driver no longer exists',
+    driverDocErrFileType: 'File type not accepted: PDF or a JPG, PNG or WEBP image only',
+    driverDocErrFileTooLarge: 'The file is larger than 10 MB',
+    driverDocErrFileEmpty: 'The file is empty. Choose another file.',
     relatedEquipmentLoadError:
       'Could not load the related equipment. Please try again.',
     noDrivers: 'No drivers found',
@@ -9438,6 +9496,8 @@ export const translations = {
     supplierPoErrorNotDraft: 'The order is already approved.',
     supplierPoErrorApprovedLocked:
       'The order is approved and locked. Return it for editing first.',
+    supplierPoErrorCardPricingApproved:
+      'The price is approved in “Rental contracts”. Return it for editing there first.',
     supplierPoApprovedAt: 'Approved on',
     supplierPoApprovedBy: 'Approved by',
     supplierPoEventApproved: 'Order approved',
@@ -9720,7 +9780,7 @@ export const translations = {
       'Once every unit of the PO has an approved price and all of them are priced, the supplier PO is approved automatically and issued a number.',
     cardPricingApproveConfirmButton: 'Yes, approve',
     cardPricingApproveConsequence:
-      'After approval the client rent is locked. The supplier PO becomes approved automatically once every one of its units is approved; to change it afterwards use “Return for editing”.',
+      'After approval the client rent and the supplier price are locked. The supplier PO becomes approved automatically once every one of its units is approved; to change it afterwards use “Return for editing”.',
     cardPricingReturnConfirmTitle: 'Return the price of {unit} for editing',
     cardPricingReturnConfirmDesc:
       'Returning the price for editing sends the approved supplier PO {po} back to draft too.',

@@ -39,6 +39,8 @@ test('0295 sorts right after 0294, LF only', () => {
     '20261229110000_0306_confirmation_future_balance_date.sql',
     '20261229120000_0307_home_document_completeness.sql',
     '20261229130000_0308_sales_additional_without_contract.sql',
+    '20261229140000_0309_driver_documents.sql',
+    '20261229150000_0310_supplier_price_on_rental_contracts.sql',
     '20261229160000_0311_workshop_link_outbox.sql',
   ])
   assert.ok(!RAW.includes('\r'))

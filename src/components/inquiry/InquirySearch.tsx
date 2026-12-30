@@ -125,9 +125,10 @@ export function InquirySearch({
             } else if (event.key === 'Escape') setOpen(false)
           }}
           placeholder={t('inquirySearchPlaceholder')}
-          // An empty field keeps the page direction; a typed Latin code
-          // reads left to right.
-          dir={query ? 'auto' : undefined}
+          // Always left to right (owner 2026-12-29, «خليه LTR لانه اغلب البحث
+          // بالانقليزي وارقام»): codes, plates and numbers are typed here, so the
+          // caret starts at the left even while the field is empty.
+          dir="ltr"
           role="combobox"
           aria-label={t('inquirySearchPlaceholder')}
           aria-expanded={showList}

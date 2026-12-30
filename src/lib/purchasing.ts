@@ -812,6 +812,11 @@ export const SUPPLIER_PO_FORM_MESSAGES: Readonly<
   // 0244: the PO line guard — a new price or unit would leave a month price
   // («سعر الشهر») of an uninvoiced month no longer lower or in another unit.
   supplier_month_price_conflict: 'supplierPoErrorMonthPriceConflict',
+  // 0310: the unit's price is approved on «عقود التاجير» (on a draft PO too),
+  // and the batch save of that page.
+  card_pricing_approved_locked: 'supplierPoErrorCardPricingApproved',
+  card_price_unit_from_supplier: 'rentalErrorUnitFromSupplier',
+  invalid_items: 'cardMonthErrorInvalidItems',
   // 0252: an Al-Azani unit or the Al-Azani class on a create / add.
   alazani_card_only: 'alazaniCardOnlyError',
 }

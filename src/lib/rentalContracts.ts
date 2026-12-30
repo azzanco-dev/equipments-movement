@@ -483,6 +483,29 @@ export function rentValueMode(
 }
 
 /**
+ * How the card's supplier price is shown (owner 2026-12-29, 0310):
+ * `editable` (typed inline by `purchasing.manage`), `approved` (locked until
+ * «رجوع للتعديل»: its PO is approved, or the card's pricing is), `none` (no
+ * supplier line: an Al-Azani card, or a unit on no supplier PO). An unknown
+ * PO state is locked. The database refuses the same writes
+ * (`po_approved_locked`, `card_pricing_approved_locked`).
+ */
+export type SupplierPriceMode = 'editable' | 'approved' | 'none'
+
+export function supplierPriceMode(
+  row: Pick<
+    RentalUnitPricing,
+    'pricing_status' | 'supplier_line_id' | 'equipment_ownership_status'
+  > & { supplier_po_approval_status: string | null },
+): SupplierPriceMode {
+  if (isAlazaniUnit(row) || !row.supplier_line_id) return 'none'
+  return row.pricing_status === 'draft' &&
+    row.supplier_po_approval_status === 'draft'
+    ? 'editable'
+    : 'approved'
+}
+
+/**
  * Why «اعتماد الاسعار والهامش» cannot run on this card now, or null: the
  * checks of `approve_equipment_card_pricing` on the effective price, in the
  * order the user can fix them, plus the screen's own ones — the unsaved
@@ -789,6 +812,22 @@ export function unitPricesPayload(
     card_id: item.cardId,
     price: item.price,
     rate_unit: item.cardRateUnit,
+  }))
+}
+
+/** `p_items` of `set_supplier_po_line_prices` (0310): each price with the
+ *  unit it was typed in, so a line whose unit changed meanwhile is refused. */
+export function supplierPricesPayload(
+  items: readonly {
+    lineId: string
+    price: number | null
+    rateUnit: SaleRateUnit
+  }[],
+): { line_id: string; price: number | null; rate_unit: SaleRateUnit }[] {
+  return items.map((item) => ({
+    line_id: item.lineId,
+    price: item.price,
+    rate_unit: item.rateUnit,
   }))
 }
 

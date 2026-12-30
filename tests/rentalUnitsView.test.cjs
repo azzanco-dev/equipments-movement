@@ -73,7 +73,11 @@ test('each action is gated on its permission key', () => {
   assert.match(view, /canManage && linking/)
   const list = code(LIST)
   assert.match(list, /canManage && selectedCount > 0/)
-  assert.match(list, /canManage && !emptyOrError/)
+  // Owner 2026-12-29: the save bar for whoever may type either price.
+  assert.match(list, /\(canManage \|\| canEditSupplier\) && !emptyOrError/)
+  assert.match(view, /canEditSupplier = can\('purchasing\.manage'\)/)
+  assert.match(view, /canReturnPo = can\('purchasing\.approve'\)/)
+  assert.match(list, /supplierMode === 'editable' && canEditSupplier/)
   assert.match(list, /mode === 'editable' && canManage/)
   assert.match(list, /canManage && isLinkableUnit\(row\)/)
   assert.match(list, /canApprove \? \(/)
