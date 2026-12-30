@@ -90,7 +90,10 @@ test('the payload contract: the same fixture as the sender, and every field of i
     ...Object.keys(fixture.movements[0]),
     ...Object.keys(fixture.movements[0].photos[0]),
   ])
-    assert.match(readers, new RegExp(`'${key}'|[{,]${key}[,}]`), key)
+    // «unnumbered» stays in contract 1 but decides nothing here since
+    // 2026-12-30: a unit with its own code and no plate is matched by the code.
+    if (key !== 'unnumbered')
+      assert.match(readers, new RegExp(`'${key}'|[{,]${key}[,}]`), key)
   assert.match(readers, /p_payload -> 'contract' IS DISTINCT FROM '1'::jsonb/)
   assert.equal(fixture.contract, 1)
 })
@@ -116,6 +119,8 @@ test('the unit: a generated number needs the same plate, and the unit must be ou
   const find = body('workshop_copy_find_unit')
   assert.match(find, /ownership_status IS DISTINCT FROM 'takween'/)
   assert.match(find, /v_code ~ '\^U\[0-9A-F\]\+\$'/)
+  // A unit with its own code and no plate is matched by the code.
+  assert.ok(!/numbering_status|'unnumbered'/.test(find), 'no plate is not a generated number')
   for (const code of ['unit_not_found', 'unit_ambiguous', 'unit_other_owner', 'unit_not_confirmed'])
     assert.ok(find.includes(`'${code}'`), code)
   assert.ok(!/INSERT INTO public\.equipment\b/.test(CODE), 'a unit is never created')

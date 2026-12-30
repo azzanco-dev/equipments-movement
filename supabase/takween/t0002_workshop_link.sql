@@ -182,10 +182,10 @@ BEGIN
   END IF;
 
   -- A generated number (U001, U1A2B3) is given on BOTH sites, each to its own
-  -- unit: the code alone proves nothing, the plate has to agree.
-  IF (p_unit ->> 'unnumbered')::boolean IS NOT FALSE
-     OR v_unit.numbering_status = 'unnumbered'
-     OR v_code ~ '^U[0-9A-F]+$'
+  -- unit: the code alone proves nothing, the plate has to agree. A unit with
+  -- its own code and no plate is matched by the code (the first rehearsal,
+  -- 2026-12-30: fifteen such units were refused for having no plate).
+  IF v_code ~ '^U[0-9A-F]+$'
      OR upper(btrim(v_unit.code)) ~ '^U[0-9A-F]+$' THEN
     IF v_plate = ''
        OR regexp_replace(upper(COALESCE(v_unit.plate_number, '')), '[\s-]+', '', 'g')

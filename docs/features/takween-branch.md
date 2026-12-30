@@ -26,7 +26,7 @@ Owner 2026-12-29, «شيل اي ارتباط بالعزاني او F او B ما
 
 ## The workshop link (`supabase/takween/t0002_workshop_link.sql`)
 
-State 2026-12-29: WRITTEN, not applied, never run against a database.
+State 2026-12-30: APPLIED on Takween's database after a rolled-back rehearsal. The live link is OFF: no account is named (`workshop_copy_config.link_user_id` is NULL) and the sending side is not applied or deployed on `main`. The old movements came in by a one-time import (below).
 
 Owner 2026-12-29: the first company's workshop records the workshop entries and exits of our units on its own site; its server copies them here with their photos, the old ones too, with no mark on the movement. One way, workshop movements only. The sending side is `main`'s migration 0311 and `src/lib/server/workshopLink.ts` (`docs/features/integrations.md` on `main`); when an update brings them here they stay off, because this site never sets their account or variables.
 
@@ -36,7 +36,17 @@ Owner 2026-12-29: the first company's workshop records the workshop entries and 
 - Photos: `insert_log_photos_workshop_copy` lets the account upload only a name the function announced; `workshop_copy_confirm_photo` then links it. Files of photos removed later are left to the `storage-cleanup` function.
 - The recorder is the profile here with the officer's email. The movement shows the officer; «سجل النشاط» names the link account as the writer.
 - What it means here: an edit or delete of a copied movement made on this site is put back at the unit's next change over there; a unit inside the first company's workshop cannot enter a project here until its exit is recorded there; a workshop movement recorded here for the same unit can stop its copies (`sequence_conflict`).
+- Which unit: the sender's code against the codes here, then the previous codes. A generated U number also needs the same plate (both sites give out the same numbers); a unit with its own code and no plate is matched by the code (the first rehearsal refused fifteen such units, corrected 2026-12-30). The payload's `unnumbered` field stays in contract 1 and decides nothing.
 - Contract: `tests/fixtures/workshopLinkPayload.json`, the same file as on `main`. Tests: `tests/takweenWorkshopLink.test.cjs`.
+
+### The import of 2026-12-30
+
+Owner 2026-12-30 («سوي تصدير لحركات الورشة حقهم ثم استيراد لموقعهم», then «سويت حساب للورشة في تكوين»): the workshop chains of our units were read from the first company's database and entered here by hand through the same two functions, so no link account, password or server variable was needed.
+
+- 75 units, 208 movements (113 entries, 95 exits), 214 photos; the same ids, times, purposes and notes as the source, no sequence violation, the photo files equal in total size.
+- The caller was this site's admin: the config row named him for the length of each transaction and is NULL again, so «سجل النشاط» shows the admin as the writer. The recorder of every movement is the workshop account the owner made here. Its email is NOT the officer's email on the first site, so the import set it by hand; the live link matches by email and will need the same email or a mapping first.
+- It is a picture of that moment. A repeat on the owner's word adds only what is new or changed (the functions are idempotent); the live link, once on, continues from the same rows.
+- Order used: rehearse the script and the import together in one rolled-back block; apply the script; import the movements in one transaction; upload each photo under the announced name (`supabase storage cp`, service access, from the folder linked to this project); link them with `workshop_copy_confirm_photo`; compare counts on both sides.
 
 ## How it is updated
 
