@@ -119,9 +119,9 @@ test('the types per party: the clients have no IBAN certificate', () => {
 test('the file rules mirror the bucket', () => {
   const mb = 1024 * 1024
   assert.equal(lib.partyDocumentFileError({ type: 'application/pdf', size: mb }), null)
-  // 0183: 5 MB.
-  assert.equal(lib.partyDocumentFileError({ type: 'image/webp', size: 5 * mb }), null)
-  assert.equal(lib.partyDocumentFileError({ type: 'image/png', size: 5 * mb + 1 }), 'partyDocFileTooLarge')
+  // 0313: 20 MB.
+  assert.equal(lib.partyDocumentFileError({ type: 'image/webp', size: 20 * mb }), null)
+  assert.equal(lib.partyDocumentFileError({ type: 'image/png', size: 20 * mb + 1 }), 'partyDocFileTooLarge')
   assert.equal(lib.partyDocumentFileError({ type: 'image/heic', size: mb }), 'partyDocFileTypeInvalid')
   assert.equal(lib.partyDocumentFileError({ type: 'application/pdf', size: 0 }), 'partyDocFileEmpty')
   assert.equal(lib.PARTY_DOCUMENT_ACCEPT, 'application/pdf,image/jpeg,image/png,image/webp')
@@ -251,11 +251,12 @@ test('0183: 5 MB for new files, earlier rows kept (NOT VALID)', () => {
   const sql = read('supabase', 'migrations', file)
   assert.match(sql, /UPDATE storage\.buckets\nSET file_size_limit = 5242880\nWHERE id = 'party-documents';/)
   assert.match(sql, /CHECK \(size_bytes BETWEEN 1 AND 5242880\) NOT VALID;/)
-  assert.equal(lib.PARTY_DOCUMENT_MAX_BYTES, 5 * 1024 * 1024)
+  // The screens follow 0313: 20 MB.
+  assert.equal(lib.PARTY_DOCUMENT_MAX_BYTES, 20 * 1024 * 1024)
   const tr = read('src', 'i18n', 'translations.ts')
-  assert.match(tr, /partyDocLimits: 'PDF او صورة \(JPG، PNG، WEBP\) حتى 5 ميغا',/)
-  assert.match(tr, /partyDocFileTooLarge: 'The file is larger than 5 MB',/)
-  assert.doesNotMatch(tr, /partyDoc\w+: '[^']*10 (ميغا|MB)/)
+  assert.match(tr, /partyDocLimits: 'PDF او صورة \(JPG، PNG، WEBP\) حتى 20 ميغا',/)
+  assert.match(tr, /partyDocFileTooLarge: 'The file is larger than 20 MB',/)
+  assert.doesNotMatch(tr, /partyDoc\w+: '[^']*\b(5|10) (ميغا|MB)/)
 })
 
 test('an icon per document type, beside its name, in the section and the mockup', () => {

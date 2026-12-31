@@ -27,6 +27,7 @@ export type FormDocumentType = Pick<
   | 'position'
   | 'category_ids'
   | 'category_names'
+  | 'max_file_bytes'
 >
 
 export interface FormDocumentUnit {

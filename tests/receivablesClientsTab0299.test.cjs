@@ -202,6 +202,7 @@ test('0299 sorts after 0297 (0298 is not on main yet), LF only, forward only, en
     '20261229150000_0310_supplier_price_on_rental_contracts.sql',
     '20261229160000_0311_workshop_link_outbox.sql',
     '20261231100000_0312_receivables_tab_permissions.sql',
+    '20261231110000_0313_document_file_limits.sql',
   ])
   assert.equal(files[files.indexOf(FILE) - 1], '20261226110000_0297_receivable_account_confirmations.sql')
   assert.ok(!RAW.includes('\r'))

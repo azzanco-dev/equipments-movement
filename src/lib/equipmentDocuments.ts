@@ -63,6 +63,8 @@ export interface EquipmentDocumentType {
   file_count: number
   /** Active fleet units that need it and have no file. */
   missing_count: number
+  /** The largest file in bytes (0313); null = no limit («كتاب المواصفات»). */
+  max_file_bytes: number | null
   updated_at: string
 }
 
@@ -121,7 +123,9 @@ export interface DocumentSummary {
 // ---------------------------------------------------------------------------
 
 export const EQUIPMENT_DOCUMENTS_BUCKET = 'equipment-documents'
-export const EQUIPMENT_DOCUMENT_MAX_BYTES = 5 * 1024 * 1024
+/** The limit of a type unless its row says otherwise, and of a named document
+ *  (0313, owner 2026-12-31). */
+export const EQUIPMENT_DOCUMENT_MAX_BYTES = 20 * 1024 * 1024
 export const EQUIPMENT_DOCUMENT_MIME_TYPES = [
   'application/pdf',
   'image/jpeg',
@@ -142,7 +146,7 @@ export const EQUIPMENT_DOCUMENTS_MANAGE = 'equipment.documents.manage'
 export const EQUIPMENT_DOCUMENT_SELECT =
   'id,equipment_id,document_type_id,title,variant,issued_on,expires_on,storage_path,file_name,mime_type,size_bytes,created_at,updated_at'
 export const DOCUMENT_TYPE_LIST_SELECT =
-  'id,key,name,requirement,condition,expiry,position,category_ids,category_names,file_count,missing_count,updated_at'
+  'id,key,name,requirement,condition,expiry,position,category_ids,category_names,file_count,missing_count,max_file_bytes,updated_at'
 export const DOCUMENT_REQUIREMENT_SELECT =
   'equipment_id,document_type_id,document_type_key,document_type_name,position,requirement,condition,expiry,document_id,variant,issued_on,expires_on,file_name,uploaded_at,state,days_left'
 export const DOCUMENT_SUMMARY_SELECT =
@@ -369,12 +373,31 @@ export function isEquipmentDocumentMime(type: string): type is EquipmentDocument
   return (EQUIPMENT_DOCUMENT_MIME_TYPES as readonly string[]).includes(type)
 }
 
-export function equipmentDocumentFileError(file: {
-  type: string
-  size: number
-}): TranslationKey | null {
+/**
+ * The size limit of a file of the type, in bytes; null = none. A named
+ * document (no type) and a type whose limit is not loaded take the default;
+ * the database decides (enforce_equipment_document_row, 0313).
+ */
+export function equipmentDocumentMaxBytes(
+  type: { max_file_bytes?: number | null } | null | undefined,
+): number | null {
+  return type?.max_file_bytes === undefined
+    ? EQUIPMENT_DOCUMENT_MAX_BYTES
+    : type.max_file_bytes
+}
+
+/** The `{limit}` of the messages: megabytes, at most one decimal. */
+export function equipmentDocumentLimitText(maxBytes: number | null): string {
+  const mb = (maxBytes ?? EQUIPMENT_DOCUMENT_MAX_BYTES) / (1024 * 1024)
+  return String(Number(mb.toFixed(1)))
+}
+
+export function equipmentDocumentFileError(
+  file: { type: string; size: number },
+  maxBytes: number | null,
+): TranslationKey | null {
   if (!isEquipmentDocumentMime(file.type)) return 'eqDocErrFileType'
-  if (file.size > EQUIPMENT_DOCUMENT_MAX_BYTES) return 'eqDocErrFileTooLarge'
+  if (maxBytes !== null && file.size > maxBytes) return 'eqDocErrFileTooLarge'
   if (file.size <= 0) return 'eqDocErrFileType'
   return null
 }
@@ -430,8 +453,11 @@ const TOKEN_KEYS: ReadonlyArray<[string, TranslationKey]> = [
   ['document_type_in_use', 'eqDocTypeErrInUse'],
   ['invalid_document_type', 'eqDocTypeErrGeneric'],
   ['row-level security', 'eqDocErrNotAllowed'],
-  ['Payload too large', 'eqDocErrFileTooLarge'],
-  ['exceeded the maximum allowed size', 'eqDocErrFileTooLarge'],
+  ['equipment_document_file_too_large', 'eqDocErrFileTooLarge'],
+  // The bucket has no limit of its own (0313): Storage refuses only over the
+  // project's global one, whose number the app does not know.
+  ['Payload too large', 'eqDocErrFileStorageLimit'],
+  ['exceeded the maximum allowed size', 'eqDocErrFileStorageLimit'],
   ['mime type', 'eqDocErrFileType'],
 ]
 

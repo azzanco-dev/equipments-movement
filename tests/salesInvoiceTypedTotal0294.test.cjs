@@ -89,6 +89,7 @@ test('0294 sorts after 0293, LF only, forward only, ends with NOTIFY', () => {
     '20261229150000_0310_supplier_price_on_rental_contracts.sql',
     '20261229160000_0311_workshop_link_outbox.sql',
     '20261231100000_0312_receivables_tab_permissions.sql',
+    '20261231110000_0313_document_file_limits.sql',
   ])
   assert.ok(!RAW.includes('\r'))
   assert.match(SQL.trimEnd(), /NOTIFY pgrst, 'reload schema';$/)

@@ -40,7 +40,7 @@ test('the agreed props of the two components are kept', () => {
     'open: boolean',
     'onOpenChange: (open: boolean) => void',
     'unit: { id: string | null; code: string; type: string }',
-    "documentType: Pick<EquipmentDocumentType, 'id' | 'key' | 'name' | 'expiry'> | null",
+    "(Pick<EquipmentDocumentType, 'id' | 'key' | 'name' | 'expiry'> &",
     "mode: 'upload' | 'draft'",
     "current?: Pick<EquipmentDocument, 'variant' | 'issued_on' | 'expires_on'> | null",
     'draft?: DraftEquipmentDocument | null',
@@ -263,7 +263,7 @@ test('the dialog: two kinds only, the expiry by the type, the file checked befor
   assert.match(DIALOG, /REGISTRATION_VARIANTS\.map/)
   assert.doesNotMatch(DIALOG + DIALOGS, /مبايعة|document_number|رقم المستند/)
   assert.match(DIALOG, /documentType\?\.key === 'registration'/)
-  assert.match(DIALOG, /equipmentDocumentFileError\(picked\)/)
+  assert.match(DIALOG, /equipmentDocumentFileError\(picked, maxBytes\)/)
   assert.match(DIALOG, /accept=\{EQUIPMENT_DOCUMENT_ACCEPT\}/)
   assert.match(DIALOG, /onDrop=\{drop\}/)
   assert.match(DIALOG, /maxLength=\{EQUIPMENT_DOCUMENT_TITLE_MAX\}/)

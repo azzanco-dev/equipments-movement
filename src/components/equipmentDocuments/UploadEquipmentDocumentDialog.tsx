@@ -20,6 +20,8 @@ import {
   REGISTRATION_VARIANT_KEYS,
   documentExpiryFor,
   equipmentDocumentFileError,
+  equipmentDocumentLimitText,
+  equipmentDocumentMaxBytes,
   type DocumentExpiry,
   type EquipmentDocument,
   type EquipmentDocumentType,
@@ -53,7 +55,10 @@ export interface UploadEquipmentDocumentDialogProps {
   /** The unit (id null in draft mode: the unit is not saved yet). */
   unit: { id: string | null; code: string; type: string }
   /** The type to upload; null = an «other» document (the dialog asks its name). */
-  documentType: Pick<EquipmentDocumentType, 'id' | 'key' | 'name' | 'expiry'> | null
+  documentType:
+    | (Pick<EquipmentDocumentType, 'id' | 'key' | 'name' | 'expiry'> &
+        Partial<Pick<EquipmentDocumentType, 'max_file_bytes'>>)
+    | null
   /**
    * upload: the file goes up at once (uploadEquipmentDocument).
    * draft:  nothing is sent; onDraft receives the picked file and its facts
@@ -86,6 +91,7 @@ const ERROR_FIELDS: Partial<Record<TranslationKey, FormField>> = {
   eqDocErrDates: 'expires_on',
   eqDocErrFileType: 'file',
   eqDocErrFileTooLarge: 'file',
+  eqDocErrFileStorageLimit: 'file',
 }
 
 export function UploadEquipmentDocumentDialog(
@@ -110,6 +116,9 @@ function UploadForm({
   const other = documentType === null
   const registration = documentType?.key === 'registration'
   const typeExpiry: DocumentExpiry = documentType?.expiry ?? 'optional'
+  // The size limit is the type's own (0313); null = none.
+  const maxBytes = equipmentDocumentMaxBytes(documentType)
+  const limitText = equipmentDocumentLimitText(maxBytes)
   const name = documentType?.name ?? draft?.title ?? t('eqDocUpOtherName')
 
   const [variant, setVariant] = useState<RegistrationVariant | ''>(
@@ -138,7 +147,7 @@ function UploadForm({
 
   const pick = (picked: File | undefined) => {
     if (!picked || saving) return
-    const problem = equipmentDocumentFileError(picked)
+    const problem = equipmentDocumentFileError(picked, maxBytes)
     setFormError(null)
     setErrors((now) => ({ ...now, file: problem ?? undefined }))
     if (!problem) setFile(picked)
@@ -184,6 +193,7 @@ function UploadForm({
       issuedOn: issuedOn || null,
       expiresOn: expiry === 'none' ? null : expiresOn || null,
       file,
+      maxBytes,
     }
     if (mode === 'draft') {
       onDraft?.({ key: draft?.key ?? crypto.randomUUID(), ...facts })
@@ -378,7 +388,9 @@ function UploadForm({
                 <span className="text-xs text-muted">
                   {file && !dragging
                     ? t('eqDocUpPicked').replace('{size}', formatDocumentSize(file.size, t))
-                    : t('eqDocUpLimits')}
+                    : maxBytes === null
+                      ? t('eqDocUpNoLimit')
+                      : t('eqDocUpLimits').replace('{limit}', limitText)}
                 </span>
                 <input
                   type="file"
@@ -394,7 +406,7 @@ function UploadForm({
               </label>
               {errors.file && (
                 <p role="alert" className="mt-1 text-xs text-danger">
-                  {t(errors.file)}
+                  {t(errors.file).replace('{limit}', limitText)}
                 </p>
               )}
               {renewal && (

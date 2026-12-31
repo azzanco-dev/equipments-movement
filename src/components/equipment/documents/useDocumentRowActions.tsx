@@ -18,6 +18,7 @@ import { UploadEquipmentDocumentDialog } from '@/components/equipmentDocuments/U
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
 import type { EquipmentDocumentListRow } from '@/lib/equipmentDocumentList'
+import type { DocumentTypeOption } from '@/lib/equipmentDocumentListData'
 import type { EquipmentDocument } from '@/lib/equipmentDocuments'
 import {
   deleteEquipmentDocument,
@@ -60,7 +61,11 @@ function namedDraft(row: EquipmentDocumentListRow): DraftEquipmentDocument {
   } as DraftEquipmentDocument
 }
 
-export function useDocumentRowActions(onChanged: () => void) {
+export function useDocumentRowActions(
+  onChanged: () => void,
+  /** The page's document types: each one's size limit (0313). */
+  types: readonly DocumentTypeOption[],
+) {
   const { t } = useI18n()
   const toast = useToast()
   const { confirm, confirmDialog } = useConfirm()
@@ -147,6 +152,9 @@ export function useDocumentRowActions(onChanged: () => void) {
                   key: uploading.document_type_key,
                   name: uploading.document_name,
                   expiry: uploading.expiry,
+                  max_file_bytes: types.find(
+                    (type) => type.id === uploading.document_type_id,
+                  )?.max_file_bytes,
                 }
               : null
           }

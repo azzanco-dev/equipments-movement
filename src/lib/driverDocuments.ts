@@ -31,7 +31,7 @@ export const DRIVER_DOCUMENTS_VIEW = 'drivers.documents.view'
 export const DRIVER_DOCUMENTS_MANAGE = 'drivers.documents.manage'
 
 export const DRIVER_DOCUMENTS_BUCKET = 'driver-documents'
-export const DRIVER_DOCUMENT_MAX_BYTES = 10 * 1024 * 1024
+export const DRIVER_DOCUMENT_MAX_BYTES = 20 * 1024 * 1024
 
 const EXTENSIONS = {
   'application/pdf': 'pdf',

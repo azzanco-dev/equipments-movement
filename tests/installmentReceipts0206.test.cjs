@@ -197,12 +197,12 @@ test('0206: the payments list keeps its columns and appends the receipt', () => 
 test('the receipt rules: the type, the size, the path and a safe message', () => {
   const lib = loadLib('installmentReceipts')
   assert.equal(lib.INSTALLMENT_RECEIPTS_BUCKET, 'installment-receipts')
-  assert.equal(lib.INSTALLMENT_RECEIPT_MAX_BYTES, 5 * 1024 * 1024)
+  assert.equal(lib.INSTALLMENT_RECEIPT_MAX_BYTES, 20 * 1024 * 1024)
   assert.equal(lib.receiptFileError({ type: 'application/pdf', size: 10 }), null)
   assert.equal(lib.receiptFileError({ type: 'image/gif', size: 10 }), 'instReceiptTypeInvalid')
   assert.equal(lib.receiptFileError({ type: 'image/png', size: 0 }), 'instReceiptEmpty')
   assert.equal(
-    lib.receiptFileError({ type: 'image/png', size: 5 * 1024 * 1024 + 1 }),
+    lib.receiptFileError({ type: 'image/png', size: 20 * 1024 * 1024 + 1 }),
     'instReceiptTooLarge',
   )
   assert.equal(lib.receiptPath('c1', 'p1', 'image/jpeg', 'f1'), 'c1/p1/f1.jpg')

@@ -96,8 +96,8 @@ test('0309: a private bucket of 10 MB, its policies on this bucket only', () => 
   assert.match(fnBlock('can_delete_driver_document_object'), /NOT EXISTS \(\s*SELECT 1 FROM public\.driver_documents d WHERE d\.storage_path = p_name/)
 })
 
-test('the file rules match the bucket', () => {
-  const size = 10 * 1024 * 1024
+test('the file rules match the bucket (20 MB since 0313)', () => {
+  const size = 20 * 1024 * 1024
   assert.equal(RULES.driverDocumentFileError({ type: 'image/png', size }), null)
   assert.equal(RULES.driverDocumentFileError({ type: 'image/png', size: size + 1 }), 'driverDocErrFileTooLarge')
   assert.equal(RULES.driverDocumentFileError({ type: 'application/pdf', size: 0 }), 'driverDocErrFileEmpty')

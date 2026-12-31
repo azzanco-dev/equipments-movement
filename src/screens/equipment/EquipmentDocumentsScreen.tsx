@@ -304,7 +304,7 @@ function DocumentsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pastEnd, pages])
 
-  const actions = useDocumentRowActions(reload)
+  const actions = useDocumentRowActions(reload, types)
   const shownRows = rows?.key === viewKey ? rows.value : []
   const typesLoading = byType?.key !== queryKey
   const empty = openTypes

@@ -84,7 +84,7 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 ## Documents
 
 - Owner 2026-11-07, approved on /ui-kit «مستندات الموردين والشركات» with «بدون تاريخ الانتهاء ماعلينا منهم وبدون تاريخ الرفع ومين رفعه», then «الاولى ونفذ». No expiry column; `uploaded_by` and `created_at` are stored but NEVER shown.
-- At most 5 MB (owner «خلي الحد الاقصى 5 ميقا», 0183), PDF / JPEG / PNG / WEBP. The 0183 size check is NOT VALID: rows stored under 0182's 10 MB stay.
+- At most 20 MB (owner 2026-12-31, «مستندات العملاء والموردين والسائقين وملف الحوالة زيدها الى 20 ميقا»; migration 0313, APPLIED on production 2026-12-31 on the owner's «جرب وطبق» after a rolled-back rehearsal; its screens are live since 2026-12-31 (owner «ارفع الحين»)), PDF / JPEG / PNG / WEBP. Until then the database keeps the 5 MB of 0183. 0313 moves the bucket and `party_documents_size_bytes_check`, which becomes a validated check again.
 - Fixed types, ONE current file each per party (partial unique indexes; a replacement UPDATEs the row): commercial register, tax certificate, IBAN certificate (suppliers only), national address. Plus any number of `other` documents, each with a required name of at most 100.
 - A file is saved the moment it is uploaded, apart from the form's save button (owner «الاولى»).
 - A party with documents cannot be deleted (ON DELETE RESTRICT): «لا يمكن الحذف لان له مستندات مرفوعة: احذف المستندات اولا».

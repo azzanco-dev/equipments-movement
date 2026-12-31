@@ -222,6 +222,8 @@ export interface UploadEquipmentDocumentInput {
   issuedOn?: string | null
   expiresOn?: string | null
   file: File
+  /** The limit of the type (equipmentDocumentMaxBytes); null = none. */
+  maxBytes: number | null
 }
 
 /**
@@ -275,7 +277,7 @@ export type UploadedEquipmentDocument = EquipmentDocument & { olderLeft: number 
 export async function uploadEquipmentDocument(
   input: UploadEquipmentDocumentInput,
 ): Promise<UploadedEquipmentDocument> {
-  const fileError = equipmentDocumentFileError(input.file)
+  const fileError = equipmentDocumentFileError(input.file, input.maxBytes)
   if (fileError || !isEquipmentDocumentMime(input.file.type))
     throw new EquipmentDocumentError(fileError ?? 'eqDocErrFileType')
   // The folder is the unit's code (0217), read now so it is the code the
@@ -391,6 +393,8 @@ export interface DraftEquipmentDocument {
   issuedOn?: string | null
   expiresOn?: string | null
   file: File
+  /** The limit of the type when the file was picked; null = none. */
+  maxBytes: number | null
 }
 
 /**

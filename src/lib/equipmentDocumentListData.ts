@@ -157,15 +157,18 @@ export interface DocumentTypeOption {
   id: string
   name: string
   key: DocumentTypeKey | null
+  /** The largest file in bytes; null = no limit (0313). */
+  max_file_bytes: number | null
 }
 
-/** The types of the filter «المستند», in their order (a handful of rows). */
+/** The types of the filter «المستند» and the size limit of each, in their
+ *  order (a handful of rows). */
 export async function fetchDocumentTypeOptions(
   signal?: AbortSignal,
 ): Promise<DocumentTypeOption[]> {
   let request = supabase
     .from('equipment_document_types')
-    .select('id,name,key')
+    .select('id,name,key,max_file_bytes')
     .order('position', { ascending: true })
     .order('name', { ascending: true })
     .limit(200)

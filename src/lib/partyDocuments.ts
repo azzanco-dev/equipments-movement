@@ -57,9 +57,9 @@ export const PARTY_DOCUMENT_LABEL_KEYS: Readonly<
   other: 'partyDocOther',
 }
 
-/** The bucket's limits: 5 MB (0183, owner «خلي الحد الاقصى 5 ميقا»; 0182
- *  had 10), PDF or a JPEG / PNG / WEBP image. */
-export const PARTY_DOCUMENT_MAX_BYTES = 5 * 1024 * 1024
+/** The bucket's limits: 20 MB (0313, owner 2026-12-31; 5 MB since 0183),
+ *  PDF or a JPEG / PNG / WEBP image. */
+export const PARTY_DOCUMENT_MAX_BYTES = 20 * 1024 * 1024
 export const PARTY_DOCUMENT_MIME_TYPES = [
   'application/pdf',
   'image/jpeg',

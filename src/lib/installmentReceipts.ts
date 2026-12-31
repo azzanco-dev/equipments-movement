@@ -8,12 +8,11 @@ import {
  * The transfer receipt of an installment payment («ملف الحوالة», migration
  * 0206): the pure rules. One current file per payment in the private bucket
  * `installment-receipts`, at <contract id>/<payment id>/<uuid>.<ext>; PDF or
- * a JPEG / PNG / WEBP image, at most 5 MB (the limits of the party
- * documents, 0183). A voided payment keeps its file and takes no change.
+ * a JPEG / PNG / WEBP image, at most 20 MB (0313, as the party documents). A voided payment keeps its file and takes no change.
  */
 
 export const INSTALLMENT_RECEIPTS_BUCKET = 'installment-receipts'
-export const INSTALLMENT_RECEIPT_MAX_BYTES = 5 * 1024 * 1024
+export const INSTALLMENT_RECEIPT_MAX_BYTES = 20 * 1024 * 1024
 export const INSTALLMENT_RECEIPT_ACCEPT = PARTY_DOCUMENT_MIME_TYPES.join(',')
 
 type ReceiptMime = (typeof PARTY_DOCUMENT_MIME_TYPES)[number]

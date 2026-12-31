@@ -10,12 +10,13 @@ Current state on 2026-12-29. Drivers' own fields: `AGENTS.md`. Write a new decis
 ## Owner decisions
 
 - 2026-12-29, «نبغى نضيف مستندات للسائقين، صورة الهوية صورة الرخصة مبدئيا هذي لين اعطيك زيادة»: two kinds for now, more will come. So the kinds are rows of a small table, not constants of the code.
+- 2026-12-31, «مستندات العملاء والموردين والسائقين وملف الحوالة زيدها الى 20 ميقا»: 20 MB a file (10 MB before; migration 0313, APPLIED on production 2026-12-31 on the owner's «جرب وطبق» after a rolled-back rehearsal; its screens are live since 2026-12-31 (owner «ارفع الحين»)).
 - One current file per driver and kind; a new file replaces the older one, as for the equipment documents.
 
 ## Decided while building, the owner has not confirmed
 
 - Who sees and who changes (Keys, below).
-- Images or PDF, 10 MB at most, although the kinds are named «صورة».
+- Images or PDF, although the kinds are named «صورة».
 - Replacing asks first, because the older file is deleted for good.
 - Deleting a driver deletes the rows of his documents (cascade), not their files (Open, below).
 
@@ -24,7 +25,7 @@ Current state on 2026-12-29. Drivers' own fields: `AGENTS.md`. Write a new decis
 - `driver_document_kinds`: `key`, `name_ar`, `name_en`, `position`; seeded `identity` «صورة الهوية» and `licence` «صورة الرخصة». Every signed-in user reads it; no client write. A new kind is one INSERT in a new migration, and the card shows it with no code change. The descriptions of the view key name the two kinds: update them with it.
 - `driver_documents`: one row per stored file (`driver_id` CASCADE, `kind_id` RESTRICT, `storage_path`, `file_name`, `mime_type`, `size_bytes`, `uploaded_by`, `created_at`, `updated_at`). SELECT with the view key, INSERT and DELETE with the manage key, no UPDATE at all. The trigger `enforce_driver_document_row` sets the uploader and the time and checks the path.
 - "One file per kind" is the replace order of the client, not a unique constraint: the constraint would refuse the new file while the old one is still stored. The newest by `(created_at, id)` is the current one, so an older row left behind is never shown.
-- Private bucket `driver-documents`, 10 MB, PDF / JPEG / PNG / WEBP, objects at `<driver id>/<uuid>.<ext>` (no name or number in a path). Upload: manage key and an existing driver. Read: view key and a row that stores the path, or the manage key. Delete: manage key and no row that stores the path. No UPDATE policy.
+- Private bucket `driver-documents`, 20 MB with 0313 (10 MB of 0309 before it; in the bucket and in `driver_documents_size_bytes_check`), PDF / JPEG / PNG / WEBP, objects at `<driver id>/<uuid>.<ext>` (no name or number in a path). Upload: manage key and an existing driver. Read: view key and a row that stores the path, or the manage key. Delete: manage key and no row that stores the path. No UPDATE policy.
 
 ## Keys
 

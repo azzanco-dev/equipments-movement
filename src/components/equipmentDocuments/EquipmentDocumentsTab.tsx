@@ -53,7 +53,10 @@ import {
   type EquipmentDocumentTabRow,
 } from './EquipmentDocumentRow'
 import { useEquipmentDocumentViewer } from './EquipmentDocumentViewer'
-import { UploadEquipmentDocumentDialog } from './UploadEquipmentDocumentDialog'
+import {
+  UploadEquipmentDocumentDialog,
+  type UploadEquipmentDocumentDialogProps,
+} from './UploadEquipmentDocumentDialog'
 
 /**
  * The documents tab of the unit page (approved in Figma 2026-11-28, «المعدات /
@@ -80,7 +83,7 @@ interface TabData {
 }
 
 type UploadTarget = {
-  documentType: Pick<EquipmentDocumentType, 'id' | 'key' | 'name' | 'expiry'> | null
+  documentType: UploadEquipmentDocumentDialogProps['documentType']
   current: EquipmentDocument | null
 }
 
@@ -312,7 +315,14 @@ export function EquipmentDocumentsTab({
   const openUpload = (row: EquipmentDocumentTabRow) =>
     setUpload({
       documentType: row.typeId
-        ? { id: row.typeId, key: row.typeKey, name: row.name, expiry: row.expiry }
+        ? {
+            id: row.typeId,
+            key: row.typeKey,
+            name: row.name,
+            expiry: row.expiry,
+            max_file_bytes: data?.types.find((type) => type.id === row.typeId)
+              ?.max_file_bytes,
+          }
         : null,
       current: row.file,
     })
@@ -425,7 +435,7 @@ export function EquipmentDocumentsTab({
                     icon={<FilePlus2 size={15} />}
                     onSelect={() =>
                       setUpload({
-                        documentType: { id: row.id, key: row.key, name: row.name, expiry: row.expiry },
+                        documentType: row,
                         current: null,
                       })
                     }
