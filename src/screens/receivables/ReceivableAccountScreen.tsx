@@ -13,6 +13,7 @@ import {
   Printer,
   ReceiptText,
   Trash2,
+  Gavel,
   Undo2,
   Wallet,
 } from 'lucide-react'
@@ -37,6 +38,15 @@ import {
   CompanyStatusBadge,
   useCompanyStatuses,
 } from '@/components/receivables/companyStatus'
+import {
+  CourtBadge,
+  courtDetail,
+  useCourtMarks,
+} from '@/components/receivables/courtStatus'
+import {
+  ReceivableCourtDialog,
+  ReceivableCourtReturnDialog,
+} from '@/components/receivables/ReceivableCourtDialog'
 import {
   loadReceivableCompany,
   receivableCompanyKey,
@@ -107,6 +117,7 @@ import {
   type ReceivableAccountSort,
   type ReceivableAllocationRow,
   type ReceivableClientRow,
+  type ReceivableCourtMark,
   type ReceivableCreditNoteRow,
   type ReceivableEventRow,
   type ReceivableItemRow,
@@ -201,6 +212,8 @@ function ReceivableCompany({
   project: string | null | undefined
 }) {
   const { t, lang } = useI18n()
+  const toast = useToast()
+  const { can } = usePermissions()
   // A write on the project moves the company's figures too.
   const [version, setVersion] = useState(0)
   const loader = useCallback(
@@ -216,6 +229,17 @@ function ReceivableCompany({
   const load = useCachedLoad(receivableCompanyKey(companyId), loader, version)
   const [statementOpen, setStatementOpen] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  // 0314: «في المحكمة». A set or a clear reads the mark and the log again.
+  const [courtVersion, setCourtVersion] = useState(0)
+  const [courtDialog, setCourtDialog] = useState<'send' | 'return' | null>(null)
+  const court = useCourtMarks(courtVersion)
+  // Off until the marks are read (0314 not applied): fail closed.
+  const canCourt = court.ready && can('receivables.manage')
+  const courtDone = (message: TranslationKey) => {
+    setCourtDialog(null)
+    setCourtVersion((current) => current + 1)
+    toast({ title: t(message), tone: 'success' })
+  }
 
   if (load.status === 'failed' && !load.data)
     return (
@@ -226,6 +250,7 @@ function ReceivableCompany({
   if (!client || lines.length === 0) return <AccountNotFound />
   // The largest remaining first (the reader's order).
   const chosen = project === undefined ? lines[0].project_id : project
+  const courtMark = court.marks.get(client.company_id)
   return (
     <div className="space-y-4">
       <CompanyCard
@@ -233,6 +258,12 @@ function ReceivableCompany({
         lines={lines}
         chosen={chosen}
         version={version}
+        court={courtMark}
+        onCourt={
+          canCourt
+            ? () => setCourtDialog(courtMark ? 'return' : 'send')
+            : undefined
+        }
         onStatement={() => setStatementOpen(true)}
         onConfirm={() => setConfirmOpen(true)}
       />
@@ -240,6 +271,7 @@ function ReceivableCompany({
         key={chosen ?? 'none'}
         companyId={companyId}
         projectId={chosen}
+        courtVersion={courtVersion}
         onChanged={() => setVersion((current) => current + 1)}
       />
       <ReceivableStatementDialog
@@ -266,6 +298,24 @@ function ReceivableCompany({
         project=""
         wholeCompany
       />
+      {canCourt && (
+        <ReceivableCourtDialog
+          open={courtDialog === 'send'}
+          onOpenChange={(open) => !open && setCourtDialog(null)}
+          companyId={client.company_id}
+          client={clientName(lang, client)}
+          onSaved={() => courtDone('rcvCourtSent')}
+        />
+      )}
+      {canCourt && (
+        <ReceivableCourtReturnDialog
+          open={courtDialog === 'return'}
+          onOpenChange={(open) => !open && setCourtDialog(null)}
+          companyId={client.company_id}
+          client={clientName(lang, client)}
+          onSaved={() => courtDone('rcvCourtReturned')}
+        />
+      )}
     </div>
   )
 }
@@ -284,6 +334,8 @@ export function CompanyCard({
   lines,
   chosen,
   version = 0,
+  court,
+  onCourt,
   onStatement,
   onConfirm,
 }: {
@@ -291,6 +343,10 @@ export function CompanyCard({
   lines: readonly ReceivableProjectRow[]
   chosen: string | null
   version?: number
+  /** 0314: the mark «في المحكمة», with its note, who and when. */
+  court?: ReceivableCourtMark
+  /** «وضع علامة المحكمة» / «حذف علامة المحكمة»; no button without it. */
+  onCourt?: () => void
   /** «كشف حساب الشركة» (all its projects); no button without it. */
   onStatement?: () => void
   /** «مصادقة حساب» of the whole company (0297); no button without it. */
@@ -308,8 +364,9 @@ export function CompanyCard({
             <h1 className="min-w-0 text-xl font-bold [overflow-wrap:anywhere]">
               {clientName(lang, client)}
             </h1>
-            <span className="mt-1.5">
+            <span className="mt-1.5 flex shrink-0 flex-wrap items-center gap-1.5">
               <CompanyStatusBadge active={statuses.get(client.company_id)} />
+              <CourtBadge mark={court} />
             </span>
           </div>
           <p className="text-xs text-muted">
@@ -330,9 +387,33 @@ export function CompanyCard({
               .filter(Boolean)
               .join(' · ')}
           </p>
+          {court && (
+            <p className="text-xs text-warning [overflow-wrap:anywhere]">
+              {t('rcvInCourt')} {courtDetail(court, t)}
+            </p>
+          )}
         </div>
-        {(onStatement || onConfirm) && (
+        {(onStatement || onConfirm || onCourt) && (
           <div className="flex shrink-0 flex-wrap gap-2">
+            {onCourt && (
+              // Owner 2026-12-31: a button, not a switch («لالا خليه زر نفس
+              // اول»), named by the state («خلاص خليها في المحكمة»), and
+              // told apart from the buttons beside it («ماله اي تمييز»): the
+              // soft red one. Taking the client out of court is a plain one.
+              <Button
+                variant={court ? 'outline' : 'danger'}
+                icon={
+                  court ? (
+                    <Undo2 size={16} aria-hidden="true" />
+                  ) : (
+                    <Gavel size={16} aria-hidden="true" />
+                  )
+                }
+                onClick={onCourt}
+              >
+                {t(court ? 'rcvCourtReturn' : 'rcvCourtSend')}
+              </Button>
+            )}
             {onStatement && (
               <Button
                 variant="outline"
@@ -495,10 +576,13 @@ function ProjectSkeletonBody() {
 function ReceivableAccount({
   companyId,
   projectId,
+  courtVersion,
   onChanged,
 }: {
   companyId: string
   projectId: string | null
+  /** 0314: moves when the client's mark changed (the log reads again). */
+  courtVersion: number
   /** A write is done: the company card reads again. */
   onChanged: () => void
 }) {
@@ -545,6 +629,7 @@ function ReceivableAccount({
   const load = useCachedLoad(
     `receivable-account:${companyId}:${projectId ?? 'none'}`,
     loader,
+    courtVersion,
   )
   const data = load.data
 
@@ -1495,6 +1580,8 @@ const EVENT_LABEL: Record<ReceivableEventRow['event_type'], TranslationKey> = {
   balance_deleted: 'rcvEventBalanceDeleted',
   payment_recorded: 'rcvEventPaymentRecorded',
   payment_voided: 'rcvEventPaymentVoided',
+  court_marked: 'rcvCourtSend',
+  court_cleared: 'rcvCourtReturn',
   payment_updated: 'rcvEventPaymentUpdated',
   credit_note_recorded: 'rcvEventCreditRecorded',
   credit_note_voided: 'rcvEventCreditVoided',
@@ -1569,6 +1656,9 @@ function timelineItems(
         ]
           .filter(Boolean)
           .join(' · ') || null
+    // 0314: the note it was marked with.
+    else if (event.event_type.startsWith('court'))
+      detail = payloadText(payload.note) || null
     return {
       id: event.id,
       label,

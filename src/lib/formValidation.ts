@@ -2288,6 +2288,11 @@ export const receivableVoidSchema = z.object({
   }),
 })
 
+/** «وضع علامة المحكمة» (0314): only the optional note. */
+export const receivableCourtSchema = z.object({
+  note: optionalText({ max: 500, lengthKey: 'rcvErrNote' }),
+})
+
 /** «اشعار دائن» (0290): every field but the file is required. */
 export const receivableCreditNoteSchema = z.object({
   item_id: selected('rcvErrPickInvoice'),

@@ -259,11 +259,13 @@ test('the list configs name only columns of the 0277 views', () => {
       ...searchBlock.matchAll(/'(\w+)'/g),
     ].map((m) => m[1])
     assert.ok(fields.length >= 4, config)
-    // 0299 appends the client's status to receivable_client_list.
+    // 0299 appends the client's status to receivable_client_list, 0314 «في
+    // المحكمة».
     const body =
       view === 'receivable_client_list'
         ? viewBody(view) +
-          read('supabase', 'migrations', '20261226130000_0299_receivable_client_status.sql')
+          read('supabase', 'migrations', '20261226130000_0299_receivable_client_status.sql') +
+          read('supabase', 'migrations', '20261231120000_0314_receivable_court_companies.sql')
         : viewBody(view)
     for (const field of fields)
       assert.match(body, new RegExp(`\\b${field}\\b`), `${view}.${field}`)

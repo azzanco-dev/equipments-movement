@@ -34,6 +34,7 @@ import { fetchReceivablePaymentPage } from '@/lib/receivablesData'
 import { ReceivablePaymentDialog } from './ReceivablePaymentDialog'
 import { ReceivableVoidDialog, type VoidTarget } from './ReceivableVoidDialog'
 import { StoredFileButton } from './dialogParts'
+import { CourtBadge, useCourtMarks } from './courtStatus'
 import { clientName, paymentLinesName } from './parts'
 
 const ALLOWED_FILTERS = new Set(
@@ -71,6 +72,7 @@ export function ReceivablesPaymentsTab({
     RECEIVABLE_PAYMENTS_PREFIX,
   )
   const relations = useCompanyProjectFilters()
+  const { marks: courtMarks } = useCourtMarks(version)
   const [rows, setRows] = useState<ReceivablePaymentListRow[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -197,7 +199,10 @@ export function ReceivablesPaymentsTab({
       sortable: true,
       cell: (row) => (
         <span className="flex flex-col text-start">
-          <span className="font-semibold">{clientName(lang, row)}</span>
+          <span className="flex flex-wrap items-center gap-1.5">
+            <span className="font-semibold">{clientName(lang, row)}</span>
+            <CourtBadge mark={courtMarks.get(row.company_id)} />
+          </span>
           <span className="text-xs text-muted">{paymentLinesName(lang, t, row)}</span>
         </span>
       ),
@@ -356,8 +361,11 @@ export function ReceivablesPaymentsTab({
                       <Card className="space-y-2 p-4">
                         <div className="flex items-start justify-between gap-3">
                           <span className="flex flex-col text-start">
-                            <span className="font-semibold">
-                              {clientName(lang, row)}
+                            <span className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-semibold">
+                                {clientName(lang, row)}
+                              </span>
+                              <CourtBadge mark={courtMarks.get(row.company_id)} />
                             </span>
                             <span className="text-xs text-muted">
                               {paymentLinesName(lang, t, row)}

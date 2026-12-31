@@ -1833,6 +1833,17 @@ export const receivableClientsListConfig: DataListConfig = {
         { value: 'false', label: 'غير نشط', labelI18n: 'companyStatusInactive' },
       ],
     },
+    // «المحكمة» (owner 2026-12-31): 0314's column of the view, the same way.
+    {
+      key: 'in_court',
+      label: 'rcvCourtFilter',
+      type: 'boolean',
+      operators: ['eq'],
+      options: [
+        { value: 'false', label: 'بدون المحكمة', labelI18n: 'rcvNotInCourt' },
+        { value: 'true', label: 'في المحكمة', labelI18n: 'rcvInCourt' },
+      ],
+    },
   ],
   sortableFields: [
     { key: 'remaining', label: 'rcvRemaining' },

@@ -36,6 +36,7 @@ import {
   fetchReceivableItemPage,
 } from '@/lib/receivablesData'
 import { invoiceMonthsRange } from '@/lib/salesInvoices'
+import { CourtBadge, useCourtMarks } from './courtStatus'
 import {
   clientName,
   projectName,
@@ -68,6 +69,7 @@ export function ReceivablesInvoicesTab({ version }: { version: number }) {
     RECEIVABLE_INVOICES_PREFIX,
   )
   const relations = useCompanyProjectFilters()
+  const { marks: courtMarks } = useCourtMarks(version)
   const [rows, setRows] = useState<ReceivableItemRow[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -171,7 +173,12 @@ export function ReceivablesInvoicesTab({ version }: { version: number }) {
     {
       key: 'client',
       header: t('rcvClient'),
-      cell: (row) => clientName(lang, row),
+      cell: (row) => (
+        <span className="flex flex-wrap items-center gap-1.5">
+          {clientName(lang, row)}
+          <CourtBadge mark={courtMarks.get(row.company_id)} />
+        </span>
+      ),
     },
     {
       key: 'project',
@@ -324,8 +331,11 @@ export function ReceivablesInvoicesTab({ version }: { version: number }) {
                           {numberCell(row)}
                           <ReceivableStatusBadge status={row.status} />
                         </div>
-                        <p className="text-sm">
-                          {clientName(lang, row)} · {projectName(lang, t, row)}
+                        <p className="flex flex-wrap items-center gap-1.5 text-sm">
+                          <span>
+                            {clientName(lang, row)} · {projectName(lang, t, row)}
+                          </span>
+                          <CourtBadge mark={courtMarks.get(row.company_id)} />
                         </p>
                         <div className="flex items-end justify-between gap-3 text-xs text-muted">
                           <span>

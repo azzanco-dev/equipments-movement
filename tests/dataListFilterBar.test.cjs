@@ -378,7 +378,7 @@ test('an inline filter is a select in the toolbar row and leaves the dialog', ()
   assert.match(companies, /const INLINE_FILTERS = \[COMPANY_STATUS_COLUMN\] as const/)
   assert.match(companies, /inlineFilters=\{INLINE_FILTERS\}/)
   const clients = read('src/components/receivables/ReceivablesClientsTab.tsx')
-  assert.match(clients, /const INLINE_FILTERS = \[STATUS_FILTER\] as const/)
+  assert.match(clients, /const INLINE_FILTERS = \[STATUS_FILTER, COURT_FILTER\] as const/)
   assert.match(clients, /inlineFilters=\{INLINE_FILTERS\}/)
 })
 

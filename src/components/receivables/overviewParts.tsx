@@ -28,11 +28,13 @@ import {
   receivableAccountPath,
   receivableInvoicesMonthHref,
   type ReceivableClientRow,
+  type ReceivableCourtMark,
   type ReceivableMonthColumn,
   type ReceivableProjectRow,
 } from '@/lib/receivables'
 import { fetchReceivableProjects } from '@/lib/receivablesData'
 import { CompanyStatusBadge } from './companyStatus'
+import { CourtBadge } from './courtStatus'
 import { ReceivableAccountLink } from './openingAccount'
 import { clientName, projectName } from './parts'
 
@@ -71,12 +73,15 @@ const compact = new Intl.NumberFormat('en-US', {
 export function ReceivableCompanyCard({
   client,
   active,
+  court,
   canPay,
   onPay,
 }: {
   client: ReceivableClientRow
   /** 0289's status; undefined while unknown (no badge). */
   active?: boolean
+  /** 0314's mark, for a client marked since the cards were read. */
+  court?: ReceivableCourtMark
   canPay: boolean
   onPay: () => void
 }) {
@@ -100,7 +105,10 @@ export function ReceivableCompanyCard({
             {name}
           </ReceivableAccountLink>
         </span>
-        <CompanyStatusBadge active={active} />
+        <span className="flex shrink-0 flex-col items-end gap-1">
+          <CompanyStatusBadge active={active} />
+          <CourtBadge mark={court} />
+        </span>
       </div>
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0 space-y-0.5 text-[11px] text-muted">
@@ -329,8 +337,11 @@ type ProjectsState =
  */
 export function ReceivableClientsBreakdown({
   clients,
+  courtMarks,
 }: {
   clients: readonly ReceivableClientRow[]
+  /** 0314: the clients «في المحكمة», by company id. */
+  courtMarks: ReadonlyMap<string, ReceivableCourtMark>
 }) {
   const { t, lang, dir } = useI18n()
   const [open, setOpen] = useState<Record<string, ProjectsState>>({})
@@ -405,8 +416,11 @@ export function ReceivableClientsBreakdown({
               <span className="min-w-0 flex-1 space-y-1.5">
                 <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                   <span className="min-w-0">
-                    <span className="block truncate text-sm font-semibold">
-                      {clientName(lang, client)}
+                    <span className="flex items-center gap-1.5">
+                      <span className="truncate text-sm font-semibold">
+                        {clientName(lang, client)}
+                      </span>
+                      <CourtBadge mark={courtMarks.get(client.company_id)} />
                     </span>
                     <span className="block text-xs text-muted">
                       {[

@@ -34,6 +34,7 @@ import {
   fetchReceivableMonthColumns,
   fetchReceivableOldestClients,
 } from '@/lib/receivablesData'
+import { useCourtMarks } from './courtStatus'
 import {
   MonthColumnsLegend,
   ReceivableCompanyCard,
@@ -106,6 +107,9 @@ export function ReceivablesOverviewTab({
     version,
   )
 
+  // 0314: «في المحكمة» beside the names (none on a failed read).
+  const { marks: courtMarks } = useCourtMarks(version)
+
   const bands = RECEIVABLE_AGE_BANDS.map(
     (band) =>
       board.bands.find((entry) => entry.band === band) ?? {
@@ -168,6 +172,7 @@ export function ReceivablesOverviewTab({
                 key={client.company_id}
                 client={client}
                 active={statuses.get(client.company_id)}
+                court={courtMarks.get(client.company_id)}
                 canPay={canPay}
                 onPay={() => onPay(client)}
               />
@@ -215,7 +220,10 @@ export function ReceivablesOverviewTab({
           ) : clients.data.length === 0 ? (
             <EmptyState title={t('rcvNoOpenAccounts')} className="p-6" />
           ) : (
-            <ReceivableClientsBreakdown clients={clients.data} />
+            <ReceivableClientsBreakdown
+              clients={clients.data}
+              courtMarks={courtMarks}
+            />
           )}
         </Card>
 

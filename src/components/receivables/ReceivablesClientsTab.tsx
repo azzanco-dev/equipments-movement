@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, Minus, Plus, Users } from 'lucide-react'
 import { DataListPagination } from '@/components/data-list/DataListPagination'
 import { DataListToolbar } from '@/components/data-list/DataListToolbar'
@@ -23,12 +23,14 @@ import {
   amountOf,
   CLIENT_COUNT_KEYS,
   countWords,
+  courtColumnMissing,
   daysSincePaid,
   INVOICE_COUNT_KEYS,
   lastPaidTone,
   lastPaidWords,
   PROJECT_COUNT_KEYS,
   RECEIVABLE_CLIENTS_PREFIX,
+  RECEIVABLE_COURT_COLUMN,
   receivableAccountPath,
   type ReceivableClientRow,
   type ReceivableProjectRow,
@@ -42,22 +44,16 @@ import {
 import { saudiDateKey } from '@/lib/saudiTime'
 import { clientName, projectName } from './parts'
 import { CompanyStatusBadge, useCompanyStatuses } from './companyStatus'
+import { CourtBadge, useCourtMarks } from './courtStatus'
 import { ReceivableAccountLink, openReceivableAccount } from './openingAccount'
 
 // «الحالة» needs 0299's column in the view: until then the tab reads
-// without it and offers the client filter alone.
+// without it and without its filter. «المحكمة» needs 0314's, the same way.
 const STATUS_FILTER = 'has_units_inside'
-const FILTERS_WITH_STATUS = receivableClientsListConfig.filterFields
-const FILTERS_WITHOUT_STATUS = FILTERS_WITH_STATUS.filter(
-  (field) => field.key !== STATUS_FILTER,
-)
-const ALLOWED_WITH_STATUS = new Set(FILTERS_WITH_STATUS.map((field) => field.key))
-const ALLOWED_WITHOUT_STATUS = new Set(
-  FILTERS_WITHOUT_STATUS.map((field) => field.key),
-)
+const COURT_FILTER = RECEIVABLE_COURT_COLUMN
 // «الحالة» is a select beside the search, not inside the filter dialog
 // (owner 2026-12-27, «وفي تاب العملاء برضه»); «العميل» stays in the dialog.
-const INLINE_FILTERS = [STATUS_FILTER] as const
+const INLINE_FILTERS = [STATUS_FILTER, COURT_FILTER] as const
 
 /** «اخر سداد» (owner 2026-12-26): the days since the last payment in words
  *  («قبل 12 يوم», «ما سدد»). The shared badge since 2026-12-27 («ماينفع
@@ -104,7 +100,8 @@ interface Figures {
  * in the same columns, each opening its client + project page; a totals row
  * closes the table with the figures of `receivables_board()`. Owner
  * 2026-12-26: «اخر سداد» in days on the client and project rows, and the
- * filters «العميل» and «الحالة» (the latter from 0299's column).
+ * filters «العميل» and «الحالة» (the latter from 0299's column). Owner
+ * 2026-12-31: the badge and the filter «في المحكمة» (0314).
  */
 export function ReceivablesClientsTab({
   board,
@@ -132,6 +129,17 @@ export function ReceivablesClientsTab({
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   // False once a read found the view without 0299's status column.
   const [statusReady, setStatusReady] = useState(true)
+  // The same for 0314's «في المحكمة».
+  const [courtReady, setCourtReady] = useState(true)
+  const filterFields = useMemo(
+    () =>
+      receivableClientsListConfig.filterFields.filter(
+        (field) =>
+          (statusReady || field.key !== STATUS_FILTER) &&
+          (courtReady || field.key !== COURT_FILTER),
+      ),
+    [courtReady, statusReady],
+  )
 
   const startListRequest = useListRequest()
   const fetchRows = useCallback(async () => {
@@ -145,9 +153,7 @@ export function ReceivablesClientsTab({
             search: list.search,
             searchFields: receivableClientsListConfig.searchFields,
             filters: list.filters,
-            allowedFilterFields: statusReady
-              ? ALLOWED_WITH_STATUS
-              : ALLOWED_WITHOUT_STATUS,
+            allowedFilterFields: new Set(filterFields.map((field) => field.key)),
             sort: list.sort,
             direction: list.direction,
             page: list.page,
@@ -155,6 +161,7 @@ export function ReceivablesClientsTab({
           },
           signal,
           statusReady,
+          courtReady,
         ),
         fetchReceivableTotalsCounts(signal),
       ])
@@ -169,6 +176,11 @@ export function ReceivablesClientsTab({
       setTotals(totalsCounts)
     } catch (error) {
       if (signal.aborted) return
+      if (courtReady && courtColumnMissing(error as { code?: string; message?: string })) {
+        // 0314 not applied: read again as if no client is in court.
+        setCourtReady(false)
+        return
+      }
       if (
         statusReady &&
         companyStatusColumnMissing(error as { code?: string; message?: string })
@@ -187,6 +199,8 @@ export function ReceivablesClientsTab({
     // `version` reads the list again after a write.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    courtReady,
+    filterFields,
     list.direction,
     list.filters,
     list.page,
@@ -213,6 +227,7 @@ export function ReceivablesClientsTab({
     typeof client.has_units_inside === 'boolean'
       ? client.has_units_inside
       : statuses.get(client.company_id)
+  const { marks: courtMarks } = useCourtMarks(version)
   const today = saudiDateKey()
 
   const toggle = (companyId: string) =>
@@ -311,6 +326,10 @@ export function ReceivablesClientsTab({
           <span className="flex flex-wrap items-center gap-1.5">
             <span className="font-semibold">{label}</span>
             <CompanyStatusBadge active={statusOf(client)} />
+            <CourtBadge
+              mark={courtMarks.get(client.company_id)}
+              inCourt={client.in_court}
+            />
           </span>
           <span className="text-xs text-muted">
             {[
@@ -463,7 +482,7 @@ export function ReceivablesClientsTab({
         direction={list.direction}
         onSort={list.setSort}
         filters={list.filters}
-        filterFields={statusReady ? FILTERS_WITH_STATUS : FILTERS_WITHOUT_STATUS}
+        filterFields={filterFields}
         onFilters={list.setFilters}
         asyncFields={{ company_id: relations.company_id }}
         inlineFilters={INLINE_FILTERS}

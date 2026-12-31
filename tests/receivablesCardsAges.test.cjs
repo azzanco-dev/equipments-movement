@@ -192,7 +192,7 @@ test('the company level: one card per company, the company page with its project
   const opening = read('src', 'components', 'receivables', 'openingAccount.tsx')
   assert.match(opening, /fetchReceivableClient\(companyId, signal\),\s*fetchReceivableProjects\(\[companyId\], signal\)/)
   assert.match(page, /const chosen = project === undefined \? lines\[0\]\.project_id : project/)
-  assert.match(page, /<CompanyCard\s+client=\{client\}\s+lines=\{lines\}\s+chosen=\{chosen\}\s+version=\{version\}\s+onStatement=\{\(\) => setStatementOpen\(true\)\}\s+onConfirm=\{\(\) => setConfirmOpen\(true\)\}\s+\/>\s*<ReceivableAccount\s+key=\{chosen \?\? 'none'\}/)
+  assert.match(page, /<CompanyCard\s+client=\{client\}\s+lines=\{lines\}\s+chosen=\{chosen\}\s+version=\{version\}\s+court=\{courtMark\}\s+onCourt=\{[\s\S]*?\}\s+onStatement=\{\(\) => setStatementOpen\(true\)\}\s+onConfirm=\{\(\) => setConfirmOpen\(true\)\}\s+\/>\s*<ReceivableAccount\s+key=\{chosen \?\? 'none'\}/)
   assert.match(page, /onChanged=\{\(\) => setVersion\(\(current\) => current \+ 1\)\}/)
   assert.match(page, /load\.reload\(\)\s*onChanged\(\)/)
   // Each project is a real link, the open one marked.

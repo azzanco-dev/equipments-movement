@@ -271,6 +271,30 @@ export interface ReceivableClientRow {
   last_paid_on: string | null
   /** 0299: the client's 0289 status (read only once 0299 is applied). */
   has_units_inside?: boolean | null
+  /** 0314: the client is «في المحكمة» (read only once 0314 is applied). */
+  in_court?: boolean | null
+}
+
+/** 0314 `receivable_court_list`: a client «في المحكمة». */
+export interface ReceivableCourtMark {
+  company_id: string
+  note: string | null
+  marked_by_name: string | null
+  marked_at: string
+}
+
+/** 0314's column of `receivable_client_list`. */
+export const RECEIVABLE_COURT_COLUMN = 'in_court'
+
+/** True when a read failed only because 0314 is not applied yet: the screen
+ *  reads again without the column (no client is in court). */
+export function courtColumnMissing(
+  error: { code?: string | null; message?: string | null } | null | undefined,
+): boolean {
+  return (
+    (error?.code === '42703' || error?.code === 'PGRST204') &&
+    (error.message ?? '').includes(RECEIVABLE_COURT_COLUMN)
+  )
 }
 
 /** 0277 `receivable_allocation_list`: a share of a payment on an item. */
@@ -432,6 +456,9 @@ export type ReceivableEventType =
   // 0290: «اشعار دائن».
   | 'credit_note_recorded'
   | 'credit_note_voided'
+  // 0314: «في المحكمة», on the client (no project).
+  | 'court_marked'
+  | 'court_cleared'
 
 
 /** 0277 `receivable_event_list`. */
@@ -952,6 +979,9 @@ export const RECEIVABLE_ERROR_MESSAGES: readonly (readonly [
   ['receivable_invoice_not_found', 'rcvErrNotFound'],
   ['receivable_balance_not_found', 'rcvErrNotFound'],
   ['receivable_payment_not_found', 'rcvErrNotFound'],
+  // 0314: «في المحكمة».
+  ['company_already_in_court', 'rcvErrAlreadyInCourt'],
+  ['company_not_in_court', 'rcvErrNotInCourt'],
   ['invalid_company', 'rcvErrClientRequired'],
   ['invalid_project', 'rcvErrProjectRequired'],
   ['invalid_invoice_number', 'rcvErrNumberRequired'],

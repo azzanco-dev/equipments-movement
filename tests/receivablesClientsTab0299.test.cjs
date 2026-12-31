@@ -167,11 +167,12 @@ test('the filters «العميل» and «الحالة», server side, the status
   assert.match(filters, /value: 'true', label: 'نشط', labelI18n: 'companyStatusActive'/)
   assert.match(filters, /value: 'false', label: 'غير نشط', labelI18n: 'companyStatusInactive'/)
   // The toolbar now shows the filter button.
-  assert.match(TAB, /filterFields=\{statusReady \? FILTERS_WITH_STATUS : FILTERS_WITHOUT_STATUS\}/)
-  assert.match(TAB, /allowedFilterFields: statusReady\s*\? ALLOWED_WITH_STATUS\s*: ALLOWED_WITHOUT_STATUS/)
+  assert.match(TAB, /\(statusReady \|\| field\.key !== STATUS_FILTER\)/)
+  assert.match(TAB, /filterFields=\{filterFields\}/)
+  assert.match(TAB, /allowedFilterFields: new Set\(filterFields\.map\(\(field\) => field\.key\)\)/)
   // The page read asks for the column only while it is there.
   assert.match(DATA, /withStatus \? `\$\{CLIENT_SELECT\}, \$\{COMPANY_STATUS_COLUMN\}` : CLIENT_SELECT/)
-  assert.match(TAB, /signal,\s*statusReady,\s*\)/)
+  assert.match(TAB, /signal,\s*statusReady,\s*courtReady,\s*\)/)
 })
 
 test('before 0299: the missing column reads again without it, the badge from the companies', () => {
@@ -203,6 +204,7 @@ test('0299 sorts after 0297 (0298 is not on main yet), LF only, forward only, en
     '20261229160000_0311_workshop_link_outbox.sql',
     '20261231100000_0312_receivables_tab_permissions.sql',
     '20261231110000_0313_document_file_limits.sql',
+    '20261231120000_0314_receivable_court_companies.sql',
   ])
   assert.equal(files[files.indexOf(FILE) - 1], '20261226110000_0297_receivable_account_confirmations.sql')
   assert.ok(!RAW.includes('\r'))

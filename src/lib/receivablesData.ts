@@ -1,12 +1,17 @@
 import type { ListFilter } from '@/components/data-list/types'
 import { applyListFilters, EMPTY_FILTER_VALUE } from '@/lib/applyListFilters'
-import { bandsOnDay } from '@/lib/receivables'
+import {
+  bandsOnDay,
+  courtColumnMissing,
+  RECEIVABLE_COURT_COLUMN,
+} from '@/lib/receivables'
 import type {
   AgedItem,
   LaterCredit,
   ReceivableAgeBand,
   ReceivableAllocationRow,
   ReceivableClientRow,
+  ReceivableCourtMark,
   ReceivableCreditNoteRow,
   ReceivableEventRow,
   ReceivableInvoiceChip,
@@ -243,13 +248,16 @@ export async function fetchReceivableClientPage(
   // «الحالة»); off until 0299 is applied (the caller reads again without it
   // on `companyStatusColumnMissing`).
   withStatus = false,
+  // 0314's `in_court`, the same way (`courtColumnMissing`).
+  withCourt = false,
 ): Promise<{ rows: ReceivableClientRow[]; count: number }> {
   const ascending = query.direction === 'asc'
   // «اخر سداد» shows DAYS: ascending is the fewest days, the latest date.
   const dateAscending = query.sort === 'last_paid_on' ? !ascending : ascending
+  const columns = withStatus ? `${CLIENT_SELECT}, ${COMPANY_STATUS_COLUMN}` : CLIENT_SELECT
   let request = supabase
     .from('receivable_client_list')
-    .select(withStatus ? `${CLIENT_SELECT}, ${COMPANY_STATUS_COLUMN}` : CLIENT_SELECT, {
+    .select(withCourt ? `${columns}, ${RECEIVABLE_COURT_COLUMN}` : columns, {
       count: 'exact',
     })
     // A client with nothing open has no oldest age, one who never paid no
@@ -420,7 +428,24 @@ export async function fetchReceivableCreditNotes(
   return (data as unknown as ReceivableCreditNoteRow[] | null) ?? []
 }
 
-/** «سجل الحساب»: the latest events of one client + project line. */
+/** 0314: the clients «في المحكمة» (few), for the badges. It throws before
+ *  0314 is applied: the caller then shows no badge, never an error. */
+export async function fetchReceivableCourtMarks(
+  signal?: AbortSignal,
+): Promise<ReceivableCourtMark[]> {
+  let request = supabase
+    .from('receivable_court_list')
+    .select('company_id, note, marked_by_name, marked_at')
+    .order('company_id', { ascending: true })
+    .limit(1000)
+  if (signal) request = request.abortSignal(signal)
+  const { data, error } = await request
+  if (error) throw error
+  return (data as unknown as ReceivableCourtMark[] | null) ?? []
+}
+
+/** «سجل الحساب»: the latest events of one client + project line, with the
+ *  client's own «المحكمة» events (0314: they carry no project). */
 export const ACCOUNT_EVENTS_LIMIT = 15
 
 export async function fetchReceivableEvents(
@@ -440,7 +465,9 @@ export async function fetchReceivableEvents(
   request =
     projectId === null
       ? request.is('project_id', null)
-      : request.eq('project_id', projectId)
+      : request.or(
+          `project_id.eq.${projectId},event_type.in.(court_marked,court_cleared)`,
+        )
   if (signal) request = request.abortSignal(signal)
   const { data, error } = await request
   if (error) throw error
@@ -836,6 +863,30 @@ export async function voidReceivablePayment(
   return result.error ? result : { data: null, error: null }
 }
 
+/** 0314 `mark_receivable_company_court`: the client is «في المحكمة». */
+export async function markReceivableCompanyCourt(
+  companyId: string,
+  note: string | null,
+): Promise<RpcResult<null>> {
+  return asResult<null>(
+    await supabase.rpc('mark_receivable_company_court', {
+      p_company_id: companyId,
+      p_note: note,
+    }),
+  )
+}
+
+/** 0314 `clear_receivable_company_court`: back from «في المحكمة». */
+export async function clearReceivableCompanyCourt(
+  companyId: string,
+): Promise<RpcResult<null>> {
+  return asResult<null>(
+    await supabase.rpc('clear_receivable_company_court', {
+      p_company_id: companyId,
+    }),
+  )
+}
+
 /** 0290 `record_receivable_credit_note`: «اشعار دائن» on one invoice;
  *  returns the note id (its file follows through `uploadReceivableFile`). */
 export async function recordReceivableCreditNote(input: {
@@ -1115,21 +1166,28 @@ export async function fetchReceivableAgesOnDay(
 
 /** The cards of «اقدم المديونيات» since 2026-12-24 (owner «ابغاها على
  *  مستوى الشركات»): the clients with an open item, the oldest open item
- *  first (then the larger remaining). */
+ *  first (then the larger remaining). The collectors' work list, so a client
+ *  «في المحكمة» is left out (0314; every client until it is applied). */
 export async function fetchReceivableOldestClients(
   limit: number,
   signal?: AbortSignal,
 ): Promise<ReceivableClientRow[]> {
-  let request = supabase
-    .from('receivable_client_list')
-    .select(CLIENT_SELECT)
-    .gt('open_items', 0)
-    .order('oldest_open_age', { ascending: false, nullsFirst: false })
-    .order('remaining', { ascending: false })
-    .order('company_id', { ascending: true })
-    .limit(limit)
-  if (signal) request = request.abortSignal(signal)
-  const { data, error } = await request
+  const read = async (leaveOutCourt: boolean) => {
+    let request = supabase
+      .from('receivable_client_list')
+      .select(CLIENT_SELECT)
+      .gt('open_items', 0)
+      .order('oldest_open_age', { ascending: false, nullsFirst: false })
+      .order('remaining', { ascending: false })
+      .order('company_id', { ascending: true })
+      .limit(limit)
+    if (leaveOutCourt) request = request.eq(RECEIVABLE_COURT_COLUMN, false)
+    if (signal) request = request.abortSignal(signal)
+    return request
+  }
+  let result = await read(true)
+  if (courtColumnMissing(result.error)) result = await read(false)
+  const { data, error } = result
   if (error) throw error
   return (data as unknown as ReceivableClientRow[] | null) ?? []
 }
