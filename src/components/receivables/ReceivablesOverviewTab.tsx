@@ -27,6 +27,7 @@ import {
   receivableOldestClientsHref,
   type ReceivableClientRow,
   type ReceivablesBoard,
+  type ReceivablesTab,
 } from '@/lib/receivables'
 import {
   fetchReceivableClientsWithRemaining,
@@ -61,11 +62,14 @@ export function ReceivablesOverviewTab({
   board,
   version,
   canPay,
+  tabs,
   onPay,
 }: {
   board: ReceivablesBoard
   version: number
   canPay: boolean
+  /** The tabs the user holds (0312): no link to one they lack. */
+  tabs: readonly ReceivablesTab[]
   onPay: (client: ReceivableClientRow) => void
 }) {
   const { t, dir } = useI18n()
@@ -130,12 +134,14 @@ export function ReceivablesOverviewTab({
             <h2 className="text-sm font-bold">{t('rcvOldestTitle')}</h2>
             <p className="text-xs text-muted">{t('rcvOldestDesc')}</p>
           </div>
-          <Button asChild size="sm" variant="ghost">
-            <AppLink href={receivableOldestClientsHref()}>
-              {t('rcvShowAll')}
-              <Chevron size={14} aria-hidden="true" />
-            </AppLink>
-          </Button>
+          {tabs.includes('clients') && (
+            <Button asChild size="sm" variant="ghost">
+              <AppLink href={receivableOldestClientsHref()}>
+                {t('rcvShowAll')}
+                <Chevron size={14} aria-hidden="true" />
+              </AppLink>
+            </Button>
+          )}
         </div>
         {oldest.status === 'failed' ? (
           <ErrorState
@@ -302,7 +308,10 @@ export function ReceivablesOverviewTab({
         ) : !months.data ? (
           <Skeleton className="h-[240px] w-full" />
         ) : (
-          <ReceivableMonthColumns columns={monthColumns(months.data)} />
+          <ReceivableMonthColumns
+            columns={monthColumns(months.data)}
+            opensInvoices={tabs.includes('invoices')}
+          />
         )}
       </Card>
     </div>

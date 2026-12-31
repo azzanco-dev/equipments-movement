@@ -22,6 +22,7 @@ import { clientName } from '@/components/receivables/parts'
 import { useReceivablesUrl } from '@/components/receivables/useReceivablesUrl'
 import {
   Button,
+  EmptyState,
   ErrorState,
   PageHeader,
   Skeleton,
@@ -35,7 +36,8 @@ import {
 import { useI18n } from '@/i18n/I18nContext'
 import type { TranslationKey } from '@/i18n/translations'
 import {
-  readReceivablesTab,
+  allowedReceivablesTabs,
+  openReceivablesTab,
   RECEIVABLES_URL_KEYS,
   type ReceivableClientRow,
   type ReceivablesTab,
@@ -47,7 +49,8 @@ import { fetchReceivablesBoard } from '@/lib/receivablesData'
  * `569:20328` the owner approved, built on his word of 2026-12-22): ONE page
  * with four tabs — «نظرة عامة» (the default; «لوحة» until 2026-12-23),
  * «العملاء», «الفواتير», «السدادات» (this order since 2026-12-24) — over the 0277 / 0279 readers, gated on
- * `receivables.view`. The tab and each list's search,
+ * `receivables.view`; each tab has its own key beside it (0312). The page
+ * opens on the first tab the user holds. The tab and each list's search,
  * filters, sort and page live in the URL, so Back restores them.
  */
 export function ReceivablesScreen() {
@@ -70,7 +73,9 @@ function ReceivablesScreenInner() {
   const canManage = can('receivables.manage')
   const canPay = can('receivables.payments')
   const url = useReceivablesUrl()
-  const tab = readReceivablesTab(url.get(RECEIVABLES_URL_KEYS.tab))
+  // 0312: a tab per key; a URL for one the user lacks opens the first held.
+  const tabs = allowedReceivablesTabs(can)
+  const tab = openReceivablesTab(url.get(RECEIVABLES_URL_KEYS.tab), tabs)
   // Bumped after every write: each read of the page runs again.
   const [version, setVersion] = useState(0)
   const [dialog, setDialog] = useState<PageDialog | null>(null)
@@ -87,9 +92,12 @@ function ReceivablesScreenInner() {
     })
   }
 
+  // The board's figures show on two tabs only: no read without either.
+  const needsBoard = tabs.includes('board') || tabs.includes('clients')
   const loader = useCallback(
-    (signal: AbortSignal) => fetchReceivablesBoard(signal),
-    [],
+    async (signal: AbortSignal) =>
+      needsBoard ? fetchReceivablesBoard(signal) : null,
+    [needsBoard],
   )
   const board = useLoad(loader, version)
 
@@ -148,76 +156,94 @@ function ReceivablesScreenInner() {
         }
       />
 
-      <Tabs
-        value={tab}
-        onValueChange={(next) => setTab(next as ReceivablesTab)}
-        className="space-y-4"
-      >
-        <div className="border-b pb-3">
-          <TabsList variant="buttons" aria-label={t('rcvTabsLabel')}>
-            <TabsTrigger value="board">
-              <LayoutDashboard size={16} aria-hidden="true" />
-              {t('rcvTabBoard')}
-            </TabsTrigger>
-            <TabsTrigger value="clients">
-              <Users size={16} aria-hidden="true" />
-              {t('rcvTabClients')}
-            </TabsTrigger>
-            <TabsTrigger value="invoices">
-              <FileText size={16} aria-hidden="true" />
-              {t('rcvTabInvoices')}
-            </TabsTrigger>
-            <TabsTrigger value="payments">
-              <Banknote size={16} aria-hidden="true" />
-              {t('rcvTabPayments')}
-            </TabsTrigger>
-          </TabsList>
-        </div>
+      {tab === null ? (
+        <EmptyState
+          icon={<Wallet size={28} aria-hidden="true" />}
+          title={t('rcvNoTabs')}
+          description={t('rcvNoTabsHint')}
+        />
+      ) : (
+        <Tabs
+          value={tab}
+          onValueChange={(next) => setTab(next as ReceivablesTab)}
+          className="space-y-4"
+        >
+          <div className="border-b pb-3">
+            <TabsList variant="buttons" aria-label={t('rcvTabsLabel')}>
+              {tabs.includes('board') && (
+                <TabsTrigger value="board">
+                  <LayoutDashboard size={16} aria-hidden="true" />
+                  {t('rcvTabBoard')}
+                </TabsTrigger>
+              )}
+              {tabs.includes('clients') && (
+                <TabsTrigger value="clients">
+                  <Users size={16} aria-hidden="true" />
+                  {t('rcvTabClients')}
+                </TabsTrigger>
+              )}
+              {tabs.includes('invoices') && (
+                <TabsTrigger value="invoices">
+                  <FileText size={16} aria-hidden="true" />
+                  {t('rcvTabInvoices')}
+                </TabsTrigger>
+              )}
+              {tabs.includes('payments') && (
+                <TabsTrigger value="payments">
+                  <Banknote size={16} aria-hidden="true" />
+                  {t('rcvTabPayments')}
+                </TabsTrigger>
+              )}
+            </TabsList>
+          </div>
 
-        {/* Only the open tab is mounted (and reads). */}
-        <TabsContent value="board" className="mt-0">
-          {board.status === 'failed' ? (
-            <ErrorState
-              description={t('rcvBoardLoadError')}
-              onRetry={board.reload}
-            />
-          ) : !board.data ? (
-            <BoardSkeleton />
-          ) : (
-            <ReceivablesOverviewTab
-              board={board.data}
+          {/* Only the open tab is mounted (and reads); it is always one the
+              user holds. */}
+          <TabsContent value="board" className="mt-0">
+            {board.status === 'failed' ? (
+              <ErrorState
+                description={t('rcvBoardLoadError')}
+                onRetry={board.reload}
+              />
+            ) : !board.data ? (
+              <BoardSkeleton />
+            ) : (
+              <ReceivablesOverviewTab
+                board={board.data}
+                version={version}
+                canPay={canPay}
+                tabs={tabs}
+                onPay={(line) => {
+                  setPayFor(line)
+                  setDialog('payment')
+                }}
+              />
+            )}
+          </TabsContent>
+          <TabsContent value="invoices" className="mt-0">
+            <ReceivablesInvoicesTab version={version} />
+          </TabsContent>
+          <TabsContent value="clients" className="mt-0">
+            {board.status === 'failed' ? (
+              <ErrorState
+                description={t('rcvBoardLoadError')}
+                onRetry={board.reload}
+              />
+            ) : !board.data ? (
+              <Skeleton className="h-64 w-full" />
+            ) : (
+              <ReceivablesClientsTab board={board.data} version={version} />
+            )}
+          </TabsContent>
+          <TabsContent value="payments" className="mt-0">
+            <ReceivablesPaymentsTab
               version={version}
               canPay={canPay}
-              onPay={(line) => {
-                setPayFor(line)
-                setDialog('payment')
-              }}
+              onSaved={saved}
             />
-          )}
-        </TabsContent>
-        <TabsContent value="invoices" className="mt-0">
-          <ReceivablesInvoicesTab version={version} />
-        </TabsContent>
-        <TabsContent value="clients" className="mt-0">
-          {board.status === 'failed' ? (
-            <ErrorState
-              description={t('rcvBoardLoadError')}
-              onRetry={board.reload}
-            />
-          ) : !board.data ? (
-            <Skeleton className="h-64 w-full" />
-          ) : (
-            <ReceivablesClientsTab board={board.data} version={version} />
-          )}
-        </TabsContent>
-        <TabsContent value="payments" className="mt-0">
-          <ReceivablesPaymentsTab
-            version={version}
-            canPay={canPay}
-            onSaved={saved}
-          />
-        </TabsContent>
-      </Tabs>
+          </TabsContent>
+        </Tabs>
+      )}
 
       {canManage && (
         <ReceivableInvoiceDialog

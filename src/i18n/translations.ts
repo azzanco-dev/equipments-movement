@@ -1846,6 +1846,9 @@ export const translations = {
     rcvTabInvoices: 'الفواتير',
     rcvTabClients: 'العملاء',
     rcvTabPayments: 'السدادات',
+    // 0312: receivables.view with no tab key.
+    rcvNoTabs: 'لا توجد تبويبات متاحة لدورك',
+    rcvNoTabsHint: 'اطلب من الادمن تفعيلها لدورك من «الادوار والصلاحيات».',
     rcvPaymentsSearch: 'ابحث باسم العميل او المشروع او رقم المرجع',
     rcvPaymentsEmpty: 'لا توجد سدادات مسجلة بعد',
     rcvPaymentsLoadError: 'تعذر قراءة السدادات، حاول مرة اخرى',
@@ -7787,6 +7790,9 @@ export const translations = {
     rcvTabInvoices: 'Invoices',
     rcvTabClients: 'Clients',
     rcvTabPayments: 'Payments',
+    // 0312: receivables.view with no tab key.
+    rcvNoTabs: 'No tabs are available to your role',
+    rcvNoTabsHint: 'Ask the admin to turn them on for your role under Roles and permissions.',
     rcvPaymentsSearch: 'Search by client, project or reference',
     rcvPaymentsEmpty: 'No payments recorded yet',
     rcvPaymentsLoadError: 'Could not read the payments; try again',

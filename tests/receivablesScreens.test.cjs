@@ -91,9 +91,9 @@ function item(fields) {
 }
 
 test('the routes: tabs in the URL, the client + project page, «بدون مشروع»', () => {
-  assert.equal(lib.readReceivablesTab(null), 'board')
-  assert.equal(lib.readReceivablesTab('clients'), 'clients')
-  assert.equal(lib.readReceivablesTab('x'), 'board')
+  assert.equal(lib.openReceivablesTab(null, lib.RECEIVABLES_TABS), 'board')
+  assert.equal(lib.openReceivablesTab('clients', lib.RECEIVABLES_TABS), 'clients')
+  assert.equal(lib.openReceivablesTab('x', lib.RECEIVABLES_TABS), 'board')
   assert.equal(lib.readInvoiceChip('late'), 'late')
   assert.equal(lib.readInvoiceChip('open'), 'all')
   assert.equal(lib.receivableAccountPath('c1'), '/receivables/c1')
@@ -690,7 +690,7 @@ test('«رصيد افتتاحي»: ONE dialog per company, one call, lines with 
 
 test('«السدادات»: every payment, voided ones marked, the client page on a press', () => {
   assert.deepEqual([...lib.RECEIVABLES_TABS], ['board', 'clients', 'invoices', 'payments'])
-  assert.equal(lib.readReceivablesTab('payments'), 'payments')
+  assert.equal(lib.openReceivablesTab('payments', lib.RECEIVABLES_TABS), 'payments')
   assert.equal(lib.RECEIVABLE_PAYMENTS_PREFIX, 'p')
   const share = (kind, number) => ({ item_id: number ?? 'b', kind, number, issue_date: null, amount: 1 })
   assert.deepEqual(JSON.parse(JSON.stringify(lib.paymentShareSummary(null))), {

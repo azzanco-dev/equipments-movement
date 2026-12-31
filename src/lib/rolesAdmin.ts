@@ -364,7 +364,8 @@ export const PERMISSION_GROUP_LABEL_KEYS: Record<string, TranslationKey> = {
   // 0203: installments.view / installments.manage.
   installments: 'permissionGroupInstallments',
   // 0276: receivables.view / receivables.payments / receivables.manage
-  // («مديونيات العملاء»).
+  // («مديونيات العملاء»); 0312: receivables.tab.*, one per tab (their names
+  // come from the catalogue, like every key's).
   receivables: 'permissionGroupReceivables',
 }
 

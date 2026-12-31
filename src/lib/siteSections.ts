@@ -42,7 +42,16 @@ export const SITE_SECTIONS = {
     'hours.foreman_entry',
     'timesheets.extract',
   ],
-  receivables: ['receivables.view', 'receivables.manage', 'receivables.payments'],
+  // «مديونيات العملاء», its tabs' own keys (0312) included.
+  receivables: [
+    'receivables.view',
+    'receivables.manage',
+    'receivables.payments',
+    'receivables.tab.overview',
+    'receivables.tab.clients',
+    'receivables.tab.invoices',
+    'receivables.tab.payments',
+  ],
   installments: ['installments.view', 'installments.manage'],
   // «قائمة المستندات», the unit page's «المستندات» tab, «انواع المستندات».
   'equipment-documents': [

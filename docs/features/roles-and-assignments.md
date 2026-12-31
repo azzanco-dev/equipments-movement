@@ -96,7 +96,7 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 
 ### Permission keys
 
-Keys whose name says what they gate and that carry no trap are left out (equipment / drivers / companies / lessors read, create, edit, delete, import). Keys of other areas are in their own feature files (`sales.*`, `purchasing.*`, `installments.*`, `equipment.documents.*`, `movements.site.add_past_visit`, `inquiry.view`). Client: «nav» = `src/lib/navPermissions.ts`, «action» = `src/lib/actionPermissions.ts`.
+Keys whose name says what they gate and that carry no trap are left out (equipment / drivers / companies / lessors read, create, edit, delete, import). Keys of other areas are in their own feature files (`sales.*`, `purchasing.*`, `installments.*`, `receivables.*` with one key per tab since 0312, `equipment.documents.*`, `movements.site.add_past_visit`, `inquiry.view`). Client: «nav» = `src/lib/navPermissions.ts`, «action» = `src/lib/actionPermissions.ts`.
 
 | Key | What it gates, and the trap | Catalogue | Client |
 | --- | --- | --- | --- |

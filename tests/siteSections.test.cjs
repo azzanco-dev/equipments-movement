@@ -24,7 +24,7 @@ const plain = (value) => JSON.parse(JSON.stringify(value))
 const sections = load('siteSections')
 const nav = load('navPermissions')
 
-// The 65 keys of the permissions catalogue (all of them, as the admin holds).
+// The 69 keys of the permissions catalogue (all of them, as the admin holds).
 const ALL_KEYS = [
   'companies_projects.edit', 'companies_projects.read', 'drivers.create',
   'drivers.delete', 'drivers.edit', 'drivers.import', 'drivers.quick_create',
@@ -43,6 +43,8 @@ const ALL_KEYS = [
   'movements.site.driver_change', 'movements.workshop.classify',
   'movements.workshop.create', 'purchasing.approve', 'purchasing.manage',
   'purchasing.view', 'receivables.manage', 'receivables.payments',
+  'receivables.tab.clients', 'receivables.tab.invoices',
+  'receivables.tab.overview', 'receivables.tab.payments',
   'receivables.view', 'sales.approve', 'sales.manage',
   'sales.quotations.approve', 'sales.view', 'settings.equipment_types',
   'settings.integrations', 'settings.roles', 'timesheets.extract',

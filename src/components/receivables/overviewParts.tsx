@@ -216,8 +216,11 @@ export function MonthColumnsLegend() {
  */
 export function ReceivableMonthColumns({
   columns,
+  opensInvoices,
 }: {
   columns: readonly ReceivableMonthColumn[]
+  /** The user holds «الفواتير» (0312): a column is a link to it. */
+  opensInvoices: boolean
 }) {
   const { t } = useI18n()
   const largest = Math.max(0, ...columns.map((column) => column.total))
@@ -287,7 +290,7 @@ export function ReceivableMonthColumns({
         )
         return (
           <div key={column.seq} role="listitem" className="flex min-w-0 flex-1">
-            {column.month !== null && column.total > 0 ? (
+            {opensInvoices && column.month !== null && column.total > 0 ? (
               <AppLink
                 href={receivableInvoicesMonthHref(column.month)}
                 className="flex min-w-0 flex-1 flex-col rounded-md px-0.5 hover:bg-surface"

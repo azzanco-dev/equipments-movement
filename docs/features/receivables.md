@@ -17,6 +17,7 @@ Current state. The rules for every task are in `AGENTS.md`. A new decision is wr
 - «العملاء» (2026-12-26, «ابدا بناء تاب العملا», built straight from his words, no Figma step): «اخر سداد» in DAYS in a coloured round mark, and the filters «العميل» and «الحالة»; migration 0299 WRITTEN, NOT APPLIED; the screen committed LOCALLY, not pushed (see «اخر سداد» and «الحالة» under the screens). Refused the same day, not built: a «عليه متاخر» chip and a collection-rate bar («ما ابغى عليه متاخر ولا نسبة التحصيل»).
 - A payment of the CLIENT over several projects (2026-12-27, «سوي السداد على مستوى العميل», after «مرات تجي حوالة مقسمة على اكثر من فاتورة, والفواتير موزعة على اكثر من مشروع كيف بنسوي السداد؟»): one payment spread over invoices of any of the client's lines; migration 0302 APPLIED on production 2026-12-27 (his «جرب وطبق»); the screens committed LOCALLY, not pushed (see «Payments» under the owner rules, «Client payment over several projects (0302)» and the dialog under the screens).
 - Keys `receivables.view`, `receivables.payments`, `receivables.manage`; the new role «مسؤول التحصيل» (`collector`).
+- One permission per tab (2026-12-31, «سوي محادثة فرعية تسوي صلاحيات للمديونيات حسب التابات حقها»): migration 0312 APPLIED on production on 2026-12-31 (owner «جرب وطبق», rehearsed rolled back first); the screens LIVE since 2026-12-31 (owner «ارفع حق المديونيات») (see «Keys of the tabs» and «The tabs by permission»).
 
 ## Owner rules in force
 
@@ -80,7 +81,7 @@ The drawing carried these proposals; they are built as drawn and were listed to 
 
 - A statement per client + project, and since 2026-12-24 one for the whole company too (owner «كشف الحساب خليه متاح للشركة والمشروع»: every project line of the company in one ledger, a project column added; 0293, APPLIED 2026-12-24). Since 0302 a payment is ONE row of the company statement (its full amount, the invoice numbers joined, «عدة مشاريع» in the project column when it covers several), and a project's statement shows that project's share of it. For «بدون مشروع» the statement is the lead's reading (not the owner's word yet): the same statement over the client's «بدون مشروع» line.
 
-## Database (0276, 0277, 0279, 0282, 0284, 0286, 0290, 0293, 0297, 0299, 0302)
+## Database (0276, 0277, 0279, 0282, 0284, 0286, 0290, 0293, 0297, 0299, 0302, 0312)
 
 ### Keys and the role (0276)
 
@@ -91,6 +92,20 @@ The drawing carried these proposals; they are built as drawn and were listed to 
 | `receivables.manage` | view | admin, sales |
 
 Group `receivables`. The role `collector` «مسؤول التحصيل» is a custom role (`is_system false`), editable on the roles page like any other.
+
+### Keys of the tabs (0312, applied 2026-12-31)
+
+| Key | Tab | Requires | Enforced in |
+| --- | --- | --- | --- |
+| `receivables.tab.overview` | «نظرة عامة» (URL value `board`) | view | the database for its month chart, the screen for the rest |
+| `receivables.tab.clients` | «العملاء» | view | the screen |
+| `receivables.tab.invoices` | «الفواتير» | view | the screen |
+| `receivables.tab.payments` | «السدادات» | view | the screen |
+
+- `receivables.view` stays the gate of the section: the sidebar entry, `/receivables`, the client page, «كشف حساب» and «مصادقة حساب». `receivables.payments` and `receivables.manage` keep their meaning; neither opens a tab.
+- 0312 grants the four keys to `admin` and to every role holding `receivables.view` that day, so nobody loses a tab. A copy, not a link: a role given `receivables.view` later is given its tabs on the roles page, where they are listed under «عرض» in tab order.
+- `receivable_month_columns()` (0279) is the only reader one tab has to itself: 0312 makes it answer only a holder of both `receivables.view` and `receivables.tab.overview` (no row otherwise), its figures unchanged.
+- The other readers are shared, so they stay on `receivables.view` alone, and a hidden tab's data can still be read by a holder of `receivables.view`: `receivables_board` («نظرة عامة» and «العملاء»); `receivable_client_list` and `receivable_project_list` (those two tabs, the client page, the credit note dialog); `receivable_item_list` («الفواتير», the counts of «العملاء», the client page, the statement's ages, the dialogs, and inside the other readers); `receivable_payment_list` («السدادات», the card «المسدد هذا الشهر» of two tabs and of the client page, «تعديل السداد»).
 
 ### Tables (0276)
 
@@ -237,6 +252,12 @@ Applied on the owner's «جرب 0297 وطبقه اذا سليم» after a rolled
 - Wiring: the sidebar item under «المالية» after «الاقساط» (icon wallet) on `receivables.view`; the page gate `receivables/:id` on `receivables.view`; tab titles «مديونيات العملاء» and «client · project · مديونيات العملاء»; the trail «مديونيات العملاء › …». The roles page labels the group `receivables` «مديونيات العملاء» (commit `9476f3b5`).
 - Code: `src/lib/receivables.ts` (pure rules: routes, status, bands, chips, Arabic counts), `src/lib/receivablesData.ts` (reads, all throwing), `src/components/receivables/`, the three list configs in `src/lib/listConfigs.ts`, keys `receivables`, `receivablesDesc` and `rcv*`.
 - The project selector of every receivables dialog (`ReceivableProjectSelect`, `searchReceivableProjects`) finds ANY project by its name (2026-12-23, «اذا بحثت عن المشروع في الرصيد الافتتاحي مايظهر المشروع»): the client's own projects (`company_projects`) first, then the others, 20 at most. It searched the client's links alone, and those links are incomplete (an entry never needed one), so a project outside them was never found, and a client linked to none listed every project until a name was typed, then nothing.
+### The tabs by permission (live since 2026-12-31)
+
+- A tab shows only to a holder of `receivables.view` AND its own key (`RECEIVABLES_TAB_KEYS`, `allowedReceivablesTabs` in `src/lib/receivables.ts`); nothing shows while the permissions load or after a failed load. The page opens on the first tab the user holds, and a `?tab=` for one they lack opens that first tab (`openReceivablesTab`). With no tab key the page shows «لا توجد تبويبات متاحة لدورك»; the header's buttons still follow `receivables.manage` and `receivables.payments`.
+- `receivables_board()` is read only for a user who holds «نظرة عامة» or «العملاء». In «نظرة عامة», «عرض الكل» shows only with «العملاء», and a month's column is a link only with «الفواتير».
+- The four keys belong to the section `receivables` of `SITE_SECTIONS`, so a site that hides the section drops them too.
+
 ### Built (stage 3, the writes)
 
 - Wording (2026-12-23, the same word): «المتبقي», never «الباقي», in every string of the section (`rcvRemaining`, `rcvRemainingIs`, `rcvBandFoot`, `rcvTopClients`, `rcvAccountAges`, `rcvSortRemaining`, `rcvByClientDesc`, `rcvSplitLeft`, `rcvErrShareAbove`, `receivablesDesc`); English keeps «Remaining». The other sections keep their own words.
@@ -281,6 +302,7 @@ Applied on the owner's «جرب 0297 وطبقه اذا سليم» after a rolled
 
 - `tests/receivables0276.test.cjs`, `tests/receivables0277.test.cjs`, `tests/receivables0279.test.cjs`, `tests/receivables0282.test.cjs` (source checks).
 - `tests/receivablesRolesLabel.test.cjs` (the roles page's group label).
+- `tests/receivablesTabKeys0312.test.cjs` (0312's keys, labels and grants, the overview reader against 0279, the tabs a user sees and the fall-back, the empty state, the links to a tab not held).
 - `tests/receivablesScreens.test.cjs` (stages 2 to 4: the lib's rules run — routes, status, bands, the amount parsing, the spread oldest first, the months, the file path — the reads, the list configs against the 0277 views, every 0276 token mapped, the writers' parameter names against 0276, the keys on the buttons, his field rules, the statement's rows, totals and print wiring against 0277, «نظرة عامة» — the month columns, the links to the two lists, the oldest cards' read, the shared ring and tile, the error states, the white page —, «رصيد افتتاحي» as one dialog — the live sums, the line of a refusal, the 0282 tokens and parameter names, each line with its invoices in one call, removals, a paid balance kept, the files after, the failed read, one button per page —, «السدادات» — the tab and its prefix, what a payment covered, the reader paged and not hiding voided payments, the row link —, the project search over every project with the client's first, the arrows between fields — the target cell in RTL and LTR, the edges, the column kept or the nearest, the caret-edge rule, the marked fields of the three dialogs —, «شهر الاعمال» — the matcher's year, year + month in each order, names, Arabic digits, the empty box, the refused future, the first year, and the field's local mode —, the wiring, the look, the copy). The sidebar and landing tests (`sidebarInvoices`, `sidebarClientsUsers`, `wave23Shell`) list the new item.
 - `tests/receivables0290.test.cjs` («اشعار دائن»: the table, its RLS and grants, the writers' tokens, lock and events, the payment writers and the guard counting the notes, the item list's remaining and appended column, the statement's lines; the lib's remaining after a note, the statement label and the refusals run; the dialog against the drawing; the page working without 0290; the copy).
 - `tests/receivablesCompanyStatus.test.cjs` (2026-12-24: the status read and its silent failure, the badge's tones and places, the wrapping name, the company strip's four cards in order and its month card scoped to the company, no outlined `Card`).
@@ -311,6 +333,7 @@ Applied on the owner's «جرب 0297 وطبقه اذا سليم» after a rolled
 10. 0299 (the status in `receivable_client_list`): APPLIED on production 2026-12-28 on the owner's word («طبق الحالة وارفع»), after a rolled-back rehearsal as the admin: the 15 columns kept in order plus `has_units_inside` last, the same 47 clients and the same remaining, total, paid and last payment, no row differing from `companies.has_units_inside`, 21 «نشط» and 26 «غير نشط»; history and lint clean. The «العملاء» screen works with or without it («اخر سداد» at once; «الحالة» shows once it is applied), so the order does not matter; apply it before the push to have the filter.
 11. 0302 (the client payment): APPLIED on production 2026-12-27 on his «جرب وطبق», after the lead's rehearsal rolled back: every line's statement, the project list, the client list, every company's statement totals and the 10 stored payments were the same before and after (no stored payment over several lines, 189 events untouched); the test round on one client with two projects gave a 30 payment as 10 + 20 on the two statements and ONE row of 30 with two lines on the company statement and on «السدادات», two events per record / edit / void, the edit to 25 moved the first share to 5, the void gave both credits back, another client's item was refused (`allocation_item_mismatch`), a live-style call on one project kept its project and its one event with no line keys, a payment 0.75 over and one 0.60 under closed their invoices in full, a difference of 10.01 was refused on record and on edit (`allocations_not_equal`), and the company's last balance equalled what remains on its items. The rehearsal in the header reads `updated_at` from `receivable_payment_list`, which has no such column: the lead read it from `receivable_payments`. The live screens keep working as the section says until the new dialog is pushed.
 12. Production data changed by SQL on his orders of 2026-12-27, each rehearsed rolled back first: typed invoices («فاتورة سابقة», kind `old`, standalone) of two clients entered from his two files through `save_receivable_invoice` as the admin, each amount rounded to two decimals and one or two invoices entered a halala lower so that the total equals the file (his «طيب»); and one voided payment deleted with its share and its two lines of «سجل الحساب» after he confirmed («احذفه نهائياً»), a one-off by hand (the screens still never delete a payment). The clients, invoice numbers and amounts are NOT written in this repository (it is public): they are in the lead's notes outside it. A period over two months was stored by a direct update of `work_month_to` in the same transaction, since the writer stores one month; saving such an invoice from the dialog puts both ends back on its first month.
+13. 0312 (a key per tab): APPLIED on production on 2026-12-31, before its screens (pushed the same day). Rehearsal, rolled back: the admin's thirteen month columns identical before and after, 4 keys, 12 grants (`admin`, `collector`, `sales`), a second run adds nothing, a holder of `receivables.view` without the overview key gets no column while `receivables_board()` still answers. On any other site built from this code that shows the section, apply 0312 before the screens: until then nobody holds a tab key and the page shows no tab.
 
 ## Not built, deferred
 

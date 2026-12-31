@@ -31,10 +31,32 @@ export const RECEIVABLE_CLIENTS_PREFIX = 'c'
 /** «السدادات»: its list's URL keys carry the prefix `p`. */
 export const RECEIVABLE_PAYMENTS_PREFIX = 'p'
 
-export function readReceivablesTab(value: string | null): ReceivablesTab {
-  return RECEIVABLES_TABS.includes(value as ReceivablesTab)
-    ? (value as ReceivablesTab)
-    : 'board'
+/** The permission key of each tab (migration 0312), beside
+ *  `receivables.view`, the key of the whole section. */
+export const RECEIVABLES_TAB_KEYS: Readonly<Record<ReceivablesTab, string>> = {
+  board: 'receivables.tab.overview',
+  clients: 'receivables.tab.clients',
+  invoices: 'receivables.tab.invoices',
+  payments: 'receivables.tab.payments',
+}
+
+/** The tabs a user sees, in their order: `receivables.view` AND the tab's
+ *  own key. None while the permissions load or after a failed load (`can`
+ *  answers false then). */
+export function allowedReceivablesTabs(
+  can: (key: string) => boolean,
+): ReceivablesTab[] {
+  if (!can('receivables.view')) return []
+  return RECEIVABLES_TABS.filter((tab) => can(RECEIVABLES_TAB_KEYS[tab]))
+}
+
+/** The open tab: the URL's when the user has it, else the first one
+ *  held (no `tab`, an unknown one, or one not held); null when none is held. */
+export function openReceivablesTab(
+  value: string | null,
+  allowed: readonly ReceivablesTab[],
+): ReceivablesTab | null {
+  return allowed.find((tab) => tab === value) ?? allowed[0] ?? null
 }
 
 /** The project segment of the client + project page for the client's

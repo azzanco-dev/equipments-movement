@@ -101,6 +101,7 @@ import {
   RECEIVABLE_AGE_BANDS,
   RECEIVABLE_METHOD_LABEL,
   RECEIVABLES_PATH,
+  RECEIVABLES_TAB_KEYS,
   receivableAccountPath,
   type ReceivableAccountChip,
   type ReceivableAccountSort,
@@ -414,16 +415,19 @@ export function CompanyCard({
 
 function AccountNotFound() {
   const { t } = useI18n()
+  const { can } = usePermissions()
+  // 0312: without «العملاء» the link goes to the section's first tab.
+  const hasClients = can(RECEIVABLES_TAB_KEYS.clients)
   return (
     <EmptyState
       icon={<Wallet size={28} aria-hidden="true" />}
       title={t('rcvAccountEmpty')}
       action={
         <AppLink
-          href={`${RECEIVABLES_PATH}?tab=clients`}
+          href={hasClients ? `${RECEIVABLES_PATH}?tab=clients` : RECEIVABLES_PATH}
           className="text-sm font-medium underline"
         >
-          {t('rcvBackToClients')}
+          {t(hasClients ? 'rcvBackToClients' : 'receivables')}
         </AppLink>
       }
     />
