@@ -24,6 +24,7 @@ import type {
   ReceivableStatus,
 } from '@/lib/receivables'
 import type { PostgresLikeError } from '@/lib/formValidation'
+import type { MatchClient } from '@/lib/receivableMatch'
 import type { AccountConfirmationRow } from '@/lib/accountConfirmation'
 import type { TranslationKey } from '@/i18n/translations'
 import {
@@ -274,6 +275,31 @@ export async function fetchReceivableClientPage(
   return {
     rows: (data as unknown as ReceivableClientRow[] | null) ?? [],
     count: count ?? 0,
+  }
+}
+
+/** Rows per request of `fetchReceivableBalances` (PostgREST answers 1000 at
+ *  most). */
+const BALANCES_PAGE = 500
+
+/** «مطابقة الارصدة»: the remaining of EVERY client over all his projects,
+ *  page after page. */
+export async function fetchReceivableBalances(
+  signal?: AbortSignal,
+): Promise<MatchClient[]> {
+  const rows: MatchClient[] = []
+  for (;;) {
+    let request = supabase
+      .from('receivable_client_list')
+      .select('company_id, company_name_ar, company_name_en, remaining')
+      .order('company_id', { ascending: true })
+      .range(rows.length, rows.length + BALANCES_PAGE - 1)
+    if (signal) request = request.abortSignal(signal)
+    const { data, error } = await request
+    if (error) throw error
+    const page = (data as MatchClient[] | null) ?? []
+    rows.push(...page)
+    if (page.length < BALANCES_PAGE) return rows
   }
 }
 

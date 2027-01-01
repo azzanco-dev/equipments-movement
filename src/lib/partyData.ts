@@ -1,4 +1,8 @@
 import { supabase } from '@/lib/supabase'
+import {
+  CUSTOMER_NUMBER_COLUMN,
+  customerNumberColumnMissing,
+} from '@/lib/partyFields'
 import type { TakenPartyNumbers } from '@/lib/partyImport'
 
 /**
@@ -31,4 +35,33 @@ export async function fetchTakenPartyNumbers(
     }
   }
   return taken
+}
+
+/** Rows per request (PostgREST answers 1000 at most). */
+const CUSTOMER_NUMBERS_PAGE = 500
+
+/**
+ * «رقم العميل» (0315) by client id, of every client that has one. Empty
+ * while 0315 is not applied; throws on any other failed read.
+ */
+export async function fetchCustomerNumbers(
+  signal?: AbortSignal,
+): Promise<Map<string, string>> {
+  const numbers = new Map<string, string>()
+  for (let from = 0; ; from += CUSTOMER_NUMBERS_PAGE) {
+    let request = supabase
+      .from('companies')
+      .select(`id,${CUSTOMER_NUMBER_COLUMN}`)
+      .not(CUSTOMER_NUMBER_COLUMN, 'is', null)
+      .order('id', { ascending: true })
+      .range(from, from + CUSTOMER_NUMBERS_PAGE - 1)
+    if (signal) request = request.abortSignal(signal)
+    const { data, error } = await request
+    if (customerNumberColumnMissing(error)) return new Map()
+    if (error) throw error
+    const page =
+      (data as unknown as { id: string; customer_number: string }[] | null) ?? []
+    for (const row of page) numbers.set(row.id, row.customer_number)
+    if (page.length < CUSTOMER_NUMBERS_PAGE) return numbers
+  }
 }

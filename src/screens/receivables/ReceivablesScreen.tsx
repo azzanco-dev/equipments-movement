@@ -5,6 +5,7 @@ import {
   FileText,
   LayoutDashboard,
   ReceiptText,
+  Scale,
   Users,
   Wallet,
 } from 'lucide-react'
@@ -21,6 +22,7 @@ import { ReceivablesPaymentsTab } from '@/components/receivables/ReceivablesPaym
 import { clientName } from '@/components/receivables/parts'
 import { useReceivablesUrl } from '@/components/receivables/useReceivablesUrl'
 import {
+  AppLink,
   Button,
   EmptyState,
   ErrorState,
@@ -38,6 +40,7 @@ import type { TranslationKey } from '@/i18n/translations'
 import {
   allowedReceivablesTabs,
   openReceivablesTab,
+  RECEIVABLE_MATCH_PATH,
   RECEIVABLES_URL_KEYS,
   type ReceivableClientRow,
   type ReceivablesTab,
@@ -109,9 +112,19 @@ function ReceivablesScreenInner() {
       <PageHeader
         title={t('receivables')}
         description={t('receivablesDesc')}
+        // Five buttons: beside the title only where they fit.
+        className="sm:flex-col sm:items-stretch 2xl:flex-row 2xl:items-center"
         actions={
           canManage || canPay ? (
             <>
+              {canManage && (
+                <Button asChild variant="outline">
+                  <AppLink href={RECEIVABLE_MATCH_PATH}>
+                    <Scale size={16} aria-hidden="true" />
+                    {t('rcvMatchTitle')}
+                  </AppLink>
+                </Button>
+              )}
               {canManage && (
                 <Button
                   variant="outline"

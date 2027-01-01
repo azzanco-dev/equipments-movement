@@ -415,6 +415,13 @@ const ReceivableAccountScreen = dynamic(
     ),
   { loading: screenLoading },
 )
+const ReceivableMatchScreen = dynamic(
+  () =>
+    import('@/screens/receivables/ReceivableMatchScreen').then(
+      (module) => module.ReceivableMatchScreen,
+    ),
+  { loading: screenLoading },
+)
 const UserDetail = dynamic(
   () => import('@/screens/UserDetail').then((module) => module.UserDetail),
   { loading: screenLoading },
@@ -914,6 +921,8 @@ function AppContent() {
             // second copy of it.
             onSaved={(id) => goBackTo(`/installments/${id}`)()}
           />
+        ) : page === 'receivables/match' ? (
+          <ReceivableMatchScreen onBack={goBackTo('/receivables')} />
         ) : page === 'receivables/:id' ? (
           <ReceivableAccountScreen
             // Remount per account: its chips and sort start over.

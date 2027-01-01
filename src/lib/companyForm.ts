@@ -8,6 +8,7 @@ import {
   type PostgresLikeError,
 } from '@/lib/formValidation'
 import {
+  latinDigits,
   optionalTextOrNull,
   partySharedDatabaseRules,
   partySharedFormValues,
@@ -18,6 +19,8 @@ import {
 export interface CompanyFormValues {
   name_ar: string
   name_en: string
+  /** 0315: the client's number in the accounting program. */
+  customer_number: string
   /** EM-260 (migration 0175): the official and contact details. */
   tax_number: string
   commercial_register: string
@@ -32,6 +35,7 @@ export interface CompanyFormValues {
 export const EMPTY_COMPANY_FORM: CompanyFormValues = {
   name_ar: '',
   name_en: '',
+  customer_number: '',
   tax_number: '',
   commercial_register: '',
   address: '',
@@ -46,6 +50,7 @@ export function companyFormValues(company: Company): CompanyFormValues {
   return {
     name_ar: company.name_ar,
     name_en: company.name_en,
+    customer_number: company.customer_number ?? '',
     ...partySharedFormValues(company),
     contact_person: company.contact_person ?? '',
     contact_number: company.contact_number ?? '',
@@ -57,6 +62,7 @@ export function companyFormValues(company: Company): CompanyFormValues {
 export const COMPANY_FIELD_ORDER = [
   'name_ar',
   'name_en',
+  'customer_number',
   'tax_number',
   'commercial_register',
   'address',
@@ -83,6 +89,18 @@ export const COMPANY_DATABASE_RULES: readonly DatabaseFieldRule<CompanyFormValue
   [
     { on: 'unique', match: 'name_ar', field: 'name_ar', key: 'duplicateCompany' },
     { on: 'unique', match: 'name_en', field: 'name_en', key: 'duplicateCompany' },
+    {
+      on: 'unique',
+      match: 'companies_customer_number_unique',
+      field: 'customer_number',
+      key: 'customerNumberExists',
+    },
+    {
+      on: 'check',
+      match: 'companies_customer_number_check',
+      field: 'customer_number',
+      key: 'customerNumberTooLong',
+    },
     ...partySharedDatabaseRules<CompanyFormValues>('companies', {
       tax_number: 'taxNumberExistsCompany',
       commercial_register: 'commercialRegisterExistsCompany',
@@ -110,13 +128,20 @@ export function companySaveFieldErrors(
 }
 
 /** Insert/update payload for the `companies` table (normalised like the
- *  0175 trigger, so what the form validated is what is stored). */
-export function buildCompanyPayload(form: CompanyFormValues) {
+ *  0175 trigger, so what the form validated is what is stored). «رقم العميل»
+ *  is sent only where the column exists (0315). */
+export function buildCompanyPayload(
+  form: CompanyFormValues,
+  withCustomerNumber = false,
+) {
   return {
     name_ar: form.name_ar.trim(),
     name_en: form.name_en.trim(),
     ...partySharedPayload(form),
     contact_person: optionalTextOrNull(form.contact_person),
     contact_number: optionalTextOrNull(form.contact_number),
+    ...(withCustomerNumber && {
+      customer_number: optionalTextOrNull(latinDigits(form.customer_number)),
+    }),
   }
 }

@@ -18,6 +18,8 @@ export const RECEIVABLES_TABS: readonly ReceivablesTab[] = [
 ]
 
 export const RECEIVABLES_PATH = '/receivables'
+/** «مطابقة الارصدة», for `receivables.manage`. */
+export const RECEIVABLE_MATCH_PATH = `${RECEIVABLES_PATH}/match`
 
 /** The URL keys of the page; the two lists keep their own search / filters /
  *  sort / page through `useDataListState` with the prefixes `i` and `c`. */

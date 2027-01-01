@@ -49,6 +49,11 @@ import {
 import type { Company } from '@/lib/types'
 
 /** EM-260 (0175): «بيانات رسمية», then «بيانات الاتصال». */
+const CUSTOMER_NUMBER_FIELD: PartyFieldSpec<CompanyFormValues> = {
+  field: 'customer_number',
+  label: 'customerNumber',
+  ltr: true,
+}
 const OFFICIAL_FIELDS: readonly PartyFieldSpec<CompanyFormValues>[] = [
   {
     field: 'commercial_register',
@@ -79,6 +84,7 @@ const OFFICIAL_FIELDS: readonly PartyFieldSpec<CompanyFormValues>[] = [
     wide: true,
   },
 ]
+const OFFICIAL_FIELDS_WITH_NUMBER = [CUSTOMER_NUMBER_FIELD, ...OFFICIAL_FIELDS]
 const CONTACT_FIELDS: readonly PartyFieldSpec<CompanyFormValues>[] = [
   {
     field: 'contact_person',
@@ -107,6 +113,8 @@ export interface CompanyFormDialogProps {
   onOpenChange: (open: boolean) => void
   /** Null adds a new company; a record edits it. */
   company: Company | null
+  /** «رقم العميل»: false while its column (0315) is not in the database. */
+  showCustomerNumber: boolean
   /**
    * After a save; a NEW company passes its id (its details open next)
    * and what became of the files picked in the add form.
@@ -118,6 +126,7 @@ export function CompanyFormDialog({
   open,
   onOpenChange,
   company,
+  showCustomerNumber,
   onSaved,
 }: CompanyFormDialogProps) {
   const { t } = useI18n()
@@ -176,7 +185,7 @@ export function CompanyFormDialog({
     }
     setSaving(true)
     setError(null)
-    const payload = buildCompanyPayload(form)
+    const payload = buildCompanyPayload(form, showCustomerNumber)
     // Without the key an update matches no row and PostgREST answers with no
     // error, so the returned rows are read: none back is a refusal.
     const result = company
@@ -357,7 +366,9 @@ export function CompanyFormDialog({
         </Field>
         <PartyFormSection
           title="partyOfficialSection"
-          fields={OFFICIAL_FIELDS}
+          fields={
+            showCustomerNumber ? OFFICIAL_FIELDS_WITH_NUMBER : OFFICIAL_FIELDS
+          }
           form={form}
           errors={errors}
           onChange={update}

@@ -33,6 +33,9 @@ export const PARTY_ADDRESS_MAX = 200
 export const PARTY_EMAIL_MAX = 120
 export const PARTY_CONTACT_PERSON_MAX = 120
 export const PARTY_CONTACT_NUMBER_MAX = 30
+/** «رقم العميل», the client's number in the accounting program (0315). */
+export const CUSTOMER_NUMBER_COLUMN = 'customer_number'
+export const CUSTOMER_NUMBER_MAX = 30
 /** The supplier's bank name (owner 2026-11-04, «البنك والايبان»). */
 export const PARTY_BANK_NAME_MAX = 100
 /** A Saudi IBAN: «SA», 2 check digits, 2 bank digits, 18 account characters. */
@@ -99,6 +102,17 @@ export function normalizeEmail(value: string): string {
 /** A trimmed optional text, `null` when blank (the trigger does the same). */
 export function optionalTextOrNull(value: string): string | null {
   return value.trim() || null
+}
+
+/** True when a request failed only because 0315 is not applied yet: the
+ *  screens then hide «رقم العميل» and the matching goes by the name. */
+export function customerNumberColumnMissing(
+  error: { code?: string | null; message?: string | null } | null | undefined,
+): boolean {
+  return (
+    (error?.code === '42703' || error?.code === 'PGRST204') &&
+    (error.message ?? '').includes(CUSTOMER_NUMBER_COLUMN)
+  )
 }
 
 /** The payload of the shared fields, normalised like the trigger. */

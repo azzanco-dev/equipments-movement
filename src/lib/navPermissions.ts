@@ -464,6 +464,7 @@ export type RoutePage =
   | 'installments/new'
   | 'installments/:id'
   | 'installments/:id/edit'
+  | 'receivables/match'
   | 'receivables/:id'
   | 'print/export'
 
@@ -530,6 +531,10 @@ const PAGE_GATES: Readonly<Record<ExtraPage, readonly NavGate[]>> = {
   ],
   // 0276: the client + project page of «مديونيات العملاء».
   'receivables/:id': [{ key: 'receivables.view' }],
+  // 2026-12-31: «مطابقة الارصدة»: readers who may also manage.
+  'receivables/match': [
+    { key: 'receivables.manage', with: [{ key: 'receivables.view' }] },
+  ],
   'print/export': [{ key: 'movements.export' }],
 }
 
@@ -595,6 +600,8 @@ export function routePageOf(segments: readonly string[]): RoutePage {
   }
   // 0276: /receivables/<company>[/<project | none>] is the client + project
   // page of «مديونيات العملاء».
+  // 2026-12-31: /receivables/match is «مطابقة الارصدة».
+  if (first === 'receivables' && second === 'match') return 'receivables/match'
   if (first === 'receivables' && second) return 'receivables/:id'
   if (first === 'purchasing') {
     // /purchasing opens its first section; any other second
@@ -784,6 +791,7 @@ const ADMIN_SHELL_PAGES: readonly RoutePage[] = [
   'installments/new',
   'installments/:id',
   'installments/:id/edit',
+  'receivables/match',
   'receivables',
   'receivables/:id',
 ]

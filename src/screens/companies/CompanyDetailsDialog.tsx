@@ -17,6 +17,8 @@ import type { Company } from '@/lib/types'
 export interface CompanyDetailsDialogProps {
   /** The company shown; null closes the dialog. */
   company: Company | null
+  /** «رقم العميل»: false while its column (0315) is not in the database. */
+  showCustomerNumber: boolean
   onOpenChange: (open: boolean) => void
   /** Omitted without `companies_projects.edit`. */
   onEdit?: () => void
@@ -32,6 +34,7 @@ export interface CompanyDetailsDialogProps {
  *  «بيانات الاتصال», in the redesigned dialog (owner 2026-11-05). */
 export function CompanyDetailsDialog({
   company,
+  showCustomerNumber,
   onOpenChange,
   onEdit,
   canEditDocuments = false,
@@ -62,6 +65,16 @@ export function CompanyDetailsDialog({
           title: 'partyOfficialSection',
           icon: <FileText size={16} />,
           items: [
+            ...(showCustomerNumber
+              ? [
+                  {
+                    label: t('customerNumber'),
+                    value: company?.customer_number,
+                    ltr: true,
+                    copy: true,
+                  },
+                ]
+              : []),
             {
               label: t('commercialRegister'),
               value: company?.commercial_register,

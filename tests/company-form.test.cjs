@@ -116,6 +116,7 @@ test('a record maps onto the form as-is', () => {
   assertErrors(values, {
     name_ar: 'شركة العزاني',
     name_en: 'Azani Co.',
+    customer_number: '',
     tax_number: '',
     commercial_register: '',
     address: '',

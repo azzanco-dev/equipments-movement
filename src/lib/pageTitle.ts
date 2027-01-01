@@ -178,6 +178,12 @@ const PAGE_TITLES: Readonly<
   'installments/:id': { kind: 'detail', section: 'installments' },
   // 0276: «شركة الراية · طريق الدمام · مديونيات العملاء».
   'receivables/:id': { kind: 'detail', section: 'receivables' },
+  // 2026-12-31: «مطابقة الارصدة · مديونيات العملاء».
+  'receivables/match': {
+    kind: 'sub',
+    name: 'rcvMatchTitle',
+    section: 'receivables',
+  },
   // 0209: «عقد جديد · الاقساط», «INS-0003 · الاقساط» while editing.
   'installments/new': {
     kind: 'sub',

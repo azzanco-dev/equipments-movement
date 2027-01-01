@@ -111,6 +111,8 @@ const SPECS: Partial<Record<RoutePage, TrailSpec>> = {
   'installments/:id': { parents: [INSTALLMENTS] },
   // 0276: «مديونيات العملاء › شركة الراية · طريق الدمام».
   'receivables/:id': { parents: [RECEIVABLES] },
+  // 2026-12-31: «مديونيات العملاء › مطابقة الارصدة».
+  'receivables/match': { parents: [RECEIVABLES], name: 'rcvMatchTitle' },
   // 0209: «الاقساط › عقد جديد», «الاقساط › INS-0003 › تعديل العقد».
   'installments/new': { parents: [INSTALLMENTS], name: 'instContractNew' },
   'installments/:id/edit': {
