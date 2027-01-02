@@ -99,7 +99,7 @@ test('the labels and the missing-column check', () => {
 
 test('the screen reads the status server-side and falls back without it before 0289', () => {
   assert.match(SCREEN, /const STATUS_LIST_SELECT = `\$\{LIST_SELECT\},\$\{COMPANY_STATUS_COLUMN\}`/)
-  assert.match(SCREEN, /const select: string = statusReady \? STATUS_LIST_SELECT : LIST_SELECT/)
+  assert.match(SCREEN, /const baseSelect: string = statusReady \? STATUS_LIST_SELECT : LIST_SELECT/)
   assert.match(SCREEN, /\.select\(select, \{ count: 'exact' \}\)/)
   // The filter goes to the server through the allowlist of the visible fields.
   assert.match(SCREEN, /new Set\(filterFields\.map\(\(field\) => field\.key\)\)/)

@@ -16,6 +16,7 @@ import {
   amountOf,
   RECEIVABLE_AGE_BAND_LABEL,
   RECEIVABLE_AGE_BANDS,
+  RECEIVABLE_STATEMENT_MODE_LABEL,
   statementFileName,
   statementProject,
   statementReference,
@@ -23,6 +24,7 @@ import {
   statementTotals,
   statementWorkMonth,
   type ReceivableAgeBand,
+  type ReceivableStatementMode,
   type ReceivableStatementRow,
 } from '@/lib/receivables'
 import { saudiDateKey } from '@/lib/saudiTime'
@@ -79,6 +81,9 @@ export interface ReceivableStatementSheetProps {
   /** The sheet's own language, whatever the site's is; the names below are
    *  in it. */
   lang: Language
+  /** «المتبقي فقط» (`open`): one line per open invoice; its amount, what was
+   *  settled and what remains, no running balance. */
+  mode?: ReceivableStatementMode
   client: string
   /** The project's name, «بدون مشروع», or «كل المشاريع». */
   project: string
@@ -115,6 +120,7 @@ export interface ReceivableStatementSheetProps {
  */
 export function ReceivableStatementSheet({
   lang,
+  mode = 'all',
   client,
   project,
   projectOf,
@@ -134,7 +140,21 @@ export function ReceivableStatementSheet({
   const title = t('rcvStatementSheetTitle')
   // English reads left to right: the digits line up at the end there.
   const money = lang === 'en' ? 'text-end' : ''
-  const fileName = statementFileName(title, client, project, formatDate(today))
+  const modeWord = t(RECEIVABLE_STATEMENT_MODE_LABEL[mode])
+  const fileName = statementFileName(
+    `${title} - ${modeWord}`,
+    client,
+    project,
+    formatDate(today),
+  )
+  const moneyHeads =
+    mode === 'open'
+      ? (['rcvStatementItemAmount', 'rcvPaid', 'rcvRemaining'] as const)
+      : ([
+          'rcvStatementDebit',
+          'rcvStatementCredit',
+          'rcvStatementBalance',
+        ] as const)
 
   useEffect(() => {
     // Once per mount: the ref survives React's development double-mount.
@@ -166,7 +186,7 @@ export function ReceivableStatementSheet({
     // fallback belong to it.
   }, [logoSettled, fileName])
 
-  const totals = statementTotals(rows)
+  const totals = statementTotals(rows, mode)
   const period =
     from || to
       ? `${from ? formatDate(from) : '…'} - ${to ? formatDate(to) : formatDate(today)}`
@@ -248,18 +268,14 @@ export function ReceivableStatementSheet({
                     ...(projectOf ? (['rcvProject'] as const) : []),
                     'rcvStatementReference',
                     'rcvWorkMonth',
-                    'rcvStatementDebit',
-                    'rcvStatementCredit',
-                    'rcvStatementBalance',
+                    ...moneyHeads,
                   ] as const
                 ).map((key) => (
                   <th
                     key={key}
                     scope="col"
                     className={`${HEAD} ${
-                      key === 'rcvStatementDebit' ||
-                      key === 'rcvStatementCredit' ||
-                      key === 'rcvStatementBalance'
+                      (moneyHeads as readonly TranslationKey[]).includes(key)
                         ? money || 'text-start'
                         : 'text-start'
                     }`}

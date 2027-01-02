@@ -183,20 +183,20 @@ test('the look and the page of the other writer', async () => {
   assert.match(xml, /<pageMargins left="0\.2" right="0\.2" top="0\.4" bottom="0\.4"/)
   assert.match(xml, /<col min="1" max="1" width="12\.83203125"/)
   // No green corner on an invoice number; in its place before the picture.
-  assert.match(xml, /<ignoredErrors><ignoredError sqref="A1:G20" numberStoredAsText="1"\/><\/ignoredErrors><drawing /)
+  assert.match(xml, /<ignoredErrors><ignoredError sqref="A1:G21" numberStoredAsText="1"\/><\/ignoredErrors><drawing /)
   // The columns are measured by plain Calibri, not by the theme's font.
   assert.doesNotMatch(part(book, 'xl/styles.xml').split('</font>')[0], /<scheme/)
   const read = new Workbook()
   await read.xlsx.load(await write('en'))
   const [sheet] = read.worksheets
-  const head = sheet.getCell('A9')
+  const head = sheet.getCell('A10')
   assert.equal(head.value, 'Date')
   assert.equal(head.fill.fgColor.argb, 'FF1F2937')
   assert.deepEqual([head.font.name, head.font.size, head.font.bold], ['Calibri', 10, true])
   assert.equal(head.border.top.color.argb, 'FFD1D5DB')
-  assert.equal(sheet.getCell('E15').fill.fgColor.argb, 'FFFEF0DB')
-  assert.equal(sheet.getCell('B18').font.color.argb, 'FFC81E1E')
-  for (const range of ['A13:D13', 'E15:G15', 'E16:G16']) assert.ok(sheet.model.merges.includes(range), range)
+  assert.equal(sheet.getCell('E16').fill.fgColor.argb, 'FFFEF0DB')
+  assert.equal(sheet.getCell('B19').font.color.argb, 'FFC81E1E')
+  for (const range of ['A14:D14', 'E16:G16', 'E17:G17']) assert.ok(sheet.model.merges.includes(range), range)
 })
 
 test('exceljs is loaded on the press only, by its browser build', () => {

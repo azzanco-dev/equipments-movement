@@ -18,6 +18,8 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 - «الرقم الوطني الموحد» (owner 2026-11-05, «حقل السجل التجاري يصير الرقم الوطني الموحّد»): the column stays `commercial_register` with its 4 to 20 digit check (the 10-digit number starting with 7 fits); every field label, message, placeholder and the PO PDF say «الرقم الوطني الموحد» / «Unified No.». The imports still accept the old CR headers.
 - No city (owner 2026-11-05, «شيل المدينة, العنوان خليه العنوان الكامل»): 0181 dropped `city` from both tables after folding it into `address`. Do not bring a city back in any screen, import or the ring. The address is «العنوان الكامل».
 - Short national address (owner 2026-11-05, «4 حروف و4 ارقام، فابغى حقل يكون مقسم»): eight one-character boxes like a one-time code, LTR, each empty box showing its character of «ABCD1234».
+- «رقم العميل» (owner 2026-12-31, «تسوي حقل "رقم العميل" في العملاء», then «رقم واحد»): `companies.customer_number`, the client's ONE number in the accounting program, optional, first under «بيانات رسمية» in the form and the details. Migration `20261231130000_0315_company_customer_number.sql`, applied on production 2027-01-02. Trimmed and a blank stored as NULL (`normalise_company_customer_number`), at most 30 characters, unique as `upper(btrim(..))` (`companies_customer_number_unique`, shown under the field as «رقم العميل مستخدم لعميل اخر»). Written like the other fields, with `companies_projects.edit`. It is not in the list search (the placeholder names every searched column), the Excel import or export, or the completeness ring. The lead fills the numbers by SQL from the owner's list.
+- On a database without 0315, the clients list reads again without the column (`customerNumberColumnMissing` in `src/lib/partyFields.ts`); the form and the details then hide the field and a save never sends it. Tests: `tests/customerNumber0315.test.cjs`.
 - The lists get NO column for these fields (owner: narrow tables); the client's status «الحالة» (Client status) is not one of them. The server search covers `tax_number` and `commercial_register` of both lists; the company selectors and projects keep `COMPANY_PROJECT_SEARCH_FIELDS`.
 - The list rows select every saved field: an edit opened from a row must never save a missing field back as empty.
 - A refused save maps the unique indexes, the CHECKs and `lessors_bank_name_fkey` to their field (`lessorSaveFieldErrors` / `companySaveFieldErrors` in `src/lib/lessorForm.ts` / `src/lib/companyForm.ts`).
@@ -66,7 +68,7 @@ Current state, rewritten on 2026-12-06 from the dated record and checked against
 
 - Owner 2026-11-05 («نهاية كل صف تضيف PROGRESS BAR درجة اكمال البيانات … احمر اصفر اخضر», then «اعتمد التعديلات هذي للشركات» for clients): the column «اكتمال البيانات» is LAST in both tables, AFTER «اخر تعديل», on his word.
 - Red under 50 %, yellow from 50 %, green from 90 % (owner «خلي الاخضر عند 90»), in light shades (owner «خلي الالوان فاتحة»), the number in `--fg`.
-- It counts the form fields only (10 for a supplier, 9 for a client), never documents. Computed from the row: not sortable, no query.
+- It counts the form fields only (10 for a supplier, 9 for a client: not «رقم العميل»), never documents. Computed from the row: not sortable, no query.
 
 ## Unsaved-changes marks
 

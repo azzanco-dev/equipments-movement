@@ -18,13 +18,19 @@ import { formatDate } from '@/lib/dateFormat'
 import type { ExportFileType } from '@/lib/exportOptions'
 import {
   bandsOfItems,
+  openStatementBands,
+  openStatementRows,
+  RECEIVABLE_STATEMENT_MODE_LABEL,
   statementFileName,
+  statementShares,
   type ReceivableAgeBand,
+  type ReceivableStatementMode,
   type ReceivableStatementRow,
 } from '@/lib/receivables'
 import {
   fetchReceivableAgesOnDay,
   fetchReceivableCompanyOpenAges,
+  fetchReceivableCompanyShares,
   fetchReceivableCompanyStatement,
   fetchReceivableStatement,
 } from '@/lib/receivablesData'
@@ -45,7 +51,10 @@ import { ReceivableStatementSheet } from './ReceivableStatementSheet'
  * the company's open items). Since 2026-12-29 (owner «كشف PDF عربي انقليزي
  * وكشف EXCEL عربي وانقليزي») it asks the statement's own language and the
  * file type, Arabic and PDF each time it opens; and with «الى تاريخ» the ages
- * are those of that day (`fetchReceivableAgesOnDay`).
+ * are those of that day (`fetchReceivableAgesOnDay`). It also asks what the
+ * statement holds: «الكل» (each time it opens) or «المتبقي فقط», the invoices
+ * still open on the end date (`openStatementRows`, made from the whole ledger,
+ * so «من تاريخ» is off there).
  */
 export function ReceivableStatementDialog({
   open,
@@ -75,10 +84,12 @@ export function ReceivableStatementDialog({
   const [to, setTo] = useState('')
   const [message, setMessage] = useState<TranslationKey | null>(null)
   const [loading, setLoading] = useState(false)
+  const [mode, setMode] = useState<ReceivableStatementMode>('all')
   const [sheetLang, setSheetLang] = useState<Language>('ar')
   const [fileType, setFileType] = useState<ExportFileType>('pdf')
   const [sheet, setSheet] = useState<{
     lang: Language
+    mode: ReceivableStatementMode
     rows: ReceivableStatementRow[]
     from: string | null
     to: string | null
@@ -89,6 +100,7 @@ export function ReceivableStatementDialog({
     if (!open) return
     setMessage(null)
     setLoading(false)
+    setMode('all')
     setSheetLang('ar')
     setFileType('pdf')
   }, [open])
@@ -115,28 +127,42 @@ export function ReceivableStatementDialog({
     return Promise.resolve(bands ?? bandsOfItems([]))
   }
 
+  const readRows = (start: string | null, end: string | null) =>
+    wholeCompany
+      ? fetchReceivableCompanyStatement(companyId, start, end)
+      : fetchReceivableStatement(companyId, projectId, start, end)
+
+  /** «المتبقي فقط»: the whole ledger up to the end date, cut to what is
+   *  open; its ages are its own lines'. */
+  const readOpen = async (
+    end: string | null,
+  ): Promise<[ReceivableStatementRow[], Record<ReceivableAgeBand, number>]> => {
+    const [ledger, shares] = await Promise.all([
+      readRows(null, end),
+      wholeCompany ? fetchReceivableCompanyShares(companyId, end) : null,
+    ])
+    const open = openStatementRows(ledger, shares ?? statementShares(ledger))
+    return [open, openStatementBands(open, end ?? saudiDateKey())]
+  }
+
   const issue = async () => {
     if (loading) return
-    if (from && to && from > to) {
+    if (mode === 'all' && from && to && from > to) {
       setMessage('rcvErrStatementRange')
       return
     }
     setMessage(null)
     setLoading(true)
-    const period = { from: from || null, to: to || null }
+    const period = {
+      from: mode === 'open' ? null : from || null,
+      to: to || null,
+    }
     let read: [ReceivableStatementRow[], Record<ReceivableAgeBand, number>]
     try {
-      read = await Promise.all([
-        wholeCompany
-          ? fetchReceivableCompanyStatement(companyId, period.from, period.to)
-          : fetchReceivableStatement(
-              companyId,
-              projectId,
-              period.from,
-              period.to,
-            ),
-        readBands(),
-      ])
+      read =
+        mode === 'open'
+          ? await readOpen(period.to)
+          : await Promise.all([readRows(period.from, period.to), readBands()])
     } catch {
       setLoading(false)
       setMessage('rcvErrStatementLoad')
@@ -153,6 +179,7 @@ export function ReceivableStatementDialog({
         await downloadStatementExcel(
           {
             lang: sheetLang,
+            mode,
             t: word,
             ...own,
             ...period,
@@ -161,7 +188,7 @@ export function ReceivableStatementDialog({
             bands: sheetBands,
           },
           statementFileName(
-            word('rcvStatementSheetTitle'),
+            `${word('rcvStatementSheetTitle')} - ${word(RECEIVABLE_STATEMENT_MODE_LABEL[mode])}`,
             own.client,
             own.project,
             formatDate(day),
@@ -173,7 +200,7 @@ export function ReceivableStatementDialog({
         return
       }
     } else {
-      setSheet({ lang: sheetLang, rows, ...period, bands: sheetBands })
+      setSheet({ lang: sheetLang, mode, rows, ...period, bands: sheetBands })
     }
     setLoading(false)
     onOpenChange(false)
@@ -228,7 +255,7 @@ export function ReceivableStatementDialog({
                   id={props.id}
                   value={from}
                   max={to || today}
-                  disabled={loading}
+                  disabled={loading || mode === 'open'}
                   onChange={setFrom}
                 />
               )}
@@ -239,15 +266,42 @@ export function ReceivableStatementDialog({
                   allowTyping
                   id={props.id}
                   value={to}
-                  min={from || undefined}
+                  min={mode === 'all' ? from || undefined : undefined}
                   max={today}
                   disabled={loading}
                   onChange={setTo}
                 />
               )}
             </Field>
-            {/* Owner 2026-12-29: «اللغة», and «نوع الملف» under it, each on
-                a row of its own, not side by side. */}
+            {/* Owner 2026-12-29: «الكل» or «المتبقي فقط», «اللغة», and «نوع
+                الملف», each on a row of its own, not side by side. */}
+            <Field
+              label={t('rcvStatementMode')}
+              name="rcv-statement-mode"
+              className="sm:col-span-2"
+            >
+              {(props) => (
+                <RadioGroup
+                  id={props.id}
+                  aria-label={t('rcvStatementMode')}
+                  className="!flex-row gap-5"
+                  value={mode}
+                  disabled={loading}
+                  onValueChange={(value) =>
+                    setMode(value as ReceivableStatementMode)
+                  }
+                >
+                  <RadioGroupItem
+                    value="all"
+                    label={t('rcvStatementModeAll')}
+                  />
+                  <RadioGroupItem
+                    value="open"
+                    label={t('rcvStatementModeOpen')}
+                  />
+                </RadioGroup>
+              )}
+            </Field>
             <Field
               label={t('rcvStatementLanguage')}
               name="rcv-statement-lang"
@@ -294,6 +348,7 @@ export function ReceivableStatementDialog({
       {sheet && (
         <ReceivableStatementSheet
           lang={sheet.lang}
+          mode={sheet.mode}
           {...statementNames(sheet.lang)}
           from={sheet.from}
           to={sheet.to}

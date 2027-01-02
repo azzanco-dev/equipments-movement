@@ -23,6 +23,10 @@ import {
   companyStatusColumnMissing,
 } from '@/lib/companyStatus'
 import { companiesListConfig } from '@/lib/listConfigs'
+import {
+  CUSTOMER_NUMBER_COLUMN,
+  customerNumberColumnMissing,
+} from '@/lib/partyFields'
 import { buildSearchFilter } from '@/lib/search'
 import { supabase } from '@/lib/supabase'
 import type { Company } from '@/lib/types'
@@ -72,7 +76,12 @@ export function CompaniesListScreen() {
   // Until 0289 is applied the column is missing: the list then reads again
   // without it, and the status column and filter stay hidden.
   const [statusReady, setStatusReady] = useState(true)
-  const select: string = statusReady ? STATUS_LIST_SELECT : LIST_SELECT
+  // 0315: «رقم العميل» of the form and the details, the same way.
+  const [numberReady, setNumberReady] = useState(true)
+  const baseSelect: string = statusReady ? STATUS_LIST_SELECT : LIST_SELECT
+  const select: string = numberReady
+    ? `${baseSelect},${CUSTOMER_NUMBER_COLUMN}`
+    : baseSelect
   const filterFields = statusReady ? companiesListConfig.filterFields : NO_FILTERS
   const { confirm, confirmDialog } = useConfirm()
 
@@ -104,6 +113,10 @@ export function CompaniesListScreen() {
       setStatusReady(false)
       return
     }
+    if (numberReady && customerNumberColumnMissing(error)) {
+      setNumberReady(false)
+      return
+    }
     if (error) setLoadError(t('companiesLoadError'))
     setCompanies((data as unknown as Company[] | null) ?? [])
     setTotal(count ?? 0)
@@ -111,6 +124,7 @@ export function CompaniesListScreen() {
   }, [
     filterFields,
     list.direction,
+    numberReady,
     select,
     startListRequest,
     statusReady,
@@ -277,6 +291,7 @@ export function CompaniesListScreen() {
         open={formOpen}
         onOpenChange={setFormOpen}
         company={editing}
+        showCustomerNumber={numberReady}
         onSaved={(createdId, uploads) => void saved(createdId, uploads)}
       />
       <CompanyImportDialog
@@ -288,6 +303,7 @@ export function CompaniesListScreen() {
       <CompanyExportDialog open={exportOpen} onOpenChange={setExportOpen} />
       <CompanyDetailsDialog
         company={viewing}
+        showCustomerNumber={numberReady}
         onOpenChange={(open) => {
           if (!open) {
             setViewing(null)

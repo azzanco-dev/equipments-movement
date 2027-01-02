@@ -48,6 +48,7 @@ import {
 } from '@/lib/installmentPlan'
 import {
   COMMERCIAL_REGISTER_PATTERN,
+  CUSTOMER_NUMBER_MAX,
   EMAIL_SHAPE_PATTERN,
   PARTY_ADDRESS_MAX,
   PARTY_BANK_NAME_MAX,
@@ -630,6 +631,10 @@ const partySharedFieldsShape = {
 export const companyFormSchema = z.object({
   name_ar: requiredText('companyNameArRequired'),
   name_en: requiredText('companyNameEnRequired'),
+  customer_number: optionalText({
+    max: CUSTOMER_NUMBER_MAX,
+    lengthKey: 'customerNumberTooLong',
+  }),
   contact_person: optionalText({
     max: PARTY_CONTACT_PERSON_MAX,
     lengthKey: 'contactPersonTooLong',

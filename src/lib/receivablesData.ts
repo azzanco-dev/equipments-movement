@@ -34,6 +34,7 @@ import {
   type ReceivableFileKind,
   type ReceivablePaymentMethod,
   type ReceivableStatementRow,
+  type ReceivableStatementShare,
 } from '@/lib/receivables'
 import { COMPANY_STATUS_COLUMN } from '@/lib/companyStatus'
 import { buildSearchFilter, COMPANY_PROJECT_SEARCH_FIELDS } from '@/lib/search'
@@ -1055,6 +1056,24 @@ export async function fetchReceivableCompanyStatement(
   })
   if (error) throw error
   return (data as ReceivableStatementRow[] | null) ?? []
+}
+
+/** The posted shares of a company's payments up to `to`, for «المتبقي فقط»
+ *  of the company statement (its payment rows are one per payment). Throws on
+ *  a failed query. */
+export async function fetchReceivableCompanyShares(
+  companyId: string,
+  to: string | null,
+): Promise<ReceivableStatementShare[]> {
+  return readAllRows<ReceivableStatementShare>((first, last) => {
+    let request = supabase
+      .from('receivable_allocation_list')
+      .select('payment_id, item_id, amount')
+      .eq('company_id', companyId)
+      .eq('status', 'posted')
+    if (to) request = request.lte('paid_on', to)
+    return request.order('id').range(first, last)
+  })
 }
 
 /** 0297 `issue_receivable_confirmation`: issues one «مصادقة حساب» (the

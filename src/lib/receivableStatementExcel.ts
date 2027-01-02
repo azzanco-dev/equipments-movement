@@ -16,12 +16,14 @@ import {
   amountOf,
   RECEIVABLE_AGE_BAND_LABEL,
   RECEIVABLE_AGE_BANDS,
+  RECEIVABLE_STATEMENT_MODE_LABEL,
   statementProject,
   statementReference,
   statementRowLabel,
   statementTotals,
   statementWorkMonth,
   type ReceivableAgeBand,
+  type ReceivableStatementMode,
   type ReceivableStatementRow,
 } from '@/lib/receivables'
 
@@ -32,11 +34,14 @@ import {
  * الرصيد» are formulas; the ages are values (they come from the items, not
  * from the rows). The logo and «C.R.» stand at the top as on the letterhead
  * (owner 2026-12-29, «اضف الشعار»); without the logo, the company's name.
+ * In «المتبقي فقط» (`mode: 'open'`) a line's last column is its amount less
+ * what was settled, and the total of that column is the sum of the lines.
  *
  * Pure (the workbook is written by `@/lib/receivableStatementWorkbook`).
  */
 export interface StatementExcelInput {
   lang: Language
+  mode?: ReceivableStatementMode
   t: (key: TranslationKey) => string
   client: string
   project: string
@@ -118,6 +123,7 @@ export function excelDay(value: string): number {
 
 export function buildStatementSheet({
   lang,
+  mode = 'all',
   t,
   client,
   project,
@@ -247,6 +253,7 @@ export function buildStatementSheet({
   const facts: [TranslationKey, string][] = [
     ['rcvClient', client],
     ['rcvProject', project],
+    ['rcvStatementMode', t(RECEIVABLE_STATEMENT_MODE_LABEL[mode])],
     ['rcvStatementPeriod', period],
     ['rcvStatementDate', formatDate(today)],
   ]
@@ -266,9 +273,13 @@ export function buildStatementSheet({
     ...(projectOf ? (['rcvProject'] as const) : []),
     'rcvStatementReference',
     'rcvWorkMonth',
-    'rcvStatementDebit',
-    'rcvStatementCredit',
-    'rcvStatementBalance',
+    ...(mode === 'open'
+      ? (['rcvStatementItemAmount', 'rcvPaid', 'rcvRemaining'] as const)
+      : ([
+          'rcvStatementDebit',
+          'rcvStatementCredit',
+          'rcvStatementBalance',
+        ] as const)),
   ]
   add(
     heads.map((key, index) =>
@@ -281,7 +292,7 @@ export function buildStatementSheet({
   )
   const words = make(text, { wrap: true })
   const money = make(text, { align: end })
-  const totals = statementTotals(rows)
+  const totals = statementTotals(rows, mode)
   const first = out.length + 1
   rows.forEach((row) => {
     const at = out.length + 1
@@ -314,9 +325,11 @@ export function buildStatementSheet({
       }),
       cell(amountOf(row.balance), look(make(money, { bold: true })), {
         numberFormat: MONEY,
-        ...(at > first
-          ? { formula: `${balance}${at - 1}+${debit}${at}-${credit}${at}` }
-          : {}),
+        ...(mode === 'open'
+          ? { formula: `${debit}${at}-${credit}${at}` }
+          : at > first
+            ? { formula: `${balance}${at - 1}+${debit}${at}-${credit}${at}` }
+            : {}),
       }),
     ])
   })
@@ -332,7 +345,11 @@ export function buildStatementSheet({
     cell(totals.credit, totalMoney, { numberFormat: MONEY, ...sum(credit) }),
     cell(totals.closing, totalMoney, {
       numberFormat: MONEY,
-      ...(last >= first ? { formula: `${balance}${last}` } : {}),
+      ...(mode === 'open'
+        ? sum(balance)
+        : last >= first
+          ? { formula: `${balance}${last}` }
+          : {}),
     }),
   ])
   across(totalRow, 0, debitAt - 1)

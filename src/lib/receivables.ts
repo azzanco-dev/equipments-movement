@@ -1106,6 +1106,115 @@ export interface ReceivableStatementRow {
   /** 0302, the company statement only: on a payment row, how many lines
    *  its shares sit on (one row per payment, its full amount). */
   payment_lines?: number | null
+  /** «المتبقي فقط» only (`openStatementRows`): a share paid up to the day on
+   *  an invoice issued after it. */
+  advance?: boolean
+}
+
+/** What a statement shows: the whole ledger, or only what is still owed. */
+export type ReceivableStatementMode = 'all' | 'open'
+
+export const RECEIVABLE_STATEMENT_MODE_LABEL: Readonly<
+  Record<ReceivableStatementMode, TranslationKey>
+> = {
+  all: 'rcvStatementModeAll',
+  open: 'rcvStatementModeOpen',
+}
+
+/** A posted payment's share on one invoice, as «المتبقي فقط» reads it. */
+export interface ReceivableStatementShare {
+  payment_id: string
+  item_id: string
+  amount: number | string
+}
+
+/** The shares a project's statement already carries: one payment row each. */
+export function statementShares(
+  rows: readonly ReceivableStatementRow[],
+): ReceivableStatementShare[] {
+  return rows.flatMap((row) =>
+    row.row_kind === 'payment' && row.payment_id && row.item_id
+      ? [{ payment_id: row.payment_id, item_id: row.item_id, amount: row.credit }]
+      : [],
+  )
+}
+
+/**
+ * «المتبقي فقط» (owner 2026-12-29, «المتبقي فقط (بحيث تشيل السداد والفاتورة
+ * حقه)»), made from the whole ledger up to the end date (no start date): one
+ * line per invoice still open on that day, `debit` its amount, `credit` what
+ * its payments and credit notes settled, `balance` what remains of it (not a
+ * running balance). A settled invoice leaves with its payments and notes.
+ * A share on an invoice the ledger does not hold (issued after the end date,
+ * paid before it) stays as a line in the client's favour (`advance`), so the
+ * lines add up to the ledger's closing balance. `shares`: the posted shares
+ * of the company (or `statementShares` of a project's ledger); only those of
+ * the ledger's payments count. Throws when the lines do not add up to the
+ * closing balance (the two reads disagree).
+ */
+export function openStatementRows(
+  rows: readonly ReceivableStatementRow[],
+  shares: readonly ReceivableStatementShare[],
+): ReceivableStatementRow[] {
+  const invoices = new Set(
+    rows.filter((row) => row.row_kind === 'invoice').map((row) => row.item_id),
+  )
+  const payments = new Map(
+    rows
+      .filter((row) => row.row_kind === 'payment')
+      .map((row) => [row.payment_id, row]),
+  )
+  const settled = new Map<string, number>()
+  const settle = (itemId: string, amount: number | string) =>
+    settled.set(itemId, (settled.get(itemId) ?? 0) + amountOf(amount))
+  const ahead = new Map<string, number>()
+  for (const share of shares) {
+    if (!payments.has(share.payment_id)) continue
+    if (invoices.has(share.item_id)) settle(share.item_id, share.amount)
+    else
+      ahead.set(
+        share.payment_id,
+        (ahead.get(share.payment_id) ?? 0) + amountOf(share.amount),
+      )
+  }
+  for (const row of rows)
+    if (row.row_kind === 'credit_note' && row.item_id)
+      settle(row.item_id, row.credit)
+
+  const open: ReceivableStatementRow[] = []
+  for (const row of rows) {
+    if (row.row_kind === 'invoice') {
+      const credit = round2(settled.get(row.item_id ?? '') ?? 0)
+      const remaining = round2(amountOf(row.debit) - credit)
+      if (remaining !== 0)
+        open.push({ ...row, credit, balance: remaining })
+    } else if (row.row_kind === 'payment') {
+      const credit = round2(ahead.get(row.payment_id ?? '') ?? 0)
+      if (credit !== 0)
+        open.push({ ...row, advance: true, debit: 0, credit, balance: -credit })
+    }
+  }
+  const lines = open.map((row, index) => ({ ...row, seq: index + 1 }))
+  const closing = statementTotals(rows).closing
+  if (Math.abs(statementTotals(lines, 'open').closing - closing) >= 0.005)
+    throw new Error('receivable_statement_open_mismatch')
+  return lines
+}
+
+/** The ages of the lines of «المتبقي فقط», counted up to `day`. */
+export function openStatementBands(
+  rows: readonly ReceivableStatementRow[],
+  day: string,
+): Record<ReceivableAgeBand, number> {
+  return bandsOnDay(
+    rows.flatMap((row) =>
+      row.row_kind === 'invoice' && row.row_date
+        ? [{ id: row.item_id ?? '', issue_date: row.row_date, remaining: row.balance }]
+        : [],
+    ),
+    [],
+    day,
+  )
 }
 
 /**
@@ -1123,6 +1232,7 @@ export function statementRowLabel(
   if (row.row_kind === 'opening') return t('rcvStatementOpening')
   if (row.row_kind === 'credit_note')
     return t('rcvStatementRowCredit').replace('{number}', row.credit_note_number ?? '')
+  if (row.advance) return t('rcvStatementRowAdvance')
   if (row.row_kind === 'payment')
     return row.method
       ? t('rcvStatementRowPayment').replace(
@@ -1192,8 +1302,12 @@ export function statementProject(
 }
 
 /** The totals under the statement: the period's debit and credit, and the
- *  closing balance (the last row's, or the opening one alone). */
-export function statementTotals(rows: readonly ReceivableStatementRow[]): {
+ *  closing balance (the last row's, or the opening one alone; in «المتبقي
+ *  فقط», the sum of what remains on its lines). */
+export function statementTotals(
+  rows: readonly ReceivableStatementRow[],
+  mode: ReceivableStatementMode = 'all',
+): {
   opening: number
   debit: number
   credit: number
@@ -1202,17 +1316,20 @@ export function statementTotals(rows: readonly ReceivableStatementRow[]): {
   const opening = amountOf(rows.find((row) => row.row_kind === 'opening')?.balance)
   let debit = 0
   let credit = 0
+  let remaining = 0
   for (const row of rows) {
     if (row.row_kind === 'opening') continue
     debit += amountOf(row.debit)
     credit += amountOf(row.credit)
+    remaining += amountOf(row.balance)
   }
   const last = rows.at(-1)
   return {
     opening,
     debit: round2(debit),
     credit: round2(credit),
-    closing: last ? amountOf(last.balance) : 0,
+    closing:
+      mode === 'open' ? round2(remaining) : last ? amountOf(last.balance) : 0,
   }
 }
 

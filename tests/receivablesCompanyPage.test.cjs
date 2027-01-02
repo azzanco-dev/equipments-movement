@@ -139,7 +139,8 @@ test('(3) both levels on the page: the company header and the project box', () =
   assert.match(from(PAGE, 'function ReceivableCompany('), /<ReceivableStatementDialog\s+open=\{statementOpen\}[\s\S]*wholeCompany=\{\{/)
   assert.match(from(PAGE, 'export function ReceivableAccountView('), /onAction\(\{ kind: 'statement' \}\)\}\s+>\s+\{t\('rcvProjectStatement'\)\}/)
   // The dialog reads the company's ledger and its ages together.
-  assert.match(DIALOG, /fetchReceivableCompanyStatement\(companyId, period\.from, period\.to\)/)
+  assert.match(DIALOG, /wholeCompany\s+\? fetchReceivableCompanyStatement\(companyId, start, end\)/)
+  assert.match(DIALOG, /Promise\.all\(\[readRows\(period\.from, period\.to\), readBands\(\)\]\)/)
   assert.match(DIALOG, /if \(wholeCompany\)\s+return fetchReceivableCompanyOpenAges\(companyId\)\.then\(bandsOfItems\)/)
   assert.match(DIALOG, /t\(wholeCompany \? 'rcvCompanyStatement' : 'rcvStatementTitle'\)/)
   // The sheet: «كل المشاريع» in its facts and a project column.
