@@ -13,6 +13,7 @@ import { useDriverDetail } from './useDriverDetail'
 import {
   Badge,
   Button,
+  CopyButton,
   DataTable,
   DetailHeader,
   Dialog,
@@ -21,6 +22,7 @@ import {
   InfoGrid,
   SectionHeader,
   Skeleton,
+  ToastProvider,
   type DataTableColumn,
   type InfoGridItem,
 } from '@/components/ui'
@@ -52,7 +54,18 @@ export interface DriverDetailDialogProps {
  * mirrors the conditional the standalone page used before it became a
  * dialog.
  */
-export function DriverDetailDialog({
+export function DriverDetailDialog(props: DriverDetailDialogProps) {
+  // The dialog mounts its own ToastProvider: the documents card (0309)
+  // confirms an upload with a toast, and the drivers list has no provider
+  // of its own. Without it the whole page failed when a driver was opened.
+  return (
+    <ToastProvider>
+      <DriverDetailDialogBody {...props} />
+    </ToastProvider>
+  )
+}
+
+function DriverDetailDialogBody({
   driverId,
   open,
   onOpenChange,
@@ -144,6 +157,19 @@ export function DriverDetailDialog({
     },
   ]
 
+  // Owner 2027-01-02, «تضيف زر نسخ لرقم الجوال ورقم الاقامة»: the number,
+  // then its copy button. The pair keeps the page direction (the button
+  // after the number), only the number itself reads left to right.
+  const copyable = (value: string | null | undefined, what: string) =>
+    value ? (
+      <span className="inline-flex max-w-full items-center gap-1">
+        <LtrValue>{value}</LtrValue>
+        <CopyButton value={value} what={what} className="-my-1" />
+      </span>
+    ) : (
+      value
+    )
+
   const infoItems: InfoGridItem[] = driver
     ? [
         {
@@ -156,15 +182,13 @@ export function DriverDetailDialog({
           key: 'idNumber',
           icon: <CreditCard size={16} />,
           label: t('idNumber'),
-          value: driver.id_number,
-          dir: 'ltr',
+          value: copyable(driver.id_number, t('idNumber')),
         },
         {
           key: 'mobileNumber',
           icon: <Phone size={16} />,
           label: t('mobileNumber'),
-          value: driver.mobile_number,
-          dir: 'ltr',
+          value: copyable(driver.mobile_number, t('mobileNumber')),
         },
         {
           key: 'nationality',

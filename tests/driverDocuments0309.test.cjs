@@ -17,6 +17,16 @@ const DATA_SRC = read('src/lib/driverDocumentsData.ts')
 const CARD = read('src/components/drivers/DriverDocumentsCard.tsx')
 const DIALOG = read('src/screens/drivers/DriverDetailDialog.tsx')
 
+// 2027-01-02: the card calls useToast and the drivers list mounts no
+// provider, so opening a driver failed the whole page on the live site.
+test('the dialog that holds the card mounts its own ToastProvider', () => {
+  assert.match(read('src/components/drivers/DriverDocumentsCard.tsx'), /\buseToast\(\)/)
+  assert.match(DIALOG, /export function DriverDetailDialog\(props: DriverDetailDialogProps\) \{[\s\S]*?<ToastProvider>\s*<DriverDetailDialogBody \{\.\.\.props\} \/>\s*<\/ToastProvider>/)
+  assert.match(DIALOG, /function DriverDetailDialogBody\([\s\S]*<DriverDocumentsCard\b/)
+  assert.match(DIALOG, /value: copyable\(driver\.id_number, t\('idNumber'\)\)/)
+  assert.match(DIALOG, /value: copyable\(driver\.mobile_number, t\('mobileNumber'\)\)/)
+})
+
 function fnBlock(name) {
   const start = SQL.indexOf(`CREATE FUNCTION public.${name}(`)
   assert.ok(start >= 0, `missing ${name}`)
